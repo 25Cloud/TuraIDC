@@ -3,7 +3,7 @@ status: current
 updated: 2026-10-16
 owner: ops
 source: guide/troubleshooting.md
-sourceHash: af19ad9541b58f68986af61dc3caae0115d360af13c33308db8ac1cb13587712
+sourceHash: 1dea43e089ef8b3e57db9f5ab2483d77b3f948ca1b393e78b6b8a61f2c2cca7d
 translatedAt: 2026-10-26
 ---
 
@@ -78,7 +78,7 @@ Admin: `/admin/logs/schedules` (scheduled tasks), `/admin/logs/tasks` (automatic
 
 1. **The scheduled task is not configured at all, or does not actually run**. The only thing needed is once per minute:
 
-   ```cron
+   ```txt
    * * * * * cd /www/wwwroot/你的项目/backend && php artisan schedule:run >> /dev/null 2>&1
    ```
 
@@ -172,6 +172,76 @@ sudo chmod -R 775 storage bootstrap/cache public/uploads public/media && sudo ch
 ```
 
 **How to confirm recovery**: `storage` in `/api/ready` is true; uploading an image in the admin panel or submitting a ticket with an attachment succeeds; `laravel.log` no longer shows `failed to open stream: Permission denied`.
+
+## 9. Uploaded Files Are Too Large (HTTP 413)
+
+In BaoTa Panel, go to "PHP → Config Modification" and increase both `upload_max_filesize` and `post_max_size`, then restart PHP. If HTTP 413 persists, adjust the upload limit in the BaoTa site settings; do not replace the complete Nginx configuration just for this item.
+
+**How to confirm recovery**: the previously rejected file uploads successfully and the response is no longer 413.
+
+## 10. Route or Config Updates Do Not Take Effect
+
+After publishing new code with configuration/route caching enabled, rebuild the caches in order:
+
+```bash
+cd /www/wwwroot/你的项目/backend
+php artisan route:clear && php artisan config:clear && php artisan cache:clear
+php artisan route:cache && php artisan config:cache
+```
+
+Then restart PHP-FPM (BaoTa → PHP → Restart).
+
+**How to confirm recovery**: the new route is reachable and configuration values reflect the new settings.
+
+## 11. Frontend Build Reports `ERR_SQLITE_ERROR`
+
+In CI/sandbox environments, pnpm 11 may trigger an automatic dependency reinstall before `pnpm run build:frontends` and fail with `ERR_SQLITE_ERROR: unable to open database file`. The `npm_config_verify_deps_before_run=false` environment variable has no effect in pnpm 11; inject the setting through the CLI form or a wrapper instead:
+
+```bash
+pnpm --config.verify_deps_before_run=false run build:frontends
+```
+
+Child pnpm processes spawned indirectly do not inherit this argument, so a PATH wrapper is needed to inject it uniformly.
+
+**How to confirm recovery**: the build completes and each of the three frontend directories produces its own `dist/` without `ERR_SQLITE_ERROR`.
+
+## 12. Cannot log in to the admin panel after the container's first startup
+
+Confirm that `install_db.py` completed on the first startup with an empty database (`docker compose logs app` shows the install step and no errors); the administrator is `cerbo` + the `INSTALL_ADMIN_PASSWORD` from `.env` (takes effect only once; change the password in the admin panel immediately afterwards).
+
+## 13. Container image pull returns 401 / cannot pull
+
+- After the first CI push, GHCR packages are private by default: go to the Packages page and set the 2 `turaidc-*` packages to public
+- Or run `docker login ghcr.io` on the server with a PAT
+- If pulling is slow in mainland China, switch to a Tencent Cloud/Alibaba Cloud registry (see [CI Automatic Build and Push](deploy/generic-more.md#ci-automatic-build-and-push))
+
+## 14. CI build fails
+
+- Check whether the repository Actions secrets have all four public addresses configured (the failure message mentions "must be an HTTP(S) root address" or reports them as missing)
+- Check the `ghcr.io` login: the first build requires GITHUB_TOKEN to have `packages: write` (the workflow already declares permissions)
+
+## 15. Wrong time zone / time in containers
+
+The app container's `TZ=Asia/Shanghai` is already set in the orchestration; MySQL sets it via `--default-time-zone=+08:00`; `DB_TIMEZONE=+08:00` in `.env`.
+
+## 16. Container VNC console cannot connect
+
+- Check whether the reverse proxy drops the Upgrade header for `/ws/vnc` (see [Advanced Operations - VNC Relay](deploy/generic-more.md#vnc-relay-process-console-remote-desktop))
+- Run `docker compose exec app supervisorctl status` inside the container to confirm `vnc-relay` is RUNNING
+- Direct test: `docker compose exec app sh -c 'curl -s http://127.0.0.1:8100 || true'` (the Relay returning 400 for non-WebSocket requests is normal)
+
+## 17. fpm reports "Operation not permitted" under Docker Desktop Windows
+
+The overlayfs of the Docker Desktop WSL2 backend has a known bug: when a forked php-fpm worker reads files in the image layer, `open()` returns EPERM. The compose file works around it with `tmpfs: /var/www/backend` — at startup the entrypoint copies the code from the image layer `/opt/backend-src` to the tmpfs (a memory filesystem), and fpm only reads tmpfs files. Linux production environments do not have this bug, and the tmpfs copy takes <2s, which is negligible.
+
+## 18. Retry after a failed container migration/initialization
+
+When no data has been written yet (still an empty database), you can recreate the database volume and start over:
+
+```bash
+docker compose down -v   # Note: -v deletes all named volumes (including database data); only for a fresh environment
+docker compose up -d
+```
 
 ## Related Documents
 

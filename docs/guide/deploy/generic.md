@@ -1,4 +1,4 @@
-# 部署指南
+# 通用部署
 
 本文档说明如何将图拉云业务/财务系统部署到生产环境。
 
@@ -59,31 +59,37 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-编辑 `.env` 并确认如下内容：
+编辑 `.env` 内容：
+::: code-group
 
-```bash
+```bash [应用配置]
 APP_ENV=production
 APP_DEBUG=false
+```
 
-# 地址分配
+```bash [地址配置]
 APP_URL=https://api.example.com
 FRONTEND_URL=https://www.example.com
 CLIENT_CONSOLE_URL=https://console.example.com
 ADMIN_URL=https://admin.example.com
+```
 
-# 数据库配置
+```bash [数据库配置]
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_DATABASE=finance
 DB_USERNAME=finance
 DB_PASSWORD=你的强密码
+```
 
-# Redis配置
+```bash [Redis配置]
 CACHE_STORE=redis
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
+:::
 
 > [!IMPORTANT] 注意
 > `地址分配` 建议填入不同的域名，该内容将用于构建前端
@@ -91,13 +97,9 @@ REDIS_PASSWORD=
 ### 3.2 初始化数据库
 
 ```bash
-# 创建数据库
 mysql -u root -p -e "CREATE DATABASE finance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-# 导入结构
 mysql -u root -p finance < database/schema/mysql-schema.sql
-# 增量迁移
 php artisan migrate --force
-# 写入默认配置
 php artisan db:seed --class=Database\\Seeders\\SettingsSeeder
 ```
 
@@ -126,7 +128,7 @@ App\Models\AdminUser::create([
 ```
 
 > [!CAUTION] 警告：禁止配置多个Cron任务
-> 禁止多次配置常驻 `queue:work`，否则可能形成双消费者；如需排查队列堆积，详见 [部署与调度指南](scheduling.md) 的手动消费命令。
+> 禁止多次配置常驻 `queue:work`，否则可能出现重复账单等问题；如需排查队列堆积，详见 [部署与调度指南](scheduling.md) 的手动消费命令。
 
 ### 3.5 缓存清理
 
@@ -153,11 +155,11 @@ pnpm run build:frontends
 
 发布时请将各自 `dist/` 内容部署到对应 Nginx 站点
 
-## 5. Nginx 配置示例
+## 5. Nginx 配置
 
-### 后端
+::: code-group
 
-```nginx
+```nginx [后端配置]
 server {
     listen 443 ssl http2;
     server_name api.example.com;
@@ -180,11 +182,8 @@ server {
 }
 ```
 
-### 前端
-
-三个前端使用同一套配置模板，替换 `server_name` 与 `root` 即可：
-
-```nginx
+```nginx [前端配置]
+<!-- 三个前端使用同一套配置模板，替换 `server_name` 与 `root` 即可 -->
 server {
     listen 443 ssl http2;
     server_name www.example.com;
@@ -198,53 +197,11 @@ server {
 }
 ```
 
-### 前端站点 CSP 与点击劫持
-
-由于前端为静态 HTML，CSP应由 Nginx 执行中间操作。
-
-默认文件位于 `deploy/nginx/frontend-csp.conf`，复制进对应 `server {}` 即可，策略含义是：
-
-| 策略                         | 说明                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `script-src 'unsafe-inline'` | 官网、控制台的首屏预热/品牌注入脚本和管理端为内联；静态托管时无 nonce 可用。脚本外移至 `/assets` 后可去掉。 |
-| `script-src 'unsafe-eval'`   | 三端使用 vue-i18n 编译语言包（无预编译），去掉后会报错 `EvalError`。接入预编译后可去掉。                    |
-| 极验域名                     | 管理与控制台的登录验证码；`gt4.js` 使用脚本标签加载验证库并埋点，仅放行 `static` 会在初始化阶段被拦截。     |
-| `https://res.25y.cn`         | 人机验证适配脚本（Corptcha）的外网 SDK，由插件配置的 `script_url` 决定。                                    |
-| `https://tdesign.gtimg.com`  | TDesign `t-icon` 默认 `loadDefaultIcons` 的 SVG 雪碧图。                                                    |
-| `style-src 'unsafe-inline'`  | TDesign / Element Plus 运行时注入样式，首屏 splash 与验证码样式也是内联。                                   |
-| `frame-src ... alipays:`     | 控制台充值页用隐藏 iframe 拉起支付宝 App。                                                                  |
-| `frame-ancestors 'self'`     | 只允许同源页面嵌入（`dash.example.com` 等同域面板）。                                                       |
-
-> [!WARNING] 警告：有关Nginx
-> 在Nginx下，`add_header` 不会继承。
->
-> 任一 `location` 里的 `add_header`（例如静态资源的 `Cache-Control`），都会导致该路径的`index.html` 无法使用策略，必须在该 `location` 内再贴一遍 CSP
->
-> 建议存为 `snippets/frontend-csp-<端>.conf` ，然后再使用 `include`，避免出现错误。
-
-> [!TIP] 自检
-> 运行 `curl -sI https://console.example.com/ | grep -i content-security-policy` 以确认响应头存在；
->
-> 若控制台出现 `Refused to load ...` 就是漏了来源，请按照上面的表格修补域名。
+:::
 
 ## 6. 进程守护（supervisor）
 
-队列由调度器驱动，**无需**常驻；需要进程守护的是 VNC Relay（可选）。
-
-### VNC Relay（可选，控制台远程桌面）
-
-若启用 VNC 远程桌面功能，需运行 `vnc:relay` 进程，并将对外 WebSocket 路径（默认 `/ws/vnc`）反代到 `127.0.0.1:8100`：
-
-```ini
-[program:finance-vnc-relay]
-directory=/path/to/TuraIDC/backend
-command=php artisan vnc:relay --host=127.0.0.1 --port=8100
-autostart=true
-autorestart=true
-user=www-data
-```
-
-也可使用 `php artisan app:serve --with-schedule` 同时托管多个服务，但生产环境应使用 PHP-FPM + cron + supervisor 拆分进程。
+队列由调度器驱动，**无需**常驻；需要进程守护的是 [VNC Relay](generic-more.md#vnc-relay进程驻守-控制台远程桌面)（可选）。
 
 ## 7. 备份
 
@@ -260,59 +217,10 @@ bash backend/scripts/backup_mysql.sh
 - `backend/storage/app/private/`（上传文件、票据附件、日志归档）
 - `backend/.env`（应用密钥与配置）
 
-## 8. SEO 部署
-
-官网是 Vue 单页应用，正文由 `SeoRenderService` 动态渲染注入。
-
-完整伪静态规则见 [四端 Nginx 伪静态配置](../maintain/nginx-rules.md)，本节只列出各部署形态必须落位的部分与自检方法。
-
-### 8.1 三种部署形态
-
-| 部署形态        | 转发规则                                                                                       | 前端 shell 地址                                                                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 宝塔 / Nginx    | [四端 Nginx 伪静态配置](../maintain/nginx-rules.md) 第 2 节 / [宝塔部署](bt-panel.md) 4.2 节   | 留空判定为 `file://TuraIDC工作目录/frontend-user-v3-www/dist/index.html`；也可显式填 `SEO_FRONTEND_SHELL_URL=file:///绝对路径/frontend-user-v3-www/dist/index.html` |
-| Docker / 1Panel | 已内置，无需重复配置                                                                           | 默认 `http://frontends:8081/index.html`                                                                                                                             |
-| 裸机部署        | [四端 Nginx 伪静态配置](../maintain/nginx-rules.md) 第 2 节 / [裸机部署](bare-metal.md) 7.2 节 | 同宝塔                                                                                                                                                              | 注意 API 站点强制 HTTPS 的跳转 |
-
-### 8.2 环境变量
-
-```bash
-# 官网公开地址：canonical / sitemap / JSON-LD 都以它为准。
-# 不填会退化成 API 域名，全站被规范化到非 HTML 端点。
-SEO_SITE_URL=https://www.你的域名.com
-
-# 前端 shell 模板地址。源码部署留空即自动判定为 file:// 直读同机构建产物；
-# 容器部署留空即用 compose 内部网络地址。只有自定义路径时才需要显式填写。
-# SEO_FRONTEND_SHELL_URL=file:///www/wwwroot/你的项目/frontend-user-v3-www/dist/index.html
-
-# shell 模板 / 渲染结果缓存秒数。站点内容发布后靠内容版本号自动失效，
-# 这两个值只决定静态兜底的最长延迟。
-SEO_SHELL_CACHE_TTL=600
-SEO_CACHE_TTL=300
-```
-
-### 8.3 自检
-
-```bash
-# 1) robots 与 sitemap 必须是真实内容，不是 SPA 壳
-curl -s https://www.你的域名.com/robots.txt | head -3
-curl -s https://www.你的域名.com/sitemap.xml | head -c 200
-
-# 2) 爬虫 UA 取首页：应有 canonical 与 JSON-LD，且没有 noindex
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/ \
-  | grep -E 'rel="canonical"|ld\+json|name="robots"'
-
-# 3) 商品详情页应带 Product 结构化数据
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/products/1 \
-  | grep -o '"@type":"Product"'
-```
-
-> [!TIP] 注意
-> CDN 回源规则同样生效，但 CDN 可能缓存旧壳，必要时在 CDN 侧刷新缓存。
-
 ## 关联文档
 
-- [宝塔部署项目指南](bt-panel.md)：面板化部署流程。
+- [宝塔部署](bt-panel.md)：面板化部署流程。
 - [Docker / 1Panel 部署指南](docker-1panel.md)：容器化部署。
-- [裸机源码部署指南](bare-metal.md)：无面板、无容器部署。
+- [裸机源码](bare-metal.md)：无面板、无容器部署。
 - [部署与调度指南](scheduling.md)：调度、队列与运维规则。
+- [进阶操作](generic-more.md)：SEO、防串站等内容。

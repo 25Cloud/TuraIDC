@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   LOCALE_DIRS,
+  areFencesEquivalent,
   countProseHan,
   docsRelative,
   extractCodeFences,
@@ -13,6 +14,7 @@ import {
   isLocalePath,
   listSourcePages,
   localeTargetPath,
+  normalizeLinkForComparison,
   parseFrontMatter as parseTranslationFrontMatter,
   sha256,
   walkMarkdown as walkLocaleMarkdown,
@@ -725,9 +727,9 @@ function checkDocumentationI18n() {
         );
       } else {
         for (const [index, fence] of sourceFences.entries()) {
-          if (fence.body.trim() !== targetFences[index].body.trim()) {
+          if (!areFencesEquivalent(fence, targetFences[index])) {
             errors.push(
-              `${relativePath}: 第 ${index + 1} 个代码块内容与中文源不一致`,
+              `${relativePath}: 第 ${index + 1} 个代码块代码指令与中文源不一致（注释与 code-group 标签允许翻译）`,
             );
           }
         }
@@ -741,14 +743,18 @@ function checkDocumentationI18n() {
       }
 
       const expectedLinks = extractLinkDestinations(sourceBody).map(
-        (destination) => expectedLocaleDestination(destination, data.source),
+        (destination) =>
+          normalizeLinkForComparison(
+            expectedLocaleDestination(destination, data.source),
+          ),
       );
       const balance = new Map();
       for (const link of expectedLinks) {
         balance.set(link, (balance.get(link) ?? 0) + 1);
       }
       for (const link of extractLinkDestinations(body)) {
-        balance.set(link, (balance.get(link) ?? 0) - 1);
+        const normalized = normalizeLinkForComparison(link);
+        balance.set(normalized, (balance.get(normalized) ?? 0) - 1);
       }
       const drifted = [...balance.entries()].filter(([, count]) => count !== 0);
       if (drifted.length > 0) {

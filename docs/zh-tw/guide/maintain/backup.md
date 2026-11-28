@@ -3,7 +3,7 @@ status: current
 updated: 2026-10-16
 owner: ops
 source: guide/maintain/backup.md
-sourceHash: ef00bed1b118b245a87b254046df61df3e752d0a0a70d36c405d08a8590c41f7
+sourceHash: b0380ce535f937fdbf7b59aa0a2d1c8cda4912a83ee1ce4fb3a8ee26c12b87b4
 generated: zh-tw
 ---
 
@@ -56,7 +56,7 @@ cd /opt/turaidc/deploy/docker
 
 該指令碼在 mysql 容器內執行 `mysqldump`（複用容器環境的 root 口令，宿主機不存口令），用 `pipefail` 保證 dump 失敗不會產生截斷檔案，並用 `gzip -t` 校驗完整性：**校驗失敗會保留檔案並退出**，且不清理舊備份。檔案落在 `deploy/docker/backups/turaidc-<时间戳>.sql.gz`。宿主機 crontab：
 
-```cron
+```txt
 0 3 * * * cd /opt/turaidc/deploy/docker && ./backup.sh >> /var/log/turaidc-backup.log 2>&1
 ```
 

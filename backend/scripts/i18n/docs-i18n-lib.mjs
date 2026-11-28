@@ -225,6 +225,89 @@ export function extractCodeFences(markdown) {
   return fences;
 }
 
+/**
+ * 围栏头的 code-group 标签是可翻译的展示文案，语言标记与行高亮标记不是。
+ * `bash [应用配置] {1,3}` → `bash [label] {1,3}`。
+ */
+export function normalizeFenceHeader(header) {
+  return header.replace(/\[[^\]\r\n]*\]/g, "[label]").trim();
+}
+
+/**
+ * 把一行拆成「代码本体」与「注释」两段。
+ *
+ * 只认整行注释与行尾注释两种形态；注释标记出现在字符串里的情况（例如
+ * `echo "# ok"`）不按注释处理，因为整行不以标记开头，行尾匹配也要求标记前是空白。
+ */
+function splitCodeComment(line) {
+  const trimmed = line.trimStart();
+  if (/^(?:#|\/\/|--|;|<!--)/.test(trimmed)) {
+    return { code: "", comment: trimmed };
+  }
+
+  const match = line.match(/\s+(?:#|\/\/|--|<!--)\s.*$/);
+  if (!match) {
+    return { code: line, comment: "" };
+  }
+
+  const index = line.length - match[0].length;
+  return { code: line.slice(0, index).trimEnd(), comment: line.slice(index).trim() };
+}
+
+/**
+ * 代码块等价判定：注释行与 code-group 标签允许翻译，代码指令本体必须逐字一致。
+ * 行数和「该行是否有注释」也必须一致，防止把代码改成注释或删掉整行蒙混过关。
+ */
+export function areFencesEquivalent(source, target) {
+  if (normalizeFenceHeader(source.header) !== normalizeFenceHeader(target.header)) {
+    return false;
+  }
+
+  const sourceLines = source.body.split(/\r?\n/);
+  const targetLines = target.body.split(/\r?\n/);
+  if (sourceLines.length !== targetLines.length) {
+    return false;
+  }
+
+  for (let index = 0; index < sourceLines.length; index += 1) {
+    const sourceParts = splitCodeComment(sourceLines[index]);
+    const targetParts = splitCodeComment(targetLines[index]);
+    if (sourceParts.code !== targetParts.code) {
+      return false;
+    }
+    if (Boolean(sourceParts.comment) !== Boolean(targetParts.comment)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * 代码回填：代码指令取中文源，注释与 code-group 标签保留译文现有内容。
+ * 用于 `sync-code`，避免它把已经翻译好的注释整段退回中文。
+ */
+export function mergeFenceFromSource(source, target) {
+  const sourceLines = source.body.split(/\r?\n/);
+  const targetLines = target.body.split(/\r?\n/);
+  const merged = sourceLines.map((line, index) => {
+    const sourceParts = splitCodeComment(line);
+    const targetParts = splitCodeComment(targetLines[index] ?? "");
+    if (!sourceParts.comment || !targetParts.comment) {
+      return line;
+    }
+
+    if (!sourceParts.code) {
+      const indent = line.match(/^\s*/)?.[0] ?? "";
+      return indent + targetParts.comment;
+    }
+
+    return `${sourceParts.code}  ${targetParts.comment}`;
+  });
+
+  return { header: target.header, body: merged.join("\n") };
+}
+
 /** 标题层级序列（只看层级，不看文字）：翻译后结构必须一致。 */
 export function extractHeadingLevels(markdown) {
   return maskNonProse(markdown)
@@ -346,6 +429,17 @@ export function expectedLocaleDestination(destination, sourceRelativePath) {
   }
 
   return `${REPO_BLOB_BASE}/${repoRelativePath}${suffix}`;
+}
+
+/**
+ * 译文链接校验用的归一化目标。
+ *
+ * 锚点由各语言标题生成，中文与译文必然不同；但链接指向哪个页面必须一致，
+ * 且「带不带锚点」这个结构也不能丢。因此只去掉片段本身，保留 `#` 作为存在性标记。
+ */
+export function normalizeLinkForComparison(destination) {
+  const hashIndex = destination.indexOf("#");
+  return hashIndex === -1 ? destination : `${destination.slice(0, hashIndex)}#`;
 }
 
 /** 把 Markdown 里所有链接目标按上方规则就地改写。 */

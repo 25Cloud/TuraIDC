@@ -156,11 +156,14 @@ function pageLink(locale: LocaleId, relativePath: string): string {
   const definition = LOCALES.find((entry) => entry.id === locale)!;
   const prefix = definition.dir ? `/${definition.dir}` : "";
   const path = relativePath.replace(/\\/g, "/").replace(/\.md$/, "");
+  const isIndex = /(?:^|\/)(?:README|index)$/.test(path);
   const normalized = path
     .replace(/(?:^|\/)README$/, "")
     .replace(/(?:^|\/)index$/, "");
+  const href = `${prefix}/${normalized}`;
 
-  return encodeURI(`${prefix}/${normalized}`.replace(/\/$/, "") || "/");
+  if (href === "/" || href === "") return "/";
+  return encodeURI(isIndex ? `${href}/` : href);
 }
 
 function pageItem(
@@ -322,10 +325,11 @@ const guideBlueprint: SidebarBlueprint = {
       pages: [
         "guide/deploy/index.md",
         "guide/deploy/generic.md",
-        "guide/deploy/bt-panel.md",
         "guide/deploy/bare-metal.md",
+        "guide/deploy/bt-panel.md",
         "guide/deploy/docker-1panel.md",
         "guide/deploy/scheduling.md",
+        "guide/deploy/generic-more.md",
       ],
     },
     {

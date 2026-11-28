@@ -44,7 +44,7 @@ generated: zh-tw
 
 - **個人貢獻者**：在任意一個 PR 評論中回覆 `I have read the CLA Document and I hereby sign the CLA（我已阅读并同意 CLA.md）`，維護者登記後生效；也可向 `contact@turaidc.com` 發郵件簽署。
 - **組織貢獻**（員工/外包人員在履職範圍內提交）：由組織授權代表按 [CLA.md 第二部分](https://github.com/25Cloud/TuraIDC/blob/main/CLA.md)向 `contact@turaidc.com` 發郵件簽署，並附指定貢獻者的 GitHub 使用者名稱清單。
-- **生效時間與歷史貢獻**：CLA 自 **2026-10-21** 起生效，適用於此後的新貢獻。生效日前已提交的貢獻預設仍按 AGPL 授權，不自動追溯；歷史貢獻者可在簽署宣告中加「並適用於我在 2026-10-21 前已提交的全部貢獻」自願補籤，未補籤的第三方歷史貢獻不進入商業版本。詳見 [CLA 開頭的說明](https://github.com/25Cloud/TuraIDC/blob/main/CLA.md#生效日期历史贡献与可行性结论)。
+- **生效時間與歷史貢獻**：CLA 自 **2026-10-21** 起生效，適用於此後的新貢獻。生效日前已提交的貢獻預設仍按 AGPL 授權，不自動追溯；歷史貢獻者可在簽署宣告中加「並適用於我在 2026-10-21 前已提交的全部貢獻」自願補籤，未補籤的第三方歷史貢獻不進入商業版本。詳見 [CLA 開頭的說明](https://github.com/25Cloud/TuraIDC/blob/main/CLA.md#生效日期歷史貢獻與可行性結論)。
 - 簽署一次即覆蓋此後向本專案提交的全部貢獻，不需要每個 PR 重複籤；未簽署的 PR 會在評審時被提醒，無法取得再許可授權的貢獻可能不予合併。
 - 貢獻一經合併，即同時按 AGPL-3.0-or-later 向公眾提供，並授權專案方以商業許可再分發；**已經按 AGPL 獲得的公眾權利不會減少**，你仍是自己貢獻的版權人。
 - 不同意上述授權時請不要提交貢獻；你仍可以按 AGPL 自由使用本專案。行為規範見[行為準則](https://github.com/25Cloud/TuraIDC/blob/main/CODE_OF_CONDUCT.md)。

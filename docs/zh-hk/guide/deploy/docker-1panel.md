@@ -1,54 +1,45 @@
 ---
 source: guide/deploy/docker-1panel.md
-sourceHash: 2e06393b03e23d045a10ddfe6e2b2a4f297ce856cc73ddb43f88653fe79daeba
+sourceHash: 2f3edbeedf643d0d257bf57bc736ca5e9919ae309693b66548647f0cff5b8fcf
 generated: zh-hk
 ---
 
 <!-- 本檔案由 docs-i18n.mjs trad zh-hk 從 docs/guide/deploy/docker-1panel.md 產生，請勿手動編輯。 -->
 # Docker / 1Panel 部署指南
 
-面向全新伺服器、使用容器化方式部署 TuraIDC 的完整指南。使用 Docker Compose 一鍵拉起全部服務，配合 GitHub Actions 自動構建推送鏡像，伺服器只負責拉取運行，不再逐端手工部署；也可直接用 1Panel 的編排與反代能力託管同一套 Compose 文件。
+面向使用容器化方式部署 TuraIDC。使用 Docker Compose 拉起服務，配合 GitHub Actions 推送鏡像；也可使用 1Panel 的編排與反代能力託管同一套 Compose 文件。
 
-- 對齊時間：`2026-08-22`
-- 傳統寶塔部署見 [寶塔部署項目指南](bt-panel.md)，現網運維口徑見 [部署與調度指南](scheduling.md)
-- 部署文件位於倉庫根 `deploy/docker/`，唯一需要改的配置是 `deploy/docker/.env`
-- CI 構建推送見 `.github/workflows/docker-image.yml`
-- 🧭 **從智簡魔方財務系統遷移**：部署前若需導入智簡魔方財務（ZJMF）老站數據，先閲讀 [從智簡魔方財務系統遷移](../migrate/zjmf-finance.md)（產品/用戶/訂單/上游/實名全流程與踩坑記錄）
+> [!WARNING] 🧭 從智簡魔方財務系統遷移
+> 若您 **正在使用智簡魔方/財務** ，請先閲讀 [**從智簡魔方財務遷移**](../migrate/zjmf-finance.md)，完成數據遷移與上游對接後再接入本指南的站點配置。
 
 ## 1. 容器拓撲
 
 ```
 deploy/docker/docker-compose.yml  (project: turaidc)
-├── mysql (mysql:8.0, 命名卷 mysql-data)      [可选：DB_HOST 留空时才拉取并启动]
-├── redis (redis:7-alpine, 命名卷 redis-data) [可选：REDIS_HOST 留空时才拉取并启动]
+├── mysql (mysql:8.0, 卷 mysql-data)      [可选：DB_HOST 留空时才拉取并启动]
+├── redis (redis:7-alpine, 卷 redis-data) [可选：REDIS_HOST 留空时才拉取并启动]
 ├── app   (后端镜像, :80)
-│     ├── php-fpm   (PHP 8.3, 含 pdo_mysql/redis/pcntl/opcache/gd/zip/intl/bcmath；镜像用 php:8.3-fpm 浮动标签，重建即取最新补丁版，须 ≥ 8.3.36 以含 CVE-2026-109618 / CVE-2026-109619 修复)
+│     ├── php-fpm   (PHP 8.3, 含 pdo_mysql/redis/pcntl/opcache/gd/zip/intl/bcmath；镜像用 php:8.3-fpm 浮动标签，)
 │     ├── nginx     (API + /ws/vnc WebSocket -> 127.0.0.1:8100)
 │     ├── cron      (每分钟 php artisan schedule:run，驱动心跳与队列消费)
 │     └── vnc:relay (VNC WebSocket 中继, 127.0.0.1:8100)
-│     命名卷: app-storage / app-uploads / app-media
-├── frontends (nginx:alpine, 三端口: 8081=官网 / 8082=控制台 / 8083=管理端)
+│     卷: app-storage / app-uploads / app-media
+├── frontends (nginx:alpine, 端口: 8081=官网 / 8082=控制台 / 8083=管理端)
 │     └── 官网公开路径转发到 app 的 /seo/www/*（SEO 动态渲染）
 ```
 
-官網 SEO：`frontends` 容器內 Nginx 將官網公開路徑（首頁、產品、落地頁、公告/幫助及其詳情）`proxy_pass` 到 `app` 容器的 `/seo/www/{path}`；Laravel 讀數據庫生成完整 HTML（站名/Logo/meta/正文），並以 `http://frontends:8081/index.html` 為模板（容器內部網絡直連靜態文件，無循環）。`/sitemap.xml`、`/robots.txt` 由 Laravel 動態生成。
-
-`DB_HOST` / `REDIS_HOST` 留空（默認）時本地 mysql / redis 容器隨編排啟動；填寫遠程地址則對應本地容器不創建、鏡像也不被 `docker compose pull` 拉取，app 直連遠程服務，兩者互相獨立可單獨切換。
-
-鏡像流向：GitHub Actions 構建並推送 `ghcr.io/<owner>/turaidc-{app,frontends}` → 伺服器 `docker compose pull`。
-
-與寶塔生產拓撲一一對應：前端三端合一（一個容器三端口分別託管 www/console/admin 靜態站點）、後端走 PHP-FPM、無常駐 `queue:work`（由每分鐘 `schedule:run` 並行消費業務隊列與 `automation` 隊列）、VNC Relay 獨立常駐。
+鏡像：GitHub Actions 構建並推送 `ghcr.io/<owner>/turaidc-{app,frontends}` → 伺服器 `docker compose pull`。
 
 ## 2. 前置條件
 
 - 伺服器：Linux（Ubuntu 20.04+/Debian 11+/CentOS 7+），記憶體建議 4G+，磁盤 20G+
-- Docker Engine 24+ 與 Compose v2（`docker compose version` 可查）
-- 四個域名解析到本機（`api`、`www`、`console`、`admin`），生產環境必須同一協議（HTTPS）
+- Docker Engine 24+ 與 Compose v2
+- 域名解析到本機（`api`、`www`、`console`、`admin`），生產環境須同一協議（HTTPS）
 - GitHub 倉庫（當前 `github.com/25Cloud/TuraIDC`），用於 CI 構建與 GHCR 鏡像託管
 
-## 3. 配置説明（deploy/docker/.env）
+## 3. 配置説明
 
-先複製模板並編輯：
+複製模板並編輯：
 
 ```bash
 cd deploy/docker
@@ -56,71 +47,94 @@ cp .env.example .env
 vim .env
 ```
 
-| 配置項                                                             | 必填 | 説明                                                                                                                                                                |
-| ------------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL` / `FRONTEND_URL` / `CLIENT_CONSOLE_URL` / `ADMIN_URL`    | 是   | 四個公開地址，互不相同、同一協議、無路徑；`https://api.example.com` 形式                                                                                            |
-| `CLIENT_SESSION_COOKIE_DOMAIN`                                     | 否   | 官網/控制台跨子域共享登錄態時填父域如 `.example.com`；單域留空                                                                                                      |
-| `REGISTRY` / `IMAGE_NAMESPACE` / `IMAGE_TAG`                       | 否   | 鏡像倉庫地址，默認 `ghcr.io` / `25cloud` / `latest`，與 CI 推送目標一致                                                                                             |
-| `APP_KEY`                                                          | 否   | **不要在此文件設置**。容器啟動時自動生成並寫入 `backend/.env`。若在此設空值，Docker env_file 會注入容器環境變量，Dotenv 不覆蓋已存在環境變量，導致生成的 key 被忽略 |
-| `INSTALL_ADMIN_PASSWORD`                                           | 是   | 首次初始化默認管理員 `cerbo` 的密碼，至少 12 位強密碼，僅空庫首次生效                                                                                               |
-| `SESSION_SECURE_COOKIE`                                            | 是   | HTTPS 環境 `true`，純 HTTP 環境 `false`                                                                                                                             |
-| `DB_HOST` / `DB_PORT`                                              | 否   | 數據庫來源：留空使用編排內 mysql 容器（默認）；填寫遠程地址則本地 mysql 不拉取不啟動，app 直連遠程庫，端口默認 3306                                                 |
-| `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` / `DB_ROOT_PASSWORD` | 是   | 數據庫名與賬號；同時用於 mysql 容器和 app 容器（遠程模式仍需填寫供 app 連接）                                                                                       |
-| `REDIS_HOST` / `REDIS_PORT`                                        | 否   | Redis 來源：留空使用編排內 redis 容器（默認）；填寫遠程地址則本地 redis 不拉取不啟動，app 直連遠程，端口默認 6379                                                   |
-| `REDIS_PASSWORD`                                                   | 否   | Redis 密碼；默認空。公網切勿放行 6379；遠程模式必須與遠程實例一致                                                                                                   |
-| `API_PORT` / `WWW_PORT` / `CONSOLE_PORT` / `ADMIN_PORT`            | 否   | 宿主機映射端口，默認 8080/8081/8082/8083                                                                                                                            |
-| `CACHE_STORE` / `QUEUE_CONNECTION` / `SESSION_DRIVER`              | 否   | 與現網口徑一致：redis / database / file，一般不用改                                                                                                                 |
-| `SENTRY_LARAVEL_DSN`                                               | 否   | Sentry DSN，留空關閉                                                                                                                                                |
-| `MAIL_FROM_ADDRESS`                                                | 否   | 默認發件人；SMTP 憑據由管理端"郵件插件"配置                                                                                                                         |
-| `SEO_SITE_URL`                                                     | 否   | 官網公開地址，用於 canonical / sitemap / JSON-LD；默認取 `APP_URL`，多域名部署時建議顯式填官網域名                                                                  |
-| `SEO_FRONTEND_SHELL_URL`                                           | 否   | 官網 index.html 模板地址，默認 `http://frontends:8081/index.html`（compose 內部網絡，一般無需配置）                                                                 |
-| `SEO_SHELL_CACHE_TTL` / `SEO_CACHE_TTL`                            | 否   | shell 模板 / 頁面渲染結果快取秒數，默認 600 / 300；前端重新構建後最長延遲對應時長才生效                                                                             |
+編輯 `.env`，按組填寫以下配置（標「必填」的項務必修改）：
 
-> 約束：密碼與地址值不要包含雙引號 `"` 和反斜槓 `\`，避免破壞 `.env` 解析。`.env` 已被 `.dockerignore` 排除，不會進鏡像、不會入庫。
+::: code-group
+
+```ini [镜像配置]
+# 与 CI 推送目标一致；默认 ghcr.io / 25cloud / latest
+REGISTRY=ghcr.io
+IMAGE_NAMESPACE=25cloud
+IMAGE_TAG=latest
+```
+
+```ini [地址配置]
+# 四个公开地址：互不相同、同一协议、无路径无账号信息
+APP_URL=https://api.example.com
+FRONTEND_URL=https://www.example.com
+CLIENT_CONSOLE_URL=https://console.example.com
+ADMIN_URL=https://admin.example.com
+# 跨子域共享登录态时填父域（如 .example.com）；单域留空
+CLIENT_SESSION_COOKIE_DOMAIN=
+# HTTPS 环境 true，纯 HTTP 环境 false
+SESSION_SECURE_COOKIE=true
+```
+
+```ini [应用配置]
+APP_NAME=图拉云
+APP_ENV=production
+APP_DEBUG=false
+# APP_KEY 不要在此设置：env_file 会注入容器环境变量，Dotenv 不覆盖已有变量，
+# 导致 entrypoint 生成的 key 被忽略。容器启动时自动生成并写入 backend/.env。
+# 必填：至少 12 位强密码，仅空库首次初始化生效；示例值会被 entrypoint 拒绝
+INSTALL_ADMIN_PASSWORD=PLEASE_CHANGE_THIS_TO_A_STRONG_PASSWORD
+# 框架级默认驱动；SMTP 凭据由管理端"邮件插件"配置
+MAIL_MAILER=log
+```
+
+```ini [数据库配置]
+# 留空 = 编排内 mysql 容器；填远程地址则本地 mysql 不拉取不启动，app 直连远程库
+DB_HOST=
+DB_PORT=3306
+# 必填：数据库名与账号，同时用于 mysql 容器与 app 容器（远程模式仍需填写）
+DB_DATABASE=turaidc
+DB_USERNAME=turaidc
+# 必填：必须改为强密码，示例值会被拒绝
+DB_PASSWORD=PLEASE_CHANGE_THIS_TO_A_STRONG_PASSWORD
+DB_ROOT_PASSWORD=PLEASE_CHANGE_THIS_TO_A_DIFFERENT_STRONG_PASSWORD
+```
+
+```ini [Redis配置]
+# 留空 = 编排内 redis 容器；填远程地址则本地 redis 不拉取不启动，app 直连远程
+REDIS_HOST=
+REDIS_PORT=6379
+# 公网切勿放行 6379；远程模式必须与远程实例一致
+REDIS_PASSWORD=
+REDIS_CLIENT=phpredis
+```
+
+```ini [端口配置]
+# 宿主机映射端口，frontends 容器内部监听 8081/8082/8083
+# 走反代时可改成只绑定 127.0.0.1，例如 API_PORT=127.0.0.1:8080
+API_PORT=8080
+WWW_PORT=8081
+CONSOLE_PORT=8082
+ADMIN_PORT=8083
+```
+
+```ini [可选配置]
+# Sentry DSN，留空关闭
+SENTRY_LARAVEL_DSN=
+# 默认发件人
+MAIL_FROM_ADDRESS=hello@example.com
+# 官网 SEO：默认即可工作；多域名部署时建议显式填官网域名
+# SEO_SITE_URL=https://www.example.com
+# SEO_FRONTEND_SHELL_URL=http://frontends:8081/index.html
+# SEO_SHELL_CACHE_TTL=600
+# SEO_CACHE_TTL=300
+```
+:::
+
+> [!WARNING] 注意
+> `INSTALL_ADMIN_PASSWORD`、`DB_PASSWORD`、`DB_ROOT_PASSWORD` 須改為強密碼。
 >
-> 遠程數據庫 / Redis 模式：`DB_HOST` 或 `REDIS_HOST` 填寫遠程地址後，對應本地容器不會被創建，`docker compose pull` 也不拉取其鏡像。要求伺服器 Compose v2.20+（依賴跳過用 `required: false`）；遠程庫需自行建庫、對伺服器 IP 授權；數據庫結構與初始化仍由 app 容器 entrypoint 在啟動時執行。
+> 密碼與地址值不要包含雙引號 `"` 和反斜槓 `\`，避免破壞解析。
+>
+> 遠程數據庫 / Redis 模式：`DB_HOST` 或 `REDIS_HOST` 填寫遠程地址後，對應本地容器不會被創建，`docker compose pull` 也不拉取其鏡像。
 
 ## 4. CI 自動打包推送
 
-`.github/workflows/docker-image.yml` 在以下時機觸發構建：
-
-| 觸發                                | 説明                                            |
-| ----------------------------------- | ----------------------------------------------- |
-| push 到 `main` / `master`           | 常規發版，推 `latest` + `main` + `sha-<短哈希>` |
-| push 任意 tag（如 `v1.2.0`）        | 推 `1.2.0`、`1.2`、`latest` + `sha-<短哈希>`    |
-| 手動觸發（Actions 頁 Run workflow） | 需要時手動出一版                                |
-
-構建產物（GHCR，包名全小寫）：
-
-```
-ghcr.io/<owner>/turaidc-app
-ghcr.io/<owner>/turaidc-frontends
-```
-
-### 4.1 首次使用需要配置
-
-1. 倉庫 **Settings → Secrets and variables → Actions → New repository secret**，新增：
-
-   | Secret                         | 示例                          | 説明                                           |
-   | ------------------------------ | ----------------------------- | ---------------------------------------------- |
-   | `APP_URL`                      | `https://api.example.com`     | 必填，前端構建注入 API 地址                    |
-   | `FRONTEND_URL`                 | `https://www.example.com`     | 必填                                           |
-   | `CLIENT_CONSOLE_URL`           | `https://console.example.com` | 必填                                           |
-   | `ADMIN_URL`                    | `https://admin.example.com`   | 必填                                           |
-   | `CLIENT_SESSION_COOKIE_DOMAIN` | `.example.com`                | 選填，跨子域共享登錄態時配置；不配置則構建傳空 |
-
-   四個公開地址未配置時前端構建會直接失敗（`build_frontends.mjs` 校驗），這是有意的，提醒你補全。
-
-2. 首次推送後，打開 GitHub → 頭像 → Your packages（或倉庫右側 Packages），把 2 個 `turaidc-*` 包設為 **public**，伺服器才能匿名拉取；私有包需要在伺服器 `docker login ghcr.io`。
-
-### 4.2 切換鏡像倉庫（如騰訊雲 TCR / 阿里雲 ACR）
-
-國內伺服器拉 GHCR 較慢時可切到國內鏡像倉庫：
-
-1. 在對應雲廠商開通個人版容器鏡像服務，創建 `turaidc-app` / `turaidc-frontends` 兩個倉庫。
-2. 在倉庫增加 `REGISTRY` 與 `IMAGE_NAMESPACE` 的 Secrets/變量（如 `REGISTRY=ccr.ccs.tencentyun.com`），並在 workflow 的 `env.REGISTRY` 處改用對應值。
-3. 在 workflow 中把 GHCR 登錄步驟換成目標倉庫的用戶名/密碼（或雲廠商的長期憑證 Secret），並給對應 `login-action` 配置。
-4. 伺服器 `.env` 中同步修改 `REGISTRY` / `IMAGE_NAMESPACE`。
+CI 構建、Secrets 配置與切換國內鏡像倉庫的完整説明見 [CI 自動打包推送](generic-more.md#ci-自動打包推送)。本節只説明容器部署側如何配合：構建機或伺服器 `.env` 中的 `REGISTRY` / `IMAGE_NAMESPACE` / `IMAGE_TAG` 必須與 CI 推送目標一致，否則 `docker compose pull` 拉不到鏡像。
 
 ## 5. Docker Compose 部署
 
@@ -142,8 +156,6 @@ docker compose pull && docker compose up -d
 # 或本地直接构建（无镜像仓库时）
 docker compose up -d --build
 ```
-
-首次啟動（空庫）自動執行 `install_db.py`：導入 schema baseline、執行增量遷移、寫入默認配置、創建管理員 `cerbo`。
 
 ### 5.3 驗證
 
@@ -183,9 +195,7 @@ vim .env
 | 來源   | 本機路徑                                        |
 | 路徑   | `/opt/turaidc/deploy/docker/docker-compose.yml` |
 
-創建後點擊"構建並啟動"（1Panel 會自動執行 `pull`/`build`）。查看"容器"頁確認 `turaidc-mysql`、`turaidc-app`、`turaidc-frontends` 等 4 個容器均運行；點 `turaidc-app` 的日誌確認 entrypoint 完成數據庫初始化。
-
-> 編排內變量來自同目錄 `.env`，與命令行 `docker compose` 行為一致。
+創建後點擊"構建並啟動"。查看"容器"頁確認 `turaidc-app`、`turaidc-frontends` 等容器均運行；檢查 `turaidc-app` 的日誌確認 entrypoint 完成數據庫初始化。
 
 ### 6.4 反向代理與 HTTPS
 
@@ -198,11 +208,9 @@ vim .env
 | `console.你的域名` | `http://127.0.0.1:8082` |
 | `admin.你的域名`   | `http://127.0.0.1:8083` |
 
-面板 → 證書 → 申請證書（Let's Encrypt，四個域名可合併一張泛域名證書），綁定到對應網站並開啟強制 HTTPS。1Panel 反代默認支持 WebSocket，`/ws/vnc` 可直接穿透；若控制台 VNC 連不上，檢查該反代是否保留了 `Upgrade`/`Connection` 頭。
-
 ### 6.5 安全收口
 
-反代生效後，把 `.env` 中四個端口改成僅本機監聽（避免公網直連 8080 等端口），然後重建容器：
+反代生效後，把 `.env` 中四個端口改為僅本機監聽（避免公網直連 8080 等端口），然後重建容器：
 
 ```bash
 cd /opt/turaidc/deploy/docker
@@ -272,15 +280,15 @@ server {
 }
 ```
 
-前端站點去掉 WebSocket 段即可。要求：四個地址協議統一（全 HTTPS）、`.env` 中 `SESSION_SECURE_COOKIE=true`。
+前端站點去掉 WebSocket 段即可。要求：地址協議統一（全 HTTPS）、`.env` 中 `SESSION_SECURE_COOKIE=true`。
 
-`X-Forwarded-Proto: https` 是後端識別 HTTPS 的唯一依據：容器內 `deploy/docker/backend/nginx.conf` 用 `map` 把它轉成 `fastcgi_param HTTPS on`，Laravel 的 `isSecure()` 才會返回 true。反代若不傳該頭，HTTPS 環境下後端仍按 HTTP 處理。
+> **來源 IP**：不要向公網暴露容器端口。詳見 [部署與調度指南](scheduling.md) 的“受信代理與來源 IP 契約”。
 
-> **來源 IP 契約**：後端 `trustProxies` 只信任迴環與 RFC1918/ULA 私網段並採信 `X-Forwarded-For`，`request()->ip()` 與 `/upload_image` 白名單/限流都依賴它。上面的 `$proxy_add_x_forwarded_for` 會保留客戶端自帶 XFF，公網客戶端可藉此偽造來源。單層受信反代應把該頭重置為 `$remote_addr`（多層受信代理且逐級清洗時才可追加），並把 API 端口改為僅本機綁定（`127.0.0.1:8080`），不要向公網暴露容器端口。完整契約見 [部署與調度指南](scheduling.md) 的“受信代理與來源 IP 契約”。
+壓縮已由容器內部負責。宿主機 Nginx **無需** 再次配置，代理響應帶 `Content-Encoding` 時 Nginx 不會二次壓縮。
 
-壓縮已由容器內部負責：`frontends` 容器對靜態資源配置了 gzip 與 `gzip_static`（優先返回構建期生成的 `.gz`），`backend/nginx.conf` 也已為 API 的 JSON 響應開啟 gzip。宿主機 Nginx **不需要**為這兩類響應再配一遍——代理響應帶 `Content-Encoding` 時 Nginx 不會二次壓縮。
+若宿主機上還有其他不經這兩個容器的響應需要壓縮（例如宿主機直接提供的靜態文件或第三方上游），可在 http 塊按需加入。
 
-若宿主機上還有其他不經這兩個容器的響應需要壓縮（例如宿主機直接提供的靜態文件或第三方上游），可在 http 塊按需加入。注意 Nginx 默認 `gzip off`，不存在“自動生效的全局壓縮”：
+注意 Nginx 默認 `gzip off`，不存在“自動生效的全局壓縮”：
 
 ```nginx
 gzip            on;
@@ -303,8 +311,6 @@ docker compose pull           # 拉取 CI 推送的最新镜像
 docker compose up -d          # 增量迁移由 app 容器启动时自动执行（migrate --force）
 docker compose ps
 ```
-
-> 升級前先備份數據庫（見下節）。遷移失敗時查看 `docker compose logs app`。
 
 ### 8.2 回滾
 
@@ -340,92 +346,6 @@ cd /opt/turaidc/deploy/docker && ./backup.sh
 gunzip -c backups/turaidc-xxx.sql.gz | docker compose exec -T mysql \
   sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 ```
-
-## 10. 運維命令速查
-
-```bash
-docker compose ps                        # 状态
-docker compose logs -f app               # 后端日志（php-fpm/nginx/cron/relay 均走 stdout）
-docker compose logs -f frontends          # 前端日志
-docker compose exec app bash             # 进入后端容器
-docker compose exec app php artisan schedule:run   # 手动触发一次调度
-docker compose exec app php artisan queue:retry all # 重试失败队列
-docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
-docker compose restart app               # 重启后端
-```
-
-後端日誌文件 `storage/logs/laravel.log` 在命名卷 `app-storage` 中；健康檢查：`/api/health`（存活）、`/api/ready`（就緒）。
-
-## 11. 常見問題
-
-### 11.1 首次啟動後管理端登錄不上
-
-確認空庫首次啟動完成了 `install_db.py`（`docker compose logs app` 中有 "執行 install_db.py" 且無報錯）；管理員為 `cerbo` + `.env` 的 `INSTALL_ADMIN_PASSWORD`（僅首次生效，之後請立即在管理端改密）。
-
-### 11.2 502 / 504
-
-- 查看 `docker compose logs app`：php-fpm 未隨 supervisor 拉起、或 MySQL 未就緒導致 entrypoint 卡住時表現為 502
-- 確認 `mysql` 容器 healthcheck 通過（`docker compose ps` 中 healthy）
-- `APP_KEY` 缺失會導致 Laravel 500：確認 `docker compose exec app sh -c 'grep ^APP_KEY= .env'` 有值
-
-### 11.3 拉取鏡像 401 / 拉不下來
-
-- CI 首次推送後 GHCR 包默認 private：去 Packages 頁把 2 個 `turaidc-*` 包設為 public
-- 或伺服器執行 `docker login ghcr.io` 用 PAT 登錄
-- 國內拉取慢可切騰訊雲/阿里雲鏡像倉庫（見 4.2）
-
-### 11.4 CI 構建失敗
-
-- 檢查倉庫 Actions secrets 是否配齊四個公開地址（失敗信息裡會提示"必須是 HTTP(S) 根地址"或缺失）
-- 檢查 `ghcr.io` 登錄：首次構建需 GITHUB_TOKEN 具備 `packages: write`（workflow 已聲明 permissions）
-
-### 11.5 頁面刷新 404
-
-前端 nginx 已內置 `try_files $uri $uri/ /index.html;`；若仍 404，確認訪問的是前端容器（8081/8082/8083）而非 API 端口。
-
-### 11.6 時區 / 時間不對
-
-app 容器 `TZ=Asia/Shanghai` 已在編排中設置；MySQL 通過 `--default-time-zone=+08:00` 設置；`.env` 中 `DB_TIMEZONE=+08:00`。
-
-### 11.7 上傳文件過大
-
-默認 `client_max_body_size 100m`、`upload_max_filesize=100M`、`post_max_size=120M`；需要更大時同時改 `deploy/docker/backend/nginx.conf` 與 `backend/php.ini` 後重建鏡像。
-
-### 11.8 改了 .env 不生效
-
-容器啟動時由 entrypoint 重新生成 `backend/.env` 並 `config:cache`，因此修改 `deploy/docker/.env` 後必須重啟容器：
-
-```bash
-docker compose up -d --force-recreate app
-```
-
-四個公開地址變更需要重新構建/拉取前端鏡像（前端是構建期注入）。
-
-### 11.9 VNC 控制台連不上
-
-- 檢查 `/ws/vnc` 是否被反代丟棄了 Upgrade 頭（見第 6 節）
-- 容器內 `docker compose exec app supervisorctl status` 確認 `vnc-relay` 為 RUNNING
-- 直連測試：`docker compose exec app sh -c 'curl -s http://127.0.0.1:8100 || true'`（Relay 對非 WebSocket 請求返回 400 屬正常）
-
-### 11.10 Docker Desktop Windows 下 fpm 報 "Operation not permitted"
-
-Docker Desktop WSL2 後端的 overlayfs 存在已知 bug：php-fpm fork 的 worker 讀鏡像層文件時 `open()` 返回 EPERM。compose 已通過 `tmpfs: /var/www/backend` 規避——entrypoint 啟動時把代碼從鏡像層 `/opt/backend-src` 拷貝到 tmpfs（記憶體文件系統），fpm 只讀 tmpfs 文件。Linux 生產環境無此 bug，tmpfs 拷貝 <2s 可忽略。
-
-### 11.11 遷移/初始化失敗後重試
-
-數據未寫入時（仍為空庫）可重建數據庫卷後重來：
-
-```bash
-docker compose down -v   # 注意：-v 会删除全部命名卷（含数据库数据），仅限全新环境
-docker compose up -d
-```
-
-## 12. 與寶塔部署的差異備忘
-
-- 相同口徑：隊列不常駐、`schedule:run` 每分鐘驅動、`CACHE_STORE=redis`、`QUEUE_CONNECTION=database`、`SESSION_DRIVER=file`、VNC Relay 常駐 8100
-- 容器內不做 `route:cache`（路由含閉包，會失敗）；只做 `config:cache`
-- 代碼、PHP 擴展、Nginx 配置均隨鏡像發佈；`storage`、`public/uploads`、`public/media` 走命名卷持久化
-- 生產 HTTPS 一律在容器外（1Panel/宿主機 Nginx/Cloudflare）終止
 
 ## 關聯文檔
 

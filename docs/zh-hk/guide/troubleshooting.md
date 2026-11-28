@@ -1,9 +1,9 @@
 ---
 status: current
-updated: 2026-10-16
+updated: 2026-11-28
 owner: ops
 source: guide/troubleshooting.md
-sourceHash: af19ad9541b58f68986af61dc3caae0115d360af13c33308db8ac1cb13587712
+sourceHash: 1dea43e089ef8b3e57db9f5ab2483d77b3f948ca1b393e78b6b8a61f2c2cca7d
 generated: zh-hk
 ---
 
@@ -79,7 +79,7 @@ php artisan queue:monitor provision,referral,notification,coupon,default,automat
 
 1. **計劃任務根本沒配或沒真正執行**。唯一需要的是每分鐘一次：
 
-   ```cron
+   ```txt
    * * * * * cd /www/wwwroot/你的项目/backend && php artisan schedule:run >> /dev/null 2>&1
    ```
 
@@ -173,6 +173,76 @@ sudo chmod -R 775 storage bootstrap/cache public/uploads public/media && sudo ch
 ```
 
 **如何確認恢復**：`/api/ready` 的 `storage` 為 true；管理端上傳一張圖片或提交一次帶附件的工單成功；`laravel.log` 不再出現 `failed to open stream: Permission denied`。
+
+## 9. 上傳文件過大（HTTP 413）
+
+在寶塔「PHP → 配置修改」中同時增大 `upload_max_filesize` 和 `post_max_size`，並重啟 PHP。若仍返回 HTTP 413，在寶塔站點設置中調整上傳限制；不要為了這一項替換完整 Nginx 配置。
+
+**如何確認恢復**：重新上傳此前被拒的文件成功，響應頭不再是 413。
+
+## 10. 路由或配置更新不生效
+
+生產環境啟用配置/路由快取後，發佈新代碼必須按順序重建快取：
+
+```bash
+cd /www/wwwroot/你的项目/backend
+php artisan route:clear && php artisan config:clear && php artisan cache:clear
+php artisan route:cache && php artisan config:cache
+```
+
+然後重啟 PHP-FPM（寶塔 → PHP → 重啟）。
+
+**如何確認恢復**：新增路由可訪問、配置項讀到新值。
+
+## 11. 前端構建報 `ERR_SQLITE_ERROR`
+
+CI/沙箱環境下執行 `pnpm run build:frontends` 時，pnpm 11 可能自動觸發依賴重裝並失敗（`ERR_SQLITE_ERROR: unable to open database file`）。`npm_config_verify_deps_before_run=false` 環境變量在 pnpm 11 不生效，改用 CLI 形式或包裝器注入：
+
+```bash
+pnpm --config.verify_deps_before_run=false run build:frontends
+```
+
+嵌套 spawn 的子 pnpm 進程不繼承該參數，需要通過 PATH 包裝器統一注入。
+
+**如何確認恢復**：構建命令完成且三個前端目錄各自產出 `dist/`，不再出現 `ERR_SQLITE_ERROR`。
+
+## 12. 容器首次啟動後管理端登錄不上
+
+確認空庫首次啟動完成了 `install_db.py`（`docker compose logs app` 中有 "執行 install_db.py" 且無報錯）；管理員為 `cerbo` + `.env` 的 `INSTALL_ADMIN_PASSWORD`（僅首次生效，之後請立即在管理端改密）。
+
+## 13. 容器拉取鏡像 401 / 拉不下來
+
+- CI 首次推送後 GHCR 包默認 private：去 Packages 頁把 2 個 `turaidc-*` 包設為 public
+- 或伺服器執行 `docker login ghcr.io` 用 PAT 登錄
+- 國內拉取慢可切騰訊雲/阿里雲鏡像倉庫（見 [CI 自動打包推送](deploy/generic-more.md#ci-自動打包推送)）
+
+## 14. CI 構建失敗
+
+- 檢查倉庫 Actions secrets 是否配齊四個公開地址（失敗信息裡會提示"必須是 HTTP(S) 根地址"或缺失）
+- 檢查 `ghcr.io` 登錄：首次構建需 GITHUB_TOKEN 具備 `packages: write`（workflow 已聲明 permissions）
+
+## 15. 容器時區 / 時間不對
+
+app 容器 `TZ=Asia/Shanghai` 已在編排中設置；MySQL 通過 `--default-time-zone=+08:00` 設置；`.env` 中 `DB_TIMEZONE=+08:00`。
+
+## 16. 容器 VNC 控制台連不上
+
+- 檢查 `/ws/vnc` 是否被反代丟棄了 Upgrade 頭（見 [進階操作 VNC Relay](deploy/generic-more.md#vnc-relay-進程駐守控制台遠程桌面)）
+- 容器內 `docker compose exec app supervisorctl status` 確認 `vnc-relay` 為 RUNNING
+- 直連測試：`docker compose exec app sh -c 'curl -s http://127.0.0.1:8100 || true'`（Relay 對非 WebSocket 請求返回 400 屬正常）
+
+## 17. Docker Desktop Windows 下 fpm 報 "Operation not permitted"
+
+Docker Desktop WSL2 後端的 overlayfs 存在已知 bug：php-fpm fork 的 worker 讀鏡像層文件時 `open()` 返回 EPERM。compose 已通過 `tmpfs: /var/www/backend` 規避——entrypoint 啟動時把代碼從鏡像層 `/opt/backend-src` 拷貝到 tmpfs（記憶體文件系統），fpm 只讀 tmpfs 文件。Linux 生產環境無此 bug，tmpfs 拷貝 <2s 可忽略。
+
+## 18. 容器遷移/初始化失敗後重試
+
+數據未寫入時（仍為空庫）可重建數據庫卷後重來：
+
+```bash
+docker compose down -v   # 注意：-v 会删除全部命名卷（含数据库数据），仅限全新环境
+docker compose up -d
+```
 
 ## 關聯文檔
 

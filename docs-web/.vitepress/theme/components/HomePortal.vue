@@ -546,10 +546,13 @@ const otherLocales = computed(() =>
   }
 
   .portal-hero {
+    display: block;
     min-height: auto;
     padding: 56px 0;
-    align-items: flex-start;
-    gap: 30px;
+  }
+
+  .portal-hero-copy {
+    max-width: 100%;
   }
 
   .portal-hero h1 {
@@ -564,14 +567,27 @@ const otherLocales = computed(() =>
     font-size: 16px;
   }
 
-  .portal-hero-logo {
-    width: 86px;
+  /* 手机端 logo 退到标题背后当水印，标题独占整行，避免小图挤占排版 */
+  .portal-hero-visual {
+    position: absolute;
+    top: 32px;
+    right: 0;
+    width: min(74vw, 300px);
+    min-width: 0;
+    min-height: 0;
+    z-index: 0;
+    opacity: 0.14;
+    pointer-events: none;
+    animation: none;
   }
 
-  .portal-hero-visual {
-    width: 96px;
-    min-width: 96px;
-    min-height: 146px;
+  .portal-hero-logo {
+    width: 100%;
+    animation: none;
+  }
+
+  .dark .portal-hero-visual {
+    opacity: 0.2;
   }
 
   .portal-section {
@@ -596,10 +612,6 @@ const otherLocales = computed(() =>
 }
 
 @media (max-width: 480px) {
-  .portal-hero {
-    gap: 14px;
-  }
-
   .portal-hero h1 {
     font-size: 30px;
   }

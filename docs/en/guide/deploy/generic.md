@@ -1,10 +1,10 @@
 ---
 source: guide/deploy/generic.md
-sourceHash: 74d49601b9b17904a44825fb18deb86660abf107a79c4a3ac68126a11cbf09f0
-translatedAt: 2026-11-27
+sourceHash: 9e6b55ac5eda401962d097d6348b665898490a310442d898fcf571f07ae99bce
+translatedAt: 2026-11-28
 ---
 
-# Deployment Guide
+# General Deployment Guide
 
 This document describes how to deploy the TuraIDC business/finance system to a production environment.
 
@@ -38,8 +38,8 @@ This document does not duplicate that list. After installing the dependencies yo
 
 ```bash
 cd backend
-php artisan app:doctor          # 必选项：版本、必需扩展、禁用函数
-php artisan app:doctor --all    # 附带列出建议安装但不阻断的扩展
+php artisan app:doctor          # Required: version, required extensions, disabled functions
+php artisan app:doctor --all    # Also list recommended but non-blocking extensions
 ```
 
 > [!IMPORTANT] Note
@@ -65,31 +65,37 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Edit `.env` and confirm the following:
+Edit the contents of `.env`:
+::: code-group
 
-```bash
+```bash [App settings]
 APP_ENV=production
 APP_DEBUG=false
+```
 
-# 地址分配
+```bash [URL settings]
 APP_URL=https://api.example.com
 FRONTEND_URL=https://www.example.com
 CLIENT_CONSOLE_URL=https://console.example.com
 ADMIN_URL=https://admin.example.com
+```
 
-# 数据库配置
+```bash [Database settings]
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_DATABASE=finance
 DB_USERNAME=finance
 DB_PASSWORD=你的强密码
+```
 
-# Redis配置
+```bash [Redis settings]
 CACHE_STORE=redis
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
+:::
 
 > [!IMPORTANT] Note
 > Give each URL a distinct domain; these addresses are used when building the frontends.
@@ -97,13 +103,9 @@ REDIS_PASSWORD=
 ### 3.2 Initialize the Database
 
 ```bash
-# 创建数据库
 mysql -u root -p -e "CREATE DATABASE finance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-# 导入结构
 mysql -u root -p finance < database/schema/mysql-schema.sql
-# 增量迁移
 php artisan migrate --force
-# 写入默认配置
 php artisan db:seed --class=Database\\Seeders\\SettingsSeeder
 ```
 
@@ -132,7 +134,7 @@ Add the following `cron` entry to the system crontab:
 ```
 
 > [!CAUTION] Warning: do not configure multiple cron entries
-> Do not configure multiple resident `queue:work` processes, otherwise there may be two consumers; to investigate a queue backlog, see the manual consumption commands in the [Deployment and Scheduling Guide](scheduling.md).
+> Do not configure multiple resident `queue:work` processes, otherwise duplicate invoices and other issues may occur; to investigate a queue backlog, see the manual consumption commands in the [Deployment and Scheduling Guide](scheduling.md).
 
 ### 3.5 Clear Caches
 
@@ -159,11 +161,11 @@ pnpm run build:frontends
 
 When publishing, deploy the contents of each `dist/` to its corresponding Nginx site.
 
-## 5. Nginx Configuration Example
+## 5. Nginx Configuration
 
-### Backend
+::: code-group
 
-```nginx
+```nginx [Backend settings]
 server {
     listen 443 ssl http2;
     server_name api.example.com;
@@ -186,11 +188,8 @@ server {
 }
 ```
 
-### Frontend
-
-All three frontends use the same configuration template; just replace `server_name` and `root`:
-
-```nginx
+```nginx [Frontend settings]
+<!-- All three frontends share this template; just replace `server_name` and `root` -->
 server {
     listen 443 ssl http2;
     server_name www.example.com;
@@ -204,53 +203,11 @@ server {
 }
 ```
 
-### CSP and Clickjacking for Frontend Sites
-
-Because the frontends are static HTML, CSP must be handled by Nginx.
-
-The default file is `deploy/nginx/frontend-csp.conf`; copy it into the corresponding `server {}`. What each directive means:
-
-| Directive                    | Purpose                                                                                                                                                                            |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `script-src 'unsafe-inline'` | The first-paint and branding scripts of the website and console, and the admin bootstrap script, are inline; static hosting has no nonce. Move them to `/assets` to drop this.     |
-| `script-src 'unsafe-eval'`   | All three frontends compile vue-i18n messages at runtime (no precompilation); removing this causes `EvalError`. Enable precompilation to drop it.                                  |
-| Geetest origins              | Login captcha for the admin panel and console; `gt4.js` loads verification libraries via script tags and reports telemetry, so allowing only `static` fails during initialization. |
-| `https://res.25y.cn`         | The external SDK loaded by the captcha adapter script (Corptcha), determined by the plugin's `script_url`.                                                                         |
-| `https://tdesign.gtimg.com`  | The SVG sprite loaded by TDesign `t-icon` with default `loadDefaultIcons`.                                                                                                         |
-| `style-src 'unsafe-inline'`  | TDesign and Element Plus inject styles at runtime; the first-paint splash and captcha styles are also inline.                                                                      |
-| `frame-src ... alipays:`     | The console recharge page launches the Alipay app through a hidden iframe.                                                                                                         |
-| `frame-ancestors 'self'`     | Only same-origin pages may frame the site (same-domain panels such as `dash.example.com`).                                                                                         |
-
-> [!WARNING] Warning about Nginx
-> Under Nginx, `add_header` is not inherited.
->
-> Any `add_header` inside a `location` (for example `Cache-Control` for static assets) prevents the `index.html` on that path from using the policy; paste the CSP again inside that `location`.
->
-> Save the snippet as `snippets/frontend-csp-<app>.conf` and `include` it to avoid drift.
-
-> [!TIP] Self-check
-> Run `curl -sI https://console.example.com/ | grep -i content-security-policy` to confirm the header is present.
->
-> If the browser console reports `Refused to load ...`, an origin is missing; add it according to the table above.
+:::
 
 ## 6. Process Supervision (supervisor)
 
-Queues are driven by the scheduler and need **no** resident worker; the only optional process needing supervision is VNC Relay.
-
-### VNC Relay (Optional, Console Remote Desktop)
-
-If the VNC remote desktop feature is enabled, run the `vnc:relay` process and reverse proxy the public WebSocket path (default `/ws/vnc`) to `127.0.0.1:8100`:
-
-```ini
-[program:finance-vnc-relay]
-directory=/path/to/TuraIDC/backend
-command=php artisan vnc:relay --host=127.0.0.1 --port=8100
-autostart=true
-autorestart=true
-user=www-data
-```
-
-You can also use `php artisan app:serve --with-schedule` to host multiple services at once, but in production use PHP-FPM + cron + supervisor to split them into separate processes.
+Queues are driven by the scheduler and need **no** resident worker; the only process needing supervision is [VNC Relay](generic-more.md#vnc-relay-process-console-remote-desktop) (optional).
 
 ## 7. Backup
 
@@ -266,59 +223,10 @@ Also back up:
 - `backend/storage/app/private/` (uploaded files, invoice attachments, log archives)
 - `backend/.env` (application keys and configuration)
 
-## 8. SEO Deployment
-
-The official website is a Vue single-page application; its body is rendered dynamically by `SeoRenderService` and injected.
-
-For the complete rewrite rules see [Nginx rewrite rules for all four sites](../maintain/nginx-rules.md); this section lists only what must be in place for each deployment form and how to verify it.
-
-### 8.1 Three Deployment Forms
-
-| Deployment form | Forwarding rules                                                                                                                          | Frontend shell address                                                                                                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BaoTa / Nginx   | Section 2 of [Nginx rewrite rules for all four sites](../maintain/nginx-rules.md) / section 4.2 of [BaoTa deployment](bt-panel.md)        | Leave empty to auto-detect `file://TuraIDC工作目录/frontend-user-v3-www/dist/index.html`; you can also set `SEO_FRONTEND_SHELL_URL=file:///absolute/path/frontend-user-v3-www/dist/index.html` explicitly |
-| Docker / 1Panel | Built in, no extra configuration needed                                                                                                   | Defaults to `http://frontends:8081/index.html`                                                                                                                                                            |
-| Bare metal      | Section 2 of [Nginx rewrite rules for all four sites](../maintain/nginx-rules.md) / section 7.2 of [bare-metal deployment](bare-metal.md) | Same as BaoTa. Note the forced-HTTPS redirect on the API site.                                                                                                                                            |
-
-### 8.2 Environment Variables
-
-```bash
-# 官网公开地址：canonical / sitemap / JSON-LD 都以它为准。
-# 不填会退化成 API 域名，全站被规范化到非 HTML 端点。
-SEO_SITE_URL=https://www.你的域名.com
-
-# 前端 shell 模板地址。源码部署留空即自动判定为 file:// 直读同机构建产物；
-# 容器部署留空即用 compose 内部网络地址。只有自定义路径时才需要显式填写。
-# SEO_FRONTEND_SHELL_URL=file:///www/wwwroot/你的项目/frontend-user-v3-www/dist/index.html
-
-# shell 模板 / 渲染结果缓存秒数。站点内容发布后靠内容版本号自动失效，
-# 这两个值只决定静态兜底的最长延迟。
-SEO_SHELL_CACHE_TTL=600
-SEO_CACHE_TTL=300
-```
-
-### 8.3 Self-check
-
-```bash
-# 1) robots 与 sitemap 必须是真实内容，不是 SPA 壳
-curl -s https://www.你的域名.com/robots.txt | head -3
-curl -s https://www.你的域名.com/sitemap.xml | head -c 200
-
-# 2) 爬虫 UA 取首页：应有 canonical 与 JSON-LD，且没有 noindex
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/ \
-  | grep -E 'rel="canonical"|ld\+json|name="robots"'
-
-# 3) 商品详情页应带 Product 结构化数据
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/products/1 \
-  | grep -o '"@type":"Product"'
-```
-
-> [!TIP] Note
-> CDN origin-pull rules apply as well, but a CDN may cache an old shell; refresh the cache on the CDN side when necessary.
-
 ## Related Documentation
 
-- [BaoTa deployment guide](bt-panel.md): panel-based deployment workflow.
-- [Docker / 1Panel deployment guide](docker-1panel.md): containerized deployment.
-- [Bare-metal source deployment guide](bare-metal.md): deployment without a panel or containers.
-- [Deployment and scheduling guide](scheduling.md): scheduling, queues and operations rules.
+- [BaoTa Panel Deployment Guide](bt-panel.md): panel-based deployment workflow.
+- [Docker / 1Panel Deployment Guide](docker-1panel.md): containerized deployment.
+- [Bare-metal Source Deployment Guide](bare-metal.md): deployment without a panel or containers.
+- [Deployment and Scheduling Guide](scheduling.md): scheduling, queues and operations rules.
+- [Advanced Operations](generic-more.md): SEO, anti-site-hijacking and more.

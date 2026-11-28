@@ -3,14 +3,14 @@ status: current
 updated: 2026-10-16
 owner: ops
 source: guide/maintain/upgrade.md
-sourceHash: 65a81737509953a27a6c5be081f5d729aaa7250b8f52d7f051682128f5162d83
+sourceHash: 910cfacfb1ff3e30cddc8d7c41acb1c964f3e47671568cec3b5446dd78c36cc6
 generated: zh-tw
 ---
 
 <!-- 本檔案由 docs-i18n.mjs trad zh-tw 從 docs/guide/maintain/upgrade.md 產生，請勿手動編輯。 -->
 # 版本升級
 
-本文面向負責生產伺服器的站長與運維，說明把已執行的 TuraIDC 升級到新版本的完整操作：升級前檢查、程式碼與依賴更新、遷移、前端重建、快取與佇列過載、驗證與失敗回滾。部署方式差異見[部署與排程指南](../deploy/scheduling.md)、[裸機原始碼部署指南](../deploy/bare-metal.md)與 [Docker / 1Panel 部署指南](../deploy/docker-1panel.md)。
+本文面向負責生產伺服器的站長與運維，說明把已執行的 TuraIDC 升級到新版本的完整操作：升級前檢查、程式碼與依賴更新、遷移、前端重建、快取與佇列過載、驗證與失敗回滾。部署方式差異見[部署與排程指南](../deploy/scheduling.md)、[裸機原始碼部署](../deploy/bare-metal.md)與 [Docker / 1Panel 部署指南](../deploy/docker-1panel.md)。
 
 ## 1. 升級前檢查
 

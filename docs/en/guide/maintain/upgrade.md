@@ -3,7 +3,7 @@ status: current
 updated: 2026-10-16
 owner: ops
 source: guide/maintain/upgrade.md
-sourceHash: 65a81737509953a27a6c5be081f5d729aaa7250b8f52d7f051682128f5162d83
+sourceHash: 910cfacfb1ff3e30cddc8d7c41acb1c964f3e47671568cec3b5446dd78c36cc6
 translatedAt: 2026-10-26
 ---
 

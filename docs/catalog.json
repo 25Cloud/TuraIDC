@@ -178,6 +178,12 @@
       "review_by": "2026-12-13"
     },
     {
+      "path": "guide/deploy/generic-more.md",
+      "status": "current",
+      "summary": "进阶运维配置：前端站点 CSP、点击劫持防护与 Nginx add_header 继承陷阱。",
+      "review_by": "2026-12-13"
+    },
+    {
       "path": "guide/deploy/generic.md",
       "status": "current",
       "summary": "从零部署到生产环境的通用部署指南（环境要求、后端、前端、进程守护）。",
@@ -512,6 +518,12 @@
       "status": "active",
       "summary": "工单上游转发事件日志、管理端状态展示与自动转发未触发原因排查。",
       "review_by": "2026-12-13"
+    },
+    {
+      "path": "internal/execution-plans/active/translated-code-comments-and-code-group-labels-2026-11-28.md",
+      "status": "active",
+      "summary": "英文译文允许翻译代码注释与 code-group 标签，代码指令本体仍逐字保留的执行计划。",
+      "review_by": "2026-12-28"
     },
     {
       "path": "internal/execution-plans/active/zjmf-upstream-integration-2026-09-15.md",

@@ -52,7 +52,7 @@ cd /opt/turaidc/deploy/docker
 
 该脚本在 mysql 容器内执行 `mysqldump`（复用容器环境的 root 口令，宿主机不存口令），用 `pipefail` 保证 dump 失败不会产生截断文件，并用 `gzip -t` 校验完整性：**校验失败会保留文件并退出**，且不清理旧备份。文件落在 `deploy/docker/backups/turaidc-<时间戳>.sql.gz`。宿主机 crontab：
 
-```cron
+```txt
 0 3 * * * cd /opt/turaidc/deploy/docker && ./backup.sh >> /var/log/turaidc-backup.log 2>&1
 ```
 

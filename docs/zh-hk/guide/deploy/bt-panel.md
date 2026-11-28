@@ -1,104 +1,69 @@
 ---
 source: guide/deploy/bt-panel.md
-sourceHash: 70479deb5dddee1c407ef8f96bb3e3a2c8d1b315b8b61232815cbe06d2d00c72
+sourceHash: 552b402a615d9bce0d206bbb074a2468d6bff9cd0a0aa4eda97c3523862fcce5
 generated: zh-hk
 ---
 
 <!-- 本檔案由 docs-i18n.mjs trad zh-hk 從 docs/guide/deploy/bt-panel.md 產生，請勿手動編輯。 -->
-# 寶塔部署項目指南
+# 寶塔部署
 
 面向全新伺服器的完整部署流程。已有生產環境運維請直接看 [部署與調度指南.md](scheduling.md)。
 
-> 🧭 **從智簡魔方財務系統遷移**：若你正在使用智簡魔方財務（ZJMF）且要切換到 TuraIDC，請先閲讀 [從智簡魔方財務系統遷移](../migrate/zjmf-finance.md)，按 10 步流程完成數據遷移與上游對接後再接入本指南的站點配置。
+> [!WARNING] 🧭 從智簡魔方財務系統遷移
+> 若您 **正在使用智簡魔方/財務** ，請先閲讀 [**從智簡魔方財務遷移**](../migrate/zjmf-finance.md)，完成數據遷移與上游對接後再接入本指南的站點配置。
 
----
+## 1. 前置環境
 
-## 1. 前置环境
+### 1.1 寶塔面板安裝
 
-### 1.1 宝塔面板安装
+若未安裝寶塔面板，請參考[寶塔 官方文檔](https://bt.cn)。
 
-宝塔面板需已安装。未安装参考官方文档，推荐 Linux 系统（CentOS 7+ / Ubuntu 20.04+ / Debian 10+）。
+登錄寶塔面板後，進入 **軟件商店** 安裝以下運行環境：
 
-登录宝塔面板后，进入**软件商店**安装以下运行环境：
+| 軟件  | 版本要求| 説明      |
+| ----------- | ------------------ | ------------------------------------------- |
+| Nginx  | 1.20+   | Web 伺服器    |
+| PHP  | 8.3+   | 安裝嚮導環境檢測硬性要求 PHP >= 8.3。  |
+| MySQL | 8.0（最低 5.7.8） | 5.7 需在 my.cnf 設 `explicit_defaults_for_timestamp=ON`（詳見 [deployment.md](generic.md)） |
+| Redis | 7.0+ | 快取 |
+| Node.js 版本管理器 | - | 管理 Node.js 版本    |
 
-| 软件               | 版本要求              | 说明                                                                                                                                      |
-| ------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Nginx              | 1.20+                 | Web 服务器                                                                                                                                |
-| PHP                | 8.3+                  | 安装向导环境检测硬性要求 PHP >= 8.3，装 8.2 会在检测环节被拦下                                                                            |
-| MySQL              | 8.0（最低兼容 5.7.8） | 数据库；5.7 需在 my.cnf 设 `explicit_defaults_for_timestamp=ON`（避免隐式 ON UPDATE CURRENT_TIMESTAMP，详见 [deployment.md](generic.md)） |
-| Redis              | 7.0+                  | 缓存                                                                                                                                      |
-| phpMyAdmin         | —                     | 数据库管理（可选）                                                                                                                        |
-| Node.js 版本管理器 | —                     | 管理 Node.js 版本                                                                                                                         |
+### 1.2 PHP 關鍵配置
 
-### 1.2 PHP 关键配置
-
-**安装 PHP 扩展**（PHP → 安装扩展）：
+**安裝 PHP 擴展**（PHP → 安裝擴展）：
 
 - `fileinfo`
 - `redis`
 - `opcache`
 - `pdo_mysql`
 
-**取消禁用函数**（PHP → 禁用函数 → 删除以下函数）：
+**取消禁用函數**（PHP → 禁用函數 → 刪除以下函數）：
 
 - `putenv`
 - `proc_open`
 - `symlink`
 
-改完重启 PHP 后执行 `php artisan app:doctor` 复核，必需扩展与禁用函数的真源是
-`backend/app/Support/EnvironmentRequirements.php`，本清单只是它在该环境下的手工预配。
-
-**PHP CLI 版本**：确保宝塔命令行使用的 PHP 与站点一致（宝塔 → 网站 → PHP 命令行版本）。
+重啟 PHP 並執行如下命令複核：
+```bash
+php artisan app:doctor
+``` 
+PHP 版本、擴展與禁用函數清單位於 `backend/app/Support/EnvironmentRequirements.php`。
+本文檔不重複維護該清單。
 
 ### 1.3 Node.js 配置
 
-在 Node.js 版本管理器中安装 **Node.js 20.19+**（项目 package.json 约束的最低版本）。
+在 Node.js 版本管理器中安裝 **Node.js 20.19+**（項目 package.json 的最低版本）。
 
-### 1.4 DNS、网络与账户
+### 1.4 DNS、網絡與賬戶
 
-- 先为 `api`、`www`、`console`、`admin` 四个域名添加 DNS 记录，并确认都解析到同一台服务器。
-- 防火墙只对公网开放 `80` 和 `443`；MySQL、Redis 和 VNC Relay 的 `8100` 仅监听内网或 `127.0.0.1`，不要对公网放行。
-- HTTPS 部署前先在宝塔申请并绑定四个站点的证书。四个公开地址必须统一为 HTTP 或 HTTPS；生产环境应使用 HTTPS。
-- 记录宝塔站点运行用户（通常为 `www`）。后续仅授予该用户 `backend/storage` 与 `backend/bootstrap/cache` 的写权限。
+- 為 `api`、`www`、`console`、`admin` 四個域名添加 DNS 記錄。
+- 防火牆開放 `80`/`443`；內部服務應僅監聽內網。
+- 申請並綁定證書。地址須統一 HTTP 或 HTTPS；生產環境建議使用 HTTPS。
+- 記錄寶塔站點運行用戶，僅授予其 `backend/storage` 與 `backend/bootstrap/cache` 的寫權限。
 
----
+## 2. 創建寶塔站點
 
-## 2. 項目部署概覽
-
-生產拓撲如下：
-
-```
-宝塔 Nginx
-  ├── 站点1: 官网/用户入口 -> frontend-user-v3-www/dist （静态；公开 SEO 路径转发到 API 站点 PHP 动态渲染）
-  ├── 站点2: 用户控制台   -> frontend-user-v4-console/dist（静态）
-  ├── 站点3: 管理端       -> frontend-admin-v3/dist      （静态）
-  └── 站点4: 后端 API     -> backend/public              （PHP-FPM）
-                              ├── MySQL 8
-                              ├── Redis
-                              └── 宝塔计划任务（每分钟 php artisan schedule:run）
-```
-
-**關鍵理解**：
-
-- 後端只通過 PHP-FPM 運行，不使用 `php artisan serve`
-- 沒有常駐 Queue Worker，隊列消費併入 `schedule:run`（每分鐘）
-- 四個站點獨立部署，可分配不同的域名/端口
-- **官網 SEO**：官網公開頁面（首頁、產品、落地頁、公告/幫助及其詳情）在官網站點偽靜態中轉發到 API 站點，由 Laravel 讀數據庫動態渲染完整 HTML（站名/Logo/meta/正文）；sitemap.xml / robots.txt 由 Laravel 動態生成
-
-數據庫發佈有兩條互斥路徑：
-
-| 場景                 | 執行入口                        | 説明                                                                                |
-| -------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
-| 空數據庫首次部署     | `python3 scripts/install_db.py` | 導入 `database/schema/mysql-schema.sql`、執行增量遷移、寫入默認配置並初始化管理員。 |
-| 已有生產庫發佈新版本 | `php artisan migrate --force`   | 只執行尚未記錄的增量遷移；部署前先完成數據庫備份。                                  |
-
-首次部署不要先手動執行 `php artisan migrate --force`，也不要對生產庫使用 `install_db.py --reset`。
-
----
-
-## 3. 創建寶塔站點
-
-### 3.1 創建後端 API 站點
+### 2.1 創建後端 API 站點
 
 寶塔 → 網站 → 添加站點：
 
@@ -106,13 +71,12 @@ generated: zh-hk
 | -------- | ------------------------------------------------------------------------- |
 | 域名     | `api.你的域名.com`                                                        |
 | 根目錄   | `你的项目路径/backend/public`                                             |
-| PHP 版本 | PHP 8.3（須 ≥ 8.3.36，含 CVE-2026-109618 / CVE-2026-109619 修復的補丁版） |
+| PHP 版本 | PHP 8.3（建議 ≥ 8.3.36）                                                  |
 | 數據庫   | 新建（後續導入）                                                          |
 
-### 3.2 創建前端站點
+### 2.2 創建前端站點
 
-創建三個前端站點。**網站目錄填前端應用目錄，不要直接填 `dist`**（原因見 §6.1 的説明：
-寶塔會在網站目錄生成不可刪除的 `.user.ini`，落在 `dist` 裡會導致前端構建必然失敗）：
+創建前端站點。**網站目錄填前端應用目錄**：
 
 | 站點          | 域名                   | 網站目錄                            | 運行目錄 |
 | ------------- | ---------------------- | ----------------------------------- | -------- |
@@ -120,13 +84,14 @@ generated: zh-hk
 | 用戶控制台    | `console.你的域名.com` | `项目路径/frontend-user-v4-console` | `/dist`  |
 | 管理端        | `admin.你的域名.com`   | `项目路径/frontend-admin-v3`        | `/dist`  |
 
----
+> [!CAUTION] 警告
+> **站點根目錄禁止指向 `dist/`。** 「防跨站攻擊」會在根目錄生成 `.user.ini` 影響構建
+> 
+> 正確做法：「網站目錄」填應用目錄（如 `项目路径/frontend-admin-v3`），「運行目錄」填 `/dist`。
 
-## 4. 寶塔站點與偽靜態配置
+## 3. 寶塔站點與偽靜態配置
 
-四個站點均使用寶塔創建時生成的默認 Nginx 配置。不要在“配置文件”中替換或粘貼完整 `server {}`，以免覆蓋寶塔生成的 SSL、PHP-FPM 和日誌設置。
-
-在寶塔面板完成以下設置後，只編輯每個站點的“設置 → 偽靜態”：
+在寶塔面板完成下列設置後，編輯每個站點的“設置 → 偽靜態”：
 
 | 站點       | 網站目錄                   | 運行目錄 | 寶塔面板設置             |
 | ---------- | -------------------------- | -------- | ------------------------ |
@@ -135,14 +100,23 @@ generated: zh-hk
 | 管理端     | `frontend-admin-v3`        | `/dist`  | 靜態站點，申請 SSL。     |
 | API        | `backend/public`           | 留空     | 選擇 PHP 8.3，申請 SSL。 |
 
-HTTPS 跳轉和證書通過寶塔“SSL”頁面配置；純 HTTP 環境不啟用強制 HTTPS，並將 `SESSION_SECURE_COOKIE=false`。四個公開地址必須使用相同協議。
+> [!CAUTION] 警告
+> 不要在“配置文件”中替換或粘貼完整的 `server {}`，以免覆蓋寶塔生成的設置。
 
-### 4.1 後端 API 站點偽靜態
+證書通過寶塔“SSL”頁面配置；純 HTTP 環境不啟用強制 HTTPS，並將 `SESSION_SECURE_COOKIE=false`。
 
-在 API 站點的“偽靜態”完整填入：
+四個公開地址必須使用相同協議。
 
-```nginx
+### 3.1 站點偽靜態
+
+該項目所需的偽靜態配置如下：
+
+::: code-group
+
+```nginx [后端API]
 # VNC WebSocket 仅由 API 站点转发到内部 Relay。
+# 项目未启用 VNC 远程控制时，可以删除该 `location` 块。
+
 location ^~ /ws/vnc {
     proxy_http_version 1.1;
     proxy_set_header Host              $host;
@@ -162,23 +136,13 @@ location / {
 }
 ```
 
-項目未啟用 VNC 遠程控制時，可以刪除 `/ws/vnc` 的整個 `location` 塊，保留 Laravel 回退規則。寶塔默認 PHP 處理塊保持不變。
-
-> 注：API 請求路徑是 PHP-FPM 直連，Laravel 以 `REMOTE_ADDR` 為準，不受上方 `X-Forwarded-*` 影響（這些頭只發給 VNC Relay）。若改為宿主機 Nginx/1Panel 反向代理 API 端口，必須遵守[受信代理與來源 IP 契約](scheduling.md)：單層受信代理把 `X-Forwarded-For` 重置為 `$remote_addr`，不要原樣透傳客戶端偽造的頭。
-
-### 4.2 三個前端站點偽靜態
-
-用戶控制台和管理端是純 Vue History 路由站點，在“偽靜態”中填入：
-
-```nginx
+```nginx [控制台/首页/后台]
 location / {
     try_files $uri $uri/ /index.html;
 }
 ```
 
-**官網**除上述回退外，還需把公開 SEO 路徑轉發到 API 站點（Laravel 讀數據庫動態渲染完整 HTML），完整偽靜態為：
-
-```nginx
+```nginx [首页 SEO 附加]
 # SEO 动态渲染：公开路径转发到 API 站点（Laravel 读库渲染 title/meta/正文，
 # 站名与 Logo 实时取自数据库）。将 api.你的域名.com 换成实际 API 域名。
 location = / {
@@ -240,32 +204,38 @@ location / {
     try_files $uri $uri/ /index.html;
 }
 ```
+:::
 
-> 內部轉發走 `127.0.0.1:80`（HTTP）。若 API 站點在寶塔“SSL”中開啟了“強制 HTTPS”，80 端口會 301 跳轉並攔截內部轉發，需在 API 站點 Nginx 配置中對本機來源放行（`location = /` 等規則加 `if ($remote_addr != 127.0.0.1) { return 301 ...; }` 判斷），或將上述 `proxy_pass` 改為 `https://api.你的域名.com/...`（寶塔已配證書，同機迴環可正常握手）。後端已信任迴環/私有網段代理（`bootstrap/app.php` 的 `trustProxies`），`X-Forwarded-Proto` 可正確傳遞 https。
+> [!TIP] 提示
+> API 請求路徑是 PHP-FPM 直連，Laravel 以 `REMOTE_ADDR` 為準，不受 `X-Forwarded-*` 影響。
+> 
+> 若改為宿主機反向代理，須遵守 [受信代理與來源 IP 契約](scheduling.md#_3-4-受信代理與來源-ip-契約) ：將 `X-Forwarded-For` 重置為 `$remote_addr`。
 
-不要在三個前端站點添加 `/api`、`/uploads`、`/media` 或 `/ws/vnc` 的代理。瀏覽器直接訪問 API 域名；`/vnc/vnc.html` 是控制台的靜態構建產物，會由該規則直接命中。
+> [!WARNING] 注意
+> 內部轉發地址為 `127.0.0.1:80`（HTTP）。API 站點“強制 HTTPS”可能會攔截80端口內部轉發。
+> 
+> 需在 API 站點 Nginx 配置中對本機放行（`location = /` 等加 `if ($remote_addr != 127.0.0.1) { return 301 ...; }` 判斷）
+> 
+> 或將上述 `proxy_pass` 改為 `https://api.你的域名.com/...`。
+> 
+> 受信迴環/私有網段代理（`bootstrap/app.php` 的 `trustProxies`），`X-Forwarded-Proto` 可正常使用
 
-### 4.3 非偽靜態項
+> [!CAUTION] 禁止
+**禁止** 在前端站點添加 `/api`、`/uploads`、`/media` 或 `/ws/vnc` 的代理。瀏覽器直接訪問 API 域名；`/vnc/vnc.html` 是控制台的靜態構建產物，會由該規則直接命中。
 
-- SSL 證書、強制 HTTPS 和站點根目錄：寶塔“網站”頁面設置。
-- API 的 PHP 版本與 PHP-FPM：寶塔站點的 PHP 設置。
-- 上傳大小：在寶塔 PHP 設置中同時調整 `upload_max_filesize` 和 `post_max_size`；站點級 Nginx 上傳限制僅在實際遇到 413 時通過面板提供的對應設置調整。
-- 保存偽靜態後使用寶塔的 Nginx 配置檢查與重載功能；無需手工編輯 Nginx 配置文件。
+### 3.2 非偽靜態項
 
----
+- 上傳大小：在寶塔 PHP 設置中同時調整 `upload_max_filesize` 和 `post_max_size`；站點級 Nginx 上傳限制僅在 413 時通過面板提供的設置調整。
 
-## 5. 後端部署
+## 4. 後端部署
 
-### 5.1 上傳代碼
-
-將項目代碼上傳至伺服器，例如 `/www/wwwroot/turaidc`。
-
+### 4.1 上傳代碼
 推薦方式：
 
-- **Git 克隆**：寶塔 → 軟件商店 → Git 插件，或手動 `git clone`
+- **Git 克隆**：寶塔 → 軟件商店 → Git 插件，或命令行 `git clone`
 - **寶塔文件上傳**：壓縮包上傳後解壓
 
-### 5.2 配置 .env
+### 4.2 配置 .env
 
 ```bash
 cd /www/wwwroot/你的项目/backend
@@ -274,37 +244,49 @@ cp .env.example .env
 
 編輯 `.env`，修改以下必填項：
 
-```ini
+::: code-group
+
+```ini [应用配置]
 APP_NAME="图拉云"
 APP_ENV=production
 APP_DEBUG=false
 APP_KEY=                            # 首次初始化脚本会在为空时生成
-APP_URL=https://api.你的域名.com
-FRONTEND_URL=https://www.你的域名.com
-CLIENT_CONSOLE_URL=https://console.你的域名.com
-ADMIN_URL=https://admin.你的域名.com
+INSTALL_ADMIN_PASSWORD=请设置至少12位强密码
+```
+
+
+```ini [地址配置]
+APP_URL=https://api.example.com
+FRONTEND_URL=https://www.example.com
+CLIENT_CONSOLE_URL=https://console.example.com
+ADMIN_URL=https://admin.example.com
 CLIENT_SESSION_COOKIE_DOMAIN=.你的域名.com
 SESSION_SECURE_COOKIE=true
-INSTALL_ADMIN_PASSWORD=请设置至少12位强密码
+```
 
+```ini [数据库配置]
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=你的数据库名
 DB_USERNAME=你的数据库用户
 DB_PASSWORD=你的数据库密码
-
-CACHE_STORE=redis
-QUEUE_CONNECTION=database
-SESSION_DRIVER=file
-
-REDIS_HOST=127.0.0.1
-REDIS_PASSWORD=你的Redis密码
 ```
 
-`INSTALL_ADMIN_PASSWORD` 是首次初始化默認管理員所需的臨時配置；生產環境不能為空、不能使用默認值且長度至少為 12 位。請通過受控渠道保存它，不要提交 `.env` 或把實際密碼寫入計劃任務、Git 或本文檔。
+```ini [Redis配置]
+CACHE_STORE=redis
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_PASSWORD=
+```
+:::
 
-官網 SEO 動態渲染的選填配置（源碼部署建議顯式填寫，默認值見 `config/idc.php → idc.seo`）：
+> [!WARNING] 注意
+> `INSTALL_ADMIN_PASSWORD` 是初始化管理員的臨時配置；生產環境不能為空 / 不可默認且至少 12 位。
+> 
+> 請通過受控渠道保存它，不要提交 `.env` 或把實際密碼寫入計劃任務、Git 或本文檔。
+
+官網 SEO 的選填配置（默認值見 `config/idc.php → idc.seo`）：
 
 ```ini
 # 官网公开地址，用于 canonical / sitemap / JSON-LD；默认取 APP_URL
@@ -315,49 +297,43 @@ SEO_FRONTEND_SHELL_URL=file:///www/wwwroot/你的项目/frontend-user-v3-www/dis
 SEO_SHELL_CACHE_TTL=600
 SEO_CACHE_TTL=300
 ```
+> [!WARNING] 警告
+> `file://` 可直接訪問文件，但其路徑必須與官網站點根目錄一致；使用 HTTP （如 `http://127.0.0.1/index.html`）亦可，但需確認其返回**原始 index.html**。
+> 
+> 前端重新構建後，最遲在 `SEO_SHELL_CACHE_TTL` 秒後新產物生效。
 
-> `file://` 為直接讀文件方式，路徑必須與官網站點根目錄（`frontend-user-v3-www/dist`）一致；用 HTTP 方式（如 `http://127.0.0.1:端口/index.html`）亦可，但需保證該端口返回的是**原始 index.html**（而非被強制 HTTPS 跳轉或回退改寫的內容）。前端重新構建後，最遲在 `SEO_SHELL_CACHE_TTL` 秒後新產物生效。
-
-根目錄統一構建前端時，會從 `backend/.env` 注入 `APP_URL`、`FRONTEND_URL`、`CLIENT_CONSOLE_URL`、`ADMIN_URL`，並覆蓋各前端目錄的同名默認值。因此應先完成上面的四個公開地址配置，再構建前端。
-
-### 5.3 安裝後端依賴
+### 4.3 安裝後端依賴
 
 ```bash
 cd /www/wwwroot/你的项目/backend
-
-# 安装依赖（生产环境跳过 dev）
+# 安装依赖
 composer install --no-dev --optimize-autoloader
 ```
 
-### 5.4 初始化空數據庫
+### 4.4 初始化數據庫
 
-僅對尚未承載業務數據的空數據庫執行。腳本會在缺少時生成 `APP_KEY`，然後導入 schema baseline、執行增量遷移、初始化默認配置和管理員：
+對**無業務數據**的空數據庫，腳本會在缺少時生成 `APP_KEY`，並導入 schema baseline、執行增量遷移、初始化默認配置和管理員：
 
 ```bash
 cd /www/wwwroot/你的项目/backend
 python3 scripts/install_db.py
 ```
 
-不要額外執行 `php artisan key:generate` 或首次 `php artisan migrate --force`；上述腳本已按正確順序完成這些步驟。腳本使用的數據庫賬戶需要有創建目標庫、導入表結構和執行遷移的權限。
+> [!CAUTION] 注意
+> **禁止**額外執行 `php artisan key:generate` 或首次 `php artisan migrate --force`；上述腳本已完成該步驟。腳本使用的數據庫賬戶需要有創建目標庫、導入表結構和執行遷移的權限。
 
-### 5.5 發佈到已有數據庫
+---
 
-對已有生產數據庫，先完成可恢復的備份，再執行：
+對**已有生產數據庫**，先完成備份，再執行：
 
 ```bash
 cd /www/wwwroot/你的项目/backend
-
-# 仅执行未记录的增量迁移
-php artisan migrate --force
-
-# 清缓存并生成生产缓存
-php artisan optimize:clear
+php artisan migrate --force # 仅执行增量迁移
+php artisan optimize:clear # 清缓存并生成生产缓存
 php artisan config:cache && php artisan route:cache
 ```
 
-不要在生產庫上使用 `migrate:fresh`、`migrate:reset` 或 `install_db.py --reset`。
-
-### 5.6 設置文件權限
+### 4.5 設置文件權限
 
 ```bash
 cd /www/wwwroot/你的项目/backend
@@ -367,50 +343,23 @@ sudo chmod -R 775 storage bootstrap/cache
 sudo chmod -R 775 public/uploads public/media
 ```
 
-### 5.7 重啟 PHP
+### 4.6 重啟 PHP
 
 寶塔面板 → 軟件商店 → PHP → 重啟，使生產快取生效。
 
----
-
-## 6. 前端部署
-
-### 6.1 構建前端
-
+## 5. 構建前端
 確保 Node.js 版本滿足要求後，在項目根目錄只安裝一次 workspace 依賴並統一構建：
 
 ```bash
 cd /www/wwwroot/你的项目
-
-# 先校验 backend/.env 中注入的四个公开地址和协议是否一致，不生成文件。
-# 注意不要写成 `-- --dry-run`：pnpm 9+ 会把 `--` 原样透传给脚本，
-# build_frontends.mjs 会抛「不支持的参数：--」。
 pnpm run build:frontends --dry-run
-
-# --shamefully-hoist：本项目依赖根 hoist 布局（如 element-plus），避免 monorepo 依赖布局不一致导致构建失败；
-# --config.verify-deps-before-run=false：跳过 pnpm 10+ 默认的依赖预校验，适用于宝塔等先 install 再构建的部署流程。
-# CI=true：无 TTY 的部署环境下，pnpm 11 清理 node_modules 前会等待交互确认并直接中止
-#（ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY），设置后自动放行。
 CI=true pnpm install --frozen-lockfile --shamefully-hoist --config.verify-deps-before-run=false
 pnpm run build:frontends
-# 产物仍分别位于三个前端目录的 dist/，不会写入 backend/public。
 ```
-
-> **寶塔站點根目錄不要直接指向 `dist/`。** 寶塔的「防跨站攻擊」會在站點根目錄生成 `.user.ini`
-> 並加上 `chattr +i` 不可修改屬性；若根目錄就是 `dist/`，Vite 構建清空產物目錄時會撞上這個
-> 刪不掉的文件，報 `ENOTDIR: not a directory, scandir '.../dist/.user.ini'` 導致構建必然失敗。
-> 正確做法與 API 站點一致：「網站目錄」填應用目錄（如 `项目路径/frontend-admin-v3`），
-> 「運行目錄」填 `/dist`，讓 `.user.ini` 落在 `dist` 之外。
-
+> [!TIP] 注意
 > 如使用獨立 CDN 域名部署靜態資源，在各項目 `.env` 中配置 `VITE_ADMIN_ASSET_BASE_URL` / `VITE_CONSOLE_ASSET_BASE_URL` / `VITE_WWW_ASSET_BASE_URL`。默認以根路徑 `/` 發佈。
 
-### 6.2 驗證站點
-
-構建完成後，在瀏覽器中分別訪問四個站點域名，確認頁面正常加載，API 請求正常。
-
----
-
-## 7. 計劃任務配置
+## 6. 計劃任務配置
 
 寶塔面板 → 計劃任務 → 添加：
 
@@ -424,8 +373,6 @@ cd /www/wwwroot/你的项目/backend
 php artisan schedule:run >> /dev/null 2>&1
 ```
 
-> 這條計劃任務每分鐘驅動心跳派發（15 分鐘槽位去重）、`queue:drain` 後台隊列消費（按 `provision`、業務組 `referral,notification,coupon,default`、定時組 `automation` 三個隊列組分別建 Worker）與存活探針。不要額外配置覆蓋同一隊列的 `queue:work`，避免重複消費。
-
 同時在寶塔進程守護中常駐：
 
 ```bash
@@ -435,13 +382,11 @@ php artisan vnc:relay
 
 確認 `127.0.0.1:8100` 監聽後再部署新代碼；Relay 由守護進程自動重啟，`vnc:ensure-relay` 僅用於手工健康檢查。
 
-計劃任務中的 `php` 必須是與 API 站點相同的 PHP 8.3 CLI。若寶塔默認 CLI 版本不一致，將命令中的 `php` 替換為實際路徑，例如 `/www/server/php/83/bin/php`。
+計劃任務中的 `php` 必須與 API 站點相同。若寶塔默認 CLI 版本不一致，請將命令中的 `php` 替換為實際路徑。
 
----
+## 7. 導入舊庫（僅數據遷移）
 
-## 8. 導入舊庫（僅數據遷移）
-
-全新空庫已由第 5 節的 `install_db.py` 完成初始化。以下步驟只用於有專項遷移方案的舊庫數據導入，執行前必須核對目標庫並建立獨立備份：
+以下步驟只用於有專項遷移方案的舊庫數據導入，執行前必須核對目標庫並建立獨立備份：
 
 ```bash
 cd /www/wwwroot/你的项目/backend
@@ -450,88 +395,8 @@ python3 scripts/migrate_legacy_dump.py --dump "你的dump文件.sql" --dry-run
 python3 scripts/migrate_legacy_dump.py --dump "你的dump文件.sql"
 ```
 
-> 執行前務必確認目標庫、備份和 `.env`。遷移腳本會修改數據，建議先備份。
-
----
-
-## 9. 常見問題
-
-### 9.1 502 Bad Gateway
-
-通常原因是 PHP-FPM 未運行或 API 站點未選中可用的 PHP 版本：
-
-- 檢查 PHP 是否啟動（寶塔 → 軟件商店 → PHP → 狀態）
-- 在 API 站點的“PHP 版本”中重新選擇 PHP 8.3，然後重啟對應 PHP 服務
-- 不要手工修改寶塔生成的 `fastcgi_pass` socket 配置
-
-### 9.2 頁面刷新 404
-
-前端 SPA 站點未配置 Vue Router History 模式的回退規則。在對應站點的 Nginx 配置中確保包含：
-
-```nginx
-location / {
-    try_files $uri $uri/ /index.html;
-}
-```
-
-### 9.3 Composer 報 `putenv()` 等函數未定義
-
-寶塔 PHP 的禁用函數列表阻止了某些函數。進入寶塔 → 軟件商店 → PHP → 禁用函數，刪除 `putenv`、`proc_open`、`symlink`，然後重啟 PHP。
-
-### 9.4 上傳文件過大
-
-在寶塔“PHP → 配置修改”中同時增大 `upload_max_filesize` 和 `post_max_size`，並重啟 PHP。若仍返回 HTTP 413，在寶塔站點設置中調整上傳限制；不要為了這一項替換完整 Nginx 配置。
-
-### 9.5 定時任務未執行
-
-- 檢查寶塔計劃任務日誌是否正常
-- 執行 `php artisan schedule:run` 手動測試
-- 確認 `.env` 中 `QUEUE_CONNECTION=database`、`TURAIDC_BUSINESS_QUEUES` 和 `TURAIDC_SCHEDULE_QUEUE` 配置正確，且 `127.0.0.1:8100` 有獨立 Relay 進程監聽
-
-### 9.6 路由或配置更新不生效
-
-上線後依次執行：
-
-```bash
-cd /www/wwwroot/你的项目/backend
-php artisan route:clear && php artisan config:clear && php artisan cache:clear
-php artisan route:cache && php artisan config:cache
-```
-
-然後重啟 PHP-FPM（寶塔 → PHP → 重啟）。
-
----
-
-## 10. 運維參考
-
-以下日常運維操作的詳細説明在 [部署與調度指南.md](scheduling.md)：
-
-- 查看調度運行情況
-- 手動觸發一次調度 / 隊列消費
-- 清理失敗隊列
-- 回滾策略
-- 監控與告警建議
-
----
-
-## 11. 檢查清單
-
-部署完成後逐項確認：
-
-- [ ] 四個站點均可通過 HTTPS 訪問
-- [ ] 後端 API 返回正常 JSON（訪問 `https://api.你的域名.com/api/health`）
-- [ ] 就緒檢查返回 HTTP 200（訪問 `https://api.你的域名.com/api/ready`；該檢查會驗證數據庫、快取、存儲和調度狀態）
-- [ ] 前端頁面刷新不 404
-- [ ] 管理端可使用首次初始化時單獨設置的管理員賬號登錄
-- [ ] 寶塔計劃任務已添加且正常執行
-- [ ] PHP `APP_DEBUG=false`
-- [ ] `.env` 中密碼均為強密碼
-- [ ] Redis 可連接（`redis-cli ping` 返回 PONG）
-- [ ] `storage`、`bootstrap/cache` 權限為 `www:www` 且可寫
-- [ ] 數據庫遷移已執行無報錯
-
 ## 關聯文檔
 
-- [部署指南](generic.md)：通用部署步驟。
+- [通用部署](generic.md)：通用部署步驟。
 - [四端 Nginx 偽靜態配置](../maintain/nginx-rules.md)：站點偽靜態規則。
 - [部署與調度指南](scheduling.md)：調度與隊列配置。

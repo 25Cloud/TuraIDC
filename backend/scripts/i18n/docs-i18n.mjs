@@ -19,6 +19,7 @@ import path from "node:path";
 import OpenCC from "opencc-js";
 
 import {
+  areFencesEquivalent,
   countHan,
   countProseHan,
   docsRelative,
@@ -32,6 +33,8 @@ import {
   localeTargetPath,
   LOCALE_DIRS,
   maskNonProse,
+  mergeFenceFromSource,
+  normalizeLinkForComparison,
   parseFrontMatter,
   repoRoot,
   rewriteMarkdownLinks,
@@ -95,6 +98,9 @@ function makeConverter(locale) {
 /**
  * 代码块、行内代码、链接目标、HTML 标签、裸 URL 都不能被 OpenCC 碰。
  * 用私用区占位符搬进搬出，既避免误转，也不改变正文边界。
+ *
+ * 站内相对链接的锚点例外：它由中文标题生成，必须随标题一起转繁体，否则译文页
+ * 的锚点是简体、对不上译文标题（死链）。所以只遮蔽 `#` 之前的文件路径部分。
  */
 function convertMarkdownBody(body, convert) {
   const slots = [];
@@ -108,7 +114,10 @@ function convertMarkdownBody(body, convert) {
     .replace(/```[\s\S]*?(?:```|$)/g, (match) => stash(match))
     .replace(/`[^`\r\n]*`/g, (match) => stash(match))
     // 只遮蔽链接目标，链接文字仍要转换（整条链接一起遮蔽会让表格里的链接文案留简体）
-    .replace(/\]\([^\r\n)]*\)/g, (match) => stash(match))
+    .replace(/\]\(([^#\r\n)]*)(#[^\r\n)]*)?\)/g, (whole, target, anchor) => {
+      if (!anchor) return stash(whole);
+      return `](${stash(target)}${anchor})`;
+    })
     .replace(/<[^>\r\n]+>/g, (match) => stash(match))
     .replace(/https?:\/\/[^\s)>]+/g, (match) => stash(match));
 
@@ -345,11 +354,10 @@ function verify(locale) {
       );
     } else {
       for (const [index, fence] of sourceFences.entries()) {
-        if (fence.body.trim() !== targetFences[index].body.trim()) {
-          problems.push(`代码块内容被改动: ${relativePath} #${index + 1}`);
-        }
-        if (fence.header !== targetFences[index].header) {
-          problems.push(`代码块语言标记被改动: ${relativePath} #${index + 1}`);
+        if (!areFencesEquivalent(fence, targetFences[index])) {
+          problems.push(
+            `代码块代码指令被改动: ${relativePath} #${index + 1}（注释与 code-group 标签允许翻译）`,
+          );
         }
       }
     }
@@ -364,14 +372,19 @@ function verify(locale) {
 
     if (locale === "en") {
       const expectedLinks = extractLinkDestinations(sourceBody).map(
-        (destination) => expectedLocaleDestination(destination, relativePath),
+        (destination) =>
+          normalizeLinkForComparison(
+            expectedLocaleDestination(destination, relativePath),
+          ),
       );
       const actualLinks = extractLinkDestinations(body);
       const counts = new Map();
       for (const link of expectedLinks)
         counts.set(link, (counts.get(link) ?? 0) + 1);
-      for (const link of actualLinks)
-        counts.set(link, (counts.get(link) ?? 0) - 1);
+      for (const link of actualLinks) {
+        const normalized = normalizeLinkForComparison(link);
+        counts.set(normalized, (counts.get(normalized) ?? 0) - 1);
+      }
       const drifted = [...counts.entries()].filter(([, count]) => count !== 0);
       if (drifted.length > 0) {
         problems.push(
@@ -401,10 +414,10 @@ function verify(locale) {
 }
 
 /**
- * 用中文源的代码块覆盖译文页面里的同名代码块。
+ * 用中文源的代码指令回填译文页面里的同名代码块。
  *
- * 译文里的代码必须逐字一致；人工/AI 翻译偶尔会顺手改注释或误伤 `[Foo]:` 这类行，
- * 这里做一次确定性回填，比事后逐页人工核对可靠。
+ * 注释行与 code-group 标签属于展示文案，保留译文现有内容；命令本体、参数、路径与
+ * 配置键仍以中文源为准，避免人工/AI 翻译顺手改坏可复制的命令。
  */
 function syncCode(locale, onlyPath) {
   let fixed = 0;
@@ -434,7 +447,10 @@ function syncCode(locale, onlyPath) {
         marker = fenceMatch[1][0];
         fenceIndex += 1;
         output.push(line);
-        const body = sourceFences[fenceIndex].body;
+        const body = mergeFenceFromSource(
+          sourceFences[fenceIndex],
+          targetFences[fenceIndex],
+        ).body;
         if (body) output.push(...body.split("\n"));
         continue;
       }

@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-10-16
+updated: 2026-11-28
 owner: ops
 ---
 
@@ -75,7 +75,7 @@ php artisan queue:monitor provision,referral,notification,coupon,default,automat
 
 1. **计划任务根本没配或没真正执行**。唯一需要的是每分钟一次：
 
-   ```cron
+   ```txt
    * * * * * cd /www/wwwroot/你的项目/backend && php artisan schedule:run >> /dev/null 2>&1
    ```
 
@@ -169,6 +169,76 @@ sudo chmod -R 775 storage bootstrap/cache public/uploads public/media && sudo ch
 ```
 
 **如何确认恢复**：`/api/ready` 的 `storage` 为 true；管理端上传一张图片或提交一次带附件的工单成功；`laravel.log` 不再出现 `failed to open stream: Permission denied`。
+
+## 9. 上传文件过大（HTTP 413）
+
+在宝塔「PHP → 配置修改」中同时增大 `upload_max_filesize` 和 `post_max_size`，并重启 PHP。若仍返回 HTTP 413，在宝塔站点设置中调整上传限制；不要为了这一项替换完整 Nginx 配置。
+
+**如何确认恢复**：重新上传此前被拒的文件成功，响应头不再是 413。
+
+## 10. 路由或配置更新不生效
+
+生产环境启用配置/路由缓存后，发布新代码必须按顺序重建缓存：
+
+```bash
+cd /www/wwwroot/你的项目/backend
+php artisan route:clear && php artisan config:clear && php artisan cache:clear
+php artisan route:cache && php artisan config:cache
+```
+
+然后重启 PHP-FPM（宝塔 → PHP → 重启）。
+
+**如何确认恢复**：新增路由可访问、配置项读到新值。
+
+## 11. 前端构建报 `ERR_SQLITE_ERROR`
+
+CI/沙箱环境下执行 `pnpm run build:frontends` 时，pnpm 11 可能自动触发依赖重装并失败（`ERR_SQLITE_ERROR: unable to open database file`）。`npm_config_verify_deps_before_run=false` 环境变量在 pnpm 11 不生效，改用 CLI 形式或包装器注入：
+
+```bash
+pnpm --config.verify_deps_before_run=false run build:frontends
+```
+
+嵌套 spawn 的子 pnpm 进程不继承该参数，需要通过 PATH 包装器统一注入。
+
+**如何确认恢复**：构建命令完成且三个前端目录各自产出 `dist/`，不再出现 `ERR_SQLITE_ERROR`。
+
+## 12. 容器首次启动后管理端登录不上
+
+确认空库首次启动完成了 `install_db.py`（`docker compose logs app` 中有 "执行 install_db.py" 且无报错）；管理员为 `cerbo` + `.env` 的 `INSTALL_ADMIN_PASSWORD`（仅首次生效，之后请立即在管理端改密）。
+
+## 13. 容器拉取镜像 401 / 拉不下来
+
+- CI 首次推送后 GHCR 包默认 private：去 Packages 页把 2 个 `turaidc-*` 包设为 public
+- 或服务器执行 `docker login ghcr.io` 用 PAT 登录
+- 国内拉取慢可切腾讯云/阿里云镜像仓库（见 [CI 自动打包推送](deploy/generic-more.md#ci-自动打包推送)）
+
+## 14. CI 构建失败
+
+- 检查仓库 Actions secrets 是否配齐四个公开地址（失败信息里会提示"必须是 HTTP(S) 根地址"或缺失）
+- 检查 `ghcr.io` 登录：首次构建需 GITHUB_TOKEN 具备 `packages: write`（workflow 已声明 permissions）
+
+## 15. 容器时区 / 时间不对
+
+app 容器 `TZ=Asia/Shanghai` 已在编排中设置；MySQL 通过 `--default-time-zone=+08:00` 设置；`.env` 中 `DB_TIMEZONE=+08:00`。
+
+## 16. 容器 VNC 控制台连不上
+
+- 检查 `/ws/vnc` 是否被反代丢弃了 Upgrade 头（见 [进阶操作 VNC Relay](deploy/generic-more.md#vnc-relay-进程驻守控制台远程桌面)）
+- 容器内 `docker compose exec app supervisorctl status` 确认 `vnc-relay` 为 RUNNING
+- 直连测试：`docker compose exec app sh -c 'curl -s http://127.0.0.1:8100 || true'`（Relay 对非 WebSocket 请求返回 400 属正常）
+
+## 17. Docker Desktop Windows 下 fpm 报 "Operation not permitted"
+
+Docker Desktop WSL2 后端的 overlayfs 存在已知 bug：php-fpm fork 的 worker 读镜像层文件时 `open()` 返回 EPERM。compose 已通过 `tmpfs: /var/www/backend` 规避——entrypoint 启动时把代码从镜像层 `/opt/backend-src` 拷贝到 tmpfs（内存文件系统），fpm 只读 tmpfs 文件。Linux 生产环境无此 bug，tmpfs 拷贝 <2s 可忽略。
+
+## 18. 容器迁移/初始化失败后重试
+
+数据未写入时（仍为空库）可重建数据库卷后重来：
+
+```bash
+docker compose down -v   # 注意：-v 会删除全部命名卷（含数据库数据），仅限全新环境
+docker compose up -d
+```
 
 ## 关联文档
 

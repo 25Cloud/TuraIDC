@@ -3,7 +3,7 @@ status: current
 updated: 2026-10-16
 owner: ops
 source: guide/maintain/backup.md
-sourceHash: ef00bed1b118b245a87b254046df61df3e752d0a0a70d36c405d08a8590c41f7
+sourceHash: b0380ce535f937fdbf7b59aa0a2d1c8cda4912a83ee1ce4fb3a8ee26c12b87b4
 translatedAt: 2026-10-26
 ---
 
@@ -55,7 +55,7 @@ cd /opt/turaidc/deploy/docker
 
 The script runs `mysqldump` inside the mysql container (reusing the root password of the container environment, so the host machine stores no password), uses `pipefail` to guarantee that a failed dump does not produce a truncated file, and verifies integrity with `gzip -t`: **a failed check keeps the file and exits**, and old backups are not cleaned up. Files land in `deploy/docker/backups/turaidc-<时间戳>.sql.gz`. Host crontab:
 
-```cron
+```txt
 0 3 * * * cd /opt/turaidc/deploy/docker && ./backup.sh >> /var/log/turaidc-backup.log 2>&1
 ```
 

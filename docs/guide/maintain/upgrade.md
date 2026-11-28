@@ -6,7 +6,7 @@ owner: ops
 
 # 版本升级
 
-本文面向负责生产服务器的站长与运维，说明把已运行的 TuraIDC 升级到新版本的完整操作：升级前检查、代码与依赖更新、迁移、前端重建、缓存与队列重载、验证与失败回滚。部署方式差异见[部署与调度指南](../deploy/scheduling.md)、[裸机源码部署指南](../deploy/bare-metal.md)与 [Docker / 1Panel 部署指南](../deploy/docker-1panel.md)。
+本文面向负责生产服务器的站长与运维，说明把已运行的 TuraIDC 升级到新版本的完整操作：升级前检查、代码与依赖更新、迁移、前端重建、缓存与队列重载、验证与失败回滚。部署方式差异见[部署与调度指南](../deploy/scheduling.md)、[裸机源码部署](../deploy/bare-metal.md)与 [Docker / 1Panel 部署指南](../deploy/docker-1panel.md)。
 
 ## 1. 升级前检查
 

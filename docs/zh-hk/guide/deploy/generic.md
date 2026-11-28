@@ -1,11 +1,11 @@
 ---
 source: guide/deploy/generic.md
-sourceHash: 74d49601b9b17904a44825fb18deb86660abf107a79c4a3ac68126a11cbf09f0
+sourceHash: 9e6b55ac5eda401962d097d6348b665898490a310442d898fcf571f07ae99bce
 generated: zh-hk
 ---
 
 <!-- 本檔案由 docs-i18n.mjs trad zh-hk 從 docs/guide/deploy/generic.md 產生，請勿手動編輯。 -->
-# 部署指南
+# 通用部署
 
 本文檔説明如何將圖拉雲業務/財務系統部署到生產環境。
 
@@ -66,31 +66,38 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-編輯 `.env` 並確認如下內容：
+編輯 `.env` 內容：
+::: code-group
 
-```bash
+```bash [应用配置]
 APP_ENV=production
 APP_DEBUG=false
+```
 
-# 地址分配
+
+```bash [地址配置]
 APP_URL=https://api.example.com
 FRONTEND_URL=https://www.example.com
 CLIENT_CONSOLE_URL=https://console.example.com
 ADMIN_URL=https://admin.example.com
+```
 
-# 数据库配置
+```bash [数据库配置]
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_DATABASE=finance
 DB_USERNAME=finance
 DB_PASSWORD=你的强密码
+```
 
-# Redis配置
+```bash [Redis配置]
 CACHE_STORE=redis
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+:::
+
 
 > [!IMPORTANT] 注意
 > `地址分配` 建議填入不同的域名，該內容將用於構建前端
@@ -98,13 +105,9 @@ REDIS_PASSWORD=
 ### 3.2 初始化數據庫
 
 ```bash
-# 创建数据库
 mysql -u root -p -e "CREATE DATABASE finance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-# 导入结构
 mysql -u root -p finance < database/schema/mysql-schema.sql
-# 增量迁移
 php artisan migrate --force
-# 写入默认配置
 php artisan db:seed --class=Database\\Seeders\\SettingsSeeder
 ```
 
@@ -133,7 +136,7 @@ App\Models\AdminUser::create([
 ```
 
 > [!CAUTION] 警告：禁止配置多個Cron任務
-> 禁止多次配置常駐 `queue:work`，否則可能形成雙消費者；如需排查隊列堆積，詳見 [部署與調度指南](scheduling.md) 的手動消費命令。
+> 禁止多次配置常駐 `queue:work`，否則可能出現重複賬單等問題；如需排查隊列堆積，詳見 [部署與調度指南](scheduling.md) 的手動消費命令。
 
 ### 3.5 快取清理
 
@@ -160,11 +163,10 @@ pnpm run build:frontends
 
 發佈時請將各自 `dist/` 內容部署到對應 Nginx 站點
 
-## 5. Nginx 配置示例
+## 5. Nginx 配置
 
-### 後端
-
-```nginx
+::: code-group
+```nginx [后端配置]
 server {
     listen 443 ssl http2;
     server_name api.example.com;
@@ -187,11 +189,8 @@ server {
 }
 ```
 
-### 前端
-
-三個前端使用同一套配置模板，替換 `server_name` 與 `root` 即可：
-
-```nginx
+```nginx [前端配置]
+<!-- 三个前端使用同一套配置模板，替换 `server_name` 与 `root` 即可 -->
 server {
     listen 443 ssl http2;
     server_name www.example.com;
@@ -204,54 +203,12 @@ server {
     }
 }
 ```
+:::
 
-### 前端站點 CSP 與點擊劫持
-
-由於前端為靜態 HTML，CSP應由 Nginx 執行中間操作。
-
-默認文件位於 `deploy/nginx/frontend-csp.conf`，複製進對應 `server {}` 即可，策略含義是：
-
-| 策略                         | 説明                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `script-src 'unsafe-inline'` | 官網、控制台的首屏預熱/品牌注入腳本和管理端為內聯；靜態託管時無 nonce 可用。腳本外移至 `/assets` 後可去掉。 |
-| `script-src 'unsafe-eval'`   | 三端使用 vue-i18n 編譯語言包（無預編譯），去掉後會報錯 `EvalError`。接入預編譯後可去掉。                    |
-| 極驗域名                     | 管理與控制台的登錄驗證碼；`gt4.js` 使用腳本標籤加載驗證庫並埋點，僅放行 `static` 會在初始化階段被攔截。     |
-| `https://res.25y.cn`         | 人機驗證適配腳本（Corptcha）的外網 SDK，由插件配置的 `script_url` 決定。                                    |
-| `https://tdesign.gtimg.com`  | TDesign `t-icon` 默認 `loadDefaultIcons` 的 SVG 雪碧圖。                                                    |
-| `style-src 'unsafe-inline'`  | TDesign / Element Plus 運行時注入樣式，首屏 splash 與驗證碼樣式也是內聯。                                   |
-| `frame-src ... alipays:`     | 控制台充值頁用隱藏 iframe 拉起支付寶 App。                                                                  |
-| `frame-ancestors 'self'`     | 只允許同源頁面嵌入（`dash.example.com` 等同域面板）。                                                       |
-
-> [!WARNING] 警告：有關Nginx
-> 在Nginx下，`add_header` 不會繼承。
->
-> 任一 `location` 裡的 `add_header`（例如靜態資源的 `Cache-Control`），都會導致該路徑的`index.html` 無法使用策略，必須在該 `location` 內再貼一遍 CSP
->
-> 建議存為 `snippets/frontend-csp-<端>.conf` ，然後再使用 `include`，避免出現錯誤。
-
-> [!TIP] 自檢
-> 運行 `curl -sI https://console.example.com/ | grep -i content-security-policy` 以確認響應頭存在；
->
-> 若控制台出現 `Refused to load ...` 就是漏了來源，請按照上面的表格修補域名。
 
 ## 6. 進程守護（supervisor）
 
-隊列由調度器驅動，**無需**常駐；需要進程守護的是 VNC Relay（可選）。
-
-### VNC Relay（可選，控制台遠程桌面）
-
-若啟用 VNC 遠程桌面功能，需運行 `vnc:relay` 進程，並將對外 WebSocket 路徑（默認 `/ws/vnc`）反代到 `127.0.0.1:8100`：
-
-```ini
-[program:finance-vnc-relay]
-directory=/path/to/TuraIDC/backend
-command=php artisan vnc:relay --host=127.0.0.1 --port=8100
-autostart=true
-autorestart=true
-user=www-data
-```
-
-也可使用 `php artisan app:serve --with-schedule` 同時託管多個服務，但生產環境應使用 PHP-FPM + cron + supervisor 拆分進程。
+隊列由調度器驅動，**無需**常駐；需要進程守護的是 [VNC Relay](generic-more.md#vnc-relay進程駐守-控制台遠程桌面)（可選）。
 
 ## 7. 備份
 
@@ -267,59 +224,12 @@ bash backend/scripts/backup_mysql.sh
 - `backend/storage/app/private/`（上傳文件、票據附件、日誌歸檔）
 - `backend/.env`（應用密鑰與配置）
 
-## 8. SEO 部署
 
-官網是 Vue 單頁應用，正文由 `SeoRenderService` 動態渲染注入。
-
-完整偽靜態規則見 [四端 Nginx 偽靜態配置](../maintain/nginx-rules.md)，本節只列出各部署形態必須落位的部分與自檢方法。
-
-### 8.1 三種部署形態
-
-| 部署形態        | 轉發規則                                                                                       | 前端 shell 地址                                                                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 寶塔 / Nginx    | [四端 Nginx 偽靜態配置](../maintain/nginx-rules.md) 第 2 節 / [寶塔部署](bt-panel.md) 4.2 節   | 留空判定為 `file://TuraIDC工作目录/frontend-user-v3-www/dist/index.html`；也可顯式填 `SEO_FRONTEND_SHELL_URL=file:///绝对路径/frontend-user-v3-www/dist/index.html` |
-| Docker / 1Panel | 已內置，無需重複配置                                                                           | 默認 `http://frontends:8081/index.html`                                                                                                                             |
-| 裸機部署        | [四端 Nginx 偽靜態配置](../maintain/nginx-rules.md) 第 2 節 / [裸機部署](bare-metal.md) 7.2 節 | 同寶塔                                                                                                                                                              | 注意 API 站點強制 HTTPS 的跳轉 |
-
-### 8.2 環境變量
-
-```bash
-# 官网公开地址：canonical / sitemap / JSON-LD 都以它为准。
-# 不填会退化成 API 域名，全站被规范化到非 HTML 端点。
-SEO_SITE_URL=https://www.你的域名.com
-
-# 前端 shell 模板地址。源码部署留空即自动判定为 file:// 直读同机构建产物；
-# 容器部署留空即用 compose 内部网络地址。只有自定义路径时才需要显式填写。
-# SEO_FRONTEND_SHELL_URL=file:///www/wwwroot/你的项目/frontend-user-v3-www/dist/index.html
-
-# shell 模板 / 渲染结果缓存秒数。站点内容发布后靠内容版本号自动失效，
-# 这两个值只决定静态兜底的最长延迟。
-SEO_SHELL_CACHE_TTL=600
-SEO_CACHE_TTL=300
-```
-
-### 8.3 自檢
-
-```bash
-# 1) robots 与 sitemap 必须是真实内容，不是 SPA 壳
-curl -s https://www.你的域名.com/robots.txt | head -3
-curl -s https://www.你的域名.com/sitemap.xml | head -c 200
-
-# 2) 爬虫 UA 取首页：应有 canonical 与 JSON-LD，且没有 noindex
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/ \
-  | grep -E 'rel="canonical"|ld\+json|name="robots"'
-
-# 3) 商品详情页应带 Product 结构化数据
-curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://www.你的域名.com/products/1 \
-  | grep -o '"@type":"Product"'
-```
-
-> [!TIP] 注意
-> CDN 回源規則同樣生效，但 CDN 可能快取舊殼，必要時在 CDN 側刷新快取。
 
 ## 關聯文檔
 
-- [寶塔部署項目指南](bt-panel.md)：面板化部署流程。
+- [寶塔部署](bt-panel.md)：面板化部署流程。
 - [Docker / 1Panel 部署指南](docker-1panel.md)：容器化部署。
-- [裸機源碼部署指南](bare-metal.md)：無面板、無容器部署。
+- [裸機源碼](bare-metal.md)：無面板、無容器部署。
 - [部署與調度指南](scheduling.md)：調度、隊列與運維規則。
+- [進階操作](generic-more.md)：SEO、防串站等內容。

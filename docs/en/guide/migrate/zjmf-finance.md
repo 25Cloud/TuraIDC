@@ -1,6 +1,6 @@
 ---
 source: guide/migrate/zjmf-finance.md
-sourceHash: c186e16c5a818fd65c15d97a58e6b71436e08a78adb491fd8a474a64b3625ade
+sourceHash: 18c0998187a3d660430507b125cdcce2e4ca36b558c4a692fcd615607e964ce3
 translatedAt: 2026-10-26
 ---
 

@@ -8,7 +8,7 @@ generated: zh-tw
 # 工程踩坑記錄
 
 按「症狀 → 根因 → 對策」記錄在真實任務中踩過、且容易重犯的坑。
-部署側的問題見[部署與排程指南](../guide/deploy/scheduling.md#35-增量更新的实测坑)。
+部署側的問題見[部署與排程指南](../guide/deploy/scheduling.md#35-增量更新的實測坑)。
 
 ## 一、領域建模
 

@@ -1,32 +1,29 @@
 ---
 source: guide/deploy/docker-1panel.md
-sourceHash: 2e06393b03e23d045a10ddfe6e2b2a4f297ce856cc73ddb43f88653fe79daeba
+sourceHash: 2f3edbeedf643d0d257bf57bc736ca5e9919ae309693b66548647f0cff5b8fcf
 translatedAt: 2026-10-26
 ---
 
 # Docker / 1Panel Deployment Guide
 
-A complete guide to deploying TuraIDC in a containerized way on a fresh server. Docker Compose brings up all services in one shot, GitHub Actions builds and pushes the images automatically, and the server only pulls and runs them instead of deploying each frontend by hand; you can also use 1Panel's orchestration and reverse proxy capabilities to host the same Compose file.
+For deploying TuraIDC in containers. Use Docker Compose to bring up the services, with GitHub Actions building and pushing the images; you can also use 1Panel's orchestration and reverse proxy capabilities to host the same Compose file.
 
-- Aligned as of: `2026-08-22`
-- For traditional BaoTa Panel deployment, see [BaoTa Panel deployment project guide](bt-panel.md); for current production operations conventions, see [Deployment and Scheduling Guide](scheduling.md)
-- Deployment files live in `deploy/docker/` at the repository root; the only configuration you need to change is `deploy/docker/.env`
-- For CI build and push, see `.github/workflows/docker-image.yml`
-- 🧭 **Migrating from ZJMF Finance**: before deployment, if you need to import legacy site data from ZJMF, read [Migrating from ZJMF Finance](../migrate/zjmf-finance.md) first (full workflow and pitfalls for products/users/orders/upstream/real-name verification)
+> [!WARNING] 🧭 Migrating from ZJMF Finance
+> If you **are currently using ZJMF/Finance**, first read [Migrating from ZJMF Finance](../migrate/zjmf-finance.md), complete the data migration and upstream integration, and only then continue with the site configuration in this guide.
 
 ## 1. Container Topology
 
 ```
 deploy/docker/docker-compose.yml  (project: turaidc)
-├── mysql (mysql:8.0, 命名卷 mysql-data)      [可选：DB_HOST 留空时才拉取并启动]
-├── redis (redis:7-alpine, 命名卷 redis-data) [可选：REDIS_HOST 留空时才拉取并启动]
+├── mysql (mysql:8.0, 卷 mysql-data)      [可选：DB_HOST 留空时才拉取并启动]
+├── redis (redis:7-alpine, 卷 redis-data) [可选：REDIS_HOST 留空时才拉取并启动]
 ├── app   (后端镜像, :80)
-│     ├── php-fpm   (PHP 8.3, 含 pdo_mysql/redis/pcntl/opcache/gd/zip/intl/bcmath；镜像用 php:8.3-fpm 浮动标签，重建即取最新补丁版，须 ≥ 8.3.36 以含 CVE-2026-109618 / CVE-2026-109619 修复)
+│     ├── php-fpm   (PHP 8.3, 含 pdo_mysql/redis/pcntl/opcache/gd/zip/intl/bcmath；镜像用 php:8.3-fpm 浮动标签，)
 │     ├── nginx     (API + /ws/vnc WebSocket -> 127.0.0.1:8100)
 │     ├── cron      (每分钟 php artisan schedule:run，驱动心跳与队列消费)
 │     └── vnc:relay (VNC WebSocket 中继, 127.0.0.1:8100)
-│     命名卷: app-storage / app-uploads / app-media
-├── frontends (nginx:alpine, 三端口: 8081=官网 / 8082=控制台 / 8083=管理端)
+│     卷: app-storage / app-uploads / app-media
+├── frontends (nginx:alpine, 端口: 8081=官网 / 8082=控制台 / 8083=管理端)
 │     └── 官网公开路径转发到 app 的 /seo/www/*（SEO 动态渲染）
 ```
 
@@ -55,71 +52,95 @@ cp .env.example .env
 vim .env
 ```
 
-| Config option                                                      | Required | Description                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `APP_URL` / `FRONTEND_URL` / `CLIENT_CONSOLE_URL` / `ADMIN_URL`    | Yes      | The four public addresses: distinct from each other, same protocol, no path; in the form `https://api.example.com`                                                                                                                                                                               |
-| `CLIENT_SESSION_COOKIE_DOMAIN`                                     | No       | Fill in the parent domain such as `.example.com` when the site and console share login state across subdomains; leave empty for a single domain                                                                                                                                                  |
-| `REGISTRY` / `IMAGE_NAMESPACE` / `IMAGE_TAG`                       | No       | Image registry address, defaults to `ghcr.io` / `25cloud` / `latest`, consistent with the CI push target                                                                                                                                                                                         |
-| `APP_KEY`                                                          | No       | **Do not set it in this file.** It is generated at container startup and written to `backend/.env`. If you set an empty value here, Docker env_file injects it as a container environment variable, and Dotenv does not override existing environment variables, so the generated key is ignored |
-| `INSTALL_ADMIN_PASSWORD`                                           | Yes      | Password of the default administrator `cerbo` on first initialization, at least 12 characters of a strong password, takes effect only once on an empty database                                                                                                                                  |
-| `SESSION_SECURE_COOKIE`                                            | Yes      | `true` in HTTPS environments, `false` in plain HTTP environments                                                                                                                                                                                                                                 |
-| `DB_HOST` / `DB_PORT`                                              | No       | Database source: leave empty to use the mysql container in the stack (default); fill in a remote address and the local mysql is neither pulled nor started, app connects directly to the remote database, port defaults to 3306                                                                  |
-| `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` / `DB_ROOT_PASSWORD` | Yes      | Database name and accounts; used by both the mysql container and the app container (remote mode still requires them so app can connect)                                                                                                                                                          |
-| `REDIS_HOST` / `REDIS_PORT`                                        | No       | Redis source: leave empty to use the redis container in the stack (default); fill in a remote address and the local redis is neither pulled nor started, app connects directly to the remote one, port defaults to 6379                                                                          |
-| `REDIS_PASSWORD`                                                   | No       | Redis password; empty by default. Never expose 6379 on the public network; in remote mode it must match the remote instance                                                                                                                                                                      |
-| `API_PORT` / `WWW_PORT` / `CONSOLE_PORT` / `ADMIN_PORT`            | No       | Host-mapped ports, defaults to 8080/8081/8082/8083                                                                                                                                                                                                                                               |
-| `CACHE_STORE` / `QUEUE_CONNECTION` / `SESSION_DRIVER`              | No       | Consistent with live production conventions: redis / database / file, usually no change needed                                                                                                                                                                                                   |
-| `SENTRY_LARAVEL_DSN`                                               | No       | Sentry DSN, leave empty to disable                                                                                                                                                                                                                                                               |
-| `MAIL_FROM_ADDRESS`                                                | No       | Default sender address; SMTP credentials are configured through the admin panel's "mail plugin"                                                                                                                                                                                                  |
-| `SEO_SITE_URL`                                                     | No       | Public site address used for canonical / sitemap / JSON-LD; defaults to `APP_URL`, explicitly set the site domain for multi-domain deployments                                                                                                                                                   |
-| `SEO_FRONTEND_SHELL_URL`                                           | No       | Site index.html template address, defaults to `http://frontends:8081/index.html` (internal compose network, usually no configuration needed)                                                                                                                                                     |
-| `SEO_SHELL_CACHE_TTL` / `SEO_CACHE_TTL`                            | No       | Cache seconds for the shell template / page render results, defaults to 600 / 300; after a frontend rebuild it takes up to that long to take effect                                                                                                                                              |
+Edit `.env` and fill in the following groups (items marked "required" must be changed):
 
-> Constraint: password and address values must not contain double quotes `"` or backslashes `\`, otherwise `.env` parsing breaks. `.env` is excluded by `.dockerignore`, so it never enters the image or the repository.
+::: code-group
+
+```ini [Image]
+# Consistent with the CI push target; defaults to ghcr.io / 25cloud / latest
+REGISTRY=ghcr.io
+IMAGE_NAMESPACE=25cloud
+IMAGE_TAG=latest
+```
+
+```ini [URLs]
+# Four public addresses: distinct, same protocol, no path or credentials
+APP_URL=https://api.example.com
+FRONTEND_URL=https://www.example.com
+CLIENT_CONSOLE_URL=https://console.example.com
+ADMIN_URL=https://admin.example.com
+# Parent domain for cross-subdomain login sharing (e.g. .example.com); empty for a single domain
+CLIENT_SESSION_COOKIE_DOMAIN=
+# true for HTTPS, false for plain HTTP
+SESSION_SECURE_COOKIE=true
+```
+
+```ini [Application]
+APP_NAME=图拉云
+APP_ENV=production
+APP_DEBUG=false
+# Do not set APP_KEY here: env_file injects it into the container environment, and Dotenv
+# does not override existing variables, so the key generated by entrypoint would be ignored.
+# Required: at least 12 characters; entrypoint rejects the unchanged example value
+INSTALL_ADMIN_PASSWORD=PLEASE_CHANGE_THIS_TO_A_STRONG_PASSWORD
+# Framework-level default driver; SMTP credentials are set in the admin panel "mail plugin"
+MAIL_MAILER=log
+```
+
+```ini [Database]
+# Empty = in-stack mysql container; remote address = skip local mysql, app connects directly
+DB_HOST=
+DB_PORT=3306
+# Required: database name and accounts, used by both mysql and app containers (also in remote mode)
+DB_DATABASE=turaidc
+DB_USERNAME=turaidc
+# Required: use a strong password; the example value is rejected
+DB_PASSWORD=PLEASE_CHANGE_THIS_TO_A_STRONG_PASSWORD
+DB_ROOT_PASSWORD=PLEASE_CHANGE_THIS_TO_A_DIFFERENT_STRONG_PASSWORD
+```
+
+```ini [Redis]
+# Empty = in-stack redis container; remote address = skip local redis, app connects directly
+REDIS_HOST=
+REDIS_PORT=6379
+# Never expose 6379 publicly; in remote mode it must match the remote instance
+REDIS_PASSWORD=
+REDIS_CLIENT=phpredis
+```
+
+```ini [Ports]
+# Host-mapped ports; the frontends container listens on 8081/8082/8083 internally
+# Behind a reverse proxy you can bind to 127.0.0.1 only, e.g. API_PORT=127.0.0.1:8080
+API_PORT=8080
+WWW_PORT=8081
+CONSOLE_PORT=8082
+ADMIN_PORT=8083
+```
+
+```ini [Optional]
+# Sentry DSN, empty to disable
+SENTRY_LARAVEL_DSN=
+# Default sender address
+MAIL_FROM_ADDRESS=hello@example.com
+# Site SEO: works by default; set explicitly for multi-domain deployments
+# SEO_SITE_URL=https://www.example.com
+# SEO_FRONTEND_SHELL_URL=http://frontends:8081/index.html
+# SEO_SHELL_CACHE_TTL=600
+# SEO_CACHE_TTL=300
+```
+
+:::
+
+> [!WARNING] Note
+> `INSTALL_ADMIN_PASSWORD`, `DB_PASSWORD` and `DB_ROOT_PASSWORD` must be changed to strong passwords; entrypoint rejects the unchanged example values.
+>
+> Password and address values must not contain double quotes `"` or backslashes `\`, otherwise `.env` parsing breaks. `.env` is excluded by `.dockerignore`, so it never enters the image or the repository.
 >
 > Remote database / Redis mode: once `DB_HOST` or `REDIS_HOST` is set to a remote address, the corresponding local container is not created and `docker compose pull` does not pull its image either. This requires Compose v2.20+ on the server (it relies on skipping with `required: false`); for a remote database you must create the database yourself and authorize the server IP; the database schema and initialization are still performed by the app container entrypoint at startup.
 
 ## 4. CI Automatic Build and Push
 
-`.github/workflows/docker-image.yml` triggers a build at the following moments:
-
-| Trigger                                    | Description                                                |
-| ------------------------------------------ | ---------------------------------------------------------- |
-| push to `main` / `master`                  | Regular release, pushes `latest` + `main` + `sha-<短哈希>` |
-| push any tag (e.g. `v1.2.0`)               | Pushes `1.2.0`, `1.2`, `latest` + `sha-<短哈希>`           |
-| Manual trigger (Actions page Run workflow) | Produce a version manually when needed                     |
-
-Build artifacts (GHCR, package names all lowercase):
-
-```
-ghcr.io/<owner>/turaidc-app
-ghcr.io/<owner>/turaidc-frontends
-```
-
-### 4.1 Configuration required on first use
-
-1. In the repository, go to **Settings → Secrets and variables → Actions → New repository secret** and add:
-
-   | Secret                         | Example                       | Description                                                                                            |
-   | ------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-   | `APP_URL`                      | `https://api.example.com`     | Required, injected as the API address during the frontend build                                        |
-   | `FRONTEND_URL`                 | `https://www.example.com`     | Required                                                                                               |
-   | `CLIENT_CONSOLE_URL`           | `https://console.example.com` | Required                                                                                               |
-   | `ADMIN_URL`                    | `https://admin.example.com`   | Required                                                                                               |
-   | `CLIENT_SESSION_COOKIE_DOMAIN` | `.example.com`                | Optional, set when sharing login state across subdomains; the build passes an empty value when not set |
-
-   When the four public addresses are not configured, the frontend build fails outright (`build_frontends.mjs` validation); this is intentional, to remind you to fill them in.
-
-2. After the first push, open GitHub → avatar → Your packages (or Packages on the right side of the repository) and set the 2 `turaidc-*` packages to **public**, so the server can pull them anonymously; private packages require `docker login ghcr.io` on the server.
-
-### 4.2 Switching the image registry (e.g. Tencent Cloud TCR / Alibaba Cloud ACR)
-
-When pulling from GHCR is slow on mainland China servers, switch to a domestic registry:
-
-1. Enable the personal-edition container image service at the corresponding cloud vendor and create two repositories, `turaidc-app` / `turaidc-frontends`.
-2. Add Secrets/variables for `REGISTRY` and `IMAGE_NAMESPACE` in the repository (e.g. `REGISTRY=ccr.ccs.tencentyun.com`), and change `env.REGISTRY` in the workflow to the corresponding value.
-3. In the workflow, replace the GHCR login step with the username/password of the target registry (or the cloud vendor's long-lived credential Secret), and configure the corresponding `login-action`.
-4. Update `REGISTRY` / `IMAGE_NAMESPACE` in the server's `.env` accordingly.
+For the full CI build, Secrets setup and domestic registry switch, see [CI Automatic Build and Push](generic-more.md#ci-automatic-build-and-push). This section only covers the container deployment side: the `REGISTRY` / `IMAGE_NAMESPACE` / `IMAGE_TAG` in the build machine or server's `.env` must match the CI push target, otherwise `docker compose pull` cannot find the image.
 
 ## 5. Docker Compose Deployment
 
@@ -339,92 +360,6 @@ cd /opt/turaidc/deploy/docker && ./backup.sh
 gunzip -c backups/turaidc-xxx.sql.gz | docker compose exec -T mysql \
   sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 ```
-
-## 10. Operations Command Quick Reference
-
-```bash
-docker compose ps                        # 状态
-docker compose logs -f app               # 后端日志（php-fpm/nginx/cron/relay 均走 stdout）
-docker compose logs -f frontends          # 前端日志
-docker compose exec app bash             # 进入后端容器
-docker compose exec app php artisan schedule:run   # 手动触发一次调度
-docker compose exec app php artisan queue:retry all # 重试失败队列
-docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
-docker compose restart app               # 重启后端
-```
-
-The backend log file `storage/logs/laravel.log` lives in the named volume `app-storage`; health checks: `/api/health` (liveness), `/api/ready` (readiness).
-
-## 11. FAQ
-
-### 11.1 Cannot log in to the admin panel after first startup
-
-Confirm that `install_db.py` completed on the first startup with an empty database (`docker compose logs app` contains `执行 install_db.py` and no errors); the administrator is `cerbo` + the `INSTALL_ADMIN_PASSWORD` from `.env` (takes effect only once; change the password in the admin panel immediately afterwards).
-
-### 11.2 502 / 504
-
-- Check `docker compose logs app`: when php-fpm is not started by supervisor, or MySQL is not ready and the entrypoint gets stuck, the symptom is 502
-- Confirm the `mysql` container healthcheck passes (shows healthy in `docker compose ps`)
-- A missing `APP_KEY` causes Laravel 500: confirm that `docker compose exec app sh -c 'grep ^APP_KEY= .env'` returns a value
-
-### 11.3 Pulling images returns 401 / cannot pull
-
-- After the first CI push, GHCR packages are private by default: go to the Packages page and set the 2 `turaidc-*` packages to public
-- Or run `docker login ghcr.io` on the server with a PAT
-- If pulling is slow in mainland China, switch to a Tencent Cloud/Alibaba Cloud registry (see 4.2)
-
-### 11.4 CI build fails
-
-- Check whether the repository Actions secrets have all four public addresses configured (the failure message mentions "must be an HTTP(S) root address" or reports them as missing)
-- Check the `ghcr.io` login: the first build requires GITHUB_TOKEN to have `packages: write` (the workflow already declares permissions)
-
-### 11.5 Page refresh returns 404
-
-The frontend nginx already ships with `try_files $uri $uri/ /index.html;`; if it still returns 404, confirm you are accessing the frontend container (8081/8082/8083) rather than the API port.
-
-### 11.6 Wrong time zone / time
-
-The app container's `TZ=Asia/Shanghai` is already set in the orchestration; MySQL sets it via `--default-time-zone=+08:00`; `DB_TIMEZONE=+08:00` in `.env`.
-
-### 11.7 Uploaded files are too large
-
-The defaults are `client_max_body_size 100m`, `upload_max_filesize=100M`, `post_max_size=120M`; if you need more, change both `deploy/docker/backend/nginx.conf` and `backend/php.ini`, then rebuild the image.
-
-### 11.8 Changes to .env do not take effect
-
-The entrypoint regenerates `backend/.env` and runs `config:cache` at container startup, so after modifying `deploy/docker/.env` you must restart the container:
-
-```bash
-docker compose up -d --force-recreate app
-```
-
-Changes to the four public addresses require rebuilding/pulling the frontend image (the frontends are injected at build time).
-
-### 11.9 VNC console cannot connect
-
-- Check whether the reverse proxy drops the Upgrade header for `/ws/vnc` (see section 6)
-- Run `docker compose exec app supervisorctl status` inside the container to confirm `vnc-relay` is RUNNING
-- Direct test: `docker compose exec app sh -c 'curl -s http://127.0.0.1:8100 || true'` (the Relay returning 400 for non-WebSocket requests is normal)
-
-### 11.10 fpm reports "Operation not permitted" under Docker Desktop Windows
-
-The overlayfs of the Docker Desktop WSL2 backend has a known bug: when a forked php-fpm worker reads files in the image layer, `open()` returns EPERM. The compose file works around it with `tmpfs: /var/www/backend` — at startup the entrypoint copies the code from the image layer `/opt/backend-src` to the tmpfs (a memory filesystem), and fpm only reads tmpfs files. Linux production environments do not have this bug, and the tmpfs copy takes <2s, which is negligible.
-
-### 11.11 Retry after a failed migration/initialization
-
-When no data has been written yet (still an empty database), you can recreate the database volume and start over:
-
-```bash
-docker compose down -v   # 注意：-v 会删除全部命名卷（含数据库数据），仅限全新环境
-docker compose up -d
-```
-
-## 12. Differences from BaoTa Panel Deployment
-
-- Same conventions: queues are not resident, `schedule:run` drives every minute, `CACHE_STORE=redis`, `QUEUE_CONNECTION=database`, `SESSION_DRIVER=file`, VNC Relay resident on 8100
-- No `route:cache` inside the container (routes contain closures and would fail); only `config:cache`
-- Code, PHP extensions, and Nginx configuration all ship with the image; `storage`, `public/uploads`, `public/media` persist through named volumes
-- Production HTTPS always terminates outside the containers (1Panel/host Nginx/Cloudflare)
 
 ## Related Documentation
 
