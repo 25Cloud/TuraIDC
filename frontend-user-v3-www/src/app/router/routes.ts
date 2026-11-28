@@ -116,6 +116,29 @@ export const clientRoutes: RouteRecordRaw[] = [
         meta: { title: t("seo.productDetail.title") },
       },
       {
+        path: "solutions",
+        name: "WwwSolutions",
+        component: lazyRouteView(
+          () => import("@/pages/website/solutions/index.vue"),
+        ),
+        meta: {
+          title: t("home.solutions.title"),
+          description: t("home.solutions.subtitle"),
+          canonical: "/solutions",
+        },
+      },
+      {
+        path: "solutions/:key([a-z0-9-]+)",
+        name: "WwwSolutionDetail",
+        component: lazyRouteView(
+          () => import("@/pages/website/solutions/detail.vue"),
+        ),
+        meta: {
+          title: t("home.solutions.detail.heroKicker"),
+          description: t("home.solutions.detail.ctaDesc"),
+        },
+      },
+      {
         path: "about",
         name: "WwwAbout",
         component: lazyRouteView(

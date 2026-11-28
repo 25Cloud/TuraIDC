@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/generic-more.md
-sourceHash: 0cd67d3a6eddb5543638f93f4a4cf40e0ae26ef798b029edd33bff7c980c4233
+sourceHash: 326187a08db981076a53e7f68579549b0fa6e8b179aa0ebd1dfbcb7b2b8edf77
 generated: zh-tw
 ---
 
@@ -13,16 +13,16 @@ generated: zh-tw
 
 預設檔案位於 `deploy/nginx/frontend-csp.conf`，複製進對應 `server {}` 即可，策略含義是：
 
-| 策略                         | 說明                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 策略                         | 說明                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------- |
 | `script-src 'unsafe-inline'` | 官網、控制台和管理端內聯；靜態託管無 nonce 可用。指令碼外移至 `/assets` 後可去掉。 |
-| `script-src 'unsafe-eval'`   | 三端使用 vue-i18n 編譯語言包。若接入預編譯可去掉。                    |
-| 極驗域名                     | 登入驗證碼；`gt4.js` 使用標籤載入驗證庫，僅放行 `static` 會在初始化階段被攔截。     |
-| `https://res.25y.cn`         | 人機驗證適配指令碼（Corptcha）的外網 SDK，由外掛配置的 `script_url` 決定。          |
-| `https://tdesign.gtimg.com`  | TDesign `t-icon` 預設 `loadDefaultIcons` 的 SVG 雪碧圖。             |
-| `style-src 'unsafe-inline'`  | TDesign / Element Plus 執行時注入樣式，首屏 splash 與驗證碼樣式也是內聯。  |
-| `frame-src ... alipays:`     | 控制台充值頁用隱藏 iframe 拉起支付寶 App。                |
-| `frame-ancestors 'self'`     | 只允許同源頁面嵌入（`dash.example.com` 等同域面板）。      |
+| `script-src 'unsafe-eval'`   | 三端使用 vue-i18n 編譯語言包。若接入預編譯可去掉。                               |
+| 極驗域名                     | 登入驗證碼；`gt4.js` 使用標籤載入驗證庫，僅放行 `static` 會在初始化階段被攔截。  |
+| `https://res.25y.cn`         | 人機驗證適配指令碼（Corptcha）的外網 SDK，由外掛配置的 `script_url` 決定。         |
+| `https://tdesign.gtimg.com`  | TDesign `t-icon` 預設 `loadDefaultIcons` 的 SVG 雪碧圖。                         |
+| `style-src 'unsafe-inline'`  | TDesign / Element Plus 執行時注入樣式，首屏 splash 與驗證碼樣式也是內聯。        |
+| `frame-src ... alipays:`     | 控制台充值頁用隱藏 iframe 拉起支付寶 App。                                       |
+| `frame-ancestors 'self'`     | 只允許同源頁面嵌入（`dash.example.com` 等同域面板）。                            |
 
 > [!WARNING] 警告：有關Nginx
 > 在Nginx下，`add_header` 不會繼承。
@@ -42,11 +42,11 @@ generated: zh-tw
 
 ### 1 三種部署形態
 
-| 部署形態  | 轉發規則      | 前端 shell 地址                 |
-| -------- | ------------- |-------------------------------- |
-| 寶塔 | [寶塔部署](bt-panel.md#_3-1-站點偽靜態) | `file://TuraIDC工作目录/frontend-user-v3-www/dist/index.html` |
-| Docker / 1Panel | 內建  | 預設 `http://frontends:8081/index.html`                      |
-| 裸機部署 | [裸機部署](bare-metal.md#_7-2-www-tura-cloud-官網-靜態回退-seo-動態渲染轉發) | 同寶塔 | 注意 API 站點強制 HTTPS 的跳轉 |
+| 部署形態        | 轉發規則                                                                     | 前端 shell 地址                                               |
+| --------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 寶塔            | [寶塔部署](bt-panel.md#_3-1-站點偽靜態)                                      | `file://TuraIDC工作目录/frontend-user-v3-www/dist/index.html` |
+| Docker / 1Panel | 內建                                                                         | 預設 `http://frontends:8081/index.html`                       |
+| 裸機部署        | [裸機部署](bare-metal.md#_7-2-www-tura-cloud-官網-靜態回退-seo-動態渲染轉發) | 同寶塔                                                        | 注意 API 站點強制 HTTPS 的跳轉 |
 
 ### 2 環境變數
 

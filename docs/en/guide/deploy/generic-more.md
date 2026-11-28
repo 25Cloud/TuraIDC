@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/generic-more.md
-sourceHash: 0cd67d3a6eddb5543638f93f4a4cf40e0ae26ef798b029edd33bff7c980c4233
+sourceHash: 326187a08db981076a53e7f68579549b0fa6e8b179aa0ebd1dfbcb7b2b8edf77
 translatedAt: 2026-11-28
 ---
 

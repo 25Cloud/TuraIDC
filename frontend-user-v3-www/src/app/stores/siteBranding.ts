@@ -80,6 +80,14 @@ function pick(raw, keys, fallback) {
 const ICP_FILING_URL = "https://beian.miit.gov.cn/";
 const PUBLIC_SECURITY_FILING_URL = "https://www.beian.gov.cn/";
 
+/**
+ * 增值电信业务经营许可证的工信部查询入口。
+ * 官方查询页要求带许可编号与查询类型，所以链接按站点配置的证号动态拼接；
+ * 没配证号时退化为查询页本身，不给出一个打不开的地址。
+ */
+const VALUE_ADDED_LICENSE_URL =
+  "https://tsm.miit.gov.cn/dxxzsp/xkz/xkzgl/resource/qiyesearch.jsp";
+
 /** 公安备案号形如「京公网安备 11010802000001号」，取其中数字作为查询参数 */
 function publicSecurityRecordCode(value) {
   const match = String(value || "").match(/\d{6,}/);
@@ -224,6 +232,13 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
       ? `${PUBLIC_SECURITY_FILING_URL}portal/registerSystemInfo?recordcode=${code}`
       : PUBLIC_SECURITY_FILING_URL;
   });
+  const valueAddedLicenseUrl = ref(
+    pick(
+      initialSiteConfig,
+      ["value_added_license_url", "valueAddedLicenseUrl"],
+      "",
+    ),
+  );
   const valueAddedLicense = ref(
     pick(
       initialSiteConfig,
@@ -235,6 +250,48 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
       String(import.meta.env.VITE_VALUE_ADDED_LICENSE || ""),
     ),
   );
+  // 关于我们的内容全部走站点配置，未配置时前端不渲染对应区块
+  const aboutCompanyName = ref(
+    pick(initialSiteConfig, ["about_company_name", "aboutCompanyName"], ""),
+  );
+  const aboutFoundedYear = ref(
+    pick(initialSiteConfig, ["about_founded_year", "aboutFoundedYear"], ""),
+  );
+  const aboutSummary = ref(
+    pick(initialSiteConfig, ["about_summary", "aboutSummary"], ""),
+  );
+  const aboutTeamSize = ref(
+    pick(initialSiteConfig, ["about_team_size", "aboutTeamSize"], ""),
+  );
+  const aboutCustomerCount = ref(
+    pick(initialSiteConfig, ["about_customer_count", "aboutCustomerCount"], ""),
+  );
+  const aboutDatacenterCount = ref(
+    pick(
+      initialSiteConfig,
+      ["about_datacenter_count", "aboutDatacenterCount"],
+      "",
+    ),
+  );
+  const aboutMilestones = ref(
+    pick(initialSiteConfig, ["about_milestones", "aboutMilestones"], ""),
+  );
+  const aboutSla = ref(
+    pick(initialSiteConfig, ["about_sla", "aboutSla"], ""),
+  );
+  // 首页区块编排（JSON 字符串）；留空由首页按内置默认顺序渲染
+  const homeSections = ref(
+    pick(initialSiteConfig, ["home_sections", "homeSections"], ""),
+  );
+  // 增值电信许可证的查询链接：配了证号就带 num 参数，没配就落到查询页首页
+  const valueAddedLicenseLink = computed(() => {
+    const custom = normalizeExternalLink(valueAddedLicenseUrl.value);
+    if (custom) return custom;
+
+    const license = String(valueAddedLicense.value || "").trim();
+    const base = `${VALUE_ADDED_LICENSE_URL}?type=xuke`;
+    return license ? `${base}&num=${encodeURIComponent(license)}` : base;
+  });
   // 全站商品展示方式：list=商品表格（列表式）/ card=商品卡片（卡片式）。
   // 只存后台设定的站点默认值；访客自己的切换由 useProductDisplayMode 存
   // localStorage 覆盖，不写进 store，避免把「运营设定的默认」和「本机偏好」混成一个状态。
@@ -373,6 +430,52 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
       ],
       valueAddedLicense.value || "",
     );
+    // 关于我们页的站点级内容：后台填，空值前端整块隐藏
+    aboutCompanyName.value = pick(
+      data,
+      ["about_company_name", "aboutCompanyName"],
+      aboutCompanyName.value || "",
+    );
+    aboutFoundedYear.value = pick(
+      data,
+      ["about_founded_year", "aboutFoundedYear"],
+      aboutFoundedYear.value || "",
+    );
+    aboutSummary.value = pick(
+      data,
+      ["about_summary", "aboutSummary"],
+      aboutSummary.value || "",
+    );
+    aboutTeamSize.value = pick(
+      data,
+      ["about_team_size", "aboutTeamSize"],
+      aboutTeamSize.value || "",
+    );
+    aboutCustomerCount.value = pick(
+      data,
+      ["about_customer_count", "aboutCustomerCount"],
+      aboutCustomerCount.value || "",
+    );
+    aboutDatacenterCount.value = pick(
+      data,
+      ["about_datacenter_count", "aboutDatacenterCount"],
+      aboutDatacenterCount.value || "",
+    );
+    aboutMilestones.value = pick(
+      data,
+      ["about_milestones", "aboutMilestones"],
+      aboutMilestones.value || "",
+    );
+    aboutSla.value = pick(
+      data,
+      ["about_sla", "aboutSla"],
+      aboutSla.value || "",
+    );
+    homeSections.value = pick(
+      data,
+      ["home_sections", "homeSections"],
+      homeSections.value || "",
+    );
     productDisplayMode.value = normalizeDisplayMode(
       pick(data, ["product_display_mode"], productDisplayMode.value),
     );
@@ -467,6 +570,17 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
     publicSecurityRecordUrl,
     publicSecurityFilingLink,
     valueAddedLicense,
+    valueAddedLicenseUrl,
+    valueAddedLicenseLink,
+    aboutCompanyName,
+    aboutFoundedYear,
+    aboutSummary,
+    aboutTeamSize,
+    aboutCustomerCount,
+    aboutDatacenterCount,
+    aboutMilestones,
+    aboutSla,
+    homeSections,
     productDisplayMode,
     productCardShowStock,
     productDetailSpecCompare,

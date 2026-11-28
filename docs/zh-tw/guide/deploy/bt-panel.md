@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/bt-panel.md
-sourceHash: 552b402a615d9bce0d206bbb074a2468d6bff9cd0a0aa4eda97c3523862fcce5
+sourceHash: 94f871bcd61cff90b7ca8013f929a271cacd94920344ae15ab33706a03a58205
 generated: zh-tw
 ---
 
@@ -20,13 +20,13 @@ generated: zh-tw
 
 登入寶塔面板後，進入 **軟體商店** 安裝以下執行環境：
 
-| 軟體  | 版本要求| 說明      |
-| ----------- | ------------------ | ------------------------------------------- |
-| Nginx  | 1.20+   | Web 伺服器    |
-| PHP  | 8.3+   | 安裝嚮導環境檢測硬性要求 PHP >= 8.3。  |
-| MySQL | 8.0（最低 5.7.8） | 5.7 需在 my.cnf 設 `explicit_defaults_for_timestamp=ON`（詳見 [deployment.md](generic.md)） |
-| Redis | 7.0+ | 快取 |
-| Node.js 版本管理器 | - | 管理 Node.js 版本    |
+| 軟體               | 版本要求          | 說明                                                                                        |
+| ------------------ | ----------------- | ------------------------------------------------------------------------------------------- |
+| Nginx              | 1.20+             | Web 伺服器                                                                                  |
+| PHP                | 8.3+              | 安裝嚮導環境檢測硬性要求 PHP >= 8.3。                                                       |
+| MySQL              | 8.0（最低 5.7.8） | 5.7 需在 my.cnf 設 `explicit_defaults_for_timestamp=ON`（詳見 [deployment.md](generic.md)） |
+| Redis              | 7.0+              | 快取                                                                                        |
+| Node.js 版本管理器 | -                 | 管理 Node.js 版本                                                                           |
 
 ### 1.2 PHP 關鍵配置
 
@@ -44,9 +44,11 @@ generated: zh-tw
 - `symlink`
 
 重啟 PHP 並執行如下命令複核：
+
 ```bash
 php artisan app:doctor
-``` 
+```
+
 PHP 版本、擴充套件與停用函式清單位於 `backend/app/Support/EnvironmentRequirements.php`。
 本文件不重複維護該清單。
 
@@ -67,12 +69,12 @@ PHP 版本、擴充套件與停用函式清單位於 `backend/app/Support/Enviro
 
 寶塔 → 網站 → 新增站點：
 
-| 配置項   | 值                                                                        |
-| -------- | ------------------------------------------------------------------------- |
-| 域名     | `api.你的域名.com`                                                        |
-| 根目錄   | `你的项目路径/backend/public`                                             |
-| PHP 版本 | PHP 8.3（建議 ≥ 8.3.36）                                                  |
-| 資料庫   | 新建（後續匯入）                                                          |
+| 配置項   | 值                            |
+| -------- | ----------------------------- |
+| 域名     | `api.你的域名.com`            |
+| 根目錄   | `你的项目路径/backend/public` |
+| PHP 版本 | PHP 8.3（建議 ≥ 8.3.36）      |
+| 資料庫   | 新建（後續匯入）              |
 
 ### 2.2 建立前端站點
 
@@ -86,7 +88,7 @@ PHP 版本、擴充套件與停用函式清單位於 `backend/app/Support/Enviro
 
 > [!CAUTION] 警告
 > **站點根目錄禁止指向 `dist/`。** 「防跨站攻擊」會在根目錄生成 `.user.ini` 影響構建
-> 
+>
 > 正確做法：「網站目錄」填應用目錄（如 `项目路径/frontend-admin-v3`），「執行目錄」填 `/dist`。
 
 ## 3. 寶塔站點與偽靜態配置
@@ -204,24 +206,25 @@ location / {
     try_files $uri $uri/ /index.html;
 }
 ```
+
 :::
 
 > [!TIP] 提示
 > API 請求路徑是 PHP-FPM 直連，Laravel 以 `REMOTE_ADDR` 為準，不受 `X-Forwarded-*` 影響。
-> 
+>
 > 若改為宿主機反向代理，須遵守 [受信代理與來源 IP 契約](scheduling.md#_3-4-受信代理與來源-ip-契約) ：將 `X-Forwarded-For` 重置為 `$remote_addr`。
 
 > [!WARNING] 注意
 > 內部轉發地址為 `127.0.0.1:80`（HTTP）。API 站點“強制 HTTPS”可能會攔截80埠內部轉發。
-> 
+>
 > 需在 API 站點 Nginx 配置中對本機放行（`location = /` 等加 `if ($remote_addr != 127.0.0.1) { return 301 ...; }` 判斷）
-> 
+>
 > 或將上述 `proxy_pass` 改為 `https://api.你的域名.com/...`。
-> 
+>
 > 受信迴環/私有網段代理（`bootstrap/app.php` 的 `trustProxies`），`X-Forwarded-Proto` 可正常使用
 
 > [!CAUTION] 禁止
-**禁止** 在前端站點新增 `/api`、`/uploads`、`/media` 或 `/ws/vnc` 的代理。瀏覽器直接訪問 API 域名；`/vnc/vnc.html` 是控制台的靜態構建產物，會由該規則直接命中。
+> **禁止** 在前端站點新增 `/api`、`/uploads`、`/media` 或 `/ws/vnc` 的代理。瀏覽器直接訪問 API 域名；`/vnc/vnc.html` 是控制台的靜態構建產物，會由該規則直接命中。
 
 ### 3.2 非偽靜態項
 
@@ -230,6 +233,7 @@ location / {
 ## 4. 後端部署
 
 ### 4.1 上傳程式碼
+
 推薦方式：
 
 - **Git 克隆**：寶塔 → 軟體商店 → Git 外掛，或命令列 `git clone`
@@ -253,7 +257,6 @@ APP_DEBUG=false
 APP_KEY=                            # 首次初始化脚本会在为空时生成
 INSTALL_ADMIN_PASSWORD=请设置至少12位强密码
 ```
-
 
 ```ini [地址配置]
 APP_URL=https://api.example.com
@@ -279,11 +282,12 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
 :::
 
 > [!WARNING] 注意
 > `INSTALL_ADMIN_PASSWORD` 是初始化管理員的臨時配置；生產環境不能為空 / 不可預設且至少 12 位。
-> 
+>
 > 請通過受控渠道儲存它，不要提交 `.env` 或把實際密碼寫入計劃任務、Git 或本文件。
 
 官網 SEO 的選填配置（預設值見 `config/idc.php → idc.seo`）：
@@ -297,9 +301,10 @@ SEO_FRONTEND_SHELL_URL=file:///www/wwwroot/你的项目/frontend-user-v3-www/dis
 SEO_SHELL_CACHE_TTL=600
 SEO_CACHE_TTL=300
 ```
+
 > [!WARNING] 警告
 > `file://` 可直接訪問檔案，但其路徑必須與官網站點根目錄一致；使用 HTTP （如 `http://127.0.0.1/index.html`）亦可，但需確認其返回**原始 index.html**。
-> 
+>
 > 前端重新構建後，最遲在 `SEO_SHELL_CACHE_TTL` 秒後新產物生效。
 
 ### 4.3 安裝後端依賴
@@ -348,6 +353,7 @@ sudo chmod -R 775 public/uploads public/media
 寶塔面板 → 軟體商店 → PHP → 重啟，使生產快取生效。
 
 ## 5. 構建前端
+
 確保 Node.js 版本滿足要求後，在專案根目錄只安裝一次 workspace 依賴並統一構建：
 
 ```bash
@@ -356,6 +362,7 @@ pnpm run build:frontends --dry-run
 CI=true pnpm install --frozen-lockfile --shamefully-hoist --config.verify-deps-before-run=false
 pnpm run build:frontends
 ```
+
 > [!TIP] 注意
 > 如使用獨立 CDN 域名部署靜態資源，在各專案 `.env` 中配置 `VITE_ADMIN_ASSET_BASE_URL` / `VITE_CONSOLE_ASSET_BASE_URL` / `VITE_WWW_ASSET_BASE_URL`。預設以根路徑 `/` 釋出。
 

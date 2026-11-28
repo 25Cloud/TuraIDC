@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/docker-1panel.md
-sourceHash: 2f3edbeedf643d0d257bf57bc736ca5e9919ae309693b66548647f0cff5b8fcf
+sourceHash: 617ca66f491491a89f6c83940d1b64e4a5aebe140ce34bedc82ef37500a2d282
 generated: zh-tw
 ---
 
@@ -123,6 +123,7 @@ MAIL_FROM_ADDRESS=hello@example.com
 # SEO_SHELL_CACHE_TTL=600
 # SEO_CACHE_TTL=300
 ```
+
 :::
 
 > [!WARNING] 注意

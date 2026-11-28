@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/bare-metal.md
-sourceHash: 094f96942c2f25e9144d10b6e016ae6fc7b0d3403ed069440b4ae16c1fadce68
+sourceHash: 002e20bf49038127a818daa876667a35b1ecfc1e37e04df13181bf11a25572d0
 generated: zh-tw
 ---
 
@@ -11,20 +11,21 @@ generated: zh-tw
 
 ## 1. 前置環境
 
-|          軟體         |     來源     |        說明         |
-| --------------------- | ----------- | ------------------- |
-| nginx                 | 發行版倉庫   | 1.26+               |
-| PHP 8.4-FPM + CLI     | 發行版倉庫   | Debian 13 自帶 8.4；無需第三方源。 |
-| MySQL 8.4 LTS         | MySQL 官方源 | 官方源已支援 trixie；trixie 無 8.0 官包，安裝 8.4 LTS  |
-| Redis                 | 發行版倉庫   | 8.x，僅監聽 127.0.0.1，預設無密碼即可                           |
-| Composer              | 發行版倉庫   | 2.8+  |
-| python3               | 系統自帶     | `install_db.py` 依賴   |
-| Node.js 20.19+ / pnpm | **僅構建機需要**    | 見第 6 節。小記憶體伺服器不建議構建前端   |
+| 軟體                  | 來源             | 說明                                                  |
+| --------------------- | ---------------- | ----------------------------------------------------- |
+| nginx                 | 發行版倉庫       | 1.26+                                                 |
+| PHP 8.4-FPM + CLI     | 發行版倉庫       | Debian 13 自帶 8.4；無需第三方源。                    |
+| MySQL 8.4 LTS         | MySQL 官方源     | 官方源已支援 trixie；trixie 無 8.0 官包，安裝 8.4 LTS |
+| Redis                 | 發行版倉庫       | 8.x，僅監聽 127.0.0.1，預設無密碼即可                 |
+| Composer              | 發行版倉庫       | 2.8+                                                  |
+| python3               | 系統自帶         | `install_db.py` 依賴                                  |
+| Node.js 20.19+ / pnpm | **僅構建機需要** | 見第 6 節。小記憶體伺服器不建議構建前端                 |
 
 記憶體：最低建議 2G；
+
 > [!WARNING] 注意
 > 若要在伺服器上構建前端，須另加 swap
-> 
+>
 > LXC/VE 類容器通常被禁止使用 `swap`，建議改為本機構建並上傳 dist。
 
 ### 域名解析
@@ -132,17 +133,19 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
 :::
 然後修改許可權
+
 ```bash
 chown www-data:www-data .env && chmod 600 .env
 ```
 
 > [!IMPORTANT] 注意
 > `地址分配` 建議填入不同的域名，該內容將用於構建前端
-> 
+>
 > `APP_KEY` 留空，`install_db.py` 檢測為空時自動生成並寫回。
-> 
+>
 > `INSTALL_ADMIN_PASSWORD` 是首次初始化管理員 `cerbo` 的臨時密碼，僅首次生效。
 
 ### 4.3 安裝依賴並初始化
@@ -321,6 +324,7 @@ server {
     }
 }
 ```
+
 :::
 
 > [!WARNING] 注意

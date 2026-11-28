@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/bt-panel.md
-sourceHash: 552b402a615d9bce0d206bbb074a2468d6bff9cd0a0aa4eda97c3523862fcce5
+sourceHash: 94f871bcd61cff90b7ca8013f929a271cacd94920344ae15ab33706a03a58205
 translatedAt: 2026-11-28
 ---
 

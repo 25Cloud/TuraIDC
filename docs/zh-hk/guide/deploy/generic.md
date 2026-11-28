@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/generic.md
-sourceHash: 9e6b55ac5eda401962d097d6348b665898490a310442d898fcf571f07ae99bce
+sourceHash: 889964febba57daac8c8543a70a2ea958d5068d8224b40121186025a4ca21389
 generated: zh-hk
 ---
 
@@ -74,7 +74,6 @@ APP_ENV=production
 APP_DEBUG=false
 ```
 
-
 ```bash [地址配置]
 APP_URL=https://api.example.com
 FRONTEND_URL=https://www.example.com
@@ -96,8 +95,8 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
-:::
 
+:::
 
 > [!IMPORTANT] 注意
 > `地址分配` 建議填入不同的域名，該內容將用於構建前端
@@ -166,6 +165,7 @@ pnpm run build:frontends
 ## 5. Nginx 配置
 
 ::: code-group
+
 ```nginx [后端配置]
 server {
     listen 443 ssl http2;
@@ -203,8 +203,8 @@ server {
     }
 }
 ```
-:::
 
+:::
 
 ## 6. 進程守護（supervisor）
 
@@ -223,8 +223,6 @@ bash backend/scripts/backup_mysql.sh
 - 數據庫（`mysqldump --single-transaction --routines --triggers`）
 - `backend/storage/app/private/`（上傳文件、票據附件、日誌歸檔）
 - `backend/.env`（應用密鑰與配置）
-
-
 
 ## 關聯文檔
 
