@@ -3,7 +3,7 @@ import { createApp } from 'vue';
 import TDesign from 'tdesign-vue-next';
 
 import App from './App.vue';
-import { initAdminSessionActivityTracking } from './app/runtime/session';
+import { initAdminSessionActivityTracking, initAdminSessionCrossTabGuard } from './app/runtime/session';
 import { siteApi } from './api/site';
 import router from './router';
 import { getSettingStore, store } from './store';
@@ -17,6 +17,7 @@ import './permission';
 const app = createApp(App);
 
 initAdminSessionActivityTracking();
+initAdminSessionCrossTabGuard();
 
 app.use(TDesign);
 app.use(store);
