@@ -1881,14 +1881,21 @@ function isFieldRequired(field: SettingField) {
 }
 
 /**
- * 控件宽度：数字、下拉、时点、取色这类短控件收窄，文本与图片选择器铺满所在栅格。
+ /**
+ * 控件宽度。
+ *
  * 宽度只在这里给类名，间距与栅格由全局 admin-field 样式统一定义。
+ *
+ * 只有纯数字输入保持中等宽度——一个「30」占满整列会显得空；下拉、时点、取色
+ * 一律撑满所在格子，保证同一 section 内的控件左右边界对齐。
+ *
+ * 这里曾经把 select / color / radius / time 也一并收窄，结果同一列里上面是整列宽的
+ * 文本框、下面是巴掌宽的下拉，视觉参差不齐（用户反馈「边距忽多忽少」）。不要再退回去。
  */
 function controlWidthClass(field: SettingField) {
   if (field.wide) return '';
-  return ['number', 'select', 'time', 'color', 'radius'].includes(field.type || 'input')
-    ? 'admin-field__control--medium'
-    : '';
+
+  return field.type === 'number' ? 'admin-field__control--medium' : '';
 }
 
 function selectImage(field: SettingField) {
