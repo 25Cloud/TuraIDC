@@ -88,7 +88,7 @@ async function mockInboxApi(page: Page) {
 
 async function openInboxPanel(page: Page) {
   await page.goto('/client/dashboard', { waitUntil: 'domcontentloaded' });
-  await page.locator('button[title="站内信"]').click();
+  await page.locator('button[title="消息中心"]').click();
   await expect(page.locator('.inbox-panel')).toBeVisible();
   await expect(page.locator('.inbox-item')).toHaveCount(2);
 }

@@ -57,6 +57,16 @@ class V2SiteHomeApiTest extends TestCase
             'public_security_record',
             'public_security_record_url',
             'value_added_license',
+            // 关于我们页的站点级内容与首页区块编排（后台可填，空值前端整块隐藏）
+            'about_company_name',
+            'about_founded_year',
+            'about_summary',
+            'about_team_size',
+            'about_customer_count',
+            'about_datacenter_count',
+            'about_milestones',
+            'about_sla',
+            'home_sections',
             // 品牌与展示方式：SiteConfigPayload 里算出来之后必须在 SiteConfigResource
             // 的白名单里再登记一次，漏登记就会「后台配了、接口不下发、前端永远默认值」。
             'brand_primary_color',
