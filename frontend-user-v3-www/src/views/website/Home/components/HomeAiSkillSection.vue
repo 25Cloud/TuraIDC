@@ -14,10 +14,14 @@
 
     <div class="container ai-skill-section__cta">
       <div v-if="command" class="ai-skill-section__console">
-        <span class="ai-skill-section__console-label">{{ $t("home.aiSkill.commandLabel") }}</span>
+        <span class="ai-skill-section__console-label">{{
+          $t("home.aiSkill.commandLabel")
+        }}</span>
         <code class="ai-skill-section__code">{{ command }}</code>
       </div>
-      <a class="ai-skill-section__button" :href="keysUrl">{{ $t("home.aiSkill.cta") }}</a>
+      <a class="ai-skill-section__button" :href="keysUrl">{{
+        $t("home.aiSkill.cta")
+      }}</a>
       <p class="ai-skill-section__hint">{{ $t("home.aiSkill.hint") }}</p>
     </div>
   </section>
@@ -194,6 +198,16 @@ siteApi
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
+  }
+
+  /*
+   * 窄屏改成 column 后，交叉轴不再是 stretch，加上 align-items: flex-start，
+   * 命令块宽度会退化成内容宽度（nowrap 下约 930px），把整页撑出横向滚动条。
+   * 这里显式拉伸回容器宽度，内部仍靠 overflow-x: auto 横向滚动。
+   * 注意：此条依赖上方 flex-direction 为 column；若改回 row 需同步移除。
+   */
+  .ai-skill-section__code {
+    align-self: stretch;
   }
 }
 </style>
