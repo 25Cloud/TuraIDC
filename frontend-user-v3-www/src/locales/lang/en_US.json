@@ -429,6 +429,10 @@
             "description": "Browse cloud server, dedicated server, cloud PC, and IDC product solutions.",
             "title": "Products & services"
         },
+        "solutions": {
+            "description": "Comprehensive solutions for every industry.",
+            "title": "Solutions"
+        },
         "about": {
             "description": "Learn about our IDC service capabilities, node coverage, and platform advantages.",
             "title": "About us"

@@ -138,6 +138,8 @@ class SeoRenderService
         return match ($first) {
             '' => $this->homePage(),
             'products' => count($segments) > 2 ? null : $this->productsPage($segments),
+            // 解决方案与 products/about 同级：前端导航一级项，列表页需可被索引
+            'solutions' => $this->staticPage('solutions', '解决方案', '为千行百业提供全面的解决方案。'),
             'about' => $this->staticPage('about', '关于我们', '了解 IDC 服务能力、节点覆盖和平台优势。'),
             // 开源与商业许可：AGPL 强制源码提供入口，页脚有链接，必须可被渲染与索引
             'open-source' => $this->staticPage('open-source', '开源版本与商业许可', '查看 AGPL-3.0-or-later 开源义务、源码获取方式与商业授权说明。'),
@@ -847,6 +849,7 @@ HTML;
 
         $urls[] = ['loc' => $siteUrl.'/', 'lastmod' => $now, 'changefreq' => 'daily', 'priority' => '1.0'];
         $urls[] = ['loc' => $siteUrl.'/products', 'lastmod' => $now, 'changefreq' => 'weekly', 'priority' => '0.9'];
+        $urls[] = ['loc' => $siteUrl.'/solutions', 'changefreq' => 'monthly', 'priority' => '0.7'];
         $urls[] = ['loc' => $siteUrl.'/about', 'changefreq' => 'monthly', 'priority' => '0.6'];
         $urls[] = ['loc' => $siteUrl.'/terms', 'changefreq' => 'yearly', 'priority' => '0.3'];
         $urls[] = ['loc' => $siteUrl.'/privacy', 'changefreq' => 'yearly', 'priority' => '0.3'];

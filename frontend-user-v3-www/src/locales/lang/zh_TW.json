@@ -429,6 +429,10 @@
             "description": "瀏覽雲伺服器、獨立伺服器、雲電腦與 IDC 商品方案。",
             "title": "商品與服務"
         },
+        "solutions": {
+            "description": "為千行百業提供全面的解決方案。",
+            "title": "解決方案"
+        },
         "about": {
             "description": "瞭解 IDC 服務能力、節點覆蓋和平臺優勢。",
             "title": "關於我們"

@@ -429,6 +429,10 @@
             "description": "浏览云服务器、独立服务器、云电脑与 IDC 商品方案。",
             "title": "商品与服务"
         },
+        "solutions": {
+            "description": "为千行百业提供全面的解决方案。",
+            "title": "解决方案"
+        },
         "about": {
             "description": "了解 IDC 服务能力、节点覆盖和平台优势。",
             "title": "关于我们"

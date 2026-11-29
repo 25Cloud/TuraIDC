@@ -4,3 +4,10 @@ docs/zh-tw/
 docs/zh-hk/
 docs-web/.vitepress/dist/
 docs-web/.vitepress/cache/
+
+# 前端 4 语言 locale 是人工维护的 i18n 数据（不是生成物）：改一处文案要同步改 4 份，
+# 因此这 4 个文件必须保持结构同构。prettier 默认 2 空格会把 4 空格的存量全量重排，
+# 每个文件约 1198 行，产生不可 review 的 diff，并让 4 份译文的结构逐渐错开。
+# 已验证：现存文件正是 prettier --tab-width 4 的字节级输出（prettier 报 unchanged）。
+# 若确需统一缩进，应作为独立的一次格式化提交处理，不要混进功能修复里。
+frontend-user-v3-www/src/locales/lang/
