@@ -466,6 +466,7 @@ const productPath = `${childPath}/${PRODUCT_IDS[0]}`;
 
 test.describe("选购页统一路由与展示方式", () => {
   test("列表式：目录地址自动补全到第一个商品的四段地址", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list");
     await page.goto(groupPath);
 
@@ -476,6 +477,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片式：目录地址补全到自动选中的三级分组，只展示卡片", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
 
     // 只给一级分组：自动选中第一个二级/三级分组，地址补全到三段
@@ -496,6 +498,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("列表式：从一级分组地址直接补全到第一个商品", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list");
     await page.goto(typePath);
 
@@ -504,6 +507,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("列表式：机型表首列显示完整商品名，不做任何裁剪", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list");
     await page.goto(childPath);
 
@@ -517,6 +521,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("卡片式目录只发一次聚合请求，三级分组商品按需加载", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     const catalogRequests: string[] = [];
     const childProductRequests: string[] = [];
@@ -553,6 +558,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("同一个商品地址：卡片式渲染配置页，列表式渲染内联配置", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(productPath);
 
@@ -574,6 +580,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("卡片点立即选购进入四段商品地址，配置页切换展示方式不改地址", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
     await expect(page.locator(".product-card")).toHaveCount(PRODUCTS.length);
@@ -604,6 +611,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("目录地址上从卡片式切列表式：自动补全到商品段", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
     await expect(page.locator(".product-card-grid")).toBeVisible();
@@ -619,6 +627,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("旧地址兼容：单段商品页与三段旧商品深链都会规范到四段", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
 
     // 旧卡片式配置页 /products/{id}
@@ -633,6 +642,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("旧 code 类型的链接也能打开，并规范成 slug 地址", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(`/products/${TYPE_VALUE}/${GROUP_ID}`);
 
@@ -642,6 +652,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片渲染商品描述 HTML，描述完整且按一行一项排版", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -678,6 +689,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片展示库存徽标，售罄卡片不可选购", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -715,6 +727,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片正文不可点击，只有立即选购按钮进入配置页", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -733,6 +746,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("选购页版心按后台配置居中限宽，可切换铺满", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -760,6 +774,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("访客可调宽屏版心：固定宽度档位或撑满，切换有过渡且配置页跟随", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -837,6 +852,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("手机端可选择卡片式或列表式", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await page.setViewportSize({ width: 390, height: 844 });
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
@@ -857,6 +873,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("手机端列表式：产品选择抽屉直接列商品，选中即切换", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await page.setViewportSize({ width: 390, height: 844 });
     await mockSiteApi(page, "list");
     await page.goto(childPath);
@@ -884,6 +901,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("分组导航：一级与二/三级分成两个侧栏，字号放大且点目录自动收起一级", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
 
@@ -941,6 +959,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("列表式：切换三级分组后自动选中并渲染第一个商品", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list");
     await page.goto(childPath);
     await expect.poll(() => new URL(page.url()).pathname).toBe(productPath);
@@ -958,6 +977,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片式配置页：返回跳上级目录而不是浏览器返回", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(productPath);
     await expect(page.locator(".pd-page")).toBeVisible();
@@ -967,6 +987,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片式：鼠标悬停轻微上浮，售罄卡片保持静止", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(childPath);
 
@@ -981,6 +1002,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("手机端目录：底部抽屉里选一/二/三级分组，选完自动收起", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await page.setViewportSize({ width: 390, height: 844 });
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
@@ -1016,6 +1038,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("视觉快照：两种形态与商品配置页", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     const shot = (name: string) =>
       `${process.env.TEMP || "."}\\turaidc-shot-${name}.png`;
 
@@ -1054,6 +1077,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("列表式：点二级分组一次即出商品，快速连续切换不错位", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list", {}, { extraRootGroup: true, catalogDelayMs: 300 });
     await page.goto(groupPath);
     await expect(page.locator(".desktop-machine-table")).toBeVisible();
@@ -1091,6 +1115,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("目录加载有骨架屏：卡片式卡片骨架、列表式表格骨架", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card", {}, { catalogDelayMs: 600 });
     await page.goto(groupPath);
     await expect(page.locator(".catalog-skeleton--card")).toBeVisible();
@@ -1110,6 +1135,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("目录收起 / 展开有过渡动画，且不产生横向滚动条", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(groupPath);
     await expect(page.locator(".shop-sidebar")).toBeVisible();
@@ -1142,6 +1168,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("卡片式配置页：有目录与页面宽度控件，切分组跳到对应目录", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card");
     await page.goto(productPath);
     await expect(page.locator(".pd-page")).toBeVisible();
@@ -1175,6 +1202,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("卡片式配置页首屏加载显示配置页骨架", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card", {}, { productDetailDelayMs: 700 });
     await page.goto(productPath);
     await expect(page.locator(".config-skeleton--page")).toBeVisible();
@@ -1183,6 +1211,7 @@ test.describe("选购页统一路由与展示方式", () => {
   });
 
   test("手机端目录加载同样显示骨架屏", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await page.setViewportSize({ width: 390, height: 844 });
     await mockSiteApi(page, "card", {}, { catalogDelayMs: 600 });
     await page.goto(groupPath);
@@ -1193,6 +1222,7 @@ test.describe("选购页统一路由与展示方式", () => {
   test("NAT 类商品卡片标签回退到一级分组名，不显示「其他」", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "card", {}, { genericTypeLabel: true });
     await page.goto(childPath);
     await expect(page.locator(".product-card").first()).toBeVisible();

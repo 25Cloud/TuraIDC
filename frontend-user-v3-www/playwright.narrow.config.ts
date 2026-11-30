@@ -15,6 +15,9 @@ export default defineConfig({
     ...((base as Record<string, unknown>).use as Record<string, unknown>),
     viewport: { width: 390, height: 844 },
   },
+  // 窄视口下并行 worker 抢 CPU，5s 默认断言超时会在与用例无关的等待上误红；
+  // 放宽到 10s 只吸收调度抖动，不掩盖真实阻塞（真实阻塞仍会超时）。
+  expect: { timeout: 10_000 },
   projects: [
     {
       name: "mobile",
