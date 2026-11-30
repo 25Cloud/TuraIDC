@@ -73,6 +73,29 @@ class AdminSupplierBalanceNotifier
     }
 
     /**
+     * 每日 PENDING 服务对账结果提醒。
+     *
+     * 上游开通补偿与供应商运维同属一条告警通道，复用本类的收件人解析与失败处理；
+     * 只在有内容需要人工关注（需人工核实 > 0 或回查失败 > 0）时调用，正常全绿不打扰。
+     *
+     * @param  array<string, mixed>  $summary
+     */
+    public function notifyServiceReconcile(array $summary): void
+    {
+        $this->sendToAdmins(
+            NotificationService::TEMPLATE_ADMIN_SERVICE_RECONCILE,
+            'PENDING 服务对账提醒',
+            [
+                'orphan_count' => (string) ($summary['orphan_count'] ?? 0),
+                'manual_count' => (string) ($summary['manual_count'] ?? 0),
+                'failed_count' => (string) ($summary['failed_count'] ?? 0),
+                'reconciled_at' => now()->format('Y-m-d H:i:s'),
+            ],
+            ['scene' => 'service-reconcile']
+        );
+    }
+
+    /**
      * @param  array<string, mixed>  $params
      * @param  array<string, mixed>  $logContext
      */

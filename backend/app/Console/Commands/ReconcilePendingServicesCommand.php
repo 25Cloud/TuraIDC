@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Constants\ServiceStatus;
 use App\Models\Service;
 use App\Services\Automation\ServiceStatusSyncService;
+use App\Services\Supplier\AdminSupplierBalanceNotifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,7 +36,7 @@ class ReconcilePendingServicesCommand extends Command
 
     protected $description = '对账 PENDING 服务实例：收敛已取消订单的孤儿服务，回查带上游绑定的付费服务';
 
-    public function handle(ServiceStatusSyncService $statusSyncService): int
+    public function handle(ServiceStatusSyncService $statusSyncService, AdminSupplierBalanceNotifier $notifier): int
     {
         $query = Service::query()
             ->where('status', ServiceStatus::PENDING)
@@ -132,7 +133,9 @@ class ReconcilePendingServicesCommand extends Command
             $this->info('孤儿服务已置 CANCELLED：' . count($orphanIds));
         }
 
-        if ($needsUpstreamVerdict !== []) {
+        $manualCount = count($needsUpstreamVerdict);
+
+        if ($manualCount > 0) {
             $summary = $statusSyncService->syncServices(new EloquentCollection($needsUpstreamVerdict));
             Log::info('[服务对账] 带上游绑定的付费/开通中服务已回查上游', $summary);
             $this->line(sprintf(
@@ -142,6 +145,20 @@ class ReconcilePendingServicesCommand extends Command
                 $summary['failed'],
                 $summary['skipped'],
             ));
+
+            // 只有「存在需人工关注」时才发管理员提醒：全绿不打扰，孤儿自动收敛不算事。
+            $failedCount = (int) ($summary['failed'] ?? 0);
+            if ($manualCount > 0 || $failedCount > 0) {
+                try {
+                    $notifier->notifyServiceReconcile([
+                        'orphan_count' => count($orphans),
+                        'manual_count' => $manualCount,
+                        'failed_count' => $failedCount,
+                    ]);
+                } catch (\Throwable $exception) {
+                    Log::warning('[服务对账] 管理员提醒发送失败', ['message' => $exception->getMessage()]);
+                }
+            }
         }
 
         return self::SUCCESS;
