@@ -120,3 +120,50 @@ test.describe("SEO 落地页默认中文", () => {
     await expect(page.locator(".seo-faq").first()).toContainText("云服务器");
   });
 });
+
+/**
+ * 能力条第 4 张是 CTA 卡片，四列网格下只有约 300px 宽。
+ * 曾经横排「标题 + 链接」把英文标题挤成 79px 窄柱（折成 209px 高），
+ * 整条区块被这一张卡撑到 332px，链接还顶到卡片右边缘。
+ * 这里用几何断言钉住修复：标题吃满内容宽度、链接不出卡、四张卡等高。
+ */
+test.describe("SEO 落地页能力条 CTA 卡片布局", () => {
+  test("/cloud-server：CTA 卡片标题不被挤成窄柱且四卡等高", async ({ page }) => {
+    await mockSiteApi(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc-locale:www", "en_US");
+    });
+    await page.goto("/cloud-server");
+    await expect(page.locator(".seo-hero__content h1")).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll(".seo-strip-card")];
+      const cta = document.querySelector(".seo-strip-card--cta");
+      const title = cta && cta.querySelector("h2");
+      const link = cta && cta.querySelector(".seo-strip-card__link");
+      if (!cta || !title || !link) return null;
+      const cardBox = cta.getBoundingClientRect();
+      const titleBox = title.getBoundingClientRect();
+      const linkBox = link.getBoundingClientRect();
+      return {
+        heights: cards.map((el) => Math.round(el.getBoundingClientRect().height)),
+        cardWidth: Math.round(cardBox.width),
+        titleWidth: Math.round(titleBox.width),
+        titleHeight: Math.round(titleBox.height),
+        linkRightOverflow: Math.round(linkBox.right - cardBox.right),
+      };
+    });
+
+    expect(metrics).not.toBeNull();
+    // 标题至少吃到卡片内容宽度的 60%，不再是被挤扁的窄柱
+    expect(metrics!.titleWidth).toBeGreaterThan(metrics!.cardWidth * 0.6);
+    // 两行标题即可收住（曾经是 209px 高的细柱）
+    expect(metrics!.titleHeight).toBeLessThanOrEqual(80);
+    // 链接必须留在卡片内
+    expect(metrics!.linkRightOverflow).toBeLessThanOrEqual(1);
+    // 同一行的四张卡等高（曾经 CTA 卡 332px、其余 176px）
+    const uniqueHeights = new Set(metrics!.heights);
+    expect(uniqueHeights.size).toBe(1);
+    expect(metrics!.heights[0]).toBeLessThanOrEqual(240);
+  });
+});

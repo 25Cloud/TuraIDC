@@ -738,13 +738,21 @@ watch(
   -webkit-line-clamp: 2;
 }
 
+/* CTA 卡片在四列网格里只有约 300px 宽：横排会把标题挤成 79px 的窄柱
+ * （英文标题被折成 209px 高，整行高度被这一张卡撑到 332px），
+ * 链接还会顶到卡片右边缘。改为纵向堆叠，标题吃满卡片内容宽度，链接落到下一行。 */
 .seo-strip-card--cta {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
   background: linear-gradient(135deg, #3477ff 0%, #165dff 100%);
   color: #fff;
+}
+
+.seo-strip-card--cta > div {
+  min-width: 0;
 }
 
 .seo-strip-card--cta .seo-strip-card__icon {
@@ -766,7 +774,8 @@ watch(
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .seo-section {
