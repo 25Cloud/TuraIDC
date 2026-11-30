@@ -62,6 +62,14 @@ $pruneOpenApiUsageLogs = Schedule::command('open-api:prune-usage-logs')
     ->name('open-api-prune-usage-logs')
     ->runInBackground();
 
+// PENDING 服务周期对账：收敛「订单已取消但服务仍 PENDING」的孤儿实例，并把带上游绑定的
+// 付费/开通中服务交给状态同步回查上游。孤儿清理无风险、回查走既有同步能力，所以按日
+// 自动 --execute；缺省 dry-run 仍保留给人工排查。
+$reconcilePendingServices = Schedule::command('services:reconcile-pending --execute')
+    ->daily()
+    ->name('services-reconcile-pending')
+    ->runInBackground();
+
 // 插件自带命令的调度不在这里登记：由插件清单的 extra.scheduled_tasks 声明，
 // 走 PluginScheduledTaskProvider → 心跳派发（见插件规范第 7 节）。核心去 schedule
 // 插件命令会在插件停用/卸载后留下每天必然「命令不存在」的失败记录，而且核心得额外
@@ -73,6 +81,8 @@ if ($shouldUseScheduleMutex) {
     // 批量清理可能跑几分钟：锁 TTL 短于实际耗时时，下一轮会拿到已过期锁再起一个实例，
     // 两个进程同时 DELETE 同一批数据只会叠加锁等待。按「最长容忍耗时」而不是「预期耗时」设。
     $pruneOpenApiUsageLogs->withoutOverlapping(30);
+    // 对账要跑上游回查，锁按最长耗时给 60 分钟。
+    $reconcilePendingServices->withoutOverlapping(60);
 }
 
 if ($shouldUseScheduleMutex) {
