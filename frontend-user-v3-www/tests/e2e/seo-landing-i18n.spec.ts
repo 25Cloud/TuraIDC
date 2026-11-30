@@ -146,6 +146,7 @@ test.describe("SEO 落地页能力条 CTA 卡片布局", () => {
       const titleBox = title.getBoundingClientRect();
       const linkBox = link.getBoundingClientRect();
       return {
+        stacked: window.innerWidth < 960,
         heights: cards.map((el) => Math.round(el.getBoundingClientRect().height)),
         cardWidth: Math.round(cardBox.width),
         titleWidth: Math.round(titleBox.width),
@@ -161,9 +162,11 @@ test.describe("SEO 落地页能力条 CTA 卡片布局", () => {
     expect(metrics!.titleHeight).toBeLessThanOrEqual(80);
     // 链接必须留在卡片内
     expect(metrics!.linkRightOverflow).toBeLessThanOrEqual(1);
-    // 同一行的四张卡等高（曾经 CTA 卡 332px、其余 176px）
-    const uniqueHeights = new Set(metrics!.heights);
-    expect(uniqueHeights.size).toBe(1);
-    expect(metrics!.heights[0]).toBeLessThanOrEqual(240);
+    // 四卡等高是 ≥960px 四列网格的形态；窄屏单列堆叠没有等高语义。
+    if (!metrics!.stacked) {
+      const uniqueHeights = new Set(metrics!.heights);
+      expect(uniqueHeights.size).toBe(1);
+      expect(metrics!.heights[0]).toBeLessThanOrEqual(240);
+    }
   });
 });
