@@ -7,12 +7,10 @@ import { expect, test } from '@playwright/test';
 // 冒烟用例按桌面端的表格 / 抽屉 / 弹窗 DOM 编写：平板与手机项目渲染的是响应式形态
 // （例如优惠券页窄屏是卡片列表，没有行内「更多」按钮），属于设计而非缺陷。
 // 因此本文件只在 desktop 项目断言；窄屏形态的专项覆盖待后续单独编写后再放开。
-test.beforeEach(async (_context, testInfo) => {
-  test.skip(
-    testInfo.project.name !== 'desktop',
-    '冒烟用例断言桌面端表格/抽屉 DOM，窄屏为响应式形态，需单独适配后另行覆盖',
-  );
-});
+test.skip(
+  () => test.info().project.name !== 'desktop',
+  '冒烟用例断言桌面端表格/抽屉 DOM，窄屏为响应式形态，需单独适配后另行覆盖',
+);
 
 test('keeps core API fixtures on v2 admin contracts', () => {
   const source = readFileSync(new URL('./smoke.spec.ts', import.meta.url), 'utf8');
