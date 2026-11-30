@@ -602,6 +602,31 @@
                 "processIntro": "把官网内容、商品列表、注册入口和工单咨询连起来，减少用户在多个页面之间反复寻找。",
                 "faqBadge": "FAQ",
                 "faqTitle": "选择{keyword}前的常见问题",
+                    "badge": {
+                        "recommended": "推荐",
+                        "capability": "能力"
+                    },
+                    "registerLine": "{keyword}咨询与开通",
+                    "stableService": "稳定服务",
+                    "productTabs": {
+                        "recommended": "推荐",
+                        "compute": "计算",
+                        "security": "安全",
+                        "network": "网络",
+                        "ops": "运维"
+                    },
+                    "productTags": {
+                        "flexibleConfig": "弹性配置",
+                        "stableReliable": "稳定可靠",
+                        "fastDelivery": "快速交付",
+                        "standardDeploy": "标准部署",
+                        "scalable": "可扩展",
+                        "ticketSupport": "工单支持",
+                        "centralizedManagement": "集中管理",
+                        "continuousMaintenance": "持续维护",
+                        "onDemandSelection": "按需选择"
+                    },
+                    "securityProtection": "安全防护",
                 "faqIntro": "使用真实搜索问题组织，避免堆砌关键词，让页面正文更容易被理解和收录。"
             },
             "cloudServer": {

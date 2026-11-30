@@ -602,6 +602,31 @@
                 "processIntro": "We connect website content, the product list, registration and ticket consultation, so users spend less time hunting across separate pages.",
                 "faqBadge": "FAQ",
                 "faqTitle": "Common questions before choosing {keyword}",
+                    "badge": {
+                        "recommended": "Featured",
+                        "capability": "Capability"
+                    },
+                    "registerLine": "{keyword}: consultation & provisioning",
+                    "stableService": "Stable service",
+                    "productTabs": {
+                        "recommended": "Recommended",
+                        "compute": "Compute",
+                        "security": "Security",
+                        "network": "Network",
+                        "ops": "Operations"
+                    },
+                    "productTags": {
+                        "flexibleConfig": "Flexible configuration",
+                        "stableReliable": "Stable & reliable",
+                        "fastDelivery": "Fast delivery",
+                        "standardDeploy": "Standard deployment",
+                        "scalable": "Scalable",
+                        "ticketSupport": "Ticket support",
+                        "centralizedManagement": "Centralized management",
+                        "continuousMaintenance": "Continuous maintenance",
+                        "onDemandSelection": "On-demand selection"
+                    },
+                    "securityProtection": "Security protection",
                 "faqIntro": "Organized around real search questions rather than keyword stuffing, so the page body is easier to understand and to index."
             },
             "cloudServer": {

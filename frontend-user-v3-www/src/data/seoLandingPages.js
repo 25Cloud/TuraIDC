@@ -4,87 +4,86 @@ export const seoLandingPages = [
     slug: "cloud-server",
     path: "/cloud-server",
     routeName: "WwwSeoCloudServer",
-    keyword: "云服务器",
+    keyword: t("seoLanding.cloudServer.keyword"),
     title: t("seoLanding.cloudServer.title"),
-    description:
-      "云服务器面向企业网站、业务系统和开发测试场景，提供稳定弹性计算、灵活配置和 IDC 运维支持。",
-    keywords: "云服务器,云主机,弹性云服务器,IDC 云服务器",
+    description: t("seoLanding.cloudServer.description"),
+    keywords: t("seoLanding.cloudServer.keywords"),
     changefreq: "weekly",
     priority: "0.9",
     hero: {
-      eyebrow: "弹性计算",
+      eyebrow: t("seoLanding.pages.cloudServer.hero.eyebrow"),
       title: t("seoLanding.cloudServer.heroTitle"),
-      summary:
-        "面向网站托管、业务系统、接口服务和开发测试，按实际业务规模选择 CPU、内存、带宽和系统镜像，减少前期硬件投入。",
-      points: ["灵活配置", "快速交付", "工单支持"],
+      summary: t("seoLanding.cloudServer.heroSummary"),
+      points: [
+        t("seoLanding.pages.common.flexibleConfig"),
+        t("seoLanding.cloudServer.hero.points.fastDelivery"),
+        t("seoLanding.cloudServer.hero.points.ticketSupport"),
+      ],
       stats: [
         {
-          value: "多规格",
+          value: t("seoLanding.cloudServer.hero.stats.specs.value"),
           label: t("seoLanding.cloudServer.hero.stats.specs.label"),
         },
         {
-          value: "多系统",
+          value: t("seoLanding.cloudServer.hero.stats.os.value"),
           label: t("seoLanding.cloudServer.hero.stats.os.label"),
         },
         {
-          value: "按需选",
+          value: t("seoLanding.cloudServer.hero.stats.onDemand.value"),
           label: t("seoLanding.cloudServer.hero.stats.onDemand.label"),
         },
       ],
     },
     visual: {
       src: "/img/website/solutions/website.svg",
-      alt: "云服务器业务部署示意",
+      alt: t("seoLanding.cloudServer.hero.visualAlt"),
     },
     features: [
       {
         title: t("seoLanding.cloudServer.features.scalable.title"),
-        description:
-          "从轻量网站到业务应用都能选择合适规格，后续扩容时减少重复迁移成本。",
+        description: t("seoLanding.cloudServer.features.scalable.description"),
       },
       {
         title: t("seoLanding.cloudServer.features.standardized.title"),
-        description:
-          "常用系统镜像、网络和安全配置集中管理，方便新业务快速上线。",
+        description: t(
+          "seoLanding.cloudServer.features.standardized.description",
+        ),
       },
       {
         title: t("seoLanding.cloudServer.features.support.title"),
-        description:
-          "通过账号与工单体系沉淀问题记录，便于排查网络、系统和费用相关问题。",
+        description: t("seoLanding.cloudServer.features.support.description"),
       },
     ],
     scenarios: [
       {
         title: t("seoLanding.cloudServer.scenarios.marketingSite.title"),
-        description:
-          "承载官网、专题页、表单提交和轻量后台，适合稳定展示与日常维护。",
+        description: t(
+          "seoLanding.cloudServer.scenarios.marketingSite.description",
+        ),
       },
       {
         title: t("seoLanding.cloudServer.scenarios.devTest.title"),
-        description:
-          "为项目测试、接口联调和临时演示提供独立环境，减少本地环境差异。",
+        description: t("seoLanding.cloudServer.scenarios.devTest.description"),
       },
       {
         title: t("seoLanding.cloudServer.scenarios.smbSystem.title"),
-        description:
-          "适用于管理后台、API 服务、数据看板等需要独立运行环境的业务。",
+        description: t(
+          "seoLanding.cloudServer.scenarios.smbSystem.description",
+        ),
       },
     ],
     faqs: [
       {
-        question: "云服务器适合哪些业务？",
-        answer:
-          "适合企业官网、业务后台、接口服务、开发测试和轻量数据库等常见互联网业务。",
+        question: t("seoLanding.cloudServer.faqs.useCases.question"),
+        answer: t("seoLanding.cloudServer.faqs.useCases.answer"),
       },
       {
-        question: "新业务应该怎么选配置？",
-        answer:
-          "可以先从较小规格开始，根据访问量、CPU、内存和带宽使用情况再调整。",
+        question: t("seoLanding.cloudServer.faqs.sizing.question"),
+        answer: t("seoLanding.cloudServer.faqs.sizing.answer"),
       },
       {
-        question: "云服务器和独立服务器有什么区别？",
-        answer:
-          "云服务器更适合弹性和快速交付，独立服务器更适合对物理资源独占要求更高的场景。",
+        question: t("seoLanding.cloudServer.faqs.vsDedicated.question"),
+        answer: t("seoLanding.cloudServer.faqs.vsDedicated.answer"),
       },
     ],
     relatedLinks: [
@@ -101,9 +100,9 @@ export const seoLandingPages = [
     cta: {
       title: t("seoLanding.cloudServer.cta.title"),
       description: t("seoLanding.cloudServer.cta.description"),
-      primaryText: "查看商品配置",
+      primaryText: t("seoLanding.pages.cta.viewProductConfig"),
       primaryTo: "/products",
-      secondaryText: "注册账号",
+      secondaryText: t("seoLanding.pages.cta.registerAccount"),
       secondaryConsolePath: "/client/register",
     },
   },
@@ -111,43 +110,44 @@ export const seoLandingPages = [
     slug: "hong-kong-server",
     path: "/hong-kong-server",
     routeName: "WwwSeoHongKongServer",
-    keyword: "香港服务器",
+    keyword: t("seoLanding.hongKongServer.keyword"),
     title: t("seoLanding.hongKongServer.title"),
-    description:
-      "香港服务器适合跨境网站、外贸业务和亚太访问场景，提供云服务器配置选择与工单支持。",
-    keywords: "香港服务器,香港云服务器,香港云主机,跨境服务器",
+    description: t("seoLanding.hongKongServer.description"),
+    keywords: t("seoLanding.hongKongServer.keywords"),
     changefreq: "weekly",
     priority: "0.8",
     hero: {
-      eyebrow: "跨境访问",
+      eyebrow: t("seoLanding.tag.crossBorderAccess"),
       title: t("seoLanding.hongKongServer.heroTitle"),
-      summary:
-        "适用于外贸站点、跨境业务、亚太用户访问和业务中转场景，兼顾部署效率、访问体验和日常运维支持。",
-      points: ["亚太访问", "外贸建站", "部署灵活"],
+      summary: t("seoLanding.hongKongServer.heroSummary"),
+      points: [
+        t("seoLanding.tag.apacAccess"),
+        t("seoLanding.tag.foreignTradeSite"),
+        t("seoLanding.tag.flexibleDeployment"),
+      ],
       stats: [
         {
-          value: "香港节点",
+          value: t("seoLanding.tag.hongKongNode"),
           label: t("seoLanding.highlight.apacAccessScenario"),
         },
         {
-          value: "多带宽",
+          value: t("seoLanding.tag.multipleBandwidth"),
           label: t("seoLanding.highlight.selectBySiteTraffic"),
         },
         {
-          value: "工单协同",
+          value: t("seoLanding.tag.ticketSupport"),
           label: t("seoLanding.highlight.networkSystemTroubleshooting"),
         },
       ],
     },
     visual: {
       src: "/img/website/solutions/go-global.svg",
-      alt: "香港服务器跨境业务示意",
+      alt: t("seoLanding.figure.crossBorderScenario"),
     },
     features: [
       {
         title: t("seoLanding.highlight.crossBorderEntry"),
-        description:
-          "香港节点常用于面向亚太用户的网站、接口服务和轻量业务入口。",
+        description: t("seoLanding.paragraph.hongKongNodeCommonUse"),
       },
       {
         title: t("seoLanding.highlight.shorterDeploymentChain"),
@@ -155,8 +155,7 @@ export const seoLandingPages = [
       },
       {
         title: t("seoLanding.highlight.easyToScaleLater"),
-        description:
-          "业务增长后可继续选择更高配置或调整带宽，减少一次性投入压力。",
+        description: t("seoLanding.paragraph.growthUpgrade"),
       },
     ],
     scenarios: [
@@ -175,18 +174,16 @@ export const seoLandingPages = [
     ],
     faqs: [
       {
-        question: "香港服务器适合什么业务？",
-        answer: "适合外贸网站、亚太用户访问、跨境业务入口和海外测试环境。",
+        question: t("seoLanding.faq.suitableWorkloadsQ"),
+        answer: t("seoLanding.faq.suitableWorkloadsA"),
       },
       {
-        question: "香港服务器是否适合国内用户访问？",
-        answer:
-          "具体体验受线路、带宽和访问区域影响，建议按业务主要用户所在地选择配置。",
+        question: t("seoLanding.faq.mainlandAccessQ"),
+        answer: t("seoLanding.faq.mainlandAccessA"),
       },
       {
-        question: "如何选择香港服务器带宽？",
-        answer:
-          "展示型网站通常先按基础带宽试运行，视频、下载或高并发业务需要预留更高带宽。",
+        question: t("seoLanding.faq.bandwidthSelectionQ"),
+        answer: t("seoLanding.faq.bandwidthSelectionA"),
       },
     ],
     relatedLinks: [
@@ -203,9 +200,9 @@ export const seoLandingPages = [
     cta: {
       title: t("seoLanding.cta.chooseHongKongForCrossBorder"),
       description: t("seoLanding.cta.chooseHongKongTip"),
-      primaryText: "查看商品配置",
+      primaryText: t("seoLanding.pages.cta.viewProductConfig"),
       primaryTo: "/products",
-      secondaryText: "提交咨询工单",
+      secondaryText: t("seoLanding.pages.cta.submitConsultationTicket"),
       secondaryConsolePath: "/client/tickets",
     },
   },
@@ -213,37 +210,39 @@ export const seoLandingPages = [
     slug: "us-server",
     path: "/us-server",
     routeName: "WwwSeoUsServer",
-    keyword: "美国服务器",
+    keyword: t("seoLanding.meta.usServer.keyword"),
     title: t("seoLanding.meta.usServer.title"),
-    description:
-      "美国服务器面向海外网站、跨境业务和开发测试场景，提供云服务器配置选择、系统部署和售后支持。",
-    keywords: "美国服务器,美国云服务器,海外服务器,海外云主机",
+    description: t("seoLanding.meta.usServer.description"),
+    keywords: t("seoLanding.meta.usServer.keywords"),
     changefreq: "weekly",
     priority: "0.8",
     hero: {
-      eyebrow: "海外节点",
+      eyebrow: t("seoLanding.related.overseasNode"),
       title: t("seoLanding.meta.usServer.heroTitle"),
-      summary:
-        "面向海外展示站、应用服务、跨境业务和测试环境，帮助团队用较低门槛部署海外访问入口。",
-      points: ["海外部署", "网站托管", "业务测试"],
+      summary: t("seoLanding.meta.usServer.heroSummary"),
+      points: [
+        t("seoLanding.related.overseasDeployment"),
+        t("seoLanding.related.websiteHosting"),
+        t("seoLanding.related.serviceTesting"),
+      ],
       stats: [
         {
-          value: "海外访问",
+          value: t("seoLanding.related.overseasAccess"),
           label: t("seoLanding.related.fitOverseasAudience"),
         },
         {
-          value: "灵活配置",
+          value: t("seoLanding.pages.common.flexibleConfig"),
           label: t("seoLanding.related.selectBySystemBandwidth"),
         },
         {
-          value: "统一管理",
+          value: t("seoLanding.feature.unifiedManagement"),
           label: t("seoLanding.feature.unifiedManagementDescription"),
         },
       ],
     },
     visual: {
       src: "/img/website/solutions/go-global.svg",
-      alt: "美国服务器海外部署示意",
+      alt: t("seoLanding.diagram.usServerOverseasDeployment"),
     },
     features: [
       {
@@ -277,17 +276,16 @@ export const seoLandingPages = [
     ],
     faqs: [
       {
-        question: "美国服务器适合国内业务吗？",
-        answer:
-          "如果主要用户在海外，美国服务器更合适；如果主要用户在国内，应优先评估国内或香港节点。",
+        question: t("seoLanding.faq.usServerForDomesticBusinessQuestion"),
+        answer: t("seoLanding.faq.usServerForDomesticBusinessAnswer"),
       },
       {
-        question: "美国服务器可以做测试环境吗？",
-        answer: "可以，适合验证海外访问、系统部署和跨境业务流程。",
+        question: t("seoLanding.faq.usServerAsTestEnvironmentQuestion"),
+        answer: t("seoLanding.faq.usServerAsTestEnvironmentAnswer"),
       },
       {
-        question: "海外服务器选择时最先看什么？",
-        answer: "优先看用户所在地、带宽需求、系统环境和后续运维方式。",
+        question: t("seoLanding.faq.chooseOverseasServerQuestion"),
+        answer: t("seoLanding.faq.chooseOverseasServerAnswer"),
       },
     ],
     relatedLinks: [
@@ -304,9 +302,9 @@ export const seoLandingPages = [
     cta: {
       title: t("seoLanding.feature.overseasBusinessEntry"),
       description: t("seoLanding.feature.overseasBusinessEntryDescription"),
-      primaryText: "查看商品配置",
+      primaryText: t("seoLanding.pages.cta.viewProductConfig"),
       primaryTo: "/products",
-      secondaryText: "注册账号",
+      secondaryText: t("seoLanding.pages.cta.registerAccount"),
       secondaryConsolePath: "/client/register",
     },
   },
@@ -314,40 +312,44 @@ export const seoLandingPages = [
     slug: "high-defense-server",
     path: "/high-defense-server",
     routeName: "WwwSeoHighDefenseServer",
-    keyword: "高防服务器",
+    keyword: t("seoLanding.meta.highDefenseServer.keyword"),
     title: t("seoLanding.meta.highDefenseServer.title"),
-    description:
-      "高防服务器适合游戏、业务接口和高风险网站等防护需求场景，提供配置选择与运维支持。",
-    keywords: "高防服务器,高防云服务器,防护服务器,游戏服务器防护",
+    description: t("seoLanding.meta.highDefenseServer.description"),
+    keywords: t("seoLanding.meta.highDefenseServer.keywords"),
     changefreq: "weekly",
     priority: "0.8",
     hero: {
-      eyebrow: "安全防护",
+      eyebrow: t("seoLanding.pages.common.securityProtection"),
       title: t("seoLanding.meta.highDefenseServer.heroTitle"),
-      summary:
-        "适用于容易受到异常流量影响的网站、游戏和接口服务，帮助业务在风险场景下保持更清晰的资源与工单管理路径。",
-      points: ["防护场景", "业务连续性", "问题追踪"],
+      summary: t("seoLanding.meta.highDefenseServer.heroSummary"),
+      points: [
+        t("seoLanding.ddos.scenarioProtection"),
+        t("seoLanding.ddos.scenarioBusinessContinuity"),
+        t("seoLanding.ddos.scenarioIssueTracking"),
+      ],
       stats: [
-        { value: "高风险业务", label: t("seoLanding.ddos.scenarioGameAndApi") },
         {
-          value: "可追踪",
+          value: t("seoLanding.ddos.scenarioHighRiskBusiness"),
+          label: t("seoLanding.ddos.scenarioGameAndApi"),
+        },
+        {
+          value: t("seoLanding.ddos.tagTraceable"),
           label: t("seoLanding.ddos.tagTraceableDescription"),
         },
         {
-          value: "可组合",
+          value: t("seoLanding.ddos.tagCombinable"),
           label: t("seoLanding.ddos.tagCombinableDescription"),
         },
       ],
     },
     visual: {
       src: "/img/website/solutions/security.svg",
-      alt: "高防服务器防护场景示意",
+      alt: t("seoLanding.diagram.ddosProtectionScenarios"),
     },
     features: [
       {
         title: t("seoLanding.diagram.ddosProtectionScenariosLabel"),
-        description:
-          "游戏、活动站、接口服务等更容易遇到异常流量，需要提前规划防护方案。",
+        description: t("seoLanding.diagram.ddosProtectionScenariosDescription"),
       },
       {
         title: t("seoLanding.feature.centralizedTroubleshooting"),
@@ -374,19 +376,16 @@ export const seoLandingPages = [
     ],
     faqs: [
       {
-        question: "高防服务器和普通云服务器有什么区别？",
-        answer:
-          "高防服务器更偏向异常流量防护场景，普通云服务器更适合常规计算和托管需求。",
+        question: t("seoLanding.faq.ddosVsCloud"),
+        answer: t("seoLanding.faq.ddosVsCloudAnswer"),
       },
       {
-        question: "所有网站都需要高防服务器吗？",
-        answer:
-          "不一定。普通企业站通常先用常规云服务器，游戏、活动和高风险业务再评估高防需求。",
+        question: t("seoLanding.faq.ddosForEverySite"),
+        answer: t("seoLanding.faq.ddosForEverySiteAnswer"),
       },
       {
-        question: "选择高防服务器前要准备什么？",
-        answer:
-          "需要明确业务类型、访问峰值、攻击风险、系统环境和可接受的恢复时间。",
+        question: t("seoLanding.faq.ddosPreparation"),
+        answer: t("seoLanding.faq.ddosPreparationAnswer"),
       },
     ],
     relatedLinks: [
@@ -403,9 +402,9 @@ export const seoLandingPages = [
     cta: {
       title: t("seoLanding.ddos.highRiskPlan"),
       description: t("seoLanding.ddos.highRiskPlanDesc"),
-      primaryText: "查看商品配置",
+      primaryText: t("seoLanding.pages.cta.viewProductConfig"),
       primaryTo: "/products",
-      secondaryText: "提交咨询工单",
+      secondaryText: t("seoLanding.pages.cta.submitConsultationTicket"),
       secondaryConsolePath: "/client/tickets",
     },
   },
@@ -413,37 +412,39 @@ export const seoLandingPages = [
     slug: "cloud-pc",
     path: "/cloud-pc",
     routeName: "WwwSeoCloudPc",
-    keyword: "云电脑",
+    keyword: t("seoLanding.meta.cloudPc.keyword"),
     title: t("seoLanding.meta.cloudPc.title"),
-    description:
-      "云电脑适合远程办公、轻量桌面、软件测试和临时工作环境，提供云端资源选择与账号管理能力。",
-    keywords: "云电脑,云桌面,远程办公云电脑,桌面云",
+    description: t("seoLanding.meta.cloudPc.description"),
+    keywords: t("seoLanding.meta.cloudPc.keywords"),
     changefreq: "weekly",
     priority: "0.7",
     hero: {
-      eyebrow: "云端桌面",
+      eyebrow: t("seoLanding.cloudDesktop.cloudDesktop"),
       title: t("seoLanding.meta.cloudPc.heroTitle"),
-      summary:
-        "为远程办公、软件测试、临时桌面和轻量操作环境提供云端资源，减少本地设备差异带来的维护成本。",
-      points: ["远程访问", "轻量桌面", "账号管理"],
+      summary: t("seoLanding.meta.cloudPc.heroSummary"),
+      points: [
+        t("seoLanding.cloudDesktop.remoteAccess"),
+        t("seoLanding.cloudDesktop.lightweightDesktop"),
+        t("seoLanding.cloudDesktop.accountManagement"),
+      ],
       stats: [
         {
-          value: "云端运行",
+          value: t("seoLanding.cloudDesktop.runsInCloud"),
           label: t("seoLanding.cloudDesktop.lessLocalDependency"),
         },
         {
-          value: "灵活使用",
+          value: t("seoLanding.cloudDesktop.flexibleUse"),
           label: t("seoLanding.cloudDesktop.shortAndLongTerm"),
         },
         {
-          value: "统一入口",
+          value: t("seoLanding.cloudDesktop.singleEntry"),
           label: t("seoLanding.cloudDesktop.consoleAndRenewal"),
         },
       ],
     },
     visual: {
       src: "/img/website/solutions/government.svg",
-      alt: "云电脑远程办公示意",
+      alt: t("seoLanding.cloudDesktop.remoteWorkAlt"),
     },
     features: [
       {
@@ -475,18 +476,16 @@ export const seoLandingPages = [
     ],
     faqs: [
       {
-        question: "云电脑适合哪些人使用？",
-        answer:
-          "适合远程办公、软件测试、临时项目、培训演示和轻量桌面使用场景。",
+        question: t("seoLanding.cloudPc.faq.whoIsItFor.question"),
+        answer: t("seoLanding.cloudPc.faq.whoIsItFor.answer"),
       },
       {
-        question: "云电脑能替代所有本地电脑吗？",
-        answer: "不一定。高性能图形、专业硬件和低延迟外设场景需要单独评估。",
+        question: t("seoLanding.cloudPc.faq.replaceAllLocalPc.question"),
+        answer: t("seoLanding.cloudPc.faq.replaceAllLocalPc.answer"),
       },
       {
-        question: "云电脑和云服务器有什么区别？",
-        answer:
-          "云电脑更偏桌面操作体验，云服务器更偏业务系统和服务端应用运行。",
+        question: t("seoLanding.cloudPc.faq.vsCloudServer.question"),
+        answer: t("seoLanding.cloudPc.faq.vsCloudServer.answer"),
       },
     ],
     relatedLinks: [
@@ -503,9 +502,9 @@ export const seoLandingPages = [
     cta: {
       title: t("seoLanding.cloudPc.section.remoteWorkDesktop.title"),
       description: t("seoLanding.cloudPc.section.remoteWorkDesktop.desc"),
-      primaryText: "查看商品配置",
+      primaryText: t("seoLanding.pages.cta.viewProductConfig"),
       primaryTo: "/products",
-      secondaryText: "注册账号",
+      secondaryText: t("seoLanding.pages.cta.registerAccount"),
       secondaryConsolePath: "/client/register",
     },
   },
