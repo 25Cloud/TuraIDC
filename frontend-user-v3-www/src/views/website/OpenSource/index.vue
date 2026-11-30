@@ -653,7 +653,9 @@ h1 {
   .os-obligations,
   .os-source-grid,
   .os-commercial {
-    grid-template-columns: 1fr;
+    /* 不能写裸 1fr：它的最小尺寸是 min-content，卡片里一个不可断行长串
+       （如仓库/克隆地址）会把整个栅格撑出容器，390px 下造成页面横向滚动 5px。 */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .os-contact {
