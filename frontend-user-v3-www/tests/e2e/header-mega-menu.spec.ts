@@ -1,3 +1,6 @@
+// 顶栏下拉（mega-menu）只存在于 ≥960px 的桌面断点，<960px 走汉堡菜单（见 playwright.config 注释）。
+// 整个文件的交互契约都是桌面专属；窄屏形态由窄视口巡检与汉堡菜单相关用例覆盖。
+test.skip(() => test.info().project.name === "mobile", "顶栏下拉是桌面断点专属交互，窄屏走汉堡菜单");
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
