@@ -159,6 +159,16 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         'one_time' => 'one_time',
     ];
 
+    /**
+     * api/product/proinfo 批量库存查询的单批 id 数。
+     *
+     * 实测上游对 pids 在 10/50/100/200 个时都精确返回全量。200 个 id 的查询串约 2.4KB，
+     * 距 Nginx 默认 8KB 请求行上限仍有三倍余量；放大到 500 个会逼近 6KB，商品最多的上游
+     * 600+ 个一次传完则接近或超出上限，有被网关截断的风险。也不能沿用 /v1 路径的
+     * chunkSize=8：那会把批量查询的请求量放大 25 倍。
+     */
+    private const PROINFO_STOCK_QUERY_CHUNK_SIZE = 200;
+
     private array $serviceConfig;
 
     public function __construct(

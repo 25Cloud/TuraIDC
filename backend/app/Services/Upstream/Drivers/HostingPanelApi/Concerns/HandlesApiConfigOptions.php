@@ -117,6 +117,16 @@ trait HandlesApiConfigOptions
         return $results;
     }
 
+    /**
+     * 批量取上游商品库存。
+     *
+     * 主路径是 api/product/proinfo：它是全版本都在、且一次能返回整份上架商品清单的批量接口，
+     * 每行带 stock_control 与 qty。原来的 /v1/productsconfig 在魔方财务 3.8.0 起已被移除，
+     * 对这类站点每次都失败返回 null，上层只好回落到商品目录快照，而目录快照的 stock_control
+     * 恒为 0，被判成「不限量」，于是库存闸门实际从未读到过上游真值（曾导致用户付完款才发现无库存）。
+     *
+     * proinfo 不可用时（3.7.6 及更早的老站）仍走 /v1/productsconfig，保留老站兼容。
+     */
     public function fetchBatchProductStocks(Supplier $supplier, array $productIds, int $chunkSize = 8): array
     {
         $ids = collect($productIds)
@@ -130,7 +140,117 @@ trait HandlesApiConfigOptions
             return [];
         }
 
-        $chunkSize = max(1, min($chunkSize, 12));
+        try {
+            return $this->fetchBatchProductStocksViaProinfo($supplier, $ids);
+        } catch (\Throwable $exception) {
+            Log::info('[主机面板接口] 商品性能接口不可用，库存回退到开放 API', [
+                'supplier_id' => $supplier->id,
+                'product_count' => count($ids),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return $this->fetchBatchProductStocksViaProductsConfig(
+                $supplier,
+                $ids,
+                max(1, min($chunkSize, 12))
+            );
+        }
+    }
+
+    /**
+     * 走 api/product/proinfo 取库存。
+     *
+     * 关键口径：**该接口只返回上游在售商品**。因此「请求了却没返回」意味着上游已下架或删除，
+     * 这类商品必须按售罄（stock=0）下发，不能留 null 交由上层回落到本地旧快照——否则本地会
+     * 继续以陈旧的「有货」把上游根本不存在的商品卖出去，用户付款后才在开通环节失败。
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchBatchProductStocksViaProinfo(Supplier $supplier, array $ids): array
+    {
+        $jwt = $this->login($supplier);
+        $results = [];
+
+        foreach (array_chunk($ids, self::PROINFO_STOCK_QUERY_CHUNK_SIZE) as $chunk) {
+            $response = $this->get($supplier, '/api/product/proinfo', $jwt, ['pids' => $chunk]);
+
+            if ((int) ($response['status'] ?? 0) !== 200) {
+                throw new BusinessException(sprintf(
+                    '上游商品性能接口返回异常：%s',
+                    (string) ($response['msg'] ?? '未知错误')
+                ));
+            }
+
+            foreach ($response['data']['info'] ?? [] as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $productId = (int) ($item['id'] ?? 0);
+                if ($productId <= 0) {
+                    continue;
+                }
+
+                $results[$productId] = $this->extractProinfoProductStock($item);
+            }
+        }
+
+        // 没返回 = 上游已下架/删除：按售罄下发，让下单闸门拦住，而不是回落到本地旧快照。
+        foreach ($ids as $productId) {
+            if (! array_key_exists($productId, $results)) {
+                $results[$productId] = [
+                    'stock_control' => 1,
+                    'qty' => 0,
+                    'stock' => 0,
+                    'allow_qty' => 0,
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * 解析 proinfo 的单行库存。
+     *
+     * qty 的负数（实测有 -99、-98 这类值）含义未明，这里**保留负号**下发：上层
+     * resolveLiveStockValue() 对负数会回落到本地快照，与改动前行为一致——宁可保守沿用本地判断，
+     * 也不把语义未知的负数当成「不限量」或「售罄」，那会分别造成漏卖和误杀。
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function extractProinfoProductStock(array $item): array
+    {
+        $stockControl = (int) ($item['stock_control'] ?? 0);
+        $qty = $item['qty'] ?? null;
+        $numericQty = is_numeric($qty) ? (int) $qty : null;
+
+        if ($stockControl !== 1) {
+            // 不控制库存 = 不限量。
+            $stock = -1;
+        } else {
+            // 控制库存：有数量就照原值（含负数），取不到数量按售罄处理。
+            $stock = $numericQty ?? 0;
+        }
+
+        return [
+            'stock_control' => $stockControl,
+            'qty' => $numericQty,
+            'stock' => $stock,
+            'allow_qty' => (int) ($item['allow_qty'] ?? 0),
+        ];
+    }
+
+    /**
+     * 老站兼容路径：/v1/productsconfig 逐商品取库存（魔方财务 3.7.6 及更早）。
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, mixed>|null>
+     */
+    private function fetchBatchProductStocksViaProductsConfig(Supplier $supplier, array $ids, int $chunkSize): array
+    {
         $jwt = $this->login($supplier);
         $results = [];
 
