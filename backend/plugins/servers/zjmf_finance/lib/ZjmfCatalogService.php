@@ -407,6 +407,66 @@ final class ZjmfCatalogService
                 : null;
         }
 
+        return $this->fillUnresolvedStocks($supplier, $ids, $results, $chunkSize);
+    }
+
+    /**
+     * 用 api/product/proinfo 补齐商品配置网关拿不到的库存。
+     *
+     * 3.8.0+ 上游会把 stock_control=1 且 qty=0（售罄）的商品从 prodetail 与 /cart/all 目录里
+     * 隐藏掉，网关对这类商品只能返回 null；上层拿到 null 会回落到本地旧快照，本地以为有货
+     * 就继续收钱，用户付款后才在上游开通环节报「库存不足」。实测 MW 的 18 个 null 商品在
+     * proinfo 里全部是 qty=0，即网关 null ≙ 上游售罄/下架。
+     *
+     * 核心驱动的 fetchBatchProductStocks 主路径就是 proinfo（不可用时退回 /v1/productsconfig，
+     * 老站兼容），且它把「请求了却没返回」按售罄下发，正好补上这个洞。补齐失败（老站无
+     * proinfo 且 productsconfig 也不通）保持 null，不改变既有回退行为。
+     *
+     * @param  list<int>  $ids
+     * @param  array<int, array<string, mixed>|null>  $results
+     * @return array<int, array<string, mixed>|null>
+     */
+    private function fillUnresolvedStocks(Supplier $supplier, array $ids, array $results, int $chunkSize): array
+    {
+        $missingIds = array_values(array_filter(
+            $ids,
+            fn (int $productId) => ! is_array($results[$productId] ?? null)
+        ));
+
+        if ($missingIds === []) {
+            return $results;
+        }
+
+        try {
+            $fallbackStocks = $this->transport->fetchBatchProductStocks($supplier, $missingIds, $chunkSize);
+        } catch (\Throwable $exception) {
+            Log::warning('[ZJMF 财务接口] 补齐未解析商品库存失败，保持原回退行为', [
+                'supplier_id' => (int) $supplier->id,
+                'product_ids' => $missingIds,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return $results;
+        }
+
+        $filled = [];
+
+        foreach ($missingIds as $productId) {
+            $fallback = $fallbackStocks[$productId] ?? null;
+
+            if (is_array($fallback)) {
+                $results[$productId] = $fallback;
+                $filled[] = $productId;
+            }
+        }
+
+        if ($filled !== []) {
+            Log::info('[ZJMF 财务接口] 商品性能接口补齐商品配置网关未返回的库存', [
+                'supplier_id' => (int) $supplier->id,
+                'filled_product_ids' => $filled,
+            ]);
+        }
+
         return $results;
     }
 
