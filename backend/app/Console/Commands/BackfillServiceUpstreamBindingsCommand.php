@@ -89,7 +89,7 @@ class BackfillServiceUpstreamBindingsCommand extends Command
         $failed = 0;
         foreach ($services as $service) {
             try {
-                $hostId = $this->resolveUpstreamHostId($service, $legacyHostIdMap, $transport, $hostIndexBySupplier);
+                $hostId = $this->resolveUpstreamHostId($service, $legacyHostIdMap, $bindingResolver, $transport, $hostIndexBySupplier);
                 if ($hostId === null) {
                     $failed++;
                     $this->warn("服务 #{$service->id} 未匹配到上游主机（domain: {$service->domain}）");
@@ -153,7 +153,7 @@ class BackfillServiceUpstreamBindingsCommand extends Command
      * @param  array<int, int>  $legacyHostIdMap
      * @param  array<int, array<int, int>>  $hostIndexBySupplier
      */
-    private function resolveUpstreamHostId(Service $service, array $legacyHostIdMap, HostingPanelApiTransport $transport, array &$hostIndexBySupplier): ?int
+    private function resolveUpstreamHostId(Service $service, array $legacyHostIdMap, PluginBindingResolver $bindingResolver, HostingPanelApiTransport $transport, array &$hostIndexBySupplier): ?int
     {
         $productBinding = $service->product?->upstreamBindings?->firstWhere('status', 1);
         if ($productBinding === null) {
@@ -167,7 +167,7 @@ class BackfillServiceUpstreamBindingsCommand extends Command
         }
 
         // 2. 上游 /host/list 按 domain 精确匹配
-        $supplier = $this->supplierForProductBinding((int) $productBinding->id);
+        $supplier = $this->supplierForProductBinding((int) $productBinding->id, $bindingResolver);
         if (! $supplier instanceof Supplier) {
             return null;
         }
@@ -185,7 +185,7 @@ class BackfillServiceUpstreamBindingsCommand extends Command
         return $hostIndexBySupplier[$supplierId][$domain] ?? null;
     }
 
-    private function supplierForProductBinding(int $productBindingId): ?Supplier
+    private function supplierForProductBinding(int $productBindingId, PluginBindingResolver $bindingResolver): ?Supplier
     {
         $row = DB::table('product_upstream_bindings as pub')
             ->join('supplier_plugin_bindings as spb', 'spb.id', '=', 'pub.supplier_plugin_binding_id')
@@ -194,7 +194,19 @@ class BackfillServiceUpstreamBindingsCommand extends Command
 
         $supplierId = (int) (($row->supplier_id ?? 0) ?: 0);
 
-        return $supplierId > 0 ? Supplier::query()->find($supplierId) : null;
+        if ($supplierId <= 0) {
+            return null;
+        }
+
+        $supplier = Supplier::query()->find($supplierId);
+
+        if (! $supplier instanceof Supplier) {
+            return null;
+        }
+
+        // 裸 Supplier::find() 没带 runtime 凭据（base_url/secret_json 在加密绑定里），
+        // 后续 /host/list 请求会直接报「供应商接口地址未配置」，必须经绑定解析器补齐。
+        return $bindingResolver->supplierWithRuntimeCredentials($supplier);
     }
 
     /**
