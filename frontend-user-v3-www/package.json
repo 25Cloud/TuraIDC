@@ -13,7 +13,8 @@
     "check:source-health": "node ./scripts/check-source-health.mjs",
     "test:e2e": "playwright test",
     "verify:refactor": "node ./scripts/verify-refactor.mjs",
-    "test:unit": "node --experimental-strip-types --import ./tests/register-node-alias.mjs --test tests/*.test.mjs"
+    "test:unit": "node --experimental-strip-types --import ./tests/register-node-alias.mjs --test tests/*.test.mjs",
+    "test:e2e:narrow": "playwright test --config=playwright.narrow.config.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
