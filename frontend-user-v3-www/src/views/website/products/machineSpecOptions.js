@@ -1,12 +1,16 @@
-export function buildMachineSpecOptions(configs, form = {}, fallbackKind = '') {
+import { t } from "@/locales";
+
+export function buildMachineSpecOptions(configs, form = {}, fallbackKind = "") {
   return configs.flatMap((cfg, cfgIndex) => {
-    const subOptions = Array.isArray(cfg.subOptions) ? cfg.subOptions : []
+    const subOptions = Array.isArray(cfg.subOptions) ? cfg.subOptions : [];
     if (subOptions.length) {
       return subOptions.map((option) => ({
-        id: cfg.isNumber ? String(option.label || option.value || option.id || '') : option.id,
+        id: cfg.isNumber
+          ? String(option.label || option.value || option.id || "")
+          : option.id,
         label: option.label,
-        configKey: cfg.isNumber ? cfg.key + '_num' : cfg.key,
-      }))
+        configKey: cfg.isNumber ? cfg.key + "_num" : cfg.key,
+      }));
     }
 
     if (cfg.options?.length) {
@@ -14,26 +18,30 @@ export function buildMachineSpecOptions(configs, form = {}, fallbackKind = '') {
         id: option.id,
         label: option.label,
         configKey: cfg.key,
-      }))
+      }));
     }
 
     if (cfg.isNumber) {
-      return [{
-        id: String(form[cfg.key + '_num'] ?? cfg.defaultNum ?? cfgIndex + 1),
-        label: selectedNumberConfigLabel(cfg, form, fallbackKind),
-        configKey: cfg.key + '_num',
-      }]
+      return [
+        {
+          id: String(form[cfg.key + "_num"] ?? cfg.defaultNum ?? cfgIndex + 1),
+          label: selectedNumberConfigLabel(cfg, form, fallbackKind),
+          configKey: cfg.key + "_num",
+        },
+      ];
     }
 
-    return []
-  })
+    return [];
+  });
 }
 
 function selectedNumberConfigLabel(cfg, form, fallbackKind) {
-  const value = form[cfg.key + '_num'] ?? cfg.defaultNum
-  if (value !== undefined && value !== null && value !== '') {
-    return String(value)
+  const value = form[cfg.key + "_num"] ?? cfg.defaultNum;
+  if (value !== undefined && value !== null && value !== "") {
+    return String(value);
   }
 
-  return fallbackKind === 'cpu' ? '1 核' : '1 GiB'
+  return fallbackKind === "cpu"
+    ? t("product.machineSpec.defaultCpu")
+    : t("product.machineSpec.defaultMemory");
 }

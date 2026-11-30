@@ -29,22 +29,39 @@ const elementLocaleMap = {
   en_US: elementEn,
 };
 
-const langModules = import.meta.glob<{ default: Record<string, unknown> }>(
-  "./lang/*.json",
-  { eager: true },
-);
+// 语言包用静态导入而不是 import.meta.glob：glob 是 Vite 专有 API，node 单测里
+// 直接 import 语言包（例如 seoLandingPages 的数据文件）会报 glob is not a function。
+// 四种语言本来就 eager 全量加载，静态导入与 glob(eager:true) 产物等价，且多运行时可用。
+import enUS from "./lang/en_US.json" with { type: "json" };
+import zhCN from "./lang/zh_CN.json" with { type: "json" };
+import zhHK from "./lang/zh_HK.json" with { type: "json" };
+import zhTW from "./lang/zh_TW.json" with { type: "json" };
+
+const langModules: Record<string, { default: Record<string, unknown> }> = {
+  "./lang/en_US.json": { default: enUS },
+  "./lang/zh_CN.json": { default: zhCN },
+  "./lang/zh_HK.json": { default: zhHK },
+  "./lang/zh_TW.json": { default: zhTW },
+};
 
 const langCode: SupportedLocale[] = [];
 const messages: I18nOptions["messages"] = {};
-interface LanguageOption { content: string; value: SupportedLocale }
+interface LanguageOption {
+  content: string;
+  value: SupportedLocale;
+}
 
 const langList: LanguageOption[] = [];
 
 Object.entries(langModules).forEach(([file, module]) => {
-  const code = file.match(/\.\/lang\/([^.]+)\.json$/)?.[1] as SupportedLocale | undefined;
+  const code = file.match(/\.\/lang\/([^.]+)\.json$/)?.[1] as
+    SupportedLocale | undefined;
   if (!code || !supportedLocales.includes(code)) return;
   langCode.push(code);
-  messages[code] = { ...module.default, componentsLocale: elementLocaleMap[code] };
+  messages[code] = {
+    ...module.default,
+    componentsLocale: elementLocaleMap[code],
+  };
   langList.push({ content: String(module.default.lang ?? code), value: code });
 });
 

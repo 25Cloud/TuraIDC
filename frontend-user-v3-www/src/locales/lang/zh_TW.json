@@ -223,7 +223,11 @@
             "cycleMonthly": "月",
             "cycleFrom": "起"
         },
-        "unnamedSpec": "未配置規格 #{id}"
+        "unnamedSpec": "未配置規格 #{id}",
+        "machineSpec": {
+            "defaultCpu": "1 核",
+            "defaultMemory": "1 GiB"
+        }
     },
     "layout": {
         "nav": {

@@ -223,7 +223,11 @@
             "cycleMonthly": "month",
             "cycleFrom": "from"
         },
-        "unnamedSpec": "Unconfigured plan #{id}"
+        "unnamedSpec": "Unconfigured plan #{id}",
+        "machineSpec": {
+            "defaultCpu": "1 vCPU",
+            "defaultMemory": "1 GiB"
+        }
     },
     "layout": {
         "nav": {

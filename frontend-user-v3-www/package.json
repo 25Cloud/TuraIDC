@@ -12,7 +12,8 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "check:source-health": "node ./scripts/check-source-health.mjs",
     "test:e2e": "playwright test",
-    "verify:refactor": "node ./scripts/verify-refactor.mjs"
+    "verify:refactor": "node ./scripts/verify-refactor.mjs",
+    "test:unit": "node --experimental-strip-types --import ./tests/register-node-alias.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
