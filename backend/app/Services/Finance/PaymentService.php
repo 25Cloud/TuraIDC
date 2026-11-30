@@ -22,6 +22,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\RechargeRecord;
 use App\Models\Refund;
+use App\Models\Service;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Auth\AccountPolicyService;
@@ -2387,7 +2388,8 @@ class PaymentService
 
                 throw_if((int) $invoice->status !== InvoiceStatus::PAID, new BusinessException('当前账单状态不支持支付宝退款'));
                 throw_if(
-                    ! in_array((int) $lockedOrder->status, [OrderStatus::PAID, OrderStatus::COMPLETED], true),
+                    ! in_array((int) $lockedOrder->status, [OrderStatus::PAID, OrderStatus::COMPLETED], true)
+                    && ! ((int) $lockedOrder->status === OrderStatus::PROCESSING && ! $this->orderHasDeliveredService($lockedOrder)),
                     new BusinessException('当前订单状态不支持支付宝退款')
                 );
 
@@ -2566,6 +2568,50 @@ class PaymentService
     }
 
     /**
+     * 订单状态退款门槛。
+     *
+     * PAID / COMPLETED 维持既有放行口径。PROCESSING（已付款、开通进行中或开通失败）此前
+     * 被一刀切拒绝，运维只能手工把状态改成 PAID 才能退款——「上游无库存、用户已付款」的
+     * 订单（如订单 4027 / 服务 4056）就是这样卡死在 DBA 手工操作上的。现在允许 PROCESSING
+     * 退款，但仅限尚未交付：服务已是 ACTIVE 说明上游实例已建成并在运行，此时退款等于
+     * 白送实例，必须先终止服务。
+     */
+    private function assertOrderStatusRefundable(Order $order): void
+    {
+        $status = (int) $order->status;
+
+        if (in_array($status, [OrderStatus::PAID, OrderStatus::COMPLETED], true)) {
+            return;
+        }
+
+        // 未开通（开通进行中或开通失败）的 PROCESSING 订单必须能退：
+        // 上游无库存却已付款的订单只能停在这里，否则退款只能靠人工改状态。
+        if ($status === OrderStatus::PROCESSING && ! $this->orderHasDeliveredService($order)) {
+            return;
+        }
+
+        throw new BusinessException('当前订单状态不支持退款');
+    }
+
+    /**
+     * 订单是否已经交付：关联服务处于 ACTIVE 说明上游实例已建成并在运行。
+     *
+     * 退款不负责终止上游实例，所以已交付的订单一律不给退，必须先终止服务。
+     */
+    private function orderHasDeliveredService(Order $order): bool
+    {
+        $serviceId = (int) ($order->service_id ?? 0);
+
+        if ($serviceId <= 0) {
+            return false;
+        }
+
+        $service = Service::query()->find($serviceId);
+
+        return $service instanceof Service && (int) $service->status === ServiceStatus::ACTIVE;
+    }
+
+    /**
      * 后台发起账单退款到用户余额
      */
     public function refundInvoiceToBalance(User $user, Invoice $invoice, array $payload = [], array $context = []): array
@@ -2607,10 +2653,9 @@ class PaymentService
                     ];
                 }
 
-                throw_if(
-                    $order && ! in_array((int) $order->status, [OrderStatus::PAID, OrderStatus::COMPLETED], true),
-                    new BusinessException('当前订单状态不支持退款')
-                );
+                if ($order) {
+                    $this->assertOrderStatusRefundable($order);
+                }
 
                 $payment = $this->resolvePrimaryRefundablePayment($lockedInvoice);
 
