@@ -10,7 +10,7 @@ use App\Services\Automation\ServiceStatusSyncService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
  * PENDING 服务对账：
@@ -133,7 +133,7 @@ class ReconcilePendingServicesCommand extends Command
         }
 
         if ($needsUpstreamVerdict !== []) {
-            $summary = $statusSyncService->syncServices(new Collection($needsUpstreamVerdict));
+            $summary = $statusSyncService->syncServices(new EloquentCollection($needsUpstreamVerdict));
             Log::info('[服务对账] 带上游绑定的付费/开通中服务已回查上游', $summary);
             $this->line(sprintf(
                 '上游回查完成：scanned=%d synced=%d failed=%d skipped=%d',
