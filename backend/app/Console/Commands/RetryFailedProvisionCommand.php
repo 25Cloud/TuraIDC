@@ -31,7 +31,8 @@ class RetryFailedProvisionCommand extends Command
     protected $signature = 'provision:retry-failed
         {--execute : 实际执行重试（默认仅扫描告警）}
         {--limit=50 : 单次最多处理孤儿单数量}
-        {--max-retries=3 : 重试次数上限，超过只告警不再重试}';
+        {--max-retries=3 : 重试次数上限，超过只告警不再重试}
+        {--report : 不重试，逐条回查上游真实状态并产出人工决策清单}';
 
     protected $description = '扫描上游开通失败的孤儿单并按上限重试，默认 dry-run 告警';
 
@@ -42,6 +43,12 @@ class RetryFailedProvisionCommand extends Command
         $maxRetries = (int) $this->option('max-retries');
 
         $orphans = $this->findOrphans($limit);
+
+        if ((bool) $this->option('report')) {
+            $this->reportUpstreamVerdicts($orphans);
+
+            return self::SUCCESS;
+        }
 
         if ($orphans === []) {
             $this->info('未发现上游开通失败孤儿单。');
@@ -142,6 +149,89 @@ class RetryFailedProvisionCommand extends Command
             ->limit($limit)
             ->get()
             ->all();
+    }
+
+    /**
+     * --report：逐条回查孤儿单的上游真实状态，给出人审动作建议。
+     *
+     * - upstream-deleted：上游回 406「未找到该产品」等，实例已被供应商删除，
+     *   自动重试会创建全新实例并扣供应商余额，补开还是退款必须人审；
+     * - upstream-active：上游确认实例仍在运行，可交给状态同步照常升 ACTIVE；
+     * - no-upstream：本地没有上游绑定（从未走到建机），按 provision_error 处置。
+     */
+    private function reportUpstreamVerdicts(array $orphans): void
+    {
+        $rows = [];
+
+        foreach ($orphans as $service) {
+            $binding = DB::table('service_upstream_bindings')
+                ->where('service_id', (int) $service->id)
+                ->whereNotNull('upstream_service_id')
+                ->where('upstream_service_id', '<>', '')
+                ->first();
+
+            if (! $binding) {
+                $rows[] = [
+                    'service_id' => (int) $service->id,
+                    'order_id' => (int) $service->order_id,
+                    'user_id' => (int) $service->user_id,
+                    'upstream_id' => '-',
+                    'verdict' => 'no-upstream',
+                    'action' => (string) ($service->provision_data['provision_error'] ?? '') !== ''
+                        ? '按 provision_error 决定重试或退款'
+                        : '人工核实',
+                ];
+
+                continue;
+            }
+
+            $verdict = 'upstream-unknown';
+            $action = '人工核实';
+
+            try {
+                $supplierBinding = DB::table('supplier_plugin_bindings')
+                    ->where('id', (int) $binding->supplier_plugin_binding_id)
+                    ->first();
+
+                $supplier = $supplierBinding
+                    ? app(\App\Services\Integrations\Plugins\PluginBindingResolver::class)
+                        ->supplierWithRuntimeCredentials(\App\Models\Supplier::query()->findOrFail((int) $supplierBinding->supplier_id))
+                    : null;
+
+                if ($supplier instanceof \App\Models\Supplier) {
+                    $detail = app(\App\Services\Upstream\Drivers\HostingPanelApi\HostingPanelApiTransport::class)
+                        ->get($supplier, '/v1/hosts/' . (int) $binding->upstream_service_id, null);
+                    $status = (int) ($detail['status'] ?? 0);
+
+                    if ($status === 200) {
+                        $domainStatus = strtolower(trim((string) ($detail['data']['host']['domainstatus'] ?? '')));
+                        $verdict = $domainStatus === 'active' ? 'upstream-active' : 'upstream-exists-' . ($domainStatus ?: 'unknown');
+                        $action = $domainStatus === 'active' ? '可升 ACTIVE（交给状态同步）' : '按上游状态处置';
+                    } elseif ($status === 406) {
+                        $verdict = 'upstream-deleted';
+                        $action = '退款候选（上游实例已不存在）';
+                    }
+                } else {
+                    $action = '供应商绑定缺失，人工核实';
+                }
+            } catch (\Throwable $exception) {
+                $verdict = 'upstream-unreachable';
+                $action = '上游不可达：' . mb_substr($exception->getMessage(), 0, 50);
+            }
+
+            $rows[] = [
+                'service_id' => (int) $service->id,
+                'order_id' => (int) $service->order_id,
+                'user_id' => (int) $service->user_id,
+                'upstream_id' => (string) $binding->upstream_service_id,
+                'verdict' => $verdict,
+                'action' => $action,
+            ];
+        }
+
+        $this->table(['service_id', 'order_id', 'user_id', 'upstream_id', 'verdict', 'action'], $rows);
+
+        Log::info('[上游开通补偿] 孤儿单上游状态回查报告', ['rows' => $rows]);
     }
 
     private function incrementRetryCount(Service $service, string $errorMessage): void
