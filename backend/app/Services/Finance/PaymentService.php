@@ -2594,9 +2594,11 @@ class PaymentService
     }
 
     /**
-     * 订单是否已经交付：关联服务处于 ACTIVE 说明上游实例已建成并在运行。
+     * 订单是否已经交付：只要关联服务不是「未开通 / 已取消」，上游实例就已经建成。
      *
-     * 退款不负责终止上游实例，所以已交付的订单一律不给退，必须先终止服务。
+     * ACTIVE 在运行、SUSPENDED 只是停机（补费还能恢复）、EXPIRED 已到期未删，三种都算
+     * 已经交付过；退款不负责终止上游实例，这类订单必须先终止服务再退钱，否则客户拿回
+     * 钱的同时仍持有可恢复的实例。
      */
     private function orderHasDeliveredService(Order $order): bool
     {
@@ -2608,7 +2610,8 @@ class PaymentService
 
         $service = Service::query()->find($serviceId);
 
-        return $service instanceof Service && (int) $service->status === ServiceStatus::ACTIVE;
+        return $service instanceof Service
+            && ! in_array((int) $service->status, [ServiceStatus::PENDING, ServiceStatus::CANCELLED], true);
     }
 
     /**
