@@ -19,6 +19,15 @@ async function mockLoginApi(page: Page) {
     }
     return respond({});
   });
+  // 登录页提交前会拉人机验证配置（/v2/client/auth/captcha-config）。
+  // 不 mock 的话该请求会穿透到不存在的本地 API：桌面 Chrome 立刻连接失败走「插件未启用」
+  // 兜底，webkit（tablet 项目）下该失败要拖很久，30 秒断言窗口内登录按钮一直转圈。
+  await page.route('**/api/v2/client/auth/captcha-config**', async (route: Route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 0, data: { enabled: false } }),
+    });
+  });
 }
 
 async function signIn(page: Page, options: { remember: boolean }) {

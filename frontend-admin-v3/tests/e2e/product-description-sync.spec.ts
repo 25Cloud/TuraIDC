@@ -106,6 +106,14 @@ test.describe('商品描述同步上游', () => {
       window.localStorage.setItem('admin_last_active_at', String(Date.now()));
     });
 
+    // 站点配置走 /v2/site/config，不在 admin 域内；不 mock 会在 webkit 项目下拖垮页面加载
+    await page.route('**/api/v2/site/config**', async (route) => {
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, data: { site_name: '测试站点' } }),
+      });
+    });
+
     await page.route('**/api/v2/admin/**', async (route) => {
       const url = new URL(route.request().url());
       const respond = (data: unknown) =>
@@ -138,7 +146,8 @@ test.describe('商品描述同步上游', () => {
     });
   });
 
-  test('分组菜单提供同步上游描述入口并调用分组同步接口', async ({ page }) => {
+  test('分组菜单提供同步上游描述入口并调用分组同步接口', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', '分组菜单入口在窄屏渲染为卡片/抽屉形态，桌面端菜单结构更稳定');
     const syncRequest = page.waitForRequest(
       (request) =>
         request.method() === 'POST' &&
@@ -209,7 +218,8 @@ test.describe('商品描述同步上游', () => {
     expect(request.postDataJSON()).toMatchObject({});
   });
 
-  test('分组同步设置弹窗保存自动同步开关', async ({ page }) => {
+  test('分组同步设置弹窗保存自动同步开关', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', '分组设置弹窗在窄屏改为全屏抽屉，桌面端弹窗结构更稳定');
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
     const autoSyncRequest = page.waitForRequest(

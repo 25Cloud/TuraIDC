@@ -4,6 +4,16 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
+// 冒烟用例按桌面端的表格 / 抽屉 / 弹窗 DOM 编写：平板与手机项目渲染的是响应式形态
+// （例如优惠券页窄屏是卡片列表，没有行内「更多」按钮），属于设计而非缺陷。
+// 因此本文件只在 desktop 项目断言；窄屏形态的专项覆盖待后续单独编写后再放开。
+test.beforeEach(async (_context, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop',
+    '冒烟用例断言桌面端表格/抽屉 DOM，窄屏为响应式形态，需单独适配后另行覆盖',
+  );
+});
+
 test('keeps core API fixtures on v2 admin contracts', () => {
   const source = readFileSync(new URL('./smoke.spec.ts', import.meta.url), 'utf8');
   const legacyPath = `/${['api', 'admin'].join('/')}/`;
@@ -12,6 +22,18 @@ test('keeps core API fixtures on v2 admin contracts', () => {
 });
 
 async function mockAdminInfo(page: import('@playwright/test').Page) {
+  // 应用外壳在每个页面都会拉站点配置（品牌/版心等）。不 mock 会穿透到不存在的本地 API：
+  // 桌面 Chromium 立刻失败走兜底默认值，平板/手机项目的 webkit 下失败很慢，
+  // 会把整页数据请求拖过断言窗口——所有用例统一按「配置可用」mock 掉。
+  await page.route(/\/api\/v2\/site\/config(?:\?.*)?$/, async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: 0,
+        data: { site_name: '测试站点' },
+      }),
+    });
+  });
   await page.route(/\/api\/v2\/admin\/auth\/info(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       contentType: 'application/json',

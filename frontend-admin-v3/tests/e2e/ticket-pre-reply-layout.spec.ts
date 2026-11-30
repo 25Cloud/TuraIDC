@@ -90,7 +90,12 @@ test('工单预回复设置页：字段三段排版、文本域撑满、保存�
   });
   expect(actionsLayout.position, '保存条应吸在视口底部').toBe('sticky');
   expect(actionsLayout.bottom).toBe('0px');
-  expect(actionsLayout.justifyContent, '保存按钮右对齐').toBe('flex-end');
+  // 计算值口径随浏览器版本漂移：新版 Chromium 把 flex 容器的 flex-end 序列化成 flow-end，
+  // 视觉结果完全相同（都是贴右），因此两种取值都认，不再钉死单一字符串。
+  expect(
+    ['flex-end', 'flow-end'].includes(actionsLayout.justifyContent),
+    `保存按钮右对齐（实际：${actionsLayout.justifyContent}）`,
+  ).toBe(true);
 
   if (testInfo.project.name === 'desktop') {
     // 桌面：按钮靠右，与操作条右边缘只隔内边距

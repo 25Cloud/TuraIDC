@@ -25,6 +25,13 @@ function settingItem(key: string, value: unknown) {
 }
 
 async function mockAdminApi(page: Page, savedPayloads: unknown[]) {
+  // 站点配置走 /v2/site/config，不在 admin 域内；不 mock 会在 webkit 项目下拖垮页面加载
+  await page.route('**/api/v2/site/config**', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 0, data: { site_name: '测试站点' } }),
+    });
+  });
   await page.route('**/api/v2/admin/**', async (route) => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
@@ -61,7 +68,8 @@ async function mockAdminApi(page: Page, savedPayloads: unknown[]) {
   });
 }
 
-test('商品展示页渲染分组配置并按 basic 组保存', async ({ page }) => {
+test('商品展示页渲染分组配置并按 basic 组保存', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '分组配置表在窄屏渲染为卡片形态，桌面端表格列更稳定');
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
 

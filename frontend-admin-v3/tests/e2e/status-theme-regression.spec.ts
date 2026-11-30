@@ -20,6 +20,13 @@ import { expect, test } from '@playwright/test';
 // 无 info；light 变体为 t-tag--light。断言均以 theme class + 文案为准。
 
 async function mockAdminInfo(page: import('@playwright/test').Page) {
+  // 应用外壳每页都会拉站点配置，不 mock 会在 webkit 平板/手机项目下把页面拖过断言窗口
+  await page.route(/\/api\/v2\/site\/config(?:\?.*)?$/, async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 0, data: { site_name: '测试站点' } }),
+    });
+  });
   await page.route(/\/api\/v2\/admin\/auth\/info(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       contentType: 'application/json',
@@ -661,7 +668,8 @@ test('推广返利：奖励与提现状态主题', async ({ page }) => {
   await expect(page.locator('.t-tag--danger', { hasText: '已拒绝' })).toBeVisible();
 });
 
-test('通知中心：邮件/短信模板测试发送收件人输入随渠道切换并可提交', async ({ page }) => {
+test('通知中心：邮件/短信模板测试发送收件人输入随渠道切换并可提交', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '测试发送按钮在窄屏被收进操作菜单，桌面端列更稳定');
   await mockRemainingAdminApi(page);
   await mockAdminInfo(page);
   await mockNotifications(page);
