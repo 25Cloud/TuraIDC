@@ -387,7 +387,8 @@
             "openOriginal": "開啟原文",
             "documentUrlMissing": "站點暫未配置該文件地址",
             "termsDescription": "檢視平臺的服務條款、使用約定與相關說明。",
-            "privacyDescription": "檢視平臺的隱私政策與個人資訊處理說明。"
+            "privacyDescription": "檢視平臺的隱私政策與個人資訊處理說明。",
+            "builtinZhOnlyNotice": "本頁內置條款文本僅提供簡體中文版本。"
         },
         "detail": {
             "tableOfContents": "目錄結構",

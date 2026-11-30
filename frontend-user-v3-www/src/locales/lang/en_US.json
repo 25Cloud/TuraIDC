@@ -387,7 +387,8 @@
             "openOriginal": "Open original",
             "documentUrlMissing": "The address of this document is not configured on the site yet",
             "termsDescription": "Read the platform terms of service, usage rules and related notes.",
-            "privacyDescription": "Read the platform privacy policy and how personal data is handled."
+            "privacyDescription": "Read the platform privacy policy and how personal data is handled.",
+            "builtinZhOnlyNotice": "The built-in legal text on this page is currently available in Simplified Chinese only."
         },
         "detail": {
             "tableOfContents": "Table of Contents",

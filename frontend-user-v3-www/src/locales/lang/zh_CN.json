@@ -387,7 +387,8 @@
             "openOriginal": "打开原文",
             "documentUrlMissing": "站点暂未配置该文档地址",
             "termsDescription": "查看平台的服务条款、使用约定与相关说明。",
-            "privacyDescription": "查看平台的隐私政策与个人信息处理说明。"
+            "privacyDescription": "查看平台的隐私政策与个人信息处理说明。",
+            "builtinZhOnlyNotice": "本页内置条款文本仅提供简体中文版本。"
         },
         "detail": {
             "tableOfContents": "目录结构",

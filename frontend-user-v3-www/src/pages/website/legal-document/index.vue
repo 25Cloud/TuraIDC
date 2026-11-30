@@ -3,6 +3,10 @@
     <div class="legal-card">
       <h1>{{ pageTitle }}</h1>
       <p class="legal-updated">{{ pageDescription }}</p>
+      <!-- 内置条款文本只有简体中文版：非简体语言下必须明确告知，避免用户以为看到了母语条款 -->
+      <p v-if="showBuiltinLanguageNotice" class="legal-notice">
+        {{ $t("content.legal.builtinZhOnlyNotice") }}
+      </p>
 
       <div class="legal-actions">
         <!-- 站点配置未返回前先用按钮骨架占位，避免先闪「文档地址缺失」再出现按钮 -->
@@ -44,6 +48,7 @@ import { useAppStore } from "@/stores/app";
 import SkeletonBlock from "@/components/common/SkeletonBlock.vue";
 import siteApi from "@/api/site";
 import { t } from "@/locales";
+import { useLocale } from "@/locales/useLocale";
 import { buildLegalSections } from "@/content/legalDocuments";
 
 const route = useRoute();
@@ -65,9 +70,10 @@ const pageDescription = computed(() =>
 );
 
 // 后台可维护的正文；接口不可用或后台没填时回落内置文案，页面不会开天窗
-const remoteSections = ref<Array<{ title: string; paragraphs: string[] }> | null>(
-  null,
-);
+const remoteSections = ref<Array<{
+  title: string;
+  paragraphs: string[];
+}> | null>(null);
 
 const fallbackSections = computed(() =>
   buildLegalSections(documentKey.value === "privacy" ? "privacy" : "terms", {
@@ -82,6 +88,13 @@ const sections = computed(() =>
   remoteSections.value && remoteSections.value.length > 0
     ? remoteSections.value
     : fallbackSections.value,
+);
+
+// 后台维护的正文理论上可以按语言维护；内置兜底文本只有简体版。
+// 非简体语言且当前展示的是内置文本时，明示语言限制，避免用户误读母语条款。
+const { locale } = useLocale();
+const showBuiltinLanguageNotice = computed(
+  () => locale.value !== "zh_CN" && !(remoteSections.value?.length > 0),
 );
 
 onMounted(async () => {
@@ -131,6 +144,18 @@ function openDocument() {
   margin: 12px 0 0;
   color: #94a3b8;
   font-size: 13px;
+}
+
+/* 语言限制提示：只在内置简体文本 + 非简体语言时出现，与「最近更新」行区分开 */
+.legal-notice {
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border: 1px solid #fde9c8;
+  border-radius: 4px;
+  background: #fff8ee;
+  color: #8a5a13;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 .legal-actions {
