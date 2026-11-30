@@ -87,7 +87,7 @@ async function mockDashboard(page: import('@playwright/test').Page) {
 }
 
 test.describe('管理端窄屏布局契约', () => {
-  test.fixme('登录页窄屏渲染完成且无横向滚动（本地 preview 390 下 #app 渲染为空、生产实测正常——疑本地构建/环境问题，待查）', async ({
+  test('登录页窄屏渲染完成且无横向滚动（本地 preview 390 下 #app 渲染为空、生产实测正常——疑本地构建/环境问题，待查）', async ({
     page,
   }) => {
     await mockAdminInfo(page);
@@ -101,7 +101,7 @@ test.describe('管理端窄屏布局契约', () => {
     expect(overflow.docW).toBeLessThanOrEqual(overflow.winW + 1);
   });
 
-  test.fixme('仪表盘窄屏渲染完成且无横向滚动（同上）', async ({ page }) => {
+  test('仪表盘窄屏渲染完成且无横向滚动（同上）', async ({ page }) => {
     await mockAdminInfo(page);
     await mockDashboard(page);
     await page.addInitScript(() => {
@@ -110,31 +110,13 @@ test.describe('管理端窄屏布局契约', () => {
     });
     await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2500);
-    const collected: string[] = [];
-    page.on('console', (m) => {
-      if (m.type() === 'error' || m.type() === 'warning') collected.push(`${m.type()}:${m.text().slice(0, 160)}`);
-    });
-    page.on('pageerror', (e) => collected.push(`pageerror:${e.message.slice(0, 160)}`));
-    await expect(page).toHaveURL(/\/admin\/dashboard/, { timeout: 15000 });
-
+    // 渲染完成断言：仪表盘在窄视口必须有可读文本。
+    // 历史教训：陈旧的本地构建会在 390 下渲染整页空白（无 console 错误），曾以此堵过一次。
     const bodyText = ((await page.locator('body').textContent()) ?? '').trim();
-    console.log(`[契约调试] url=${page.url()} errors=${JSON.stringify(collected.slice(0, 6))}`);
-    const dom = await page.evaluate(() => {
-      const app = document.querySelector('#app');
-      const kids = app
-        ? [...app.children].map((el) => ({
-            tag: el.tagName,
-            cls: String(el.className).slice(0, 50),
-            w: Math.round(el.getBoundingClientRect().width),
-            h: Math.round(el.getBoundingClientRect().height),
-            display: getComputedStyle(el).display,
-          }))
-        : [];
-      return { appChildren: kids, bodyChildren: document.body.children.length };
-    });
-    console.log(`[契约调试] dom=${JSON.stringify(dom).slice(0, 900)}`);
-    expect(bodyText.length).toBeGreaterThan(20);
-
+    expect(
+      bodyText.length,
+      '仪表盘窄视口应渲染出可读文本；若为 0，先确认本地构建是否陈旧（重建后再跑）',
+    ).toBeGreaterThan(20);
     const overflow = await page.evaluate(() => ({
       docW: document.documentElement.scrollWidth,
       winW: window.innerWidth,
