@@ -218,7 +218,12 @@
             "appliedTip": "{name}, {discount} — you saved ¥{amount} on this order",
             "use": "Use coupon",
             "usedAmount": "Coupon applied -¥{amount}"
-        }
+        },
+        "price": {
+            "cycleMonthly": "month",
+            "cycleFrom": "from"
+        },
+        "unnamedSpec": "Unconfigured plan #{id}"
     },
     "layout": {
         "nav": {
@@ -419,6 +424,22 @@
             "search": "Search",
             "pinned": "Pinned",
             "views": "Views: "
+        },
+        "suggestions": {
+            "notice": {
+                "serviceTerms": "Service terms",
+                "announcements": "Announcements",
+                "cloudServers": "Cloud servers",
+                "containerSystems": "Container systems",
+                "acs": "007ACS"
+            },
+            "help": {
+                "basics": "Getting started",
+                "billing": "Payments & billing",
+                "instances": "Instance management",
+                "renewals": "Renewals",
+                "console": "Instance console"
+            }
         }
     },
     "seo": {
@@ -602,31 +623,31 @@
                 "processIntro": "We connect website content, the product list, registration and ticket consultation, so users spend less time hunting across separate pages.",
                 "faqBadge": "FAQ",
                 "faqTitle": "Common questions before choosing {keyword}",
-                    "badge": {
-                        "recommended": "Featured",
-                        "capability": "Capability"
-                    },
-                    "registerLine": "{keyword}: consultation & provisioning",
-                    "stableService": "Stable service",
-                    "productTabs": {
-                        "recommended": "Recommended",
-                        "compute": "Compute",
-                        "security": "Security",
-                        "network": "Network",
-                        "ops": "Operations"
-                    },
-                    "productTags": {
-                        "flexibleConfig": "Flexible configuration",
-                        "stableReliable": "Stable & reliable",
-                        "fastDelivery": "Fast delivery",
-                        "standardDeploy": "Standard deployment",
-                        "scalable": "Scalable",
-                        "ticketSupport": "Ticket support",
-                        "centralizedManagement": "Centralized management",
-                        "continuousMaintenance": "Continuous maintenance",
-                        "onDemandSelection": "On-demand selection"
-                    },
-                    "securityProtection": "Security protection",
+                "badge": {
+                    "recommended": "Featured",
+                    "capability": "Capability"
+                },
+                "registerLine": "{keyword}: consultation & provisioning",
+                "stableService": "Stable service",
+                "productTabs": {
+                    "recommended": "Recommended",
+                    "compute": "Compute",
+                    "security": "Security",
+                    "network": "Network",
+                    "ops": "Operations"
+                },
+                "productTags": {
+                    "flexibleConfig": "Flexible configuration",
+                    "stableReliable": "Stable & reliable",
+                    "fastDelivery": "Fast delivery",
+                    "standardDeploy": "Standard deployment",
+                    "scalable": "Scalable",
+                    "ticketSupport": "Ticket support",
+                    "centralizedManagement": "Centralized management",
+                    "continuousMaintenance": "Continuous maintenance",
+                    "onDemandSelection": "On-demand selection"
+                },
+                "securityProtection": "Security protection",
                 "faqIntro": "Organized around real search questions rather than keyword stuffing, so the page body is easier to understand and to index."
             },
             "cloudServer": {
@@ -1158,7 +1179,9 @@
             "officialChatDescription": "The official chat is used for maintenance notices, event updates and FAQ answers. Scan the QR code to join.",
             "officialQqGroup": "Official QQ group",
             "partnershipEmail": "Partnership email",
-            "serviceHours": "Service hours"
+            "serviceHours": "Service hours",
+            "groupTitle": "Join the official group",
+            "groupText": "The official group shares maintenance notices, campaign updates and FAQ answers. Scan the QR code to join."
         }
     },
     "websiteProduct": {

@@ -5,6 +5,8 @@
  * 运营切形态时会看到「表格 ¥88.00/月、卡片 ¥88元/月」这种对不上的情况。
  */
 
+import { t } from "@/locales";
+
 export function formatMoneyText(value) {
   const amount = Number(value || 0);
   return amount.toFixed(2);
@@ -28,7 +30,7 @@ export function formatProductListPriceParts(product) {
   if (fallbackEntry) {
     return {
       amount: formatMoneyText(fallbackEntry.amount),
-      cycle: fallbackEntry.label || "月",
+      cycle: fallbackEntry.label || t("product.price.cycleMonthly"),
     };
   }
 
@@ -38,13 +40,19 @@ export function formatProductListPriceParts(product) {
       : {};
   const monthlyAmount = Number(pricing.monthly || 0);
   if (monthlyAmount > 0) {
-    return { amount: formatMoneyText(monthlyAmount), cycle: "月" };
+    return {
+      amount: formatMoneyText(monthlyAmount),
+      cycle: t("product.price.cycleMonthly"),
+    };
   }
 
   if (Number(product?.primary_price || 0) > 0) {
     return {
       amount: formatMoneyText(product.primary_price),
-      cycle: product.primary_cycle === "monthly" ? "月" : "起",
+      cycle:
+        product.primary_cycle === "monthly"
+          ? t("product.price.cycleMonthly")
+          : t("product.price.cycleFrom"),
     };
   }
 

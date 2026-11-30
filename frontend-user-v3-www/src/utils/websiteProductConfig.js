@@ -4,6 +4,7 @@ import {
   billingCycleLabel,
   billingCycleSortRank,
 } from "@shared/billingCycle";
+import { t } from "@/locales";
 
 // 保留原导出名，避免波及站点其它引用；真源已收敛到 @shared/billingCycle
 export const CYCLE_MAP = BILLING_CYCLE_LABELS;
@@ -346,7 +347,7 @@ export function resolveProductDisplayName(product) {
   }
 
   const productId = Number(product?.id || product?.product_id || 0);
-  return productId > 0 ? `未配置规格 #${productId}` : "";
+  return productId > 0 ? t("product.unnamedSpec", { id: productId }) : "";
 }
 
 export function resolveProductSpecName(product) {
@@ -363,5 +364,5 @@ export function resolveProductSpecName(product) {
   }
 
   const productId = Number(product?.id || product?.product_id || 0);
-  return productId > 0 ? `未配置规格 #${productId}` : "";
+  return productId > 0 ? t("product.unnamedSpec", { id: productId }) : "";
 }

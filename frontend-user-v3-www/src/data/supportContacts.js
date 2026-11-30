@@ -6,8 +6,8 @@ export const DEFAULT_SUPPORT_CONTACTS = Object.freeze({
   // 未配置时留空并整行隐藏，不再回落到写死的示例邮箱与服务时段。
   email: "",
   hours: "",
-  groupTitle: "加入官方群聊",
-  groupText: "官方群聊用于发布维护通知、活动消息和常见问题答疑，欢迎扫码加入。",
+  groupTitle: t("help.support.groupTitle"),
+  groupText: t("help.support.groupText"),
   groupQr: "",
 });
 

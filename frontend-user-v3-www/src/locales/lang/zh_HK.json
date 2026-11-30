@@ -218,7 +218,12 @@
             "appliedTip": "{name}，{discount}，本次已減免 ¥{amount}",
             "use": "使用優惠券",
             "usedAmount": "使用優惠券 -¥{amount}"
-        }
+        },
+        "price": {
+            "cycleMonthly": "月",
+            "cycleFrom": "起"
+        },
+        "unnamedSpec": "未配置規格 #{id}"
     },
     "layout": {
         "nav": {
@@ -419,6 +424,22 @@
             "search": "搜尋",
             "pinned": "置頂",
             "views": "瀏覽量: "
+        },
+        "suggestions": {
+            "notice": {
+                "serviceTerms": "服務條款",
+                "announcements": "公告通知",
+                "cloudServers": "雲伺服器",
+                "containerSystems": "容器系統",
+                "acs": "007ACS"
+            },
+            "help": {
+                "basics": "新手入門",
+                "billing": "支付賬單",
+                "instances": "實例管理",
+                "renewals": "續費說明",
+                "console": "實例控制台"
+            }
         }
     },
     "seo": {
@@ -602,31 +623,31 @@
                 "processIntro": "把官網內容、商品列表、註冊入口和工單諮詢連起來，減少用戶在多個頁面之間反覆尋找。",
                 "faqBadge": "FAQ",
                 "faqTitle": "選擇{keyword}前的常見問題",
-                    "badge": {
-                        "recommended": "推薦",
-                        "capability": "能力"
-                    },
-                    "registerLine": "{keyword}諮詢與開通",
-                    "stableService": "穩定服務",
-                    "productTabs": {
-                        "recommended": "推薦",
-                        "compute": "計算",
-                        "security": "安全",
-                        "network": "網絡",
-                        "ops": "運維"
-                    },
-                    "productTags": {
-                        "flexibleConfig": "彈性配置",
-                        "stableReliable": "穩定可靠",
-                        "fastDelivery": "快速交付",
-                        "standardDeploy": "標準部署",
-                        "scalable": "可擴展",
-                        "ticketSupport": "工單支持",
-                        "centralizedManagement": "集中管理",
-                        "continuousMaintenance": "持續維護",
-                        "onDemandSelection": "按需選擇"
-                    },
-                    "securityProtection": "安全防護",
+                "badge": {
+                    "recommended": "推薦",
+                    "capability": "能力"
+                },
+                "registerLine": "{keyword}諮詢與開通",
+                "stableService": "穩定服務",
+                "productTabs": {
+                    "recommended": "推薦",
+                    "compute": "計算",
+                    "security": "安全",
+                    "network": "網絡",
+                    "ops": "運維"
+                },
+                "productTags": {
+                    "flexibleConfig": "彈性配置",
+                    "stableReliable": "穩定可靠",
+                    "fastDelivery": "快速交付",
+                    "standardDeploy": "標準部署",
+                    "scalable": "可擴展",
+                    "ticketSupport": "工單支持",
+                    "centralizedManagement": "集中管理",
+                    "continuousMaintenance": "持續維護",
+                    "onDemandSelection": "按需選擇"
+                },
+                "securityProtection": "安全防護",
                 "faqIntro": "使用真實搜尋問題組織，避免堆砌關鍵詞，讓頁面正文更容易被理解和收錄。"
             },
             "cloudServer": {
@@ -1158,7 +1179,9 @@
             "officialChatDescription": "官方羣聊用於發佈維護通知、活動消息和常見問題答疑，歡迎掃碼加入。",
             "officialQqGroup": "官方QQ羣",
             "partnershipEmail": "合作電郵",
-            "serviceHours": "服務時間"
+            "serviceHours": "服務時間",
+            "groupTitle": "加入官方群聊",
+            "groupText": "官方群聊用於發布維護通知、活動消息和常見問題答疑，歡迎掃碼加入。"
         }
     },
     "websiteProduct": {

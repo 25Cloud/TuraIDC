@@ -38,11 +38,11 @@ export function getContentConfig(contentType, scope = CONTENT_SCOPE_CLIENT) {
       overviewCategoryKey: "notice_categories",
       overviewArticleKey: "notices",
       keywordSuggestions: [
-        "服务条款",
-        "公告通知",
-        "云服务器",
-        "容器系统",
-        "007ACS",
+        t("content.suggestions.notice.serviceTerms"),
+        t("content.suggestions.notice.announcements"),
+        t("content.suggestions.notice.cloudServers"),
+        t("content.suggestions.notice.containerSystems"),
+        t("content.suggestions.notice.acs"),
       ],
       shortcuts: isSiteScope
         ? [
@@ -106,11 +106,11 @@ export function getContentConfig(contentType, scope = CONTENT_SCOPE_CLIENT) {
       overviewCategoryKey: "help_categories",
       overviewArticleKey: "help_articles",
       keywordSuggestions: [
-        "新手入门",
-        "支付账单",
-        "实例管理",
-        "续费说明",
-        "实例控制台",
+        t("content.suggestions.help.basics"),
+        t("content.suggestions.help.billing"),
+        t("content.suggestions.help.instances"),
+        t("content.suggestions.help.renewals"),
+        t("content.suggestions.help.console"),
       ],
       shortcuts: isSiteScope
         ? [
