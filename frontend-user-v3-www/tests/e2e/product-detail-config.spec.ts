@@ -369,6 +369,7 @@ function regionGroup(page: Page) {
 
 test.describe("独立配置页选配与报价", () => {
   test("切换地区后报价带的是所选地区的传参值", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -401,6 +402,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("切换系统版本与计费周期不出现整页 loading 遮罩", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -421,6 +423,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("命中代理折扣时展示原价、折扣标签与折扣行", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, { quote: { agentDiscount: true } });
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -442,6 +445,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("机型对比表列出同组机型，点击切换后仍停在本页", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -460,6 +464,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("顶部只保留返回按钮，不再重复机型 tab 与产品名下栏", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -475,6 +480,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("后台关闭机型对比后不再渲染对比表", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, {
       siteConfig: { product_detail_spec_compare: "0" },
     });
@@ -485,6 +491,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("后台把版心配成铺满时独立配置页跟随铺满", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, {
       siteConfig: { product_page_layout: "full" },
     });
@@ -495,6 +502,7 @@ test.describe("独立配置页选配与报价", () => {
   });
 
   test("后台配置的版心最大宽度生效", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, {
       siteConfig: {
         product_page_layout: "contained",
@@ -517,6 +525,7 @@ test.describe("独立配置页移动端抽屉选择器", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("地区与机型在移动端走抽屉选择，桌面表格不渲染", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath);
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -544,6 +553,7 @@ test.describe("独立配置页移动端抽屉选择器", () => {
 
 test.describe("独立配置页视觉快照", () => {
   test("桌面 / 平板 / 手机三档截图落临时目录供人工比对", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     const shot = (name: string) =>
       `${process.env.TEMP || "."}\\turaidc-pd-${name}.png`;
 

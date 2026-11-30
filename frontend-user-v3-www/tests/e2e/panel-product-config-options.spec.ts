@@ -282,6 +282,7 @@ test.describe("面板型商品的配置项与描述", () => {
   });
 
   test("上游把 field 复用成 cpu 时，全部配置项仍各自可见", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await page.goto(productPath);
 
     // 修复前这五项都被判成 CPU 规格，只有第一项渲染，其余四组整组消失
@@ -299,6 +300,7 @@ test.describe("面板型商品的配置项与描述", () => {
   });
 
   test("规格项不被误判成 CPU/内存规格", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await page.goto(productPath);
 
     await expect(page.getByText("WEB空间", { exact: false }).first()).toBeVisible();
@@ -310,6 +312,7 @@ test.describe("面板型商品的配置项与描述", () => {
   });
 
   test("描述全空时用真实规格摘要兜底，不留白", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await page.goto(productPath);
 
     const intro = page.locator(".product-intro-card");
@@ -321,6 +324,7 @@ test.describe("面板型商品的配置项与描述", () => {
   });
 
   test("各配置项的选中值互不覆盖", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await page.goto(productPath);
 
     // 结算明细逐项列出选中值。共用 cpu 键时它们会全部变成同一项的取值

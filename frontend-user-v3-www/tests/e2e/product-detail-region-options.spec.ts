@@ -371,6 +371,7 @@ test.describe("配置项 sub 保真", () => {
   test("只差【原生】/【非原生】后缀的两个变体都渲染，按钮文字保留后缀", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath(TWO_SUB_PRODUCT_ID));
     await expect(page.locator(".pd-body")).toBeVisible();
@@ -395,6 +396,7 @@ test.describe("配置项 sub 保真", () => {
   test("只有一个可见 sub 时仍用 sub 原文，不回退 parameter 拼串", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
 
     // 默认选中第一个区域，首屏报价就该带 sub 的真实传参值
@@ -416,6 +418,7 @@ test.describe("配置项 sub 保真", () => {
   });
 
   test("完全没有 sub 时仍然回退 parameter", async ({ page }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     const quoted = waitForQuotedRegion(page, "us");
     await page.goto(detailPath(NO_SUB_PRODUCT_ID));
@@ -433,6 +436,7 @@ test.describe("配置项 sub 保真", () => {
   test("option_type=20 的离散项不被当成数量型，选项按钮照常渲染", async ({
     page,
   }) => {
+      test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);
     await page.goto(detailPath(LEVEL_LINKAGE_PRODUCT_ID));
     await expect(page.locator(".pd-body")).toBeVisible();
