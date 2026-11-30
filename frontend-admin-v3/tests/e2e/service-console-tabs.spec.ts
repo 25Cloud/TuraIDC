@@ -150,6 +150,9 @@ test('动态自定义区域：页签显示区域中文名而非「选项卡N」'
   });
 
   await page.goto(`/admin/services/${SERVICE_ID}?user=${USER_ID}`, { waitUntil: 'domcontentloaded' });
+  // 页签集合是 capabilities 异步回包后再组装的：直接读 DOM 会与回包赛跑，
+  // 偶发拿到「面板型兜底页签」导致整批用例随机变红。先等回包落地再断言。
+  await page.waitForResponse((response) => response.url().includes('/console/capabilities'));
 
   const labels = await consoleTabLabels(page);
   const t = consoleTabTexts();
@@ -168,6 +171,9 @@ test('静态兜底页签：显示内置中文名而非「选项卡N」', async (
   await mockAdminConsoleApi(page, cloudServiceDetail(), { supported: false, fetchable: false });
 
   await page.goto(`/admin/services/${SERVICE_ID}?user=${USER_ID}`, { waitUntil: 'domcontentloaded' });
+  // 页签集合是 capabilities 异步回包后再组装的：直接读 DOM 会与回包赛跑，
+  // 偶发拿到「面板型兜底页签」导致整批用例随机变红。先等回包落地再断言。
+  await page.waitForResponse((response) => response.url().includes('/console/capabilities'));
 
   const labels = await consoleTabLabels(page);
   const t = consoleTabTexts();
@@ -192,6 +198,9 @@ test('页签 value 与区域 key 对齐：点击自定义区域后内容面板�
   });
 
   await page.goto(`/admin/services/${SERVICE_ID}?user=${USER_ID}`, { waitUntil: 'domcontentloaded' });
+  // 页签集合是 capabilities 异步回包后再组装的：直接读 DOM 会与回包赛跑，
+  // 偶发拿到「面板型兜底页签」导致整批用例随机变红。先等回包落地再断言。
+  await page.waitForResponse((response) => response.url().includes('/console/capabilities'));
 
   await page.locator('.console-tabs .t-tabs__nav-item', { hasText: '基本信息' }).click();
   await expect(page.locator('.area-panel .t-card__title')).toHaveText('基本信息');
