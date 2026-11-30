@@ -4,7 +4,7 @@
       <h1>{{ pageTitle }}</h1>
       <p class="legal-updated">{{ pageDescription }}</p>
       <!-- 内置条款文本只有简体中文版：非简体语言下必须明确告知，避免用户以为看到了母语条款 -->
-      <p v-if="showBuiltinLanguageNotice" class="legal-notice">
+      <p v-if="showLanguageNotice" class="legal-notice">
         {{ $t("content.legal.builtinZhOnlyNotice") }}
       </p>
 
@@ -91,11 +91,9 @@ const sections = computed(() =>
 );
 
 // 后台维护的正文理论上可以按语言维护；内置兜底文本只有简体版。
-// 非简体语言且当前展示的是内置文本时，明示语言限制，避免用户误读母语条款。
+// 法务正文（后台维护与内置兜底）只有简体中文一份：非简体语言下明示语言限制，避免用户以为看到了母语条款。
 const { locale } = useLocale();
-const showBuiltinLanguageNotice = computed(
-  () => locale.value !== "zh_CN" && !(remoteSections.value?.length > 0),
-);
+const showLanguageNotice = computed(() => locale.value !== "zh_CN");
 
 onMounted(async () => {
   try {
