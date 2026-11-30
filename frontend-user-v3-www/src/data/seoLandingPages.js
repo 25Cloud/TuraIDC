@@ -511,11 +511,6 @@ export const seoLandingPages = [
   },
 ];
 
-export const seoLandingFooterLinks = seoLandingPages.map((page) => ({
-  to: page.path,
-  label: page.keyword,
-}));
-
 const DEFAULT_SITE_URL = "https://www.example.com";
 const SITE_LANGUAGE = "zh-CN";
 
