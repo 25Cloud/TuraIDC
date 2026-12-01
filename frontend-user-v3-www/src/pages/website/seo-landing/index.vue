@@ -29,7 +29,6 @@
 
         <div class="seo-hero__content">
           <p class="seo-hero__kicker">
-            {{ page.hero.summary }}
             <span>{{ page.hero.eyebrow }}</span>
           </p>
           <h1>{{ page.hero.title }}</h1>
