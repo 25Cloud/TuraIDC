@@ -185,8 +185,8 @@ export const contentRoutes: RouteRecordRaw[] = [
     component: () => import('@/pages/notifications/index.vue'),
     meta: {
       title: {
-        zh_CN: 'API 接口',
-        zh_TW: 'API 介面',
+        zh_CN: 'API 目录',
+        zh_TW: 'API 目錄',
         en_US: 'API Directory',
       },
       permission: 'settings.view',
