@@ -71,8 +71,8 @@ export function buildIndustrySolutions() {
       image: "/img/website/solutions/security.svg",
       productPath: "/products",
       consultPath: "/help",
-      accent: "#0F766E",
-      accentSoft: "rgba(15, 118, 110, 0.12)",
+      accent: "#165DFF",
+      accentSoft: "rgba(22, 93, 255, 0.12)",
     },
     {
       key: "website",
@@ -145,8 +145,8 @@ export function buildIndustrySolutions() {
       image: "/img/website/solutions/government.svg",
       productPath: "/products",
       consultPath: "/help",
-      accent: "#334155",
-      accentSoft: "rgba(51, 65, 85, 0.12)",
+      accent: "#1D4ED8",
+      accentSoft: "rgba(29, 78, 216, 0.12)",
     },
   ];
 
@@ -157,7 +157,9 @@ export function buildIndustrySolutions() {
         // government 的场景键是 governmentScenarios，其余是 <key>.scenarios
         scenariosKey: solution.key,
         scenarios: Object.freeze(
-          readScenarios(solution.key === "government" ? "government" : solution.key),
+          readScenarios(
+            solution.key === "government" ? "government" : solution.key,
+          ),
         ),
         points: Object.freeze([...solution.points]),
       }),
