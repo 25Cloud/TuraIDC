@@ -34,7 +34,7 @@ class CheckoutSecurityService
      */
     private function volatileStore()
     {
-        if (! class_exists(Client::class)) {
+        if (!class_exists(Client::class)) {
             return Cache::store('file');
         }
 
