@@ -325,7 +325,9 @@
 
               <template v-else-if="activeMenuId === 'solutions'">
                 <div class="mega-menu__types">
-                  <span class="mega-menu__col-title">{{ $t("layout.nav.solutions") }}</span>
+                  <span class="mega-menu__col-title">{{
+                    $t("layout.nav.solutions")
+                  }}</span>
                   <div class="mega-type-desc">
                     {{ $t("home.solutions.subtitle") }}
                   </div>
@@ -609,6 +611,7 @@
                   >{{ $t("layout.user.console") }}</a
                 >
               </template>
+
               <template v-else>
                 <a
                   :href="consoleUrl('/client/login')"
@@ -616,6 +619,18 @@
                   >{{ $t("layout.user.signInOrRegister") }}</a
                 >
               </template>
+              <div class="mobile-lang-row" role="group" aria-label="Language">
+                <button
+                  v-for="item in languageList"
+                  :key="'m-lang-' + item.value"
+                  type="button"
+                  class="mobile-lang-item"
+                  :class="{ 'is-active': locale === item.value }"
+                  @click="changeLocale(String(item.value))"
+                >
+                  {{ item.content }}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2721,6 +2736,31 @@ onBeforeUnmount(() => {
 
 .mobile-left-login-btn:active {
   opacity: 0.85;
+}
+
+.mobile-lang-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.mobile-lang-item {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.mobile-lang-item.is-active {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .mobile-action-btn {
