@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict'
-import {
+import { localeConfigKey } from '@/locales'
+import { useLocale } from '@/locales/useLocale'
+
+const { changeLocale, locale } = useLocale()
+await changeLocale('zh_CN')
+
+const {
   getSeoLandingPageByPath,
   seoLandingPages,
-} from '../src/data/seoLandingPages.js'
-import {
+} = await import('../src/data/seoLandingPages.js')
+const {
   buildSeoLandingRouteMeta,
   buildSeoLandingStructuredData,
   listSeoLandingSitemapRoutes,
   seoLandingMetaPages,
-} from '../src/data/seoLandingMeta.js'
+} = await import('../src/data/seoLandingMeta.js')
+
+assert.equal(locale.value, 'zh_CN', '测试语言环境必须钉死为 zh_CN')
+
 
 const expectedPaths = [
   '/cloud-server',

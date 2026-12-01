@@ -45,7 +45,7 @@
  * 因此不弹第三方同意管理面板，只做一次性告知；用户点「知道了」或「仅必要」后
  * 以 localStorage 记忆，不再打扰（隐私政策第四条有对应说明）。
  */
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAppStore } from "@/stores/app";
 
 const STORAGE_KEY = "www_cookie_consent";
