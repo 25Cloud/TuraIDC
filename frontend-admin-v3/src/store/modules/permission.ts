@@ -96,7 +96,7 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
       {
         path: '/admin/menu/user-management/customer-management',
         title: { zh_CN: '客户管理', en_US: 'Customers' },
-        children: ['/admin/users', '/admin/users/verification', '/admin/users/verification/manage'],
+        children: ['/admin/users', '/admin/users/verification'],
       },
       {
         path: '/admin/menu/user-management/member-benefits',

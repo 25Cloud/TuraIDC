@@ -21,9 +21,9 @@ export const usersRoutes: RouteRecordRaw[] = [
     component: () => import('@/pages/users/verification/index.vue'),
     meta: {
       title: {
-        zh_CN: '实名列表',
-        zh_TW: '實名列表',
-        en_US: 'Verify List',
+        zh_CN: '实名认证',
+        zh_TW: '實名認證',
+        en_US: 'Verification',
       },
       permission: 'verification.list',
       verificationPane: 'list',

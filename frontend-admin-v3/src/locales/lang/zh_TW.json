@@ -4364,6 +4364,10 @@
             "refundMethodRequired": "請選擇退款方式",
             "refundReasonRequired": "請填寫退款原因",
             "loadInvoiceFailed": "載入賬單詳情失敗"
+        },
+        "verification": {
+            "paneList": "審核列表",
+            "paneManage": "設定"
         }
     },
     "content": {

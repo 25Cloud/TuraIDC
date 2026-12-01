@@ -6252,7 +6252,7 @@ test.describe('frontend-admin-v3 shell smoke', () => {
 
     await page.goto('/admin/users/verification', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/admin\/users\/verification/);
-    await expect(page.getByText('实名列表')).toBeVisible();
+    await expect(page.locator('.t-menu__content', { hasText: '实名认证' }).first()).toBeVisible();
     await expect(visibleVerificationName(page, '张三')).toBeVisible();
 
     await page.getByPlaceholder('输入关键字').fill('filter');
@@ -6279,7 +6279,7 @@ test.describe('frontend-admin-v3 shell smoke', () => {
 
     await page.goto('/admin/users/verification', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/admin\/users\/verification/);
-    await expect(page.getByText('实名列表')).toBeVisible();
+    await expect(page.locator('.t-menu__content', { hasText: '实名认证' }).first()).toBeVisible();
     await expect(visibleVerificationName(page, '张三')).toBeVisible();
   });
 

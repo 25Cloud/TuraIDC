@@ -4364,6 +4364,10 @@
             "refundMethodRequired": "Select a refund method",
             "refundReasonRequired": "Enter the refund reason",
             "loadInvoiceFailed": "Failed to load invoice details"
+        },
+        "verification": {
+            "paneList": "Review list",
+            "paneManage": "Setup"
         }
     },
     "content": {

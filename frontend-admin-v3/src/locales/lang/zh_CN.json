@@ -4364,6 +4364,10 @@
             "refundMethodRequired": "请选择退款方式",
             "refundReasonRequired": "请填写退款原因",
             "loadInvoiceFailed": "加载账单详情失败"
+        },
+        "verification": {
+            "paneList": "审核列表",
+            "paneManage": "配置"
         }
     },
     "content": {
