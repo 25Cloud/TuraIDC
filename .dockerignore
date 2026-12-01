@@ -55,6 +55,7 @@ backend/phpstan-baseline.neon
 
 # 前端的测试与审计资产（同理，不进后端镜像；前端镜像只取各端 src 与清单）
 **/playwright.config.ts
+**/playwright.narrow.config.ts
 **/playwright-report
 **/test-results
 
