@@ -78,6 +78,22 @@
               </t-button>
             </t-badge>
           </t-popup>
+          <t-dropdown :min-column-width="140" trigger="click" @click="handleLanguageCommand">
+            <template #dropdown>
+              <t-dropdown-item
+                v-for="item in languageList"
+                :key="`lang-${item.value}`"
+                :value="String(item.value)"
+                class="operations-dropdown-container-item"
+              >
+                <t-icon v-if="locale === item.value" name="check" />
+                {{ item.content }}
+              </t-dropdown-item>
+            </template>
+            <t-button theme="default" shape="square" variant="text" :aria-label="t('layout.header.language')">
+              <template #icon><t-icon name="translate" /></template>
+            </t-button>
+          </t-dropdown>
           <t-tooltip placement="bottom" :content="t('layout.header.setting')">
             <t-button
               theme="default"
@@ -169,7 +185,7 @@ import { prefix } from '@/config/global';
 import type { InboxItem } from '@/domains/content/useInbox';
 import { useInbox } from '@/domains/content/useInbox';
 import type { LocalizedTitle } from '@/locales';
-import { t } from '@/locales';
+import { languageList, t } from '@/locales';
 import { useLocale } from '@/locales/useLocale';
 import { getActive } from '@/router';
 import { useSettingStore, useUserStore } from '@/store';
@@ -213,6 +229,16 @@ const router = useRouter();
 const route = useRoute();
 const { locale } = useLocale();
 const settingStore = useSettingStore();
+
+// 语言切换入口从设置抽屉提到头部：与管理端同款交互
+const { changeLocale } = useLocale();
+
+function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
+  const next = String(dropdownItem ?? '');
+  if (next && next !== locale.value) {
+    changeLocale(next);
+  }
+}
 const user = useUserStore();
 const siteBranding = useSiteBrandingStore();
 const {

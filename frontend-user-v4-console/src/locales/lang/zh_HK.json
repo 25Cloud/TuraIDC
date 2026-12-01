@@ -125,7 +125,8 @@
       "signOut": "登出",
       "userMenu": {
         "profile": "個人中心"
-      }
+      },
+      "language": "切換語言"
     },
     "notice": {
       "clear": "清空",
