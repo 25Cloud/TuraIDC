@@ -52,9 +52,9 @@
             {{ $t("openSource.commercial.grantTitle") }}
           </h3>
           <ul class="os-list">
-            <li>{{ $t("openSource.commercial.priceDesc") }}</li>
-            <li>{{ $t("openSource.commercial.grantDesc") }}</li>
-            <li>{{ $t("openSource.commercial.excludeDesc") }}</li>
+            <li>{{ $t("openSource.commercial.priceTitle") }}</li>
+            <li>{{ $t("openSource.commercial.grantTitle") }}</li>
+            <li>{{ $t("openSource.commercial.excludeTitle") }}</li>
           </ul>
         </article>
       </div>
