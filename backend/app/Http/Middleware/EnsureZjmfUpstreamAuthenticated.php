@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\ApiKeyUsageLog;
 use App\Models\User;
+use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\ZjmfUpstream\UpstreamCredentialPolicy;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
 use App\Support\UpstreamJwt;
@@ -28,6 +30,7 @@ class EnsureZjmfUpstreamAuthenticated
     public function __construct(
         private readonly ZjmfUpstreamService $service,
         private readonly UpstreamCredentialPolicy $policy,
+        private readonly ApiKeyUsageLogService $usageLogs,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -58,7 +61,32 @@ class EnsureZjmfUpstreamAuthenticated
         $request->setUserResolver(fn () => $user);
         $request->attributes->set('zjmf_upstream_user', $user);
 
-        return $next($request);
+        $response = $next($request);
+        $this->logUsage($request, $user, $response->getStatusCode());
+
+        return $response;
+    }
+
+    /**
+     * 业务请求审计：登录此前有留痕，业务端点没有——出问题时无法回答
+     * 「谁在什么时候调了什么端点、结果如何」。与登录共用 channel=zjmf_upstream。
+     */
+    private function logUsage(Request $request, User $user, int $statusCode): void
+    {
+        try {
+            $this->usageLogs->record(
+                0,
+                (int) $user->id,
+                $request->method(),
+                $request->path(),
+                $statusCode,
+                (string) $request->ip(),
+                0,
+                ApiKeyUsageLog::CHANNEL_ZJMF_UPSTREAM,
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('[zjmf-upstream] 业务审计写入失败', ['error' => $exception->getMessage()]);
+        }
     }
 
     /**
@@ -81,6 +109,12 @@ class EnsureZjmfUpstreamAuthenticated
      */
     private function unauthorized(Request $request, string $reason, int $userId, string $message): Response
     {
+        // 被拒调用同样留痕（安全审计最有价值的就是这部分）
+        try {
+            $this->usageLogs->record(0, $userId, $request->method(), $request->path(), 405, (string) $request->ip(), 0, ApiKeyUsageLog::CHANNEL_ZJMF_UPSTREAM);
+        } catch (\Throwable $exception) {
+            Log::warning('[zjmf-upstream] 拒绝审计写入失败', ['error' => $exception->getMessage()]);
+        }
         Log::warning('[zjmf-upstream] 鉴权拒绝', [
             'reason' => $reason,
             'user_id' => $userId,
