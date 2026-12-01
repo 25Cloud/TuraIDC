@@ -18,11 +18,6 @@ export const providerTypeFallbackLabels: Record<string, string> = {
   },
 };
 
-export const fallbackProviderTypeOptions = Object.entries(providerTypeFallbackLabels).map(([value, label]) => ({
-  value,
-  label,
-}));
-
 /**
  * Flatten category tree into a flat list with indented labels
  */

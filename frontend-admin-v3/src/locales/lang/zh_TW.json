@@ -4676,7 +4676,9 @@
             "statusFailed": "失敗",
             "statusSuccess": "成功",
             "statusUnknown": "未知",
-            "runtimeStatus": "最近執行 {status}"
+            "runtimeStatus": "最近執行 {status}",
+            "nextStepSuppliers": "上游插件設定已儲存。下一步：到「商品配置 → 上游供應 → 上游提供商」新增供應商並批次對接。",
+            "nextStepGo": "去新增供應商"
         },
         "smtp": {
             "account": "賬號",

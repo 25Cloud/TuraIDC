@@ -4676,7 +4676,9 @@
             "statusFailed": "Failed",
             "statusSuccess": "Succeeded",
             "statusUnknown": "Unknown",
-            "runtimeStatus": "Last run: {status}"
+            "runtimeStatus": "Last run: {status}",
+            "nextStepSuppliers": "Upstream plugin saved. Next step: create a provider under Catalog → Upstream → Providers and run batch connect.",
+            "nextStepGo": "Create provider now"
         },
         "smtp": {
             "account": "Account",

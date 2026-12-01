@@ -1,3 +1,4 @@
+.plugin-next-step-link { cursor: pointer; font-weight: 600; text-decoration: underline; }
 <template>
   <div class="integration-plugins-page">
     <!-- 上游面板的两个系统开关：与插件配置表单共用同一套字段结构，
@@ -363,6 +364,17 @@
           </template>
         </div>
       </template>
+      <t-alert
+        v-if="showNextStepHint && currentPlugin?.domain === 'upstream'"
+        theme="success"
+        :message="$t('plugins.index.nextStepSuppliers')"
+      >
+        <template #operation>
+          <span class="plugin-next-step-link" @click="goToSuppliers">
+            {{ $t('plugins.index.nextStepGo') }}
+          </span>
+        </template>
+      </t-alert>
     </t-drawer>
 
     <t-dialog
@@ -657,6 +669,12 @@ import PluginActions from './PluginActions.vue';
 defineOptions({ name: 'AdminIntegrationPlugins' });
 
 const router = useRouter();
+function goToSuppliers() {
+  showNextStepHint.value = false;
+  currentPlugin.value = null;
+  configVisible.value = false;
+  router.push('/admin/products/suppliers');
+}
 const route = useRoute();
 
 interface SmtpAccountForm {
@@ -690,6 +708,8 @@ const plugins = ref<IntegrationPluginRecord[]>([]);
 const loading = ref(false);
 const scanning = ref(false);
 const savingConfig = ref(false);
+// 配置保存后展示「下一步」引导（点「去新增供应商」跳到上游提供商页）
+const showNextStepHint = ref(false);
 const actionLoading = ref('');
 const configVisible = ref(false);
 const configLoading = ref(false);
@@ -1195,6 +1215,9 @@ async function saveConfig() {
     currentPlugin.value = detail;
     fillConfigForm(detail);
     MessagePlugin.success(t('plugins.index.saveConfigSuccess'));
+    // 上游插件配置保存后，下一步是到「上游提供商」建供应商；这里给一条直达引导，
+    // 免得管理员在「插件页 → 供应商页」之间自己找路（走查报告：流程跨 3 页 4 个断点）。
+    showNextStepHint.value = true;
     await loadPlugins();
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('plugins.index.saveConfigFailed')));
