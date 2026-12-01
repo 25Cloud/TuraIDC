@@ -233,7 +233,7 @@ class ScheduleTaskExecutionCoverageTest extends TestCase
             'domain' => 'upstream',
             'slug' => 'zjmf_finance',
             'plugin_key' => ProviderKey::ZJMF_FINANCE_API,
-            'name' => 'ZJMF 财务接口',
+            'name' => '智简魔方财务接口',
             'version' => '1.0.0',
             'entry_class' => ZjmfFinancePlugin::class,
             'status' => 1,
@@ -255,7 +255,7 @@ class ScheduleTaskExecutionCoverageTest extends TestCase
         $task = $tasks->firstWhere('key', ZjmfScheduledAuthRefreshTask::KEY);
 
         $this->assertIsArray($task);
-        $this->assertSame('ZJMF 财务认证刷新', $task['title'] ?? null);
+        $this->assertSame('智简魔方财务认证刷新', $task['title'] ?? null);
         $this->assertSame('third_party', $task['source_type'] ?? null);
         $this->assertSame('第三方任务', $task['source_label'] ?? null);
 
@@ -278,7 +278,7 @@ class ScheduleTaskExecutionCoverageTest extends TestCase
             'domain' => 'upstream',
             'slug' => 'zjmf_finance',
             'plugin_key' => ProviderKey::ZJMF_FINANCE_API,
-            'name' => 'ZJMF 财务接口',
+            'name' => '智简魔方财务接口',
             'version' => '1.0.0',
             'entry_class' => ZjmfFinancePlugin::class,
             'status' => 1,
@@ -325,7 +325,7 @@ class ScheduleTaskExecutionCoverageTest extends TestCase
         $task = $tasks->firstWhere('key', ZjmfInventoryAndServiceSyncTask::KEY);
 
         $this->assertIsArray($task);
-        $this->assertSame('ZJMF 财务库存与服务同步', $task['title'] ?? null);
+        $this->assertSame('智简魔方财务库存与服务同步', $task['title'] ?? null);
         $this->assertSame('third_party', $task['source_type'] ?? null);
         $this->assertSame('第三方任务', $task['source_label'] ?? null);
 

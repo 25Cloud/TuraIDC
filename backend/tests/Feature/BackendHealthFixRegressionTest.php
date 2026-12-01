@@ -343,7 +343,7 @@ class BackendHealthFixRegressionTest extends TestCase
             'plugin_key' => ProviderKey::ZJMF_FINANCE_API,
         ], [
             'slug' => 'zjmf_finance',
-            'name' => 'ZJMF 财务接口',
+            'name' => '智简魔方财务接口',
             'version' => '1.0.0',
             'provider_class' => null,
             'entry_class' => 'TuraIDC\\Plugins\\Servers\\ZjmfFinance\\ZjmfFinancePlugin',

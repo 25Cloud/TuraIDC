@@ -48,7 +48,7 @@ class ZjmfServiceProviderTest extends TestCase
         $driver = $registry->find(ProviderKey::ZJMF_FINANCE_API);
 
         $this->assertInstanceOf(PluginUpstreamDriver::class, $driver);
-        $this->assertSame('ZJMF 财务接口', $driver?->label());
+        $this->assertSame('智简魔方财务接口', $driver?->label());
         $this->assertInstanceOf(
             ZjmfFinanceAdapter::class,
             $driver?->resolve(ProvidesConsoleCatalog::class)
@@ -128,7 +128,7 @@ class ZjmfServiceProviderTest extends TestCase
         $option = collect($registry->options())
             ->firstWhere('value', ProviderKey::ZJMF_FINANCE_API);
         $this->assertIsArray($option);
-        $this->assertSame('ZJMF 财务接口', $option['label']);
+        $this->assertSame('智简魔方财务接口', $option['label']);
         $this->assertArrayHasKey('supplier_form', $option);
 
         $descriptor = collect($registry->descriptors())
@@ -137,7 +137,7 @@ class ZjmfServiceProviderTest extends TestCase
         $this->assertInstanceOf(UpstreamProviderDescriptor::class, $descriptor);
         $descriptorPayload = $descriptor->toArray();
         $this->assertSame(ProviderKey::ZJMF_FINANCE_API, $descriptorPayload['key']);
-        $this->assertSame('ZJMF 财务接口', $descriptorPayload['label']);
+        $this->assertSame('智简魔方财务接口', $descriptorPayload['label']);
         $this->assertSame($descriptor->capabilities, $descriptorPayload['capabilities']);
         $this->assertArrayHasKey('supplier_form', $descriptorPayload);
         $this->assertContains(ProvidesConsoleCatalog::class, $descriptor->capabilities);

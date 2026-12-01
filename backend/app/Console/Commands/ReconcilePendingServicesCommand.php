@@ -10,9 +10,9 @@ use App\Models\Service;
 use App\Services\Automation\ServiceStatusSyncService;
 use App\Services\Supplier\AdminSupplierBalanceNotifier;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
  * PENDING 服务对账：
@@ -85,6 +85,7 @@ class ReconcilePendingServicesCommand extends Command
             // 手工退款（走余额加款、不走退款接口）留下的订单同样会落在这里。
             if (in_array($orderStatus, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true) && ! $bound) {
                 $orphans[] = $service;
+
                 continue;
             }
 
@@ -105,14 +106,14 @@ class ReconcilePendingServicesCommand extends Command
         if ($orphans !== []) {
             $this->line('-- 已取消订单孤儿清单 --');
             foreach (array_slice($orphans, 0, 20) as $service) {
-                $this->line('  svc=' . $service->id . ' order=' . $service->order_id);
+                $this->line('  svc='.$service->id.' order='.$service->order_id);
             }
         }
 
         if ($needsUpstreamVerdict !== []) {
             $this->line('-- 需回查上游清单 --');
             foreach ($needsUpstreamVerdict as $service) {
-                $this->line('  svc=' . $service->id . ' order=' . $service->order_id . '/' . $orderStatuses[$service->order_id]);
+                $this->line('  svc='.$service->id.' order='.$service->order_id.'/'.$orderStatuses[$service->order_id]);
             }
         }
 
@@ -133,7 +134,7 @@ class ReconcilePendingServicesCommand extends Command
             Log::info('[服务对账] 已取消订单的孤儿 PENDING 服务批量置为 CANCELLED', [
                 'service_ids' => $orphanIds,
             ]);
-            $this->info('孤儿服务已置 CANCELLED：' . count($orphanIds));
+            $this->info('孤儿服务已置 CANCELLED：'.count($orphanIds));
         }
 
         $manualCount = count($needsUpstreamVerdict);

@@ -71,7 +71,7 @@ class ZjmfPurchaseProvisionFlowTest extends TestCase
 
         $upstreamProductId = random_int(10000, 99999);
         $product = Product::query()->create([
-            'name' => 'ZJMF 财务购买开通测试商�?'.$suffix,
+            'name' => 'ZJMF 财务购买开通测试商�?'.$suffix,
             'product_type' => 'server',
             'pricing' => ['monthly' => '50.00'],
             'setup_fee' => '0.00',
@@ -248,7 +248,7 @@ final class FakeZjmfProvisioningDriver implements UpstreamDriver
 
     public function label(): string
     {
-        return 'ZJMF 财务接口';
+        return '智简魔方财务接口';
     }
 
     public function capabilities(): array

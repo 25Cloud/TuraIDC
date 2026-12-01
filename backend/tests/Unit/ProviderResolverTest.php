@@ -42,13 +42,13 @@ class ProviderResolverTest extends TestCase
 
         $this->assertSame(ProviderKey::ZJMF_FINANCE_API, $resolved->rawKey());
         $this->assertSame(ProviderKey::ZJMF_FINANCE_API, $resolved->key());
-        $this->assertSame('ZJMF 财务接口', $resolved->label());
+        $this->assertSame('智简魔方财务接口', $resolved->label());
         $this->assertContains(ProvidesProvisioning::class, $resolved->capabilities());
         $this->assertContains(ProvidesConsoleCatalog::class, $resolved->capabilities());
         $this->assertTrue($resolved->supports(ProvidesProvisioning::class));
         $descriptorPayload = $resolved->descriptor()->toArray();
         $this->assertSame(ProviderKey::ZJMF_FINANCE_API, $descriptorPayload['key']);
-        $this->assertSame('ZJMF 财务接口', $descriptorPayload['label']);
+        $this->assertSame('智简魔方财务接口', $descriptorPayload['label']);
         $this->assertSame($resolved->capabilities(), $descriptorPayload['capabilities']);
         $this->assertArrayHasKey('supplier_form', $descriptorPayload);
     }

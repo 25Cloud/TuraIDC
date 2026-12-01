@@ -858,7 +858,7 @@ class V2ProductApiTest extends TestCase
             'domain' => 'servers',
             'slug' => 'zjmf-finance-'.$suffix,
             'plugin_key' => 'servers.zjmf_finance.'.$suffix,
-            'name' => 'ZJMF 财务 '.$suffix,
+            'name' => '智简魔方财务 '.$suffix,
             'version' => '1.0.0',
             'provider_class' => 'Tests\\FakeProvider',
             'entry_class' => 'Tests\\FakePlugin',

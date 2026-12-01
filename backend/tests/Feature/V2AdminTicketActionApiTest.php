@@ -324,7 +324,7 @@ class V2AdminTicketActionApiTest extends TestCase
             'name' => $ruleName.' disabled-binding',
         ]))
             ->assertUnprocessable()
-            ->assertJsonPath('data.errors.supplier_id.0', '供应商必须启用并配置启用的 ZJMF 财务接口绑定');
+            ->assertJsonPath('data.errors.supplier_id.0', '供应商必须启用并配置启用的 智简魔方财务接口绑定');
         $supplierBinding->update(['status' => 1]);
         $created = $this->postJson('/api/v2/admin/ticket-delivery-rules', $payload)
             ->assertOk()

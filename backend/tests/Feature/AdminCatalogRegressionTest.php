@@ -353,7 +353,7 @@ class AdminCatalogRegressionTest extends TestCase
             ],
             [
                 'slug' => 'zjmf_finance',
-                'name' => 'ZJMF 财务',
+                'name' => '智简魔方财务',
                 'version' => '1.0.0',
                 'entry_class' => 'Tests\\Fixtures\\ZjmfFinancePlugin',
                 'capabilities_json' => [],
@@ -364,7 +364,7 @@ class AdminCatalogRegressionTest extends TestCase
         );
 
         $supplier = Supplier::query()->create([
-            'name' => 'ZJMF 财务 '.$suffix,
+            'name' => '智简魔方财务 '.$suffix,
             'code' => 'zjmf-'.$suffix,
             'status' => 1,
             'sort_order' => 0,

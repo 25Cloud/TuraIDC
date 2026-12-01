@@ -7,7 +7,12 @@ namespace App\Console\Commands;
 use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Models\Service;
+use App\Models\Supplier;
+use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Provisioning\ProvisionService;
+use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
+use App\Services\Upstream\Drivers\HostingPanelApi\HostingPanelApiTransport;
+use App\Services\Upstream\ProviderResolver;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -194,16 +199,16 @@ class RetryFailedProvisionCommand extends Command
                     ->first();
 
                 $supplier = $supplierBinding
-                    ? app(\App\Services\Integrations\Plugins\PluginBindingResolver::class)
-                        ->supplierWithRuntimeCredentials(\App\Models\Supplier::query()->findOrFail((int) $supplierBinding->supplier_id))
+                    ? app(PluginBindingResolver::class)
+                        ->supplierWithRuntimeCredentials(Supplier::query()->findOrFail((int) $supplierBinding->supplier_id))
                     : null;
 
-                if ($supplier instanceof \App\Models\Supplier) {
+                if ($supplier instanceof Supplier) {
                     // 3.8.0+ 上游没有 /v1/hosts：优先走能力对象的 getHostDetail（插件内部按版本选路），
                     // 老版本实现没有该方法时再退回 /v1/hosts。
-                    $capability = app(\App\Services\Upstream\ProviderResolver::class)
+                    $capability = app(ProviderResolver::class)
                         ->resolveForSupplier($supplier)
-                        ->require(\App\Services\Upstream\Contracts\ProvidesConsoleCatalog::class, '该供应商不支持读取实例详情');
+                        ->require(ProvidesConsoleCatalog::class, '该供应商不支持读取实例详情');
 
                     if (method_exists($capability, 'getHostDetail')) {
                         $detailPayload = $capability->getHostDetail($supplier, (int) $binding->upstream_service_id);
@@ -214,19 +219,19 @@ class RetryFailedProvisionCommand extends Command
                             $verdict = 'upstream-unknown';
                             $action = '上游未返回实例状态，人工核实';
                         } else {
-                            $verdict = $domainStatus === 'active' ? 'upstream-active' : 'upstream-exists-' . $domainStatus;
+                            $verdict = $domainStatus === 'active' ? 'upstream-active' : 'upstream-exists-'.$domainStatus;
                             $action = $domainStatus === 'active'
                                 ? '可升 ACTIVE（交给状态同步）'
-                                : '按上游状态处置（' . $domainStatus . '）';
+                                : '按上游状态处置（'.$domainStatus.'）';
                         }
                     } else {
-                        $detail = app(\App\Services\Upstream\Drivers\HostingPanelApi\HostingPanelApiTransport::class)
-                            ->get($supplier, '/v1/hosts/' . (int) $binding->upstream_service_id, null);
+                        $detail = app(HostingPanelApiTransport::class)
+                            ->get($supplier, '/v1/hosts/'.(int) $binding->upstream_service_id, null);
                         $status = (int) ($detail['status'] ?? 0);
 
                         if ($status === 200) {
                             $domainStatus = strtolower(trim((string) ($detail['data']['host']['domainstatus'] ?? '')));
-                            $verdict = $domainStatus === 'active' ? 'upstream-active' : 'upstream-exists-' . ($domainStatus ?: 'unknown');
+                            $verdict = $domainStatus === 'active' ? 'upstream-active' : 'upstream-exists-'.($domainStatus ?: 'unknown');
                             $action = $domainStatus === 'active' ? '可升 ACTIVE（交给状态同步）' : '按上游状态处置';
                         } elseif ($status === 406) {
                             $verdict = 'upstream-deleted';
@@ -242,7 +247,7 @@ class RetryFailedProvisionCommand extends Command
                 $verdict = $notFound ? 'upstream-deleted' : 'upstream-unreachable';
                 $action = $notFound
                     ? '退款候选（上游实例已不存在）'
-                    : '上游不可达：' . mb_substr($message, 0, 50);
+                    : '上游不可达：'.mb_substr($message, 0, 50);
             }
 
             $rows[] = [
