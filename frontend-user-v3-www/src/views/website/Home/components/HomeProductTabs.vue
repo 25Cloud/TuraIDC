@@ -1,5 +1,9 @@
 <template>
-  <section class="product-tabs-section" v-reveal :aria-busy="loading ? 'true' : 'false'">
+  <section
+    class="product-tabs-section"
+    v-reveal
+    :aria-busy="loading ? 'true' : 'false'"
+  >
     <div class="container">
       <header class="product-tabs__head">
         <h2 class="product-tabs__title">{{ $t("home.products.title") }}</h2>
@@ -51,7 +55,9 @@
             <el-icon v-if="card.icon.kind === 'icon'">
               <component :is="card.icon.component" />
             </el-icon>
-            <span v-else class="product-card__icon-text">{{ card.icon.text }}</span>
+            <span v-else class="product-card__icon-text">{{
+              card.icon.text
+            }}</span>
           </span>
           <strong class="product-card__title">{{ card.title }}</strong>
           <p class="product-card__desc">{{ card.desc }}</p>
@@ -374,6 +380,27 @@ watch(
   gap: 0 32px;
   margin: 34px auto 28px;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+/* ≤768：分类多、横向挤不下，改为单行滚动轨（与落地页方案 tab 同型），
+   避免居中折行产生的孤字尾行与贴边挤压 */
+@media (max-width: 768px) {
+  .product-tabs__list {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0 22px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .product-tabs__tab {
+    flex: 0 0 auto;
+    padding: 8px 6px 16px;
+  }
 }
 
 .product-tabs__tab {
