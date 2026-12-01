@@ -118,8 +118,9 @@ function reject() {
 
 <style scoped lang="scss">
 /* 悬浮横幅会压住页面底部内容：高度同步进 --www-cookie-banner-space，
-   由 body 的 padding-bottom 统一让位（对三种页脚形态都生效）。 */
-body {
+   由 body 的 padding-bottom 统一让位（对三种页脚形态都生效）。
+   style 是 scoped 的，body 必须用 :global 才能命中根元素。 */
+:global(body) {
   padding-bottom: var(--www-cookie-banner-space, 0px);
 }
 
