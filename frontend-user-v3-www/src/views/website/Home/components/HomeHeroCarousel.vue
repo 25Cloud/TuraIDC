@@ -1292,7 +1292,7 @@ $site-header-height: 64px;
 }
 
 .hero-rail__item.is-active .hero-rail__label {
-  color: #ffffff;
+  color: inherit;
 }
 
 .hero-rail__ribbon {
