@@ -49,10 +49,20 @@
     </section>
 
     <!-- 公司简介：站长在后台填写，未填则整块不渲染 -->
-    <section v-if="summaryParagraphs.length > 0" v-reveal class="about-section about-section--alt">
+    <section
+      v-if="summaryParagraphs.length > 0"
+      v-reveal
+      class="about-section about-section--alt"
+    >
       <div class="container">
-        <h2 class="about-section__title">{{ $t("content.about.companyProfileTitle") }}</h2>
-        <p v-for="(paragraph, index) in summaryParagraphs" :key="index" class="about-prose">
+        <h2 class="about-section__title">
+          {{ $t("content.about.companyProfileTitle") }}
+        </h2>
+        <p
+          v-for="(paragraph, index) in summaryParagraphs"
+          :key="index"
+          class="about-prose"
+        >
           {{ paragraph }}
         </p>
       </div>
@@ -61,13 +71,23 @@
     <!-- 发展历程：每行「年份|标题|说明」 -->
     <section v-if="milestones.length > 0" v-reveal class="about-section">
       <div class="container">
-        <h2 class="about-section__title">{{ $t("content.about.milestonesTitle") }}</h2>
+        <h2 class="about-section__title">
+          {{ $t("content.about.milestonesTitle") }}
+        </h2>
         <ol class="about-timeline">
-          <li v-for="item in milestones" :key="item.year + item.title" class="about-timeline__item">
+          <li
+            v-for="item in milestones"
+            :key="item.year + item.title"
+            class="about-timeline__item"
+          >
             <span class="about-timeline__year">{{ item.year }}</span>
             <div class="about-timeline__body">
-              <h3 v-if="item.title" class="about-timeline__title">{{ item.title }}</h3>
-              <p v-if="item.desc" class="about-timeline__desc">{{ item.desc }}</p>
+              <h3 v-if="item.title" class="about-timeline__title">
+                {{ item.title }}
+              </h3>
+              <p v-if="item.desc" class="about-timeline__desc">
+                {{ item.desc }}
+              </p>
             </div>
           </li>
         </ol>
@@ -75,10 +95,20 @@
     </section>
 
     <!-- 服务承诺 -->
-    <section v-if="slaParagraphs.length > 0" v-reveal class="about-section about-section--alt">
+    <section
+      v-if="slaParagraphs.length > 0"
+      v-reveal
+      class="about-section about-section--alt"
+    >
       <div class="container">
-        <h2 class="about-section__title">{{ $t("content.about.serviceCommitmentTitle") }}</h2>
-        <p v-for="(paragraph, index) in slaParagraphs" :key="index" class="about-prose">
+        <h2 class="about-section__title">
+          {{ $t("content.about.serviceCommitmentTitle") }}
+        </h2>
+        <p
+          v-for="(paragraph, index) in slaParagraphs"
+          :key="index"
+          class="about-prose"
+        >
           {{ paragraph }}
         </p>
       </div>
@@ -87,9 +117,15 @@
     <!-- 资质与许可：证号来自站点配置，没配就不出现这一块 -->
     <section v-if="credentials.length > 0" v-reveal class="about-section">
       <div class="container">
-        <h2 class="about-section__title">{{ $t("content.about.credentialsTitle") }}</h2>
+        <h2 class="about-section__title">
+          {{ $t("content.about.credentialsTitle") }}
+        </h2>
         <ul class="about-credentials">
-          <li v-for="item in credentials" :key="item.label" class="about-credential">
+          <li
+            v-for="item in credentials"
+            :key="item.label"
+            class="about-credential"
+          >
             <span class="about-credential__label">{{ $t(item.label) }}</span>
             <a
               v-if="item.link"
@@ -107,7 +143,7 @@
 
     <section v-reveal class="about-section about-section--alt">
       <div class="container">
-        <div class="about-grid">
+        <div class="about-grid about-grid--single">
           <article class="about-card">
             <h2>{{ $t("content.about.contactInformation") }}</h2>
             <p>
@@ -172,7 +208,9 @@ import SkeletonBlock from "@/components/common/SkeletonBlock.vue";
 
 const appStore = useAppStore();
 
-const companyName = computed(() => String(appStore.aboutCompanyName || "").trim());
+const companyName = computed(() =>
+  String(appStore.aboutCompanyName || "").trim(),
+);
 
 /** 多行文本按空行/换行拆段落，后台直接粘贴纯文本即可 */
 function toParagraphs(raw: unknown): string[] {
@@ -188,10 +226,26 @@ const slaParagraphs = computed(() => toParagraphs(appStore.aboutSla));
 /** 关键数字：值为空就整项丢弃，避免出现「成立于 」这种半截文案 */
 const stats = computed(() => {
   const items = [
-    { key: "founded", label: "content.about.statFoundedYear", value: appStore.aboutFoundedYear },
-    { key: "team", label: "content.about.statTeamSize", value: appStore.aboutTeamSize },
-    { key: "customers", label: "content.about.statCustomerCount", value: appStore.aboutCustomerCount },
-    { key: "datacenters", label: "content.about.statDatacenterCount", value: appStore.aboutDatacenterCount },
+    {
+      key: "founded",
+      label: "content.about.statFoundedYear",
+      value: appStore.aboutFoundedYear,
+    },
+    {
+      key: "team",
+      label: "content.about.statTeamSize",
+      value: appStore.aboutTeamSize,
+    },
+    {
+      key: "customers",
+      label: "content.about.statCustomerCount",
+      value: appStore.aboutCustomerCount,
+    },
+    {
+      key: "datacenters",
+      label: "content.about.statDatacenterCount",
+      value: appStore.aboutDatacenterCount,
+    },
   ];
 
   return items
@@ -338,6 +392,11 @@ h1 {
   & + .about-grid {
     margin-top: 20px;
   }
+}
+
+/* 只有一张卡的分组（联系方式）通栏展示，右侧不留半屏空白 */
+.about-grid--single {
+  grid-template-columns: 1fr;
 }
 
 @media (max-width: 768px) {

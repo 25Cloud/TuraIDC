@@ -21,7 +21,8 @@
   padding: 22px 20px 32px;
 
   @media (max-width: 900px) {
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    /* 768 平板下 auto-fill 会塞进 3 列、每列 ~230px，字段行挤到贴边；固定两列 */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     padding: 18px 14px 24px;
   }
