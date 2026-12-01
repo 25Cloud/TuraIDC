@@ -313,6 +313,7 @@
           <div class="supplier-batch-panel__title">
             <strong>{{ $t('products.suppliers.connected') }}</strong>
             <span>{{ $t('products.suppliers.localProductStructure') }}</span>
+            <p class="supplier-batch-target-hint">{{ $t('products.suppliers.batchTargetHint') }}</p>
           </div>
           <div class="supplier-batch-panel__actions">
             <t-tag variant="light" theme="success">{{ supplierBatchLocalProducts.length }}</t-tag>
@@ -1021,6 +1022,11 @@ async function loadSupplierBatchCategories() {
   supplierBatchCategories.value = flattenCategories(response.tree || response.list || []).filter((item) =>
     isSelectableProductGroup(item),
   );
+  // 「导入位置 = 一个三级分类」对新手完全不透明：默认选中第一个可选分类，
+  // 主按钮立即可用；管理员仍可换选，误选成本远低于「不知道要选」。
+  if (!supplierBatchTargetGroupKey.value && supplierBatchCategories.value.length) {
+    supplierBatchTargetGroupKey.value = String(supplierBatchCategories.value[0].key ?? '');
+  }
   syncSupplierBatchLocalExpandedKeys();
 }
 

@@ -3104,7 +3104,8 @@
             "fieldPlaceholder": "请输入{label}",
             "fieldRequired": "请填写{label}",
             "revealSecretFailed": "读取敏感配置失败",
-            "providerTypesEmptyHint": "尚未安装上游插件：请先到「系统设置 → 集成插件 → 上游开通」安装并启用"
+            "providerTypesEmptyHint": "尚未安装上游插件：请先到「系统设置 → 集成插件 → 上游开通」安装并启用",
+            "batchTargetHint": "导入位置：右侧树中选中一个三级分类（蓝色高亮行），新商品会建到它下面。"
         },
         "trafficPackages": {
             "addGroup": "新增分组",
