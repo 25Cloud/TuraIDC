@@ -142,7 +142,7 @@ class ZjmfFinance
             'actions' => [
                 [
                     'key' => 'refresh_card',
-                    'label' => '同步余额',
+                    'label' => 'products.suppliers.cardSyncBalance',
                     'action' => 'supplier.remote_metric.refresh',
                     'request_action' => 'server.supplier.refresh_card',
                     'theme' => 'primary',
@@ -152,7 +152,7 @@ class ZjmfFinance
                 ],
                 [
                     'key' => 'bulk_connect',
-                    'label' => '批量导入/对接',
+                    'label' => 'products.suppliers.cardBatchConnect',
                     'action' => 'supplier.batch_connect',
                     'request_action' => 'server.supplier.bulk_connect',
                     'variant' => 'text',

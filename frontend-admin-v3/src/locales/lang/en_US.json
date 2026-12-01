@@ -3105,7 +3105,9 @@
             "fieldRequired": "Please fill in {label}",
             "revealSecretFailed": "Failed to read the secret configuration",
             "providerTypesEmptyHint": "No upstream plugin installed yet. Install and enable one under System Settings → Integration Plugins → Upstream Provisioning first.",
-            "batchTargetHint": "Import target: select one third-level category in this tree (highlighted row). New products are created under it."
+            "batchTargetHint": "Import target: select one third-level category in this tree (highlighted row). New products are created under it.",
+            "cardSyncBalance": "Sync balance",
+            "cardBatchConnect": "Batch connect"
         },
         "trafficPackages": {
             "addGroup": "Add group",

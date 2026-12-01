@@ -67,7 +67,7 @@
             :disabled="supplierCardActionDisabled(action)"
             @click="handleSupplierCardAction(row, action)"
           >
-            {{ action.label }}
+            {{ supplierCardActionLabel(action) }}
           </t-button>
           <t-button
             v-if="canManageSuppliers"
@@ -938,6 +938,13 @@ async function loadSuppliers() {
   } finally {
     supplierLoading.value = false;
   }
+}
+
+// 插件下发的动作文案按 i18n 键渲染（键形如 products.suppliers.xxx）；
+// 非键形式的 label（老插件或纯文案）原样展示，向后兼容。
+function supplierCardActionLabel(action: SupplierCardAction) {
+  const raw = String(action.label || '');
+  return /^products\.suppliers\.\w+$/.test(raw) ? t(raw) : raw;
 }
 
 async function executeSupplierCardAction(row: SupplierRecord, action: SupplierCardAction) {
