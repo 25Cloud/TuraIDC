@@ -3273,7 +3273,7 @@
             "selectedCount": "{count} configurations selected"
         },
         "shared": {
-            "providerZjmfFinance": "ZJMF Finance",
+            "providerZjmfFinance": "Zhijian Mofang Finance",
             "providerZjmfCloud": "ZJMF Cloud",
             "providerHostingPanel": "Universal hosting panel",
             "categoryWithId": "Category #{id}",
@@ -3664,7 +3664,7 @@
             "balanceAlertRepeatHours": "Alert repeat interval (hours)",
             "balanceAlertHint": "While the upstream balance stays below the threshold, admins are reminded again every interval. Once it recovers above the threshold the alert clears immediately, and it fires again as soon as it drops without waiting for the interval.",
             "provisionHostname": "Provisioning hostname",
-            "provisionHostnameDesc": "How hostnames are generated when an instance is provisioned automatically. The upstream (ZJMF Finance) forwards the hostname as the MySQL user name of the hosting account, and MySQL 5.6/5.7 caps user names at 16 characters, so an over-long hostname leaves the customer unable to log in to the database from phpMyAdmin.",
+            "provisionHostnameDesc": "How hostnames are generated when an instance is provisioned automatically. The upstream (Zhijian Mofang Finance) forwards the hostname as the MySQL user name of the hosting account, and MySQL 5.6/5.7 caps user names at 16 characters, so an over-long hostname leaves the customer unable to log in to the database from phpMyAdmin.",
             "provisionHostnameEnforce": "Always use the system rule",
             "provisionHostnameEnforceHint": "When enabled, product-level rules and the hostname the customer entered at checkout are ignored and every hostname comes from this page. Use it when you need one naming convention across the board.",
             "provisionHostnameUnify": "Unify prefix (ignore upstream prefix)",
@@ -3848,7 +3848,7 @@
             "upstreamDepartment": "Upstream department",
             "upstreamDepartmentPlaceholder": "Select an upstream department",
             "view": "View",
-            "zjmfFinance": "ZJMF Finance",
+            "zjmfFinance": "Zhijian Mofang Finance",
             "departmentSales": "Sales",
             "departmentSupport": "Technical support",
             "departmentBilling": "Billing",

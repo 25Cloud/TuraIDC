@@ -23,7 +23,7 @@ return [
         'domain' => 'upstream',
         'slug' => 'zjmf_finance',
         'key' => 'zjmf_finance_api',
-        'name' => 'ZJMF 财务接口',
+        'name' => '智简魔方财务接口',
         'version' => '1.0.0',
         'entry' => ZjmfFinancePlugin::class,
         'provider' => ZjmfFinanceServiceProvider::class,
@@ -58,7 +58,7 @@ return [
             'title' => '配置说明',
             'type' => 'notice',
             'theme' => 'info',
-            'content' => '该插件承载ZJMF 财务上游差异适配，接口地址、账号和密钥由供应商配置维护。',
+            'content' => '该插件承载智简魔方财务上游差异适配，接口地址、账号和密钥由供应商配置维护。',
         ],
         'provider_key' => [
             'title' => '上游标识',
