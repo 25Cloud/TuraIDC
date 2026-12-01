@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Models\Service;
 use App\Services\Automation\ServiceStatusSyncService;
@@ -80,23 +81,25 @@ class ReconcilePendingServicesCommand extends Command
             $bound = $hasUpstreamBinding->has($service->id)
                 || $this->provisionDataHasUpstreamCheckpoint($service);
 
-            if ($orderStatus === 4 && ! $bound) {
+            // 订单已终结（已取消 / 已退款）且从未走到上游建机：服务只是悬挂，直接收敛。
+            // 手工退款（走余额加款、不走退款接口）留下的订单同样会落在这里。
+            if (in_array($orderStatus, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true) && ! $bound) {
                 $orphans[] = $service;
                 continue;
             }
 
-            if (in_array($orderStatus, [1, 2], true)) {
+            if (in_array($orderStatus, [OrderStatus::PAID, OrderStatus::PROCESSING], true)) {
                 $needsUpstreamVerdict[] = $service;
             }
         }
 
         $this->line(sprintf(
-            'PENDING 总数 %d：已取消订单孤儿 %d 条；需回查上游 %d 条（付费 %d / 开通中 %d）',
+            'PENDING 总数 %d：已终结订单（取消/退款）孤儿 %d 条；需回查上游 %d 条（付费 %d / 开通中 %d）',
             $services->count(),
             count($orphans),
             count($needsUpstreamVerdict),
-            count(array_filter($needsUpstreamVerdict, fn (Service $s) => (int) $orderStatuses[$s->order_id] === 1)),
-            count(array_filter($needsUpstreamVerdict, fn (Service $s) => (int) $orderStatuses[$s->order_id] === 2)),
+            count(array_filter($needsUpstreamVerdict, fn (Service $s) => (int) $orderStatuses[$s->order_id] === OrderStatus::PAID)),
+            count(array_filter($needsUpstreamVerdict, fn (Service $s) => (int) $orderStatuses[$s->order_id] === OrderStatus::PROCESSING)),
         ));
 
         if ($orphans !== []) {
