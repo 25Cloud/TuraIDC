@@ -6,6 +6,7 @@ import {
   DashboardIcon,
   FileIcon,
   GiftIcon,
+  HistoryIcon,
   ServerIcon,
   ShopIcon,
   ToolsIcon,
@@ -270,7 +271,7 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
   {
     path: '/admin/menu/log-center',
     title: { zh_CN: '日志中心', en_US: 'Logs' },
-    icon: shallowRef(FileIcon),
+    icon: shallowRef(HistoryIcon),
     orderNo: 80,
     children: [
       {
