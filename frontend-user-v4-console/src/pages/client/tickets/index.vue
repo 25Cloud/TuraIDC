@@ -88,6 +88,7 @@
 
     <t-dialog
       v-model:visible="createVisible"
+      dialog-class-name="ticket-create-dialog"
       :header="$t('tickets.createTitle')"
       width="min(44rem, calc(100vw - var(--td-comp-margin-xl)))"
       destroy-on-close
@@ -330,6 +331,12 @@ onMounted(() => {
 .ticket-pagination {
   display: flex;
   justify-content: flex-end;
+}
+
+/* 提交工单弹窗内容高：整窗不超出视口，表单在内部滚动，确认按钮常驻可见 */
+:global(.ticket-create-dialog .t-dialog__body) {
+  max-height: calc(90vh - 140px);
+  overflow-y: auto;
 }
 
 .ticket-create-form {
