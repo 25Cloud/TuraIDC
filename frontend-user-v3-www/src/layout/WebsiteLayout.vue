@@ -2776,7 +2776,8 @@ onBeforeUnmount(() => {
 
 .site-footer {
   margin-top: auto;
-  padding: 56px 0 0;
+  /* Cookie 横幅可见时由组件把高度写入该变量，避免悬浮层压住页脚内容 */
+  padding: 56px 0 var(--www-cookie-banner-space, 0px);
   background: #f4f7fc;
   border-top: 1px solid $divider-color;
 }

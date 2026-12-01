@@ -3,6 +3,7 @@
     <div
       v-if="visible"
       class="cookie-consent"
+      ref="bannerRef"
       role="dialog"
       aria-live="polite"
       :aria-label="$t('cookieConsent.title')"
@@ -44,13 +45,35 @@
  * 因此不弹第三方同意管理面板，只做一次性告知；用户点「知道了」或「仅必要」后
  * 以 localStorage 记忆，不再打扰（隐私政策第四条有对应说明）。
  */
-import { onMounted, ref } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 import { useAppStore } from "@/stores/app";
 
 const STORAGE_KEY = "www_cookie_consent";
 
 const appStore = useAppStore();
 const visible = ref(false);
+const bannerRef = ref<HTMLElement | null>(null);
+
+// 横幅是 fixed 悬浮层，会压住页面底部的正文与按钮：把自身高度同步成全局变量，
+// 页脚用它加 padding-bottom 让位；横幅消失（点掉 / 已同意）时变量归零。
+function syncBannerSpace() {
+  try {
+    const height =
+      visible.value && bannerRef.value
+        ? Math.round(bannerRef.value.getBoundingClientRect().height + 16)
+        : 0;
+    document.documentElement.style.setProperty(
+      "--www-cookie-banner-space",
+      height + "px",
+    );
+  } catch {
+    // 拿不到 DOM 就不让位，横幅退回悬浮遮盖行为
+  }
+}
+
+watch(visible, () => {
+  nextTick(syncBannerSpace);
+});
 
 onMounted(() => {
   try {
@@ -60,6 +83,18 @@ onMounted(() => {
     }
   } catch {
     // 隐私模式等 localStorage 不可用的场景：本次会话不再显示，避免每次刷新都弹
+  }
+  nextTick(syncBannerSpace);
+});
+
+onUnmounted(() => {
+  try {
+    document.documentElement.style.setProperty(
+      "--www-cookie-banner-space",
+      "0px",
+    );
+  } catch {
+    // 忽略
   }
 });
 
