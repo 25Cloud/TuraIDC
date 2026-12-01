@@ -86,7 +86,7 @@ final class DcimsCloudClient implements CloudApiClient
     /**
      * @param  array<string, mixed>  $body
      */
-    public static function messageOf(array $body, string $fallback = '魔方云未返回错误信息'): string
+    public static function messageOf(array $body, string $fallback = '智简魔方云未返回错误信息'): string
     {
         foreach (['msg', 'message', 'error'] as $key) {
             $value = $body[$key] ?? null;
@@ -162,7 +162,7 @@ final class DcimsCloudClient implements CloudApiClient
                 ? $pending->send($method, $url)
                 : $pending->withBody($body, 'application/json')->send($method, $url);
         } catch (ConnectionException $exception) {
-            throw new CloudApiException('无法连接魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Dcims);
+            throw new CloudApiException('无法连接智简魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Dcims);
         }
     }
 
@@ -175,7 +175,7 @@ final class DcimsCloudClient implements CloudApiClient
 
         if (! is_array($decoded)) {
             throw new CloudApiException(
-                '魔方云返回的不是有效 JSON（HTTP '.$response->status().'），请确认地址是魔方云站点根地址而不是面板页面地址',
+                '智简魔方云返回的不是有效 JSON（HTTP '.$response->status().'），请确认地址是智简魔方云站点根地址而不是面板页面地址',
                 $response->status(),
                 CloudApiMode::Dcims
             );

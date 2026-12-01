@@ -45,7 +45,7 @@ final class MofangCloud
 
     public function label(): string
     {
-        return '魔方云接口';
+        return '智简魔方云接口';
     }
 
     /**
@@ -83,26 +83,26 @@ final class MofangCloud
     public function supplierFormSchema(): array
     {
         return [
-            'help' => '魔方云对外有两代完全不同的接口，必须先分清再填：'
-                .'3.7.6 及更早的魔方云走老版 /v1（账号 + 密码换 access-token）；'
-                .'新版魔方云走 /api/v1（AppID + AppSecret 请求签名）。'
+            'help' => '智简魔方云对外有两代完全不同的接口，必须先分清再填：'
+                .'3.7.6 及更早的智简魔方云走老版 /v1（账号 + 密码换 access-token）；'
+                .'新版智简魔方云走 /api/v1（AppID + AppSecret 请求签名）。'
                 .'两代端点、鉴权、报文编码互不兼容，选错只会得到 404 或验签失败。'
                 .'不确定就先留「自动分辨」。',
             'fields' => [
                 [
                     'key' => 'api_url',
-                    'label' => '魔方云地址',
+                    'label' => '智简魔方云地址',
                     'type' => 'url',
                     'required' => true,
                     'placeholder' => 'https://cloud.example.com',
-                    'description' => '填魔方云站点根地址，不要带 /v1 或 /api/v1 后缀。',
+                    'description' => '填智简魔方云站点根地址，不要带 /v1 或 /api/v1 后缀。',
                 ],
                 [
                     'key' => 'api_username',
                     'label' => '账号 / AppID',
                     'type' => 'text',
                     'required' => true,
-                    'description' => '老版本填魔方云登录账号；新版本填开放接口的 AppID。',
+                    'description' => '老版本填智简魔方云登录账号；新版本填开放接口的 AppID。',
                 ],
                 [
                     'key' => 'api_key',
@@ -142,8 +142,8 @@ final class MofangCloud
                     'label' => '上游客户名前缀',
                     'type' => 'text',
                     'default' => 'turaidc_',
-                    'description' => '开通时上游客户用户名 = 该前缀 + 本地用户 ID（与魔方财务的 user_prefix 同义）。'
-                        .'同一个魔方云面板被多个系统共用时靠它隔离命名空间，留空则直接用本地用户 ID。',
+                    'description' => '开通时上游客户用户名 = 该前缀 + 本地用户 ID（与智简魔方财务的 user_prefix 同义）。'
+                        .'同一个智简魔方云面板被多个系统共用时靠它隔离命名空间，留空则直接用本地用户 ID。',
                 ],
             ],
         ];
@@ -251,7 +251,7 @@ final class MofangCloud
     {
         return [
             'healthy' => true,
-            'message' => '魔方云插件加载正常',
+            'message' => '智简魔方云插件加载正常',
             'details' => [
                 'capabilities' => $this->capabilities(),
                 'modes' => ['legacy', 'dcims'],
@@ -267,7 +267,7 @@ final class MofangCloud
     {
         $supplier = $request['context']['supplier'] ?? null;
         if (! $supplier instanceof Supplier) {
-            throw new BusinessException('供应商上下文缺失，无法检测魔方云连接', 42200);
+            throw new BusinessException('供应商上下文缺失，无法检测智简魔方云连接', 42200);
         }
 
         $diagnosis = $this->diagnose($supplier);

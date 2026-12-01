@@ -34,7 +34,7 @@ final class LegacyCloudOperations implements CloudOperations
     ) {
         if ($client->mode() !== CloudApiMode::Legacy) {
             throw new CloudApiException(
-                '魔方云老版本能力实现只能搭配老版本客户端（当前代际：'.$client->mode()->label().'）',
+                '智简魔方云老版本能力实现只能搭配老版本客户端（当前代际：'.$client->mode()->label().'）',
                 null,
                 $client->mode()
             );
@@ -241,7 +241,7 @@ final class LegacyCloudOperations implements CloudOperations
 
     public function cancelTask(int $hostId): array
     {
-        throw new CloudApiException('魔方云老版本接口不支持取消任务', null, CloudApiMode::Legacy);
+        throw new CloudApiException('智简魔方云老版本接口不支持取消任务', null, CloudApiMode::Legacy);
     }
 
     public function taskStatus(int $hostId): array

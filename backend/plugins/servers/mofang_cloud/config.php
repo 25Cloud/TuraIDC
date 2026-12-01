@@ -24,7 +24,7 @@ return [
         'domain' => 'upstream',
         'slug' => 'mofang_cloud',
         'key' => 'mofang_cloud_api',
-        'name' => '魔方云接口',
+        'name' => '智简魔方云接口',
         'version' => '1.0.0',
         'entry' => MofangCloud::class,
         'capabilities' => [
@@ -48,7 +48,7 @@ return [
             'title' => '配置说明',
             'type' => 'notice',
             'theme' => 'info',
-            'content' => '该插件直连魔方云（不是魔方财务）。同一个魔方云站点只支持一种接口代际：'
+            'content' => '该插件直连智简魔方云（不是智简魔方财务）。同一个智简魔方云站点只支持一种接口代际：'
                 .'老版本走 /v1，新版本走 /api/v1，两者不可混用；'
                 .'地址、账号与密钥在供应商编辑页按「接口代际」对应的含义填写。',
         ],

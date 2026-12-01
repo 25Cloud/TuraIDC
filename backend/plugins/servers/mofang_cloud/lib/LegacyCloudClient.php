@@ -99,12 +99,12 @@ final class LegacyCloudClient implements CloudApiClient
                     ]);
             }
         } catch (ConnectionException $exception) {
-            throw new CloudApiException('无法连接魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Legacy);
+            throw new CloudApiException('无法连接智简魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Legacy);
         }
 
         if ($response->status() === 404) {
             throw new CloudApiException(
-                '无法连接魔方云管理系统，请检查魔方云访问地址是否填写正确（也可能是该地址用的是新版本接口，请把接口代际改成「新版本」）',
+                '无法连接智简魔方云管理系统，请检查智简魔方云访问地址是否填写正确（也可能是该地址用的是新版本接口，请把接口代际改成「新版本」）',
                 404,
                 CloudApiMode::Legacy
             );
@@ -112,7 +112,7 @@ final class LegacyCloudClient implements CloudApiClient
 
         if ($response->status() < 200 || $response->status() >= 300) {
             throw new CloudApiException(
-                '魔方云登录失败：HTTP 状态码 '.$response->status(),
+                '智简魔方云登录失败：HTTP 状态码 '.$response->status(),
                 $response->status(),
                 CloudApiMode::Legacy
             );
@@ -130,7 +130,7 @@ final class LegacyCloudClient implements CloudApiClient
 
             $message = $decoded['msg'] ?? $decoded['error'] ?? null;
             throw new CloudApiException(
-                is_string($message) && $message !== '' ? $message : '魔方云登录失败：未返回 token',
+                is_string($message) && $message !== '' ? $message : '智简魔方云登录失败：未返回 token',
                 $response->status(),
                 CloudApiMode::Legacy
             );
@@ -138,7 +138,7 @@ final class LegacyCloudClient implements CloudApiClient
 
         $token = trim($raw, "\" \t\n\r\0\x0B");
         if ($token === '') {
-            throw new CloudApiException('魔方云登录失败：账号或密码错误', $response->status(), CloudApiMode::Legacy);
+            throw new CloudApiException('智简魔方云登录失败：账号或密码错误', $response->status(), CloudApiMode::Legacy);
         }
 
         return $token;
@@ -166,7 +166,7 @@ final class LegacyCloudClient implements CloudApiClient
                 ->timeout(self::DEFAULT_TIMEOUT_SECONDS)
                 ->send($method, $this->url($path, $query));
         } catch (ConnectionException $exception) {
-            throw new CloudApiException('魔方云请求失败：'.$exception->getMessage(), null, CloudApiMode::Legacy);
+            throw new CloudApiException('智简魔方云请求失败：'.$exception->getMessage(), null, CloudApiMode::Legacy);
         }
     }
 
@@ -187,7 +187,7 @@ final class LegacyCloudClient implements CloudApiClient
 
         if (! is_array($decoded)) {
             throw new CloudApiException(
-                '魔方云返回的不是有效 JSON（HTTP '.$response->status().'）',
+                '智简魔方云返回的不是有效 JSON（HTTP '.$response->status().'）',
                 $response->status(),
                 CloudApiMode::Legacy
             );

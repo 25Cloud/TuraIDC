@@ -28,16 +28,16 @@ use Throwable;
 final class DcimsCloudOperations implements CloudOperations
 {
     /** 新版本接口未提供安全组/NAT 转发相关端点时的统一提示 */
-    private const UNSUPPORTED_NETWORK_MESSAGE = '魔方云新版本接口不提供安全组/NAT 转发能力，请到魔方云面板操作';
+    private const UNSUPPORTED_NETWORK_MESSAGE = '智简魔方云新版本接口不提供安全组/NAT 转发能力，请到智简魔方云面板操作';
 
     /** 新版本接口未提供强制断电/强制重启端点时的统一提示 */
-    private const UNSUPPORTED_HARD_POWER_MESSAGE = '魔方云新版本接口不支持强制断电/强制重启，请用关机/重启';
+    private const UNSUPPORTED_HARD_POWER_MESSAGE = '智简魔方云新版本接口不支持强制断电/强制重启，请用关机/重启';
 
     /** 新版本接口未提供快照/备份端点时的统一提示 */
-    private const UNSUPPORTED_SNAPSHOT_MESSAGE = '魔方云新版本接口不提供快照/备份能力，请到魔方云面板操作';
+    private const UNSUPPORTED_SNAPSHOT_MESSAGE = '智简魔方云新版本接口不提供快照/备份能力，请到智简魔方云面板操作';
 
     /** 新版本接口未提供 ISO 挂载与启动项端点时的统一提示 */
-    private const UNSUPPORTED_ISO_MESSAGE = '魔方云新版本接口不提供 ISO 挂载与启动项设置，请到魔方云面板操作';
+    private const UNSUPPORTED_ISO_MESSAGE = '智简魔方云新版本接口不提供 ISO 挂载与启动项设置，请到智简魔方云面板操作';
 
     /**
      * 改配里「新版本接口无法调整」的键 → 面向用户的中文名。
@@ -674,7 +674,7 @@ final class DcimsCloudOperations implements CloudOperations
         if ($inBw === null && $outBw === null && $flow === null && $ipNum === null) {
             if ($unsupported !== []) {
                 throw new CloudApiException(
-                    '魔方云新版本接口不支持调整'.implode('、', $unsupported).'，请到魔方云面板操作',
+                    '智简魔方云新版本接口不支持调整'.implode('、', $unsupported).'，请到智简魔方云面板操作',
                     null,
                     CloudApiMode::Dcims
                 );
@@ -762,7 +762,7 @@ final class DcimsCloudOperations implements CloudOperations
         if (DcimsCloudClient::isSuccess($reinstallBody)) {
             $message .= '，已提交系统安装';
         } else {
-            $message .= '，但补装系统失败：'.DcimsCloudClient::messageOf($reinstallBody).'（请到魔方云面板手动重装）';
+            $message .= '，但补装系统失败：'.DcimsCloudClient::messageOf($reinstallBody).'（请到智简魔方云面板手动重装）';
         }
 
         return [
@@ -857,7 +857,7 @@ final class DcimsCloudOperations implements CloudOperations
 
         if ($serverGroupId <= 0) {
             throw new CloudApiException(
-                '开通实例失败：未指定服务器分组（server_group_id），请先在魔方云面板确认可用的服务器分组',
+                '开通实例失败：未指定服务器分组（server_group_id），请先在智简魔方云面板确认可用的服务器分组',
                 null,
                 CloudApiMode::Dcims
             );

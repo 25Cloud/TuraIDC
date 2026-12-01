@@ -93,8 +93,9 @@ export const productsRoutes: RouteRecordRaw[] = [
     component: () => import('@/pages/products/index.vue'),
     meta: {
       title: {
-        zh_CN: '上游提供商',
-        zh_TW: '上游提供商',
+        zh_CN: '供应商',
+        zh_TW: '供應商',
+        zh_HK: '供應商',
         en_US: 'Suppliers',
       },
       productTab: 'suppliers',

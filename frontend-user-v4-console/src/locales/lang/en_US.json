@@ -225,7 +225,7 @@
         "since": "Since last week"
       },
       "rankList": {
-        "title": "Sales order ranking",
+        "title": "Sales invoice ranking",
         "week": "This week",
         "month": "Latest 3 months",
         "info": "Detail"
@@ -234,7 +234,7 @@
         "card1": "Total Revenue",
         "card2": "Total Refund",
         "card3": "Active User(s)",
-        "card4": "Generate Order(s)",
+        "card4": "Create Invoice(s)",
         "cardTips": "since last week",
         "analysis": {
           "title": "Analysis Data",
@@ -913,7 +913,7 @@
     "submitting": "Submitting...",
     "save": "Save",
     "nameLabel": "Key name",
-    "namePlaceholder": "e.g. ZJMF platform integration",
+    "namePlaceholder": "e.g. Zhijian Mofang Finance integration",
     "scopesLabel": "Scopes",
     "scopeNone": "None",
     "scopeRead": "Read-only",

@@ -822,7 +822,7 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
     {
         $message = trim((string) ($data['message'] ?? ''));
 
-        return $message !== '' ? $message : '魔方云操作失败';
+        return $message !== '' ? $message : '智简魔方云操作失败';
     }
 
     /**

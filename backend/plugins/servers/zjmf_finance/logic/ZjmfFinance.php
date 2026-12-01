@@ -172,7 +172,7 @@ class ZjmfFinance
         $supplier = $this->supplierFromContext($request);
         $balanceProvider = $this->driver->resolve(ProvidesSupplierBalance::class);
         if (! $balanceProvider instanceof ProvidesSupplierBalance) {
-            throw new BusinessException('ZJMF 财务插件暂不支持余额同步', 42200);
+            throw new BusinessException('智简魔方财务插件暂不支持余额同步', 42200);
         }
 
         $result = $balanceProvider->getBalance($supplier);

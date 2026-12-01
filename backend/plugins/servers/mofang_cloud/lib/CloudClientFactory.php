@@ -141,7 +141,7 @@ final class CloudClientFactory
         }
 
         throw new CloudApiException(
-            '无法分辨魔方云接口代际。新版本接口（/api/v1）：'.$newApiError
+            '无法分辨智简魔方云接口代际。新版本接口（/api/v1）：'.$newApiError
             .'；老版本接口（/v1）：'.$oldApiError
             .'。请在供应商配置里手动指定接口代际',
             null,

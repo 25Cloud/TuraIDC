@@ -160,7 +160,7 @@ final class ZjmfCompatibilityProfile
     {
         $hint = $this->v1 === self::V1_NEVER
             ? '当前供应商已设置「不走 /v1」'
-            : '魔方财务 3.8.0 起已移除 /v1 接口';
+            : '智简魔方财务 3.8.0 起已移除 /v1 接口';
 
         return new ZjmfEndpointMissingException(sprintf(
             '%s，无法通过接口%s；请在供应商后台手工操作，或把该供应商的「接口版本」设为 3.7.6 及更早后重试',

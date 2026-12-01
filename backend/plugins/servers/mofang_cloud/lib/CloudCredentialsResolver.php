@@ -29,7 +29,7 @@ final class CloudCredentialsResolver
     {
         $supplierId = (int) $supplier->id;
         if ($supplierId <= 0) {
-            throw new CloudApiException('供应商未保存，无法解析魔方云连接信息');
+            throw new CloudApiException('供应商未保存，无法解析智简魔方云连接信息');
         }
 
         $projection = $this->projection($supplier);
@@ -40,11 +40,11 @@ final class CloudCredentialsResolver
         $secret = trim((string) ($projection['api_key'] ?? ''));
 
         if ($baseUrl === '') {
-            throw new CloudApiException('魔方云地址未配置，请先在供应商编辑页填写接口地址');
+            throw new CloudApiException('智简魔方云地址未配置，请先在供应商编辑页填写接口地址');
         }
 
         if ($account === '' || $secret === '') {
-            throw new CloudApiException('魔方云凭据不完整：老版本需要账号+密码，新版本需要 AppID+AppSecret');
+            throw new CloudApiException('智简魔方云凭据不完整：老版本需要账号+密码，新版本需要 AppID+AppSecret');
         }
 
         return new CloudCredentials(
@@ -89,12 +89,12 @@ final class CloudCredentialsResolver
     {
         $parts = parse_url($baseUrl);
         if (! is_array($parts) || empty($parts['host'])) {
-            throw new CloudApiException('魔方云地址格式不正确，需要形如 https://cloud.example.com');
+            throw new CloudApiException('智简魔方云地址格式不正确，需要形如 https://cloud.example.com');
         }
 
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         if (! in_array($scheme, ['http', 'https'], true)) {
-            throw new CloudApiException('魔方云地址必须以 http:// 或 https:// 开头');
+            throw new CloudApiException('智简魔方云地址必须以 http:// 或 https:// 开头');
         }
 
         return rtrim($baseUrl, '/');

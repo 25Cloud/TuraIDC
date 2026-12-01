@@ -27,12 +27,12 @@ final class ZjmfScheduledAuthRefreshTask implements ScheduledTask
 
     public function title(): string
     {
-        return 'ZJMF 财务认证刷新';
+        return '智简魔方财务认证刷新';
     }
 
     public function description(): string
     {
-        return '由 ZJMF 财务插件定时刷新上游 JWT 会话，减少登录态过期导致的接口失败。';
+        return '由智简魔方财务插件定时刷新上游 JWT 会话，减少登录态过期导致的接口失败。';
     }
 
     public function category(): string

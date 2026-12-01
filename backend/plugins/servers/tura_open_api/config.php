@@ -56,7 +56,7 @@ return [
             'title' => '上游标识',
             'type' => 'readonly',
             'value' => 'tura_open_api',
-            'description' => '供应商绑定 provider_key 为 tura_open_api 时使用本插件，纯自有协议对接，不走 ZJMF 财务兼容链路。',
+            'description' => '供应商绑定 provider_key 为 tura_open_api 时使用本插件，纯自有协议对接，不走智简魔方财务兼容链路。',
         ],
     ],
 ];
