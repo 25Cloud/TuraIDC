@@ -749,6 +749,11 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): array {
+        // 写请求使 host/header 短缓存版本号失效（读实时性由 30 秒 TTL 兜底）
+        if (in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            $this->bumpHostHeaderGeneration($supplier);
+        }
+
         return $this->requestWithMeta($supplier, $method, $uri, $payload, $jwt, $headers, $query)['response'];
     }
 
@@ -1660,6 +1665,38 @@ PHP;
         $seconds = $stats['total_time'] ?? null;
 
         return is_numeric($seconds) ? (int) round(((float) $seconds) * 1000) : null;
+    }
+
+    /**
+     * host/header 短缓存的版本号键（supplier 级）：写请求自增即让该供应商全部
+     * host/header 缓存键失配，不需要逐 host 清理，等 TTL 到期自然消失。
+     */
+    private function hostHeaderGenerationKey(Supplier $supplier): string
+    {
+        $providerKey = trim((string) ($supplier->provider_key ?? '')) ?: ProviderKey::HOSTING_PANEL_API;
+
+        return "upstream:{$providerKey}:host_header_gen:".$supplier->id;
+    }
+
+    private function hostHeaderCacheKey(Supplier $supplier, int $hostId): string
+    {
+        $providerKey = trim((string) ($supplier->provider_key ?? '')) ?: ProviderKey::HOSTING_PANEL_API;
+        $generation = (int) $this->jwtCache()->get($this->hostHeaderGenerationKey($supplier), 0);
+
+        return "upstream:{$providerKey}:host_header:{$supplier->id}:gen{$generation}:{$hostId}";
+    }
+
+    private function bumpHostHeaderGeneration(Supplier $supplier): void
+    {
+        try {
+            $generationKey = $this->hostHeaderGenerationKey($supplier);
+            $this->jwtCache()->add($generationKey, 0, 86400);
+            $this->jwtCache()->increment($generationKey);
+        } catch (\Throwable $exception) {
+            $this->safeLog('warning', '[主机面板接口] host/header 缓存版本号自增失败，缓存按 TTL 兜底', [
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function jwtCacheKey(Supplier $supplier): string
