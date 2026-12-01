@@ -61,6 +61,12 @@ parameters:
 			path: app/Console/Commands/LocalProductSimulateCommand.php
 
 		-
+			message: '#^Variable \$ordLabel might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Console/Commands/LocalProductSimulateCommand.php
+
+		-
 			message: '#^Constant App\\Console\\Commands\\ServeBackendStackCommand\:\:DEFAULT_INTERNAL_HTTP_PORT is unused\.$#'
 			identifier: classConstant.unused
 			count: 1
@@ -95,12 +101,6 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: app/Console/Commands/SyncUpstreamServicesCommand.php
-
-		-
-			message: '#^Offset decimal\-int\-string&non\-falsy\-string on array\<string, string\> on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Console/Commands/SyncUpstreamsCommand.php
 
 		-
 			message: '#^Offset ''timed_out'' on array\{timed_out\: bool, blocked\: bool, eof\: bool, unread_bytes\: int, stream_type\: string, wrapper_type\: string, wrapper_data\: mixed, mode\: string, \.\.\.\} on left side of \?\? always exists and is not nullable\.$#'
@@ -139,12 +139,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/AuthController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/CouponCampaignController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -163,12 +157,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/CouponCampaignController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/CouponController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -185,12 +173,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Admin/V2/CouponController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/IntegrationPluginController.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -227,12 +209,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Http/Controllers/Admin/V2/OpenApiAdminController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Admin/V2/ProductController.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -295,12 +271,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/ReferralWithdrawalController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/ServiceController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -325,12 +295,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/ServiceController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/SettingController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -347,12 +311,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Admin/V2/SettingController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/SupplierController.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -373,24 +331,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/SupplierController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/TicketDeliveryController.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\TicketDeliveryRule, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Admin/V2/TicketDeliveryController.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of static method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\TicketDeliveryRule\>\:\:create\(\) expects array\<model property of App\\Models\\TicketDeliveryRule, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Admin/V2/TicketDeliveryController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -409,12 +349,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/TicketDeliveryController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/V2/TicketPreReplyController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -431,12 +365,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Admin/V2/TicketPreReplyController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Admin/V2/UserController.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -463,12 +391,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/UserController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Admin/V2/UserServiceController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 2
@@ -491,12 +413,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Http/Controllers/Admin/V2/UserServiceController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Admin/V2/VerificationController.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -631,16 +547,16 @@ parameters:
 			path: app/Http/Controllers/Controller.php
 
 		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Controller.php
+
+		-
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 1
 			path: app/Http/Controllers/Open/V2/OpenOrderController.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Open/V2/OpenServiceController.php
 
 		-
 			message: '#^Cannot call method format\(\) on string\.$#'
@@ -787,37 +703,7 @@ parameters:
 			path: app/Http/Resources/Admin/V2/AdminContentArticleListResource.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$value\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Resources/Admin/V2/AdminOrderDetailResource.php
@@ -884,12 +770,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/AdminOrderSummaryResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Resources/Admin/V2/AdminOrderSummaryResource.php
@@ -1135,27 +1015,9 @@ parameters:
 			path: app/Http/Resources/Admin/V2/AdminUserOperationLogResource.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/CouponProductGroupResource.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$firstProductGroup\.$#'
 			identifier: property.notFound
 			count: 1
-			path: app/Http/Resources/Admin/V2/CouponProductGroupResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$first_product_group_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/Admin/V2/CouponProductGroupResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
 			path: app/Http/Resources/Admin/V2/CouponProductGroupResource.php
 
 		-
@@ -1525,18 +1387,6 @@ parameters:
 			path: app/Jobs/DeliverTicketReplyToUpstreamJob.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$label\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/AdminUser.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/AdminUser.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:resolvedPermissions\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -1585,25 +1435,7 @@ parameters:
 			path: app/Models/ContentArticle.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$discount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Invoice.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Invoice.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Invoice.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$quantity\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Models/Invoice.php
@@ -1637,12 +1469,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Models/Invoice.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Order.php
 
 		-
 			message: '#^Offset ''product_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
@@ -1879,12 +1705,6 @@ parameters:
 			path: app/Models/User.php
 
 		-
-			message: '#^Parameter \#1 \$values of method Illuminate\\Database\\Eloquent\\Builder\<static\(App\\Models\\UserAccount\)\>\:\:update\(\) expects array\<model property of static\(App\\Models\\UserAccount\), mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Models/UserAccount.php
-
-		-
 			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -1921,12 +1741,6 @@ parameters:
 			path: app/Services/Admin/V2/AdminCatalogActionV2Service.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Admin/V2/AdminConfigurationV2QueryService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$secondProductGroup\.$#'
 			identifier: property.notFound
 			count: 1
@@ -1935,18 +1749,6 @@ parameters:
 		-
 			message: '#^Offset ''product_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Admin/V2/AdminConfigurationV2QueryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Supplier\>\:\:create\(\) expects array\<model property of App\\Models\\Supplier, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Admin/V2/AdminConfigurationV2QueryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\Supplier, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Services/Admin/V2/AdminConfigurationV2QueryService.php
 
@@ -1961,12 +1763,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 3
 			path: app/Services/Admin/V2/AdminConfigurationV2QueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Admin/V2/AdminInvoiceActionV2Service.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -2041,12 +1837,6 @@ parameters:
 			path: app/Services/Admin/V2/AdminTicketActionV2Service.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AdminUser\|App\\Models\\User\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/Admin/V2/AdminUserActionV2Service.php
-
-		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -2081,36 +1871,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Services/Admin/V2/AdminUserActionV2Service.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$failed\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Auth/AdminVerificationQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$pending\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Auth/AdminVerificationQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Auth/AdminVerificationQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$unbound\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Auth/AdminVerificationQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$verified\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Auth/AdminVerificationQueryService.php
 
 		-
 			message: '#^Cannot call method format\(\) on string\.$#'
@@ -2263,36 +2023,6 @@ parameters:
 			path: app/Services/Automation/AutoRenewService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_name\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/Automation/BillingAutomationService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/BillingAutomationService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/Automation/BillingAutomationService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/BillingAutomationService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/BillingAutomationService.php
-
-		-
 			message: '#^Instanceof between string\|null and Carbon\\Carbon will always evaluate to false\.$#'
 			identifier: instanceof.alwaysFalse
 			count: 3
@@ -2369,18 +2099,6 @@ parameters:
 			identifier: argument.unresolvableType
 			count: 1
 			path: app/Services/Automation/ScheduleTaskService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/ServiceLifecycleAutomationService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/ServiceLifecycleAutomationService.php
 
 		-
 			message: '#^Cannot call method format\(\) on string\.$#'
@@ -2509,7 +2227,7 @@ parameters:
 			path: app/Services/ClientServiceConsole/ClientServiceConsoleService.php
 
 		-
-			message: '#^Offset ''value'' on non\-empty\-array\<mixed, mixed\> on left side of \?\? always exists and is not nullable\.$#'
+			message: '#^Offset ''value'' on non\-empty\-array on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
 			path: app/Services/ClientServiceConsole/ClientServiceConsoleService.php
@@ -2547,7 +2265,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$console_template\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 1
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
 
 		-
@@ -2599,15 +2317,15 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
 
 		-
-			message: '#^Offset 1 on array\{non\-falsy\-string, non\-empty\-string\} on left side of \?\? always exists and is not nullable\.$#'
+			message: '#^Offset 1 on array\{non\-empty\-string, non\-falsy\-string\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 2
+			count: 1
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
 
 		-
-			message: '#^Offset 1 on array\{non\-falsy\-string, non\-falsy\-string\} on left side of \?\? always exists and is not nullable\.$#'
+			message: '#^Offset 1 on array\{non\-falsy\-string, non\-empty\-string\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 1
+			count: 2
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
 
 		-
@@ -2629,19 +2347,7 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
 
 		-
-			message: '#^Offset 1 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceDetailService.php
-
-		-
 			message: '#^Offset 2 on array\{non\-falsy\-string, string, numeric\-string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceDetailService.php
-
-		-
-			message: '#^Offset 2 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
 			path: app/Services/ClientServiceConsole/ServiceDetailService.php
@@ -2687,12 +2393,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 3
 			path: app/Services/ClientServiceConsole/ServiceNatService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/ClientServiceConsole/ServiceOverviewService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$productGroup\.$#'
@@ -2767,27 +2467,9 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServicePowerService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceResolverService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$productGroup\.$#'
 			identifier: property.notFound
 			count: 3
-			path: app/Services/ClientServiceConsole/ServiceResolverService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/ClientServiceConsole/ServiceResolverService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$service_type_code\.$#'
-			identifier: property.notFound
-			count: 2
 			path: app/Services/ClientServiceConsole/ServiceResolverService.php
 
 		-
@@ -2863,15 +2545,9 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServiceTrafficPackageService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_group_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTrafficPackageService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/ClientServiceConsole/ServiceTrafficPackageService.php
 
 		-
@@ -2961,41 +2637,11 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$config_options\.$#'
 			identifier: property.notFound
-			count: 4
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$config_snapshot\.$#'
-			identifier: property.notFound
 			count: 2
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$console_template\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$invoice_no\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 4
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
@@ -3021,43 +2667,13 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pricing\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$productGroup\.$#'
 			identifier: property.notFound
-			count: 7
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$second_product_group_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$service_type_code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$third_product_group_id\.$#'
-			identifier: property.notFound
-			count: 1
+			count: 2
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
 
 		-
@@ -3070,12 +2686,6 @@ parameters:
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 3
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
-			message: '#^Instanceof between App\\Models\\Product and App\\Models\\Product will always evaluate to true\.$#'
-			identifier: instanceof.alwaysTrue
-			count: 1
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
 
 		-
@@ -3235,18 +2845,6 @@ parameters:
 			path: app/Services/Content/ContentArticleService.php
 
 		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\ContentArticle\>\:\:create\(\) expects array\<model property of App\\Models\\ContentArticle, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/ContentArticleService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\ContentArticle, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/ContentArticleService.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>content_category_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -3287,18 +2885,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/Content/ContentArticleService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\ContentCategory\>\:\:create\(\) expects array\<model property of App\\Models\\ContentCategory, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/ContentCategoryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\ContentCategory, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/ContentCategoryService.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>sort_order" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -3451,12 +3037,6 @@ parameters:
 			path: app/Services/Finance/AdminFinanceQueryService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/AdminFinanceQueryService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 4
@@ -3547,27 +3127,9 @@ parameters:
 			path: app/Services/Finance/AdminOrderNotificationService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 5
-			path: app/Services/Finance/AdminOrderNotificationService.php
-
-		-
-			message: '#^Cannot access property \$invoice_no on null\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: app/Services/Finance/AdminOrderNotificationService.php
-
-		-
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 5
-			path: app/Services/Finance/AdminOrderNotificationService.php
-
-		-
-			message: '#^Expression on left side of \?\? is always null\.$#'
-			identifier: nullCoalesce.expr
-			count: 1
 			path: app/Services/Finance/AdminOrderNotificationService.php
 
 		-
@@ -3591,7 +3153,7 @@ parameters:
 		-
 			message: '#^Using nullsafe property access "\?\-\>invoice_no" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 1
+			count: 2
 			path: app/Services/Finance/AdminOrderNotificationService.php
 
 		-
@@ -3629,48 +3191,6 @@ parameters:
 			identifier: notIdentical.alwaysTrue
 			count: 2
 			path: app/Services/Finance/CheckoutService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$overdue\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$paid\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$unpaid\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$unpaid_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$config_options\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
 
 		-
 			message: '#^Cannot call method format\(\) on string\.$#'
@@ -3715,36 +3235,6 @@ parameters:
 			path: app/Services/Finance/ClientInvoicePaymentWorkflowService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$cancelled\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$pending\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$refunded\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$success\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$amount\.$#'
 			identifier: property.notFound
 			count: 1
@@ -3753,13 +3243,13 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Finance/ClientPaymentQueryService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$invoice_no\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Finance/ClientPaymentQueryService.php
 
 		-
@@ -3772,12 +3262,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Services/Finance/ClientPaymentQueryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Services/Finance/ClientPaymentQueryService.php
 
 		-
@@ -3877,24 +3361,6 @@ parameters:
 			path: app/Services/Finance/CouponCampaignService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$first_order_only\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Call to function in_array\(\) with arguments ''new''\|''renew'', array\{''new'', ''renew''\} and true will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 14
@@ -3979,73 +3445,7 @@ parameters:
 			path: app/Services/Finance/CouponService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$invoice_payment_out\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$manual_adjust_out\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$recharge_in\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$refund_in\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$total_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$total_in\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\AccountTransaction\:\:\$total_out\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$total_invoices\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$type_label\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$unpaid_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$unpaid_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/FinanceLedgerQueryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/Finance/FinanceLedgerQueryService.php
@@ -4225,18 +3625,6 @@ parameters:
 			path: app/Services/Finance/FinanceLedgerQueryService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$billing_cycle\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/Finance/InvoiceService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Services/Finance/InvoiceService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$expires_at\.$#'
 			identifier: property.notFound
 			count: 2
@@ -4249,21 +3637,15 @@ parameters:
 			path: app/Services/Finance/InvoiceService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$invoice_no\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/Finance/InvoiceService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 5
 			path: app/Services/Finance/InvoiceService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 2
 			path: app/Services/Finance/InvoiceService.php
 
 		-
@@ -4279,19 +3661,7 @@ parameters:
 			path: app/Services/Finance/InvoiceService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/InvoiceService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$secondProductGroup\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/InvoiceService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$service_type_code\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/Finance/InvoiceService.php
@@ -4441,21 +3811,9 @@ parameters:
 			path: app/Services/Finance/InvoiceV2QueryService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Finance/PaymentService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 15
-			path: app/Services/Finance/PaymentService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$service_id\.$#'
-			identifier: property.notFound
-			count: 1
+			count: 7
 			path: app/Services/Finance/PaymentService.php
 
 		-
@@ -4466,12 +3824,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/Finance/PaymentService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$user_id\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/Finance/PaymentService.php
@@ -4497,7 +3849,7 @@ parameters:
 		-
 			message: '#^Offset ''trace_id'' on non\-empty\-array on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 16
+			count: 12
 			path: app/Services/Finance/PaymentService.php
 
 		-
@@ -4753,54 +4105,6 @@ parameters:
 			path: app/Services/Notification/InboxService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$cancelled\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$completed\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$paid\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$pending\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$processing\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$refunded\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$unpaid_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
 			identifier: property.notFound
 			count: 1
@@ -4810,12 +4114,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Services/Order/ClientOrderQueryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Services/Order/ClientOrderQueryService.php
 
 		-
@@ -4839,6 +4137,12 @@ parameters:
 		-
 			message: '#^Offset ''instance_id'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/Order/ClientOrderQueryService.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
 			count: 1
 			path: app/Services/Order/ClientOrderQueryService.php
 
@@ -4909,12 +4213,6 @@ parameters:
 			path: app/Services/Order/ClientOrderQueryService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/OrderService.php
-
-		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -4973,18 +4271,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Services/Order/OrderService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/PaidOrderBusinessFlowDispatcher.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Order/PaidOrderBusinessFlowDispatcher.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -5185,7 +4471,7 @@ parameters:
 			path: app/Services/ProductCatalog/ProductAdminService.php
 
 		-
-			message: '#^Offset ''defaults'' on array\{defaults\: non\-empty\-array\{cpu\?\: string, memory\?\: string\}, labels\: non\-empty\-array\{cpu\?\: string, memory\?\: string\}, pricing_delta\: array, variant_parts\: non\-empty\-list\<string\>, variant_key\: non\-falsy\-string, name\: string, pricing\: array\} on left side of \?\? always exists and is not nullable\.$#'
+			message: '#^Offset ''defaults'' on array\{defaults\: non\-empty\-array\<string, string\>, labels\: non\-empty\-array\<string, string\>, pricing_delta\: array, variant_parts\: non\-empty\-list\<string\>, variant_key\: non\-falsy\-string, name\: string, pricing\: array\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
 			path: app/Services/ProductCatalog/ProductAdminService.php
@@ -5209,18 +4495,6 @@ parameters:
 			path: app/Services/ProductCatalog/ProductAdminService.php
 
 		-
-			message: '#^Parameter \#1 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Product\>\:\:update\(\) expects array\<model property of App\\Models\\Product, mixed\>, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductAdminService.php
-
-		-
-			message: '#^Parameter \#1 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Product\>\:\:update\(\) expects array\<model property of App\\Models\\Product, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductAdminService.php
-
-		-
 			message: '#^Property App\\Services\\ProductCatalog\\ProductAdminService\:\:\$hierarchyService is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -5235,25 +4509,13 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/ProductCatalog/ProductCategoryService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$firstProductGroup\.$#'
 			identifier: property.notFound
 			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$first_product_group_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 4
 			path: app/Services/ProductCatalog/ProductCategoryService.php
 
 		-
@@ -5329,31 +4591,7 @@ parameters:
 			path: app/Services/ProductCatalog/ProductCategoryService.php
 
 		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\FirstProductGroup\>\:\:create\(\) expects array\<model property of App\\Models\\FirstProductGroup, mixed\>, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\SecondProductGroup\>\:\:create\(\) expects array\<model property of App\\Models\\SecondProductGroup, mixed\>, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\ThirdProductGroup\>\:\:create\(\) expects array\<model property of App\\Models\\ThirdProductGroup, mixed\>, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
 			message: '#^Parameter \#1 \$group of static method App\\Constants\\ProductType\:\:businessValueForFirstGroup\(\) expects App\\Models\\FirstProductGroup\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/ProductCatalog/ProductCategoryService.php
-
-		-
-			message: '#^Parameter \#1 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Product\>\:\:update\(\) expects array\<model property of App\\Models\\Product, mixed\>, array\<string, mixed\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Services/ProductCatalog/ProductCategoryService.php
@@ -5449,21 +4687,9 @@ parameters:
 			path: app/Services/ProductCatalog/ProductGroupV2QueryService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ProductCatalog/ProductSiteService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$firstProductGroup\.$#'
 			identifier: property.notFound
 			count: 1
-			path: app/Services/ProductCatalog/ProductSiteService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 2
 			path: app/Services/ProductCatalog/ProductSiteService.php
 
 		-
@@ -5797,67 +5023,7 @@ parameters:
 			path: app/Services/ProductCatalog/ProductSyncService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$config_snapshot\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$nickname\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$productGroup\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$product_type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/Provisioning/AdminServiceListService.php
@@ -5889,12 +5055,6 @@ parameters:
 		-
 			message: '#^Offset ''product_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Provisioning/AdminServiceListService.php
-
-		-
-			message: '#^Static property App\\Constants\\ServiceStatus\:\:\$labels \(array\) on left side of \?\? is not nullable\.$#'
-			identifier: nullCoalesce.property
 			count: 1
 			path: app/Services/Provisioning/AdminServiceListService.php
 
@@ -5979,25 +5139,25 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Provisioning/ProvisionService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Provisioning/ProvisionService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pricing\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Provisioning/ProvisionService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$purchase_requires\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/Provisioning/ProvisionService.php
 
 		-
@@ -6133,21 +5293,9 @@ parameters:
 			path: app/Services/Provisioning/ProvisionService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/ServiceRenewService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Provisioning/ServiceRenewService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pricing\.$#'
 			identifier: property.notFound
-			count: 4
+			count: 2
 			path: app/Services/Provisioning/ServiceRenewService.php
 
 		-
@@ -6361,60 +5509,6 @@ parameters:
 			path: app/Services/Provisioning/ServiceRenewService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$frozen_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$released_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$rewards_total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$total_reward_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$total_sales_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$rejected_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$withdrawals_total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$withdrawing_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$withdrawn_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/AdminReferralOverviewService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
 			identifier: property.notFound
 			count: 1
@@ -6511,24 +5605,6 @@ parameters:
 			path: app/Services/Referral/MemberLevelService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\UserReferral\:\:\$referred_at\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/MemberLevelService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\UserReferral\:\:\$referrer_user_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/MemberLevelService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\UserReferral\:\:\$total_sales_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/MemberLevelService.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>referred_at" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -6595,18 +5671,6 @@ parameters:
 			path: app/Services/Referral/ReferralService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$rewarded_orders_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/ReferralService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$total_reward_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Referral/ReferralService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$user\.$#'
 			identifier: property.notFound
 			count: 1
@@ -6633,7 +5697,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\UserReferral\:\:\$referrer_user_id\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 2
 			path: app/Services/Referral/ReferralService.php
 
 		-
@@ -6835,72 +5899,6 @@ parameters:
 			path: app/Services/System/ActivityLogService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\ActivityLog\:\:\$modules\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ActivityLog\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\GatewayLog\:\:\$failed\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\GatewayLog\:\:\$success\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\GatewayLog\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\OperationLog\:\:\$admin_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\OperationLog\:\:\$errors\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\OperationLog\:\:\$modules\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\OperationLog\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$delivered\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$failed\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/System/AdminLogService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$label\.$#'
 			identifier: property.notFound
 			count: 1
@@ -6910,36 +5908,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pending\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$sending\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$skipped\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$success\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/System/AdminLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 3
 			path: app/Services/System/AdminLogService.php
 
 		-
@@ -6997,7 +5965,7 @@ parameters:
 			path: app/Services/System/AdminLogService.php
 
 		-
-			message: '#^Offset ''log_keywords'' on array\{title\: ''智简魔方财务认证刷新'', log_keywords\: array\{''智简魔方财务认证刷新'', ''refresh\-zjmf…''\}\}\|array\{title\: ''上游产品配置同步'', log_keywords\: array\{''上游产品配置同步执行完成'', ''product\-upstream…''\}\}\|array\{title\: ''优惠券活动发放'', log_keywords\: array\{''优惠券活动自动发放执行完成'', ''coupon\-campaign…''\}\}\|array\{title\: ''工单自动关闭'', log_keywords\: array\{''工单自动关闭执行完成'', ''ticket\-auto\-close''\}\}\|array\{title\: ''接口认证刷新'', log_keywords\: array\{''JWT刷新'', ''接口认证刷新'', ''refresh\-hosting…''\}\}\|array\{title\: ''推荐奖励释放'', log_keywords\: array\{''推荐奖励释放执行完成'', ''推荐奖励'', ''referral\-release…''\}\}\|array\{title\: ''服务生命周期维护'', log_keywords\: array\{''服务生命周期维护执行完成'', ''service\-lifecycle…''\}\}\|array\{title\: ''服务自动续费'', log_keywords\: array\{''自动续费执行完成'', ''\[自动续费\]'', ''service\-auto\-renew''\}\}\|array\{title\: ''用户产品状态同步'', log_keywords\: array\{''用户产品状态同步执行完成'', ''service\-status\-sync''\}\}\|array\{title\: ''账单与充值清理'', log_keywords\: array\{''账单与充值清理执行完成'', ''订单与充值清理执行完成'', ''order\-cleanup''\}\}\|array\{title\: ''账单自动化维护'', log_keywords\: array\{''账单自动化维护执行完成'', ''billing\-maintenance''\}\} on left side of \?\? always exists and is not nullable\.$#'
+			message: '#^Offset ''log_keywords'' on array\{title\: ''上游产品配置同步'', log_keywords\: array\{''上游产品配置同步执行完成'', ''product\-upstream…''\}\}\|array\{title\: ''优惠券活动发放'', log_keywords\: array\{''优惠券活动自动发放执行完成'', ''coupon\-campaign…''\}\}\|array\{title\: ''工单自动关闭'', log_keywords\: array\{''工单自动关闭执行完成'', ''ticket\-auto\-close''\}\}\|array\{title\: ''接口认证刷新'', log_keywords\: array\{''JWT刷新'', ''接口认证刷新'', ''refresh\-hosting…''\}\}\|array\{title\: ''推荐奖励释放'', log_keywords\: array\{''推荐奖励释放执行完成'', ''推荐奖励'', ''referral\-release…''\}\}\|array\{title\: ''智简魔方财务认证刷新'', log_keywords\: array\{''智简魔方财务认证刷新'', ''refresh\-zjmf…''\}\}\|array\{title\: ''服务生命周期维护'', log_keywords\: array\{''服务生命周期维护执行完成'', ''service\-lifecycle…''\}\}\|array\{title\: ''服务自动续费'', log_keywords\: array\{''自动续费执行完成'', ''\[自动续费\]'', ''service\-auto\-renew''\}\}\|array\{title\: ''用户产品状态同步'', log_keywords\: array\{''用户产品状态同步执行完成'', ''service\-status\-sync''\}\}\|array\{title\: ''账单与充值清理'', log_keywords\: array\{''账单与充值清理执行完成'', ''订单与充值清理执行完成'', ''order\-cleanup''\}\}\|array\{title\: ''账单自动化维护'', log_keywords\: array\{''账单自动化维护执行完成'', ''billing\-maintenance''\}\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 2
 			path: app/Services/System/AdminLogService.php
@@ -7063,7 +6031,7 @@ parameters:
 			path: app/Services/System/AdminLogService.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between ''\[自动续费\]''\|''billing\-maintenance''\|''coupon\-campaign…''\|''JWT刷新''\|''order\-cleanup''\|''product\-upstream…''\|''referral\-release…''\|''refresh\-hosting…''\|''refresh\-zjmf…''\|''service\-auto\-renew''\|''service\-lifecycle…''\|''service\-status\-sync''\|''ticket\-auto\-close''\|''智简魔方财务认证刷新''\|''上游产品配置同步执行完成''\|''优惠券活动自动发放执行完成''\|''工单自动关闭执行完成''\|''接口认证刷新''\|''推荐奖励''\|''推荐奖励释放执行完成''\|''服务生命周期维护执行完成''\|''用户产品状态同步执行完成''\|''自动续费执行完成''\|''订单与充值清理执行完成''\|''账单与充值清理执行完成''\|''账单自动化维护执行完成'' and '''' will always evaluate to true\.$#'
+			message: '#^Strict comparison using \!\=\= between ''\[自动续费\]''\|''billing\-maintenance''\|''coupon\-campaign…''\|''JWT刷新''\|''order\-cleanup''\|''product\-upstream…''\|''referral\-release…''\|''refresh\-hosting…''\|''refresh\-zjmf…''\|''service\-auto\-renew''\|''service\-lifecycle…''\|''service\-status\-sync''\|''ticket\-auto\-close''\|''上游产品配置同步执行完成''\|''优惠券活动自动发放执行完成''\|''工单自动关闭执行完成''\|''接口认证刷新''\|''推荐奖励''\|''推荐奖励释放执行完成''\|''智简魔方财务认证刷新''\|''服务生命周期维护执行完成''\|''用户产品状态同步执行完成''\|''自动续费执行完成''\|''订单与充值清理执行完成''\|''账单与充值清理执行完成''\|''账单自动化维护执行完成'' and '''' will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
 			count: 2
 			path: app/Services/System/AdminLogService.php
@@ -7165,85 +6133,13 @@ parameters:
 			path: app/Services/System/DashboardService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$month_income\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$month_new_invoices\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$product_name\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/System/DashboardService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$today_income\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$today_new_invoices\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$total_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$total_invoices\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Service\:\:\$active_services\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Ticket\:\:\$open_tickets\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$month_new_users\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$today_new_users\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$total_users\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/DashboardService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$nickname\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/System/DashboardService.php
@@ -7351,12 +6247,6 @@ parameters:
 			path: app/Services/System/DatabaseStatusService.php
 
 		-
-			message: '#^Offset ''message'' on array\{table\: string, message\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/System/DatabaseStatusService.php
-
-		-
 			message: '#^Parameter \#1 \$array \(list\<string\>\) of array_values is already a list, call has no effect\.$#'
 			identifier: arrayValues.list
 			count: 1
@@ -7367,12 +6257,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/System/GatewayLogService.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between non\-empty\-list\<numeric\-string\> and array\{\} will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/Services/System/LogArchiveService.php
 
 		-
 			message: '#^Negated boolean expression is always true\.$#'
@@ -7405,12 +6289,6 @@ parameters:
 			path: app/Services/System/NotificationService.php
 
 		-
-			message: '#^Parameter \#1 \$attributes of static method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\MessageLog\>\:\:create\(\) expects array\<model property of App\\Models\\MessageLog, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/System/NotificationService.php
-
-		-
 			message: '#^Variable \$rendered on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.variable
 			count: 1
@@ -7427,18 +6305,6 @@ parameters:
 			identifier: nullCoalesce.offset
 			count: 2
 			path: app/Services/System/NotificationTemplateTestSendService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/OperationLogService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/System/OperationLogService.php
 
 		-
 			message: '#^Offset ''actor_user_id'' on non\-empty\-array on left side of \?\? always exists and is not nullable\.$#'
@@ -7531,40 +6397,10 @@ parameters:
 			path: app/Services/System/SmsService.php
 
 		-
-			message: '#^Parameter \#1 \$attributes of static method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\MessageLog\>\:\:create\(\) expects array\<model property of App\\Models\\MessageLog, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/System/SmsService.php
-
-		-
 			message: '#^Property App\\Services\\System\\SmsService\:\:\$pluginConfigRepository is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
 			path: app/Services/System/SmsService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$attachments\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Ticket/TicketDeliveryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$attempts\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Ticket/TicketDeliveryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$content\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Ticket/TicketDeliveryService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$content_prefix\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Ticket/TicketDeliveryService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$delivered_at\.$#'
@@ -7611,7 +6447,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$provider_key\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 5
 			path: app/Services/Ticket/TicketDeliveryService.php
 
 		-
@@ -7665,12 +6501,6 @@ parameters:
 		-
 			message: '#^Class TuraIDC\\Plugins\\Servers\\ZjmfFinance\\Lib\\ZjmfFinanceTransport not found\.$#'
 			identifier: class.notFound
-			count: 1
-			path: app/Services/Ticket/TicketDeliveryService.php
-
-		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\TicketUpstreamDeliveryLog\>\:\:create\(\) expects array\<model property of App\\Models\\TicketUpstreamDeliveryLog, mixed\>, array\<string, mixed\> given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Services/Ticket/TicketDeliveryService.php
 
@@ -7767,19 +6597,19 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
 			identifier: property.notFound
-			count: 8
+			count: 6
 			path: app/Services/Ticket/TicketService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 7
+			count: 5
 			path: app/Services/Ticket/TicketService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 1
 			path: app/Services/Ticket/TicketService.php
 
 		-
@@ -7909,12 +6739,6 @@ parameters:
 			path: app/Services/Ticket/TicketUpstreamCallbackService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$service_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Ticket/TicketUpstreamCallbackService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$subject\.$#'
 			identifier: property.notFound
 			count: 1
@@ -8017,7 +6841,7 @@ parameters:
 			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
 
 		-
-			message: '#^Offset ''onetime'' on array\{hour\?\: numeric\-string, day\?\: numeric\-string, ontrial\?\: numeric\-string, monthly\?\: numeric\-string, quarterly\?\: numeric\-string, semiannually\?\: numeric\-string, annually\?\: numeric\-string, biennially\?\: numeric\-string, \.\.\.\} in isset\(\) does not exist\.$#'
+			message: '#^Offset ''onetime'' on non\-empty\-array\<''annually''\|''biennially''\|''day''\|''eightly''\|''fively''\|''fourly''\|''hour''\|''monthly''\|''ninely''\|''one_time''\|''ontrial''\|''quarterly''\|''semiannually''\|''sevenly''\|''sixly''\|''tenly''\|''triennially'', numeric\-string\> in isset\(\) does not exist\.$#'
 			identifier: isset.offset
 			count: 1
 			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
@@ -8041,147 +6865,15 @@ parameters:
 			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Invoice\:\:\$unpaid_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$rewarded_orders_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralReward\:\:\$total_reward_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$withdrawing_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\ReferralWithdrawal\:\:\$withdrawn_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Ticket\:\:\$last_month\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Ticket\:\:\$last_year\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Ticket\:\:\$this_month\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Ticket\:\:\$this_year\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$invoice_paid\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$invoice_unpaid\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$order_pending\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$order_total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$service_active\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$service_total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$ticket_closed\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$ticket_open\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$ticket_total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$amount\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$billing_cycle\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$callback_raw\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_product_name\.$#'
-			identifier: property.notFound
-			count: 5
-			path: app/Services/User/UserService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 4
 			path: app/Services/User/UserService.php
 
 		-
@@ -8191,27 +6883,21 @@ parameters:
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$invoice_no\.$#'
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Services/User/UserService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$order_no\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 1
 			path: app/Services/User/UserService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pricing\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/User/UserService.php
 
 		-
@@ -8222,12 +6908,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$trade_no\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/User/UserService.php
@@ -8254,12 +6934,6 @@ parameters:
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 7
-			path: app/Services/User/UserService.php
-
-		-
-			message: '#^Instanceof between App\\Models\\Invoice and App\\Models\\Invoice will always evaluate to true\.$#'
-			identifier: instanceof.alwaysTrue
-			count: 1
 			path: app/Services/User/UserService.php
 
 		-
@@ -8299,12 +6973,6 @@ parameters:
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\User, mixed\>, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/User/UserService.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\OperationLog\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
 			count: 1
@@ -8335,7 +7003,7 @@ parameters:
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Parameter \#1 \$collection of method Illuminate\\Pagination\\AbstractPaginator\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:setCollection\(\) expects Illuminate\\Support\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Support\\Collection\<int, non\-empty\-array\<mixed\>\> given\.$#'
+			message: '#^Parameter \#1 \$collection of method Illuminate\\Pagination\\AbstractPaginator\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:setCollection\(\) expects Illuminate\\Support\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Support\\Collection\<int, non\-empty\-array\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Services/User/UserService.php
@@ -8551,12 +7219,6 @@ parameters:
 			path: app/Services/User/UserService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ZjmfUpstream/CreditService.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -8569,19 +7231,7 @@ parameters:
 			path: app/Services/ZjmfUpstream/DcimService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$gateway\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ZjmfUpstream/HostService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_at\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/ZjmfUpstream/HostService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$productGroup\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/ZjmfUpstream/HostService.php
