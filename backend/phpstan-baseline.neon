@@ -8586,11 +8586,6 @@ parameters:
 			count: 1
 			path: app/Services/ZjmfUpstream/HostService.php
 
-		-
-			message: '#^Access to undefined constant App\\Constants\\PaymentStatus\:\:PAID\.$#'
-			identifier: classConstant.notFound
-			count: 1
-			path: app/Services/ZjmfUpstream/HostService.php
 
 		-
 			message: '#^Parameter \#1 \$order of method App\\Services\\ZjmfUpstream\\HostService\:\:resolvePaymentGateway\(\) expects App\\Models\\Order\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
