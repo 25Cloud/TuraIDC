@@ -1113,9 +1113,15 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function getHostHeaderPayload(Supplier $supplier, int $hostId, ?string $jwt = null): array
     {
-        $response = $this->get($supplier, $this->resolveSupplierRootUrl($supplier).'/host/header', $jwt, ['host_id' => $hostId]);
+        // 面板详情页（含下游魔方财务的 host/header 透传）每次打开都实时拉上游，
+        // 是对接链路最大的流量热点；缓存 30 秒，任何写请求（post/put/delete）触发版本号失效。
+        $key = $this->hostHeaderCacheKey($supplier, $hostId);
 
-        return is_array($response['data'] ?? null) ? $response['data'] : [];
+        return $this->jwtCache()->remember($key, 30, function () use ($supplier, $hostId, $jwt) {
+            $response = $this->get($supplier, $this->resolveSupplierRootUrl($supplier).'/host/header', $jwt, ['host_id' => $hostId]);
+
+            return is_array($response['data'] ?? null) ? $response['data'] : [];
+        });
     }
 
     /**
