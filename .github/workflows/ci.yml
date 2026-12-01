@@ -314,6 +314,22 @@ jobs:
             --retries=${{ matrix.retries }} \
             --reporter=github
 
+      # 窄视口口径：官网/控制台整套用例在 390×844 下重跑（桌面口径红不代表窄屏形态对）。
+      # 管理端窄屏由 mobile/tablet 项目与本地窄屏契约覆盖，且 webkit 不在 CI 浏览器矩阵内，跳过。
+      - name: Run narrow E2E
+        if: matrix.app != 'admin'
+        env:
+          PW_E2E_PREVIEW: '1'
+          PLAYWRIGHT_WORKERS: 4
+        run: |
+          pnpm --filter ${{ matrix.package }} test:e2e:narrow
+
+      # 官网 node 单测（8 条，含 i18n 契约）：无需浏览器，秒级完成。
+      - name: Run www unit tests
+        if: matrix.app == 'www'
+        run: |
+          pnpm --filter turaidc-user-v3-www test:unit
+
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v4
