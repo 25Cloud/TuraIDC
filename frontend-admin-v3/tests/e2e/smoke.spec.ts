@@ -4686,9 +4686,9 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await supplierBatchDialog.getByRole('button', { name: /Cancel|取消/ }).click();
     await expect(supplierBatchDialog).toBeHidden();
 
-    // 新增提供商（按钮与弹窗标题同名）
-    await page.getByRole('button', { name: '新增提供商' }).click();
-    const createSupplierDialog = page.locator('.t-dialog:visible').filter({ hasText: '新增提供商' });
+    // 新增供应商（按钮与弹窗标题同名）
+    await page.getByRole('button', { name: '新增供应商' }).click();
+    const createSupplierDialog = page.locator('.t-dialog:visible').filter({ hasText: '新增供应商' });
     await expect(createSupplierDialog.getByText('接口地址')).toBeVisible();
     await createSupplierDialog
       .locator('.t-form__item')
