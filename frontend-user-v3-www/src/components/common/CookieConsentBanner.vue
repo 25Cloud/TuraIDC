@@ -117,6 +117,12 @@ function reject() {
 </script>
 
 <style scoped lang="scss">
+/* 悬浮横幅会压住页面底部内容：高度同步进 --www-cookie-banner-space，
+   由 body 的 padding-bottom 统一让位（对三种页脚形态都生效）。 */
+body {
+  padding-bottom: var(--www-cookie-banner-space, 0px);
+}
+
 .cookie-consent {
   position: fixed;
   left: 16px;
