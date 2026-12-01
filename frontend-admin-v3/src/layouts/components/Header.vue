@@ -52,6 +52,22 @@
               <template #suffix><chevron-down-icon /></template>
             </t-button>
           </t-dropdown>
+          <t-dropdown :min-column-width="140" trigger="click" @click="handleLanguageCommand">
+            <template #dropdown>
+              <t-dropdown-item
+                v-for="item in languageList"
+                :key="`lang-${item.value}`"
+                :value="String(item.value)"
+                class="operations-dropdown-container-item"
+              >
+                <t-icon v-if="locale === item.value" name="check" />
+                {{ item.content }}
+              </t-dropdown-item>
+            </template>
+            <t-button theme="default" shape="square" variant="text" :aria-label="t('layout.header.language')">
+              <template #icon><t-icon name="translate" /></template>
+            </t-button>
+          </t-dropdown>
           <t-tooltip placement="bottom" :content="t('layout.header.setting')">
             <t-button
               theme="default"
@@ -111,7 +127,8 @@ import { useRouter } from 'vue-router';
 import { adminAuthApi } from '@/api/auth';
 import logoPng from '@/assets/logo.png';
 import { prefix } from '@/config/global';
-import { t } from '@/locales';
+import { languageList, t } from '@/locales';
+import { useLocale } from '@/locales/useLocale';
 import { getActive } from '@/router';
 import { getPermissionStore, getTabsRouterStore, useSettingStore, useUserStore } from '@/store';
 import type { MenuRoute, ModeType } from '@/types/interface';
@@ -153,6 +170,16 @@ const { theme, layout, showLogo, menu, isFixed, isCompact } = defineProps({
 
 const router = useRouter();
 const settingStore = useSettingStore();
+
+// 语言切换入口从设置抽屉提到头部：切语言是高频操作，不该藏在二级抽屉里
+const { changeLocale, locale } = useLocale();
+
+function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
+  const next = String(dropdownItem ?? '');
+  if (next && next !== locale.value) {
+    changeLocale(next);
+  }
+}
 const user = useUserStore();
 const passwordVisible = ref(false);
 const passwordSaving = ref(false);
