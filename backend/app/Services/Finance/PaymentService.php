@@ -2647,7 +2647,7 @@ class PaymentService
 
                 $order = $lockedInvoice->order;
 
-                if ($order && (int) $order->status === OrderStatus::REFUNDED) {
+                if ($order instanceof Order && (int) $order->status === OrderStatus::REFUNDED) {
                     return [
                         'already_refunded' => true,
                         'invoice_id' => (int) $lockedInvoice->id,
@@ -2656,7 +2656,7 @@ class PaymentService
                     ];
                 }
 
-                if ($order) {
+                if ($order instanceof Order) {
                     $this->assertOrderStatusRefundable($order);
                 }
 

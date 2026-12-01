@@ -599,7 +599,7 @@ class MofangCloudDcimsOperationsTest extends TestCase
         } catch (CloudApiException $exception) {
             $this->assertStringContainsString('不支持调整', $exception->getMessage());
             $this->assertStringContainsString('CPU', $exception->getMessage());
-            $this->assertStringContainsString('请到魔方云面板操作', $exception->getMessage());
+            $this->assertStringContainsString('请到智简魔方云面板操作', $exception->getMessage());
         }
 
         Http::assertNothingSent();
@@ -728,7 +728,7 @@ class MofangCloudDcimsOperationsTest extends TestCase
             $this->fail('新版本接口没有该端点，必须抛出 CloudApiException');
         } catch (CloudApiException $exception) {
             $this->assertStringContainsString('新版本接口', $exception->getMessage());
-            $this->assertStringContainsString('请到魔方云面板操作', $exception->getMessage());
+            $this->assertStringContainsString('请到智简魔方云面板操作', $exception->getMessage());
         }
 
         Http::assertNothingSent();

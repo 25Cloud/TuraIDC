@@ -150,18 +150,16 @@ class ReconcilePendingServicesCommand extends Command
                 $summary['skipped'],
             ));
 
-            // 只有「存在需人工关注」时才发管理员提醒：全绿不打扰，孤儿自动收敛不算事。
-            $failedCount = (int) ($summary['failed'] ?? 0);
-            if ($manualCount > 0 || $failedCount > 0) {
-                try {
-                    $notifier->notifyServiceReconcile([
-                        'orphan_count' => count($orphans),
-                        'manual_count' => $manualCount,
-                        'failed_count' => $failedCount,
-                    ]);
-                } catch (\Throwable $exception) {
-                    Log::warning('[服务对账] 管理员提醒发送失败', ['message' => $exception->getMessage()]);
-                }
+            // 到这里必然 manual_count > 0（需人工关注：付费/开通中带绑定但回查有失败），
+            // 孤儿自动收敛不算事，不发提醒；failed 只会在 manual>0 的同步里产生，不再重复判。
+            try {
+                $notifier->notifyServiceReconcile([
+                    'orphan_count' => count($orphans),
+                    'manual_count' => $manualCount,
+                    'failed_count' => (int) ($summary['failed'] ?? 0),
+                ]);
+            } catch (\Throwable $exception) {
+                Log::warning('[服务对账] 管理员提醒发送失败', ['message' => $exception->getMessage()]);
             }
         }
 
@@ -170,12 +168,8 @@ class ReconcilePendingServicesCommand extends Command
 
     private function provisionDataHasUpstreamCheckpoint(Service $service): bool
     {
-        $data = $service->provision_data;
-
-        if (! is_array($data)) {
-            $decoded = json_decode((string) $data, true);
-            $data = is_array($decoded) ? $decoded : [];
-        }
+        // provision_data 在模型上 cast 为 array，直接使用
+        $data = (array) $service->provision_data;
 
         return (int) ($data['upstream_invoice_id'] ?? 0) > 0
             || (int) ($data['upstream_host_id'] ?? 0) > 0
