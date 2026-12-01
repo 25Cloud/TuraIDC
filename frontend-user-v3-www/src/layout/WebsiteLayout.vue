@@ -383,6 +383,55 @@
           class="header-actions"
           :aria-busy="userInfoPending ? 'true' : undefined"
         >
+          <el-dropdown
+            class="header-lang"
+            trigger="click"
+            popper-class="header-lang__popper"
+            @command="changeLocale"
+          >
+            <button
+              type="button"
+              class="header-lang__trigger"
+              :aria-label="$t('layout.a11y.languageSwitch')"
+            >
+              <svg
+                class="header-lang__globe"
+                viewBox="0 0 16 16"
+                width="15"
+                height="15"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6.4"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                />
+                <path
+                  d="M1.6 8h12.8M8 1.6c-4.8 4-4.8 8.8 0 12.8M8 1.6c4.8 4 4.8 8.8 0 12.8"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                />
+              </svg>
+              <span class="header-lang__current">{{
+                activeLanguageLabel
+              }}</span>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-for="item in languageList"
+                  :key="item.value"
+                  :command="item.value"
+                  :class="{ 'is-active': locale === item.value }"
+                >
+                  {{ item.content }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <!-- 登录态恢复（有 token，/user/info 还在飞）时先用等尺寸骨架占位，
                避免先闪出「登录 / 免费注册」再跳成用户名 -->
           <div
@@ -1329,6 +1378,12 @@ function handleUserMenuCommand(command) {
 const userMenuOpen = ref(false);
 const mobileUserMenuOpen = ref(false);
 const userMenuTriggerRef = ref(null);
+
+const activeLanguageLabel = computed(
+  () =>
+    languageList.value.find((item) => item.value === locale.value)?.content ||
+    locale.value,
+);
 const mobileUserMenuTriggerRef = ref(null);
 
 function toggleUserMenu() {
@@ -2978,6 +3033,28 @@ onBeforeUnmount(() => {
   // 之前这里直接把登录隐藏了，笔记本窄视口下头部只剩「免费注册」，
   // 用户根本找不到登录入口；改成保留按钮、只压缩内边距。
   .header-link,
+  .header-lang__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #46536b;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .header-lang__trigger:hover {
+    background: rgba(22, 93, 255, 0.06);
+  }
+
+  .header-lang__globe {
+    opacity: 0.75;
+  }
+
   .header-register {
     padding: 0 14px;
   }
