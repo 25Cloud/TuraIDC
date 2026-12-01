@@ -12,8 +12,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
-use Predis\Client;
 use Illuminate\Support\Str;
+use Predis\Client;
 
 class CheckoutSecurityService
 {
@@ -34,7 +34,7 @@ class CheckoutSecurityService
      */
     private function volatileStore()
     {
-        if (!class_exists(Client::class)) {
+        if (! class_exists(Client::class)) {
             return Cache::store('file');
         }
 
