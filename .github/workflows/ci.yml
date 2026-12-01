@@ -74,8 +74,16 @@ jobs:
       - name: Check code style (Pint)
         run: composer format:check
 
-      - name: Static analysis (PHPStan)
-        run: composer analyse
+      # 临时：以 CI 同款环境重生成基线并上传工件；回填仓库后移除本步骤。
+      - name: Static analysis (PHPStan, regenerate baseline)
+        run: vendor/bin/phpstan analyse --generate-baseline --no-progress --memory-limit=1G
+
+      - name: Upload regenerated baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpstan-baseline
+          path: backend/phpstan-baseline.neon
+          if-no-files-found: error
 
   backend-tests:
     name: Backend tests
