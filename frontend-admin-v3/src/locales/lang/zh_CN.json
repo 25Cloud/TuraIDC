@@ -123,7 +123,8 @@
             "confirmPasswordRequired": "请再次输入新密码",
             "passwordMismatch": "两次输入的新密码不一致",
             "passwordUpdated": "密码已更新",
-            "passwordChangeFailed": "修改密码失败"
+            "passwordChangeFailed": "修改密码失败",
+            "language": "切换语言"
         },
         "notice": {
             "title": "通知中心",
