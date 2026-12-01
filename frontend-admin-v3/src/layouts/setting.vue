@@ -222,34 +222,6 @@ watchEffect(() => {
   color: var(--td-text-color-secondary);
 }
 
-.tdesign-setting {
-  z-index: 100;
-  position: fixed;
-  bottom: 200px;
-  right: 0;
-  height: 40px;
-  width: 40px;
-  border-radius: 20px 0 0 20px;
-  transition: all 0.3s;
-
-  .t-icon {
-    margin-left: 8px;
-  }
-
-  .tdesign-setting-text {
-    font-size: var(--td-font-size-size-1, 12px);
-    display: none;
-  }
-
-  &:hover {
-    width: 96px;
-
-    .tdesign-setting-text {
-      display: inline-block;
-    }
-  }
-}
-
 .setting-layout-color-group {
   display: inline-flex;
   justify-content: center;
@@ -272,7 +244,11 @@ watchEffect(() => {
 .setting-group-title {
   font-size: var(--td-font-size-size-3, 14px);
   line-height: 22px;
-  margin: 32px 0 24px;
+  margin: 24px 0 12px;
+
+  &:first-child {
+    margin-top: 0;
+  }
   text-align: left;
   font-family: 'PingFang SC', var(--td-font-family);
   font-style: normal;
@@ -339,6 +315,26 @@ watchEffect(() => {
       align-items: center;
       justify-content: center;
       width: 100%;
+    }
+  }
+
+  /* 语言切换：四个选项 2×2 等宽网格。此前 inline-flex 自动排布，
+     「繁體中文（台灣）」被挤到第二行还靠左错位，视觉上像坏了。 */
+  .setting-language-radio {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .t-radio-button {
+      width: 100%;
+      justify-content: center;
+    }
+
+    .t-radio-button__label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      white-space: nowrap;
     }
   }
 
