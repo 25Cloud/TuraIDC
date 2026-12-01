@@ -138,7 +138,7 @@ test('工单预回复设置页：字段三段排版、文本域撑满、保存�
   );
   await expect(upstreamField.locator('textarea')).toHaveAttribute(
     'placeholder',
-    '例如：该工单已同步给上游服务商，请耐心等待处理。',
+    '例如：该工单已同步给上游，请耐心等待处理。',
   );
 
   // 文本域必须撑满控件行，不能缩成一段窄条

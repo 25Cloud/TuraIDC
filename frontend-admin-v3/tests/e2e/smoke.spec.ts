@@ -4024,9 +4024,7 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await page
       .getByPlaceholder('例如：您的工单已收到，请耐心等待管理员回复。')
       .fill('您的工单已收到，请耐心等待管理员回复。');
-    await page
-      .getByPlaceholder('例如：该工单已同步给上游服务商，请耐心等待处理。')
-      .fill('您的工单已提交给上游服务商处理。');
+    await page.getByPlaceholder('例如：该工单已同步给上游，请耐心等待处理。').fill('您的工单已提交给上游服务商处理。');
 
     // 预回复接口可能带 ?_t= 这类时间戳，按 pathname 判等，别用 url().endsWith
     const isPreReplyApi = (url: string) => new URL(url).pathname.endsWith('/api/v2/admin/ticket-pre-reply-settings');
