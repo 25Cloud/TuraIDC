@@ -39,6 +39,8 @@ Route::middleware(['zjmf.upstream', 'throttle:zjmf-upstream-api'])->group(functi
     Route::get('/cart/all', [ProductController::class, 'all']);
     Route::get('/api/product/proinfo', [ProductController::class, 'proInfo']);
     Route::get('/api/product/prodetail', [ProductController::class, 'proDetail']);
+    // 魔方财务 3.8.0 导入上游商品时探测单商品能力（inspectFinanceLocalProxyProducts）
+    Route::get('/api/product/{id}', [ProductController::class, 'legacyDetail'])->where('id', '[0-9]+');
     Route::get('/cart/get_product_config', [ProductController::class, 'config']);
     Route::get('/cart/ontrialmax', [ProductController::class, 'trialLimit']);
     // 结算前库存检查（zjmf376 home/CartController::getQty）：魔方读 data.product.{qty,stock_control,hidden}，

@@ -538,7 +538,9 @@ class HostService
 
         $payment = Payment::query()
             ->where('invoice_id', $invoiceId)
-            ->where('status', PaymentStatus::PAID)
+            // 本地部署修复：PaymentStatus 没有 PAID 常量（实际为 SUCCESS=1），
+            // 原写法在 header 接口直接 Error: Undefined constant，整个面板不可用。
+            ->where('status', PaymentStatus::SUCCESS)
             ->orderByDesc('id')
             ->first();
 

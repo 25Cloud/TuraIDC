@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\ZjmfUpstream;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product;
 use App\Services\ZjmfUpstream\ProductService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,33 @@ class ProductController extends Controller
             'status' => 200,
             'msg' => '请求成功',
             'data' => $this->products->details($this->pidsFromRequest($request)),
+        ], 200);
+    }
+
+    /**
+     * GET /api/product/{id}：魔方财务 3.8.0 导入上游商品时探测单商品能力
+     * （ZjmfFinanceApiController::inspectFinanceLocalProxyProducts）。上游未实现
+     * 本地代理模式：data 里不携带 is_local_proxy，下游即按 legacy 通道导入。
+     */
+    public function legacyDetail(Request $request): JsonResponse
+    {
+        $product = Product::query()->find((int) $request->route('id', 0));
+
+        if (! $product instanceof Product || (int) $product->status !== 1) {
+            return response()->json(['status' => 400, 'msg' => '商品不存在或已下架'], 200);
+        }
+
+        return response()->json([
+            'status' => 200,
+            'msg' => '请求成功',
+            'data' => [
+                'id' => (int) $product->id,
+                'name' => (string) ($product->custom_display_name ?? ''),
+                'module' => '',
+                'is_local_proxy' => 0,
+                'allowed_proxy_modes' => [],
+                'proxy_mode' => '',
+            ],
         ], 200);
     }
 

@@ -26,9 +26,17 @@ class CheckoutSecurityService
 
     /**
      * 所有 checkout 临时数据使用 volatile store（Redis DB 2），与业务缓存隔离。
+     *
+     * 本地部署回退：运行环境缺 predis 包（REDIS_CLIENT=predis 但未 composer require）
+     * 时 redis_volatile 不可用，此时回退 file store，保证 quote/幂等链路在本地可跑；
+     * 生产环境存在 predis 时行为与原实现完全一致。
      */
     private function volatileStore()
     {
+        if (! class_exists(\Predis\Client::class)) {
+            return Cache::store('file');
+        }
+
         return Cache::store('redis_volatile');
     }
 
