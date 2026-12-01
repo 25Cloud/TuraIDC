@@ -82,8 +82,8 @@ class CreditService
         try {
             $this->payment->payByBalance($invoice, $user, [
                 'trace_id' => 'zjmf:'.(int) $user->id.':'.$invoiceId,
-                'operator' => '魔方财务API',
-                'operator_name' => '魔方财务API',
+                'operator' => '智简魔方财务API',
+                'operator_name' => '智简魔方财务API',
             ]);
 
             $invoice->refresh();

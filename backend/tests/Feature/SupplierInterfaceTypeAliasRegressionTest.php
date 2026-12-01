@@ -125,7 +125,7 @@ class SupplierInterfaceTypeAliasRegressionTest extends TestCase
 
         $this->assertIsArray($zjmf);
         $this->assertSame('智简魔方财务接口', $zjmf['label'] ?? null);
-        $this->assertSame('ZJMF 财务地址', $zjmf['supplier_form']['fields'][0]['label'] ?? null);
+        $this->assertSame('智简魔方财务地址', $zjmf['supplier_form']['fields'][0]['label'] ?? null);
         $this->assertSame('api_key', $zjmf['supplier_form']['fields'][2]['key'] ?? null);
         $this->assertArrayNotHasKey('secret', $zjmf['supplier_form']['fields'][2]);
         $this->assertFalse(collect($payload)->contains(fn (array $item): bool => ($item['value'] ?? null) === 'hosting_panel_api'));

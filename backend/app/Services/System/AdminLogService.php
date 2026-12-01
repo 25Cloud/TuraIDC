@@ -52,8 +52,8 @@ class AdminLogService
             'log_keywords' => ['JWT刷新', '接口认证刷新', 'refresh-hosting-panel-auth'],
         ],
         'refresh-zjmf-finance-auth' => [
-            'title' => 'ZJMF 财务认证刷新',
-            'log_keywords' => ['ZJMF 财务认证刷新', 'refresh-zjmf-finance-auth'],
+            'title' => '智简魔方财务认证刷新',
+            'log_keywords' => ['智简魔方财务认证刷新', 'refresh-zjmf-finance-auth'],
         ],
         'service-auto-renew' => [
             'title' => '服务自动续费',

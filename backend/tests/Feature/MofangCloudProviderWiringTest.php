@@ -121,7 +121,7 @@ class MofangCloudProviderWiringTest extends TestCase
         }
 
         $supplier = Supplier::query()->create([
-            'name' => '魔方云测试供应商',
+            'name' => '智简魔方云测试供应商',
             'code' => 'mofang_cloud_wiring_test',
             'status' => 1,
             'sort_order' => 0,

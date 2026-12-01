@@ -137,11 +137,12 @@ class NotificationTemplateApiTest extends TestCase
             '产品解除停用失败通知',
             '上游余额不足提醒',
             '上游余额不足导致开通失败',
+            'PENDING 服务对账提醒',
         ];
-        $this->assertSame(31, $emailTemplates->count());
+        $this->assertSame(32, $emailTemplates->count());
         $this->assertSame($expectedEmailNames, $emailTemplates->pluck('name')->all());
         $this->assertSame('100001', $emailTemplates->first()['code']);
-        $this->assertSame('100031', $emailTemplates->last()['code']);
+        $this->assertSame('100032', $emailTemplates->last()['code']);
         $this->assertSame('user', $emailTemplates->firstWhere('name', '验证码邮件')['audience'] ?? null);
         $this->assertSame('admin', $emailTemplates->firstWhere('name', '管理员新订单通知')['audience'] ?? null);
         $this->assertFalse($emailTemplates->pluck('name')->contains('邮箱验证码'));
@@ -171,7 +172,7 @@ class NotificationTemplateApiTest extends TestCase
     {
         $templates = collect(EmailNotificationTemplateDefaults::templates());
 
-        $this->assertSame(31, $templates->count());
+        $this->assertSame(32, $templates->count());
         $this->assertTrue($templates->every(
             fn (array $template): bool => str_contains((string) $template['content'], 'meta name="color-scheme"')
                 && str_contains((string) $template['content'], 'supported-color-schemes')

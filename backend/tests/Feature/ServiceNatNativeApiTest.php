@@ -467,7 +467,7 @@ class ServiceNatNativeApiTest extends TestCase
         );
         $this->assertFalse(
             ServiceNatService::isUsableModulePage('<html><head><title>404</title></head><body>抱歉找不到页面...</body></html>'),
-            '魔方财务 404 模板页不是可用页面'
+            '智简魔方财务 404 模板页不是可用页面'
         );
         $this->assertFalse(
             ServiceNatService::isUsableModulePage('<div class="maintain-box"><p>维护中</p></div>'),

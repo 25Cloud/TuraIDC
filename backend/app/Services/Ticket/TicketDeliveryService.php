@@ -51,7 +51,7 @@ class TicketDeliveryService
             ->where('provider_key', ProviderKey::ZJMF_FINANCE_API)
             ->where('status', 1)
             ->first(['id']);
-        throw_if($binding === null, new BusinessException('供应商未配置启用的 ZJMF 财务接口绑定', 42200));
+        throw_if($binding === null, new BusinessException('供应商未配置启用的智简魔方财务接口绑定', 42200));
 
         return $this->zjmfTransport()->getTicketDepartments($supplier);
     }
@@ -780,7 +780,7 @@ class TicketDeliveryService
             return $this->decision('supplier_binding_disabled', '上游供应商接口绑定未启用', $providerKey, $supplierId);
         }
         if ((string) ($supplierBinding['provider_key'] ?? '') !== ProviderKey::ZJMF_FINANCE_API) {
-            return $this->decision('supplier_binding_missing', '上游供应商未配置 ZJMF 财务接口绑定', $providerKey, $supplierId);
+            return $this->decision('supplier_binding_missing', '上游供应商未配置智简魔方财务接口绑定', $providerKey, $supplierId);
         }
         if (! $requireRule) {
             return [

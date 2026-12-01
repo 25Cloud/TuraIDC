@@ -268,7 +268,7 @@ final class TicketDeliveryController extends Controller
             ->where('status', 1)
             ->first();
         if ($supplier === null || (int) $supplier->status !== 1 || $binding === null || (int) $binding->status !== 1) {
-            throw ValidationException::withMessages(['supplier_id' => '供应商必须启用并配置启用的 ZJMF 财务接口绑定']);
+            throw ValidationException::withMessages(['supplier_id' => '供应商必须启用并配置启用的智简魔方财务接口绑定']);
         }
 
         $mode = (string) ($data['product_scope_mode'] ?? '');

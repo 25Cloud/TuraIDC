@@ -158,7 +158,7 @@ class FlowPacketService
                 'trace_id' => 'zjmf:flow_packet:'.(int) $user->id.':'.($idempotencyKey !== '' ? $idempotencyKey : $tier.'@'.$serviceId),
                 'actor_type' => 'system',
                 'actor_user_id' => 0,
-                'actor_name' => '魔方财务API',
+                'actor_name' => '智简魔方财务API',
             ]);
         } catch (BusinessException $exception) {
             return ['status' => 400, 'msg' => $exception->getMessage()];
