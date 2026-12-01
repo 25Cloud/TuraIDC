@@ -39,6 +39,9 @@ class UserNotificationType
     /** 工单已重新开启 */
     public const TICKET_REOPENED = 'ticket_reopened';
 
+    /** 机房/节点维护公告 */
+    public const MAINTENANCE_NOTICE = 'maintenance_notice';
+
     /**
      * 类型对应的中文标签，用于前端展示分组/图标。
      */
@@ -53,6 +56,7 @@ class UserNotificationType
         self::TICKET_PENDING_REMINDER => '工单提醒',
         self::TICKET_AUTO_CLOSED => '工单自动关闭',
         self::TICKET_REOPENED => '工单重新开启',
+        self::MAINTENANCE_NOTICE => '维护公告',
     ];
 
     public static function label(string $type): string
