@@ -1089,6 +1089,7 @@ async function healthCheck(plugin: IntegrationPluginRecord) {
     const healthy = result.detail?.result?.healthy !== false;
     if (!healthy) {
       MessagePlugin.error(String(result.message || t('plugins.index.healthCheckFailed')));
+      await openTest(plugin, sequence);
       return;
     }
 

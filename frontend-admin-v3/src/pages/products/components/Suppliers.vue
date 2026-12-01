@@ -908,6 +908,9 @@ async function loadProviderTypes() {
   try {
     const response = await supplierApi.providerTypes();
     providerTypes.value = normalizeProviderTypeOptions(response);
+    if (!providerTypes.value.length) {
+      MessagePlugin.warning(t('products.suppliers.providerTypesEmptyHint'));
+    }
   } catch {
     providerTypes.value = [];
   }

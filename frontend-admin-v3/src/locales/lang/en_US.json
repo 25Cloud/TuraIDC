@@ -3103,7 +3103,8 @@
             "secretKeepPlaceholder": "Leave blank to keep the current value",
             "fieldPlaceholder": "Enter {label}",
             "fieldRequired": "Please fill in {label}",
-            "revealSecretFailed": "Failed to read the secret configuration"
+            "revealSecretFailed": "Failed to read the secret configuration",
+            "providerTypesEmptyHint": "No upstream plugin installed yet. Install and enable one under System Settings → Integration Plugins → Upstream Provisioning first."
         },
         "trafficPackages": {
             "addGroup": "Add group",

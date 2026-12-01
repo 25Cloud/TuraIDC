@@ -3103,7 +3103,8 @@
             "secretKeepPlaceholder": "留空則保持原值",
             "fieldPlaceholder": "請輸入{label}",
             "fieldRequired": "請填寫{label}",
-            "revealSecretFailed": "讀取敏感配置失敗"
+            "revealSecretFailed": "讀取敏感配置失敗",
+            "providerTypesEmptyHint": "尚未安裝上游插件：請先到「系統設定 → 整合插件 → 上游開通」安裝並啟用"
         },
         "trafficPackages": {
             "addGroup": "新增分組",
