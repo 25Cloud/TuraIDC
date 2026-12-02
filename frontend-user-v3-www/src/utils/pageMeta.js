@@ -124,22 +124,34 @@ export function updatePageMeta(options = {}) {
 /**
  * 根据路由 meta 与站点基础信息构建并应用 meta。
  * 仅处理 meta 中存在的字段，避免覆盖未声明的默认值。
+ *
+ * meta 的 title/description/keywords/robots 支持函数形态：vue-router 每次
+ * 导航解析会用 Object.assign 浅合并各层 record.meta——getter 会在合并时被
+ * 立即求值钉死成静态值，只有函数引用能原样保留到 route.meta。语言切换后
+ * （WebsiteLayout 的 locale watch）调用本函数重新读取时，函数形态才取到
+ * 当前语言文案。
  */
 export function applyRouteMeta(to, baseConfig = {}) {
   const meta = to?.meta || {};
   const siteUrl = String(baseConfig.siteUrl || "").replace(/\/+$/, "");
   const siteName = baseConfig.browserTitle || baseConfig.siteName || "";
 
-  const pageTitle = typeof meta.title === "string" ? meta.title : "";
-  const description =
-    typeof meta.description === "string" ? meta.description : "";
-  const keywords = typeof meta.keywords === "string" ? meta.keywords : "";
+  const readMetaText = (value) =>
+    typeof value === "function"
+      ? value()
+      : typeof value === "string"
+        ? value
+        : "";
+
+  const pageTitle = readMetaText(meta.title);
+  const description = readMetaText(meta.description);
+  const keywords = readMetaText(meta.keywords);
   const canonical = meta.canonical
     ? siteUrl
       ? `${siteUrl}${meta.canonical}`
       : meta.canonical
     : "";
-  const robots = typeof meta.robots === "string" ? meta.robots : "";
+  const robots = readMetaText(meta.robots);
   const structuredData =
     typeof meta.structuredData === "function"
       ? meta.structuredData({

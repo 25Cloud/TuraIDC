@@ -1256,6 +1256,7 @@ import { seoLandingFooterLinks } from "@/data/seoLandingMeta";
 // 于是 setup 阶段抛 ReferenceError: t is not defined，整个布局挂掉、官网整页白屏。
 import { languageList, t } from "@/locales";
 import { useLocale } from "@/locales/useLocale";
+import { applyRouteMetaFor } from "@/app/router/guards";
 import { buildConsoleUrl, isConsolePath } from "@/utils/consoleUrl";
 import { useNavProductMenu } from "./useNavProductMenu";
 import { useNavContentMenu } from "./useNavContentMenu";
@@ -1593,6 +1594,10 @@ function formatDate(value) {
 
 // 产品选购页隐藏页脚，避免干扰购买流程
 const { changeLocale, locale } = useLocale();
+// 语言切换不产生路由跳转（afterEach 只在路由切换时同步 meta），这里补一次
+// 重写：路由 meta 的 title/description 是读取时调用的函数字段，重写时取到
+// 当前语言文案；切回原语言自然还原。
+watch(locale, () => applyRouteMetaFor(route));
 const hideFooter = computed(() => {
   const path = route.path;
   return path === "/products" || path.startsWith("/products/");
@@ -1606,9 +1611,13 @@ const navigationItems = computed(() => [
     to: "/products",
     label: t("layout.nav.products"),
     match: [
+      // 仅保留 routes.ts 实际存在的路由名。WwwProductsPurchaseWithChild 在
+      // routes.ts 中不存在（四段购买地址已合并为 WwwProductsPurchase），
+      // 属于指向不存在路由名的死键，已清理；且 isNavActive 对「商品」项
+      // 按路径前缀判定（route.meta.seoLanding 一并计入），本名单对该项
+      // 实际不参与判定。
       "WwwProducts",
       "WwwProductsPurchase",
-      "WwwProductsPurchaseWithChild",
       "WwwProductDetail",
     ],
     menuId: "products",

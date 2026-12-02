@@ -4,71 +4,136 @@ import { t } from "@/locales";
 // 全量正文文案（hero/features/scenarios 等）保留在 seoLandingPages.js，
 // 由懒加载的落地页组件引入，避免约 8.9KB 全量数据进入每页首屏 entry chunk。
 
+// 文案字段全部用 getter：读取时才按当前语言求值。模块顶层 t() 会把文案
+// 钉死在首屏语言上，切换语言后路由 meta 与结构化数据不再跟随（第 9 批审计缺陷）。
+// 注意：这里的 getter 不会被 vue-router 的 meta 合并破坏（page 对象被直接
+// 引用，不走 record.meta 的 Object.assign 浅合并）；route.meta 上的
+// title/description/keywords 必须用函数字段（见 buildSeoLandingRouteMeta）。
 export const seoLandingMetaPages = [
   {
     slug: "cloud-server",
     path: "/cloud-server",
     routeName: "WwwSeoCloudServer",
-    keyword: t("seoLanding.cloudServer.keyword"),
-    title: t("seoLanding.cloudServer.title"),
-    description: t("seoLanding.cloudServer.description"),
-    keywords: t("seoLanding.cloudServer.keywords"),
+    get keyword() {
+      return t("seoLanding.cloudServer.keyword");
+    },
+    get title() {
+      return t("seoLanding.cloudServer.title");
+    },
+    get description() {
+      return t("seoLanding.cloudServer.description");
+    },
+    get keywords() {
+      return t("seoLanding.cloudServer.keywords");
+    },
     changefreq: "weekly",
     priority: "0.9",
-    heroTitle: t("seoLanding.cloudServer.heroTitle"),
-    heroSummary: t("seoLanding.cloudServer.heroSummary"),
+    get heroTitle() {
+      return t("seoLanding.cloudServer.heroTitle");
+    },
+    get heroSummary() {
+      return t("seoLanding.cloudServer.heroSummary");
+    },
   },
   {
     slug: "hong-kong-server",
     path: "/hong-kong-server",
     routeName: "WwwSeoHongKongServer",
-    keyword: t("seoLanding.hongKongServer.keyword"),
-    title: t("seoLanding.hongKongServer.title"),
-    description: t("seoLanding.hongKongServer.description"),
-    keywords: t("seoLanding.hongKongServer.keywords"),
+    get keyword() {
+      return t("seoLanding.hongKongServer.keyword");
+    },
+    get title() {
+      return t("seoLanding.hongKongServer.title");
+    },
+    get description() {
+      return t("seoLanding.hongKongServer.description");
+    },
+    get keywords() {
+      return t("seoLanding.hongKongServer.keywords");
+    },
     changefreq: "weekly",
     priority: "0.8",
-    heroTitle: t("seoLanding.hongKongServer.heroTitle"),
-    heroSummary: t("seoLanding.hongKongServer.heroSummary"),
+    get heroTitle() {
+      return t("seoLanding.hongKongServer.heroTitle");
+    },
+    get heroSummary() {
+      return t("seoLanding.hongKongServer.heroSummary");
+    },
   },
   {
     slug: "us-server",
     path: "/us-server",
     routeName: "WwwSeoUsServer",
-    keyword: t("seoLanding.meta.usServer.keyword"),
-    title: t("seoLanding.meta.usServer.title"),
-    description: t("seoLanding.meta.usServer.description"),
-    keywords: t("seoLanding.meta.usServer.keywords"),
+    get keyword() {
+      return t("seoLanding.meta.usServer.keyword");
+    },
+    get title() {
+      return t("seoLanding.meta.usServer.title");
+    },
+    get description() {
+      return t("seoLanding.meta.usServer.description");
+    },
+    get keywords() {
+      return t("seoLanding.meta.usServer.keywords");
+    },
     changefreq: "weekly",
     priority: "0.8",
-    heroTitle: t("seoLanding.meta.usServer.heroTitle"),
-    heroSummary: t("seoLanding.meta.usServer.heroSummary"),
+    get heroTitle() {
+      return t("seoLanding.meta.usServer.heroTitle");
+    },
+    get heroSummary() {
+      return t("seoLanding.meta.usServer.heroSummary");
+    },
   },
   {
     slug: "high-defense-server",
     path: "/high-defense-server",
     routeName: "WwwSeoHighDefenseServer",
-    keyword: t("seoLanding.meta.highDefenseServer.keyword"),
-    title: t("seoLanding.meta.highDefenseServer.title"),
-    description: t("seoLanding.meta.highDefenseServer.description"),
-    keywords: t("seoLanding.meta.highDefenseServer.keywords"),
+    get keyword() {
+      return t("seoLanding.meta.highDefenseServer.keyword");
+    },
+    get title() {
+      return t("seoLanding.meta.highDefenseServer.title");
+    },
+    get description() {
+      return t("seoLanding.meta.highDefenseServer.description");
+    },
+    get keywords() {
+      return t("seoLanding.meta.highDefenseServer.keywords");
+    },
     changefreq: "weekly",
     priority: "0.8",
-    heroTitle: t("seoLanding.meta.highDefenseServer.heroTitle"),
-    heroSummary: t("seoLanding.meta.highDefenseServer.heroSummary"),
+    get heroTitle() {
+      return t("seoLanding.meta.highDefenseServer.heroTitle");
+    },
+    get heroSummary() {
+      return t("seoLanding.meta.highDefenseServer.heroSummary");
+    },
   },
   {
     slug: "cloud-pc",
     path: "/cloud-pc",
     routeName: "WwwSeoCloudPc",
-    keyword: t("seoLanding.meta.cloudPc.keyword"),
-    title: t("seoLanding.meta.cloudPc.title"),
-    description: t("seoLanding.meta.cloudPc.description"),
-    keywords: t("seoLanding.meta.cloudPc.keywords"),
+    get keyword() {
+      return t("seoLanding.meta.cloudPc.keyword");
+    },
+    get title() {
+      return t("seoLanding.meta.cloudPc.title");
+    },
+    get description() {
+      return t("seoLanding.meta.cloudPc.description");
+    },
+    get keywords() {
+      return t("seoLanding.meta.cloudPc.keywords");
+    },
     changefreq: "weekly",
     priority: "0.7",
-    heroTitle: t("seoLanding.meta.cloudPc.heroTitle"),
-    heroSummary: t("seoLanding.meta.cloudPc.heroSummary"),
+    get heroTitle() {
+      return t("seoLanding.meta.cloudPc.heroTitle");
+    },
+    get heroSummary() {
+      return t("seoLanding.meta.cloudPc.heroSummary");
+    },
   },
 ];
 
@@ -229,9 +294,13 @@ export function buildSeoLandingStructuredData(
 
 export function buildSeoLandingRouteMeta(page) {
   return {
-    title: page.title,
-    description: page.description,
-    keywords: page.keywords,
+    // title/description/keywords 必须是函数字段而非 getter：vue-router 每次
+    // 导航解析用 Object.assign 浅合并 record.meta（mergeMetaFields），getter
+    // 会在合并瞬间被求值钉死成静态值，函数引用则原样保留到 route.meta，
+    // 语言切换后重新读取（applyRouteMeta → 函数调用）才能取到当前语言文案。
+    title: () => page.title,
+    description: () => page.description,
+    keywords: () => page.keywords,
     canonical: page.path,
     seoLandingPath: page.path,
     seoLanding: true,

@@ -6,9 +6,11 @@ const { changeLocale, locale } = useLocale()
 await changeLocale('zh_CN')
 
 const {
+  buildSeoLandingPages,
   getSeoLandingPageByPath,
-  seoLandingPages,
 } = await import('../src/data/seoLandingPages.js')
+// 每次调用按当前语言实时构建（getter 化文案），测试固定在 zh_CN 下取一次
+const seoLandingPages = buildSeoLandingPages()
 const {
   buildSeoLandingRouteMeta,
   buildSeoLandingStructuredData,
@@ -17,6 +19,16 @@ const {
 } = await import('../src/data/seoLandingMeta.js')
 
 assert.equal(locale.value, 'zh_CN', '测试语言环境必须钉死为 zh_CN')
+
+// 语言切换后文案 getter 应取到新语言（切回 zh_CN 还原由上方钉死保证）
+{
+  const enMeta = await import('../src/data/seoLandingMeta.js')
+  await changeLocale('en_US')
+  const enTitle = enMeta.seoLandingMetaPages[0].title
+  assert.notEqual(enTitle, seoLandingPages[0].title, '切换语言后 meta title 必须跟随')
+  await changeLocale('zh_CN')
+  assert.equal(enMeta.seoLandingMetaPages[0].title, seoLandingPages[0].title, '切回中文后 meta title 必须还原')
+}
 
 
 const expectedPaths = [
@@ -54,9 +66,14 @@ for (const page of seoLandingMetaPages) {
   assert.ok(page.heroSummary, `${page.path} meta heroSummary should be present`)
 
   const meta = buildSeoLandingRouteMeta(page)
-  assert.equal(meta.title, page.title)
-  assert.equal(meta.description, page.description)
-  assert.equal(meta.keywords, page.keywords)
+  // meta 的文案字段必须是函数形态：getter 会被 vue-router 的 meta 合并
+  // （Object.assign）立即求值钉死成静态值，函数引用才能保留到 route.meta
+  assert.equal(typeof meta.title, 'function')
+  assert.equal(typeof meta.description, 'function')
+  assert.equal(typeof meta.keywords, 'function')
+  assert.equal(meta.title(), page.title)
+  assert.equal(meta.description(), page.description)
+  assert.equal(meta.keywords(), page.keywords)
   assert.equal(meta.canonical, page.path)
   assert.equal(meta.seoLandingPath, page.path)
   assert.equal(typeof meta.structuredData, 'function')

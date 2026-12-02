@@ -297,20 +297,26 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowRight, Check, QuestionFilled } from "@element-plus/icons-vue";
 import { t } from "@/locales";
+import { useLocale } from "@/locales/useLocale";
 import { buildConsoleUrl } from "@/utils/consoleUrl";
 import {
+  buildSeoLandingPages,
   getSeoLandingPageByPath,
-  seoLandingPages,
 } from "@/data/seoLandingPages";
 
 const route = useRoute();
 const activeScenarioIndex = ref(0);
+// 正文文案在 buildSeoLandingPages() 里按当前语言实时构建；把 locale 声明为
+// 依赖后，切换语言立即重算 page，无需刷新页面。
+const { locale } = useLocale();
 
-const page = computed(
-  () =>
+const page = computed(() => {
+  void locale.value;
+  return (
     getSeoLandingPageByPath(route.meta?.seoLandingPath || route.path) ||
-    seoLandingPages[0],
-);
+    buildSeoLandingPages()[0]
+  );
+});
 
 const heroNavItems = computed(() =>
   [

@@ -29,7 +29,10 @@ export const clientRoutes: RouteRecordRaw[] = [
         meta: {
           // 首页标题由站点配置的 browser_title 动态提供，不硬编码品牌名
           title: "",
-          description: t("seo.home.description"),
+          // meta 文案用函数字段：vue-router 导航解析时 Object.assign 浅合并
+          // record.meta，getter 会被立即求值钉死成静态值，只有函数引用能
+          // 保留到 route.meta，语言切换后重写 meta 才能取到当前语言文案。
+          description: () => t("seo.home.description"),
           canonical: "/",
         },
       },
@@ -40,8 +43,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/products/index.vue"),
         ),
         meta: {
-          title: t("seo.products.title"),
-          description: t("seo.products.description"),
+          title: () => t("seo.products.title"),
+          description: () => t("seo.products.description"),
           canonical: "/products",
         },
       },
@@ -55,7 +58,7 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
         meta: {
-          title: t("seo.products.title"),
+          title: () => t("seo.products.title"),
           noSitemap: true,
           // 商品详情页（卡片式）用的就是这条四段地址。商品页是官网最值钱的落地页，
           // 爬虫执行 JS 后地址会被规范到四段路径：这里若带 noindex，渲染后的页面会被
@@ -72,7 +75,7 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
         meta: {
-          title: t("seo.products.title"),
+          title: () => t("seo.products.title"),
           noSitemap: true,
           robots: "noindex,nofollow",
         },
@@ -86,7 +89,7 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
         meta: {
-          title: t("seo.products.title"),
+          title: () => t("seo.products.title"),
           noSitemap: true,
           robots: "noindex,nofollow",
         },
@@ -100,7 +103,7 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
         meta: {
-          title: t("seo.products.title"),
+          title: () => t("seo.products.title"),
           noSitemap: true,
           robots: "noindex,nofollow",
         },
@@ -113,7 +116,7 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/ProductDetail/index.vue"),
         ),
-        meta: { title: t("seo.productDetail.title") },
+        meta: { title: () => t("seo.productDetail.title") },
       },
       {
         path: "solutions",
@@ -122,8 +125,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/solutions/index.vue"),
         ),
         meta: {
-          title: t("home.solutions.title"),
-          description: t("home.solutions.subtitle"),
+          title: () => t("home.solutions.title"),
+          description: () => t("home.solutions.subtitle"),
           canonical: "/solutions",
         },
       },
@@ -134,8 +137,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/solutions/detail.vue"),
         ),
         meta: {
-          title: t("home.solutions.detail.heroKicker"),
-          description: t("home.solutions.detail.ctaDesc"),
+          title: () => t("home.solutions.detail.heroKicker"),
+          description: () => t("home.solutions.detail.ctaDesc"),
         },
       },
       {
@@ -145,8 +148,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/about/index.vue"),
         ),
         meta: {
-          title: t("seo.about.title"),
-          description: t("seo.about.description"),
+          title: () => t("seo.about.title"),
+          description: () => t("seo.about.description"),
           canonical: "/about",
         },
       },
@@ -159,8 +162,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/views/website/OpenSource/index.vue"),
         ),
         meta: {
-          title: t("openSource.title"),
-          description: t("openSource.subtitle"),
+          title: () => t("openSource.title"),
+          description: () => t("openSource.subtitle"),
           canonical: "/open-source",
         },
       },
@@ -171,8 +174,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/legal-document/index.vue"),
         ),
         meta: {
-          title: t("seo.terms.title"),
-          description: t("seo.terms.description"),
+          title: () => t("seo.terms.title"),
+          description: () => t("seo.terms.description"),
           canonical: "/terms",
           documentKey: "terms",
         },
@@ -184,8 +187,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/legal-document/index.vue"),
         ),
         meta: {
-          title: t("seo.privacy.title"),
-          description: t("seo.privacy.description"),
+          title: () => t("seo.privacy.title"),
+          description: () => t("seo.privacy.description"),
           canonical: "/privacy",
           documentKey: "privacy",
         },
@@ -197,8 +200,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/notices/index.vue"),
         ),
         meta: {
-          title: t("seo.notices.title"),
-          description: t("seo.notices.description"),
+          title: () => t("seo.notices.title"),
+          description: () => t("seo.notices.description"),
           canonical: "/notices",
         },
       },
@@ -208,7 +211,7 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/notice-detail/index.vue"),
         ),
-        meta: { title: t("seo.noticeDetail.title") },
+        meta: { title: () => t("seo.noticeDetail.title") },
       },
       {
         path: "help",
@@ -217,8 +220,8 @@ export const clientRoutes: RouteRecordRaw[] = [
           () => import("@/pages/website/help/index.vue"),
         ),
         meta: {
-          title: t("seo.help.title"),
-          description: t("seo.help.description"),
+          title: () => t("seo.help.title"),
+          description: () => t("seo.help.description"),
           canonical: "/help",
         },
       },
@@ -228,7 +231,7 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/help-detail/index.vue"),
         ),
-        meta: { title: t("seo.helpDetail.title") },
+        meta: { title: () => t("seo.helpDetail.title") },
       },
     ],
   },
