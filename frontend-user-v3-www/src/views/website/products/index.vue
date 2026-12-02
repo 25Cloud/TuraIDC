@@ -40,7 +40,7 @@
             type="button"
             class="shop-view-bar__catalog"
             :class="{ 'is-open': mobileCatalogDrawer }"
-            :aria-label="$t('product.list.catalogTitle')"
+            :aria-label="`${$t('product.list.catalogTitle')}：${mobileCatalogPathText || activeTypeLabel}`"
             :aria-expanded="mobileCatalogDrawer"
             @click="mobileCatalogDrawer = true"
           >

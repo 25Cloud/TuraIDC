@@ -26,7 +26,8 @@
             >{{ card.stock.text }}</span
           >
         </div>
-        <h3 class="product-card-name" :title="card.name">{{ card.name }}</h3>
+        <!-- 商品卡名不是文档大纲成员：保持 p 语义，避免 sr-only h1 之后跳级到 h3（axe heading-order） -->
+        <p class="product-card-name" :title="card.name">{{ card.name }}</p>
       </header>
 
       <div class="product-card-body">
