@@ -57,6 +57,8 @@
         },
         "checkout": {
             "quoteExpired": "报价凭证已失效，请稍后重试",
+            "quoteFailed": "费用计算失败，请稍后重试",
+            "quoteRetry": "重试",
             "selectBillingCycle": "请选择计费周期",
             "pricingInProgress": "价格计算中，请稍候",
             "consoleRedirectFailed": "跳转控制台失败，请重试",
@@ -898,6 +900,8 @@
         "loading": "加载中…"
     },
     "home": {
+        "loadFailed": "首页内容加载失败，请稍后重试",
+        "reload": "重新加载",
         "aiSkill": {
             "title": "把你自己的 AI 助手接进来",
             "subtitle": "不用打开面板也能管服务器：把一条安装链接交给你的 agent，它就能替你查价、下单、续费、开关机、提工单。",

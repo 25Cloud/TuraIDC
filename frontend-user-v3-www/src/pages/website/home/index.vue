@@ -1,73 +1,90 @@
 <template>
   <div class="home-page">
     <!--
+      首页主体数据（/v2/site/home）失败时必须给出错误态：以前失败只让 homeLoadSucceeded
+      停在 false，模板会一直渲染骨架，用户看到的是永久灰块且没有任何重试入口。
+      错误态整块替换区块编排，避免骨架与错误提示同时出现。
+    -->
+    <div v-if="homeLoadFailed" class="home-load-error" role="alert">
+      <p class="home-load-error__text">{{ $t("home.loadFailed") }}</p>
+      <button
+        type="button"
+        class="home-load-error__retry"
+        @click="reloadHomePage"
+      >
+        {{ $t("home.reload") }}
+      </button>
+    </div>
+    <template v-else>
+      <!--
       区块由站点配置的 home_sections 编排（顺序 + 开关 + 变体），
       没配置时按内置默认顺序渲染，站长不动配置也能正常显示。
       每个区块的渲染条件（数据就绪 / 骨架 / 延迟挂载）保持原样，
       配置层只决定「渲染哪一个、按什么顺序、开不开」。
     -->
-    <template v-for="section in renderedSections" :key="section.key">
-      <template v-if="section.key === 'hero'">
-        <HomeHeroCarousel v-if="homeHeroReady" :hero="homeHero || {}" />
-        <HomeSectionSkeleton v-else type="hero" />
-      </template>
+      <template v-for="section in renderedSections" :key="section.key">
+        <template v-if="section.key === 'hero'">
+          <HomeHeroCarousel v-if="homeHeroReady" :hero="homeHero || {}" />
+          <HomeSectionSkeleton v-else type="hero" />
+        </template>
 
-      <template v-else-if="section.key === 'products'">
-        <HomeProductTabs
-          v-if="productContentReady"
-          :loading="loading"
-          :product-types="productTypes"
-          :root-groups="rootGroups"
-          :group-catalog-map="groupCatalogMap"
-        />
-        <HomeSectionSkeleton v-else type="products" />
-      </template>
+        <template v-else-if="section.key === 'products'">
+          <HomeProductTabs
+            v-if="productContentReady"
+            :loading="loading"
+            :product-types="productTypes"
+            :root-groups="rootGroups"
+            :group-catalog-map="groupCatalogMap"
+          />
+          <HomeSectionSkeleton v-else type="products" />
+        </template>
 
-      <template v-else-if="section.key === 'ai_skill'">
-        <DeferredHomeSection
-          v-if="deferredReady"
-          :loader="loadAiSkillSection"
-          skeleton-type="ai"
-        />
-        <HomeSectionSkeleton v-else type="ai" />
-      </template>
+        <template v-else-if="section.key === 'ai_skill'">
+          <DeferredHomeSection
+            v-if="deferredReady"
+            :loader="loadAiSkillSection"
+            skeleton-type="ai"
+          />
+          <HomeSectionSkeleton v-else type="ai" />
+        </template>
 
-      <template v-else-if="section.key === 'solutions'">
-        <DeferredHomeSection
-          v-if="deferredReady"
-          :loader="loadSolutionSection"
-          skeleton-type="solutions"
-        />
-        <HomeSectionSkeleton v-else type="solutions" />
-      </template>
+        <template v-else-if="section.key === 'solutions'">
+          <DeferredHomeSection
+            v-if="deferredReady"
+            :loader="loadSolutionSection"
+            skeleton-type="solutions"
+          />
+          <HomeSectionSkeleton v-else type="solutions" />
+        </template>
 
-      <template v-else-if="section.key === 'partners'">
-        <DeferredHomeSection
-          v-if="deferredReady"
-          :loader="loadPartnerSection"
-          skeleton-type="partner"
-        />
-        <HomeSectionSkeleton v-else type="partner" />
-      </template>
+        <template v-else-if="section.key === 'partners'">
+          <DeferredHomeSection
+            v-if="deferredReady"
+            :loader="loadPartnerSection"
+            skeleton-type="partner"
+          />
+          <HomeSectionSkeleton v-else type="partner" />
+        </template>
 
-      <template v-else-if="section.key === 'news'">
-        <!-- 没有公告时整段不挂：否则只剩「资讯动态」节头 + 查看更多，下面零卡片 -->
-        <DeferredHomeSection
-          v-if="deferredReady && notices.length > 0"
-          :loader="loadNewsSection"
-          skeleton-type="news"
-          :section-props="{ notices }"
-        />
-        <HomeSectionSkeleton v-else-if="notices.length > 0" type="news" />
-      </template>
+        <template v-else-if="section.key === 'news'">
+          <!-- 没有公告时整段不挂：否则只剩「资讯动态」节头 + 查看更多，下面零卡片 -->
+          <DeferredHomeSection
+            v-if="deferredReady && notices.length > 0"
+            :loader="loadNewsSection"
+            skeleton-type="news"
+            :section-props="{ notices }"
+          />
+          <HomeSectionSkeleton v-else-if="notices.length > 0" type="news" />
+        </template>
 
-      <template v-else-if="section.key === 'register'">
-        <DeferredHomeSection
-          v-if="deferredReady"
-          :loader="loadRegisterBar"
-          skeleton-type="register"
-        />
-        <HomeSectionSkeleton v-else type="register" />
+        <template v-else-if="section.key === 'register'">
+          <DeferredHomeSection
+            v-if="deferredReady"
+            :loader="loadRegisterBar"
+            skeleton-type="register"
+          />
+          <HomeSectionSkeleton v-else type="register" />
+        </template>
       </template>
     </template>
   </div>
@@ -129,6 +146,8 @@ const appStore = useAppStore();
 const loading = ref(true);
 const homeLoaded = ref(false);
 const homeLoadSucceeded = ref(false);
+// 首页主体接口失败（500 / 超时 / 网络错误）：由错误态取代骨架，并提供重试入口
+const homeLoadFailed = ref(false);
 const mountDeferredSections = ref(false);
 const homeHero = ref<Record<string, unknown> | null>(null);
 const notices = ref<any[]>([]);
@@ -227,7 +246,6 @@ const deferredReady = computed(
   () => homeContentReady.value && mountDeferredSections.value,
 );
 
-
 function deriveProductTypesFromGroups(groups: any[]) {
   const map = new Map<string, ProductTypeItem>();
 
@@ -264,7 +282,18 @@ function resolveHome() {
   }
 
   (window as any).__HOME_FETCH__ = undefined;
-  return prefetchPromise.then((raw: any) => {
+
+  // 预热 fetch 在 index.html 里裸发：没有超时、没有拦截器兜底。接口悬挂时它永不
+  // settle，loadHomePage 就一直等下去，首页停在永久骨架、连错误态都进不来。
+  // 这里加一道超时闸门，超时后走常规请求（自带 18s 超时与错误归一化）。
+  const guardedPrefetch = Promise.race([
+    prefetchPromise,
+    new Promise<null>((resolve) => {
+      setTimeout(() => resolve(null), 8000);
+    }),
+  ]);
+
+  return guardedPrefetch.then((raw: any) => {
     if (raw && raw.code === 0 && raw.data && typeof raw.data === "object") {
       return siteApi.homeFromRaw(raw);
     }
@@ -276,6 +305,7 @@ async function loadHomePage() {
   loading.value = true;
   homeLoaded.value = false;
   homeLoadSucceeded.value = false;
+  homeLoadFailed.value = false;
 
   const homeRes = await resolveHome().catch(() => undefined);
   if (homeRes?.data) {
@@ -301,6 +331,16 @@ async function loadHomePage() {
 
   homeLoaded.value = true;
   loading.value = false;
+  // 接口失败（或返回空 body）时标记错误态：模板据此停止渲染骨架并给出重试入口
+  homeLoadFailed.value = !homeLoadSucceeded.value;
+}
+
+async function reloadHomePage() {
+  await loadHomePage();
+
+  if (homeLoadSucceeded.value) {
+    mountDeferredSectionsSoon();
+  }
 }
 
 function mountDeferredSectionsSoon() {
@@ -318,9 +358,14 @@ function mountDeferredSectionsSoon() {
     return;
   }
 
-  const idleCallback = (host as unknown as {
-    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
-  }).requestIdleCallback;
+  const idleCallback = (
+    host as unknown as {
+      requestIdleCallback?: (
+        _cb: () => void,
+        _opts?: { timeout: number },
+      ) => void;
+    }
+  ).requestIdleCallback;
 
   if (typeof idleCallback === "function") {
     idleCallback(mount, { timeout: 300 });
@@ -340,3 +385,34 @@ onMounted(async () => {
   mountDeferredSectionsSoon();
 });
 </script>
+<style scoped>
+/* 首页主体接口失败态：整块替换区块编排，避免骨架与错误提示并存 */
+.home-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 96px 24px;
+  text-align: center;
+}
+
+.home-load-error__text {
+  margin: 0;
+  font-size: 15px;
+  color: var(--el-text-color-secondary);
+}
+
+.home-load-error__retry {
+  padding: 8px 20px;
+  font-size: 14px;
+  color: var(--el-color-white);
+  background: var(--el-color-primary);
+  border: none;
+  border-radius: var(--el-border-radius-base);
+  cursor: pointer;
+}
+
+.home-load-error__retry:hover {
+  opacity: 0.9;
+}
+</style>

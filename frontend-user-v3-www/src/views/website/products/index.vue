@@ -1305,6 +1305,16 @@
               >
             </div>
           </div>
+          <div class="quote-error" v-if="quoteError" role="alert">
+            <span class="quote-error__text">{{ quoteError }}</span>
+            <button
+              type="button"
+              class="quote-error__retry"
+              @click="retryQuote"
+            >
+              {{ $t("product.checkout.quoteRetry") }}
+            </button>
+          </div>
         </div>
         <!-- 结算栏：按钮常驻面板底部，不会盖住上方明细 -->
         <div class="cost-footer">
@@ -1855,6 +1865,8 @@ const {
   configForm,
   selectedCycle,
   quoteLoading,
+  quoteError,
+  retryQuote,
   productStockLoading,
   productStockError,
   selectedProductDisplayName,

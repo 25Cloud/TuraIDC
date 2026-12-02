@@ -57,6 +57,8 @@
         },
         "checkout": {
             "quoteExpired": "The quote has expired. Please try again later.",
+            "quoteFailed": "Failed to calculate the price. Please try again later.",
+            "quoteRetry": "Retry",
             "selectBillingCycle": "Please select a billing cycle",
             "pricingInProgress": "Calculating the price, please wait",
             "consoleRedirectFailed": "Failed to open the console. Please try again",
@@ -898,6 +900,8 @@
         "loading": "Loading…"
     },
     "home": {
+        "loadFailed": "Failed to load the home page. Please try again later.",
+        "reload": "Reload",
         "aiSkill": {
             "title": "Plug in your own AI assistant",
             "subtitle": "Manage servers without opening the panel: hand one install link to your agent and it can quote, order, renew, power-cycle and open tickets for you.",

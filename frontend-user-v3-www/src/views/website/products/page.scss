@@ -1287,6 +1287,33 @@
   margin-top: 4px;
 }
 
+/* 报价失败：与库存失败同一层级呈现，避免用户把「算不出来」误读成「价格就是这个」 */
+.quote-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: $color-danger-soft;
+  border-radius: 2px;
+}
+
+.quote-error__text {
+  font-size: 12px;
+  color: $color-danger;
+}
+
+.quote-error__retry {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: $color-danger;
+  background: transparent;
+  border: 1px solid currentcolor;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
 .purchase-requirements-alert {
   margin: 12px 0;
 }

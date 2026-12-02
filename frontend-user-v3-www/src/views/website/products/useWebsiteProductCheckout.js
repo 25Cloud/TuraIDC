@@ -40,6 +40,9 @@ export function useWebsiteProductCheckout({
   const quantity = ref(1);
   const quoteResult = ref(null);
   const quoteLoading = ref(false);
+  // 报价接口失败（500 / 超时 / 网络错误）时必须可见：以前这里静默清空报价，
+  // 费用面板退回基础价格、结算按钮置灰，用户看不出是失败、还是在算、还是售罄。
+  const quoteError = ref("");
   const quoteToken = ref("");
   const productStock = ref(null);
   const productStockLoading = ref(false);
@@ -377,6 +380,7 @@ export function useWebsiteProductCheckout({
     quoteAbortController?.abort();
     quoteAbortController = new AbortController();
     quoteLoading.value = true;
+    quoteError.value = "";
 
     try {
       const res = await requestQuote(nextCouponId);
@@ -388,6 +392,7 @@ export function useWebsiteProductCheckout({
       }
 
       applyQuoteResult(res.data || null, nextCouponId);
+      quoteError.value = "";
       return true;
     } catch (error) {
       if (error?.code === "ERR_CANCELED" || error?.name === "CanceledError") {
@@ -395,6 +400,7 @@ export function useWebsiteProductCheckout({
       }
 
       if (snapshot) {
+        // 回滚到上一份有效报价：此时仍有可用凭证，不算失败态
         quoteResult.value = snapshot.quoteResult;
         quoteToken.value = snapshot.quoteToken;
         selectedCouponId.value = snapshot.selectedCouponId;
@@ -412,20 +418,30 @@ export function useWebsiteProductCheckout({
         try {
           const fallbackRes = await requestQuote(0);
           applyQuoteResult(fallbackRes.data || null, 0);
+          quoteError.value = "";
           return false;
         } catch {
           resetQuoteState();
+          quoteError.value = t("product.checkout.quoteFailed");
           return false;
         }
       }
 
       resetQuoteState();
+      // 失败必须可见：否则费用面板只剩基础价、结算按钮无解释地置灰
+      quoteError.value = t("product.checkout.quoteFailed");
       return false;
     } finally {
       if (token === quoteTokenId) {
         quoteLoading.value = false;
       }
     }
+  }
+
+  // 错误态的「重试」入口：跳过 250ms 防抖，直接重发报价
+  function retryQuote() {
+    clearTimeout(quoteTimer);
+    void executeQuote(selectedCouponId.value, { fallbackInvalidCoupon: true });
   }
 
   function handleCouponChange(value) {
@@ -756,6 +772,8 @@ export function useWebsiteProductCheckout({
     selectedCycle,
     quantity,
     quoteLoading,
+    quoteError,
+    retryQuote,
     productStockLoading,
     productStockError,
     selectedProductDisplayName,

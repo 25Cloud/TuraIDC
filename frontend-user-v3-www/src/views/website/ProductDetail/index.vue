@@ -865,6 +865,17 @@
 
                 <div class="aside-divider"></div>
 
+                <div class="quote-error" v-if="quoteError" role="alert">
+                  <span class="quote-error__text">{{ quoteError }}</span>
+                  <button
+                    type="button"
+                    class="quote-error__retry"
+                    @click="retryQuote"
+                  >
+                    {{ $t("product.checkout.quoteRetry") }}
+                  </button>
+                </div>
+
                 <div
                   class="cost-total"
                   :class="{ 'cost-total--loading': quoteLoading }"
@@ -1436,6 +1447,8 @@ const configurator = useWebsiteProductConfigurator(productDetailRef);
 const configForm = configurator.configForm;
 const quoteResult = ref(null);
 const quoteLoading = ref(false);
+// 报价失败必须可见：仅清空报价会让费用面板退回基础价、结算按钮无解释地置灰
+const quoteError = ref("");
 const quoteToken = ref("");
 const productStock = ref(null);
 const productStockLoading = ref(false);
@@ -1763,17 +1776,20 @@ async function executeQuote(
     : null;
 
   quoteLoading.value = true;
+  quoteError.value = "";
 
   try {
     const res = await requestQuote(nextCouponId);
     // 已被更新的报价请求取代：不写状态，新请求会接管
     if (token !== quoteExecuteToken) return true;
     applyQuoteResult(res.data || null, nextCouponId);
+    quoteError.value = "";
     return true;
   } catch (error) {
     if (token !== quoteExecuteToken) return false;
 
     if (snapshot) {
+      // 回滚到上一份有效报价：此时仍有可用凭证，不算失败态
       quoteResult.value = snapshot.quoteResult;
       quoteToken.value = snapshot.quoteToken;
       selectedCouponId.value = snapshot.selectedCouponId;
@@ -1791,22 +1807,31 @@ async function executeQuote(
         const fallbackRes = await requestQuote(0);
         if (token !== quoteExecuteToken) return false;
         applyQuoteResult(fallbackRes.data || null, 0);
+        quoteError.value = "";
         return false;
       } catch {
         quoteResult.value = null;
         quoteToken.value = "";
+        quoteError.value = t("product.checkout.quoteFailed");
         return false;
       }
     }
 
     quoteResult.value = null;
     quoteToken.value = "";
+    quoteError.value = t("product.checkout.quoteFailed");
     return false;
   } finally {
     if (token === quoteExecuteToken) {
       quoteLoading.value = false;
     }
   }
+}
+
+// 错误态的「重试」入口：跳过 250ms 防抖，直接重发报价
+function retryQuote() {
+  clearTimeout(quoteTimer);
+  void executeQuote(selectedCouponId.value, { fallbackInvalidCoupon: true });
 }
 
 function handleCouponChange(value) {
@@ -3103,6 +3128,34 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: $text-color-placeholder;
   margin-top: 4px;
+}
+
+/* 报价失败：与库存失败同一层级呈现，避免用户把「算不出来」误读成「价格就是这个」 */
+.quote-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: $color-danger-soft;
+  border-radius: 2px;
+}
+
+.quote-error__text {
+  font-size: 12px;
+  color: $color-danger;
+}
+
+.quote-error__retry {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: $color-danger;
+  background: transparent;
+  border: 1px solid currentcolor;
+  border-radius: 2px;
+  cursor: pointer;
 }
 
 .aside-divider {

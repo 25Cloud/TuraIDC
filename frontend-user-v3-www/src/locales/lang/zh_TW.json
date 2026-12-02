@@ -57,6 +57,8 @@
         },
         "checkout": {
             "quoteExpired": "報價憑證已失效，請稍後重試",
+            "quoteFailed": "費用計算失敗，請稍後重試",
+            "quoteRetry": "重試",
             "selectBillingCycle": "請選擇計費週期",
             "pricingInProgress": "價格計算中，請稍候",
             "consoleRedirectFailed": "跳轉控制台失敗，請重試",
@@ -898,6 +900,8 @@
         "loading": "載入中…"
     },
     "home": {
+        "loadFailed": "首頁內容載入失敗，請稍後重試",
+        "reload": "重新載入",
         "aiSkill": {
             "title": "把你自己的 AI 助理接進來",
             "subtitle": "不用打開面板也能管伺服器：把一條安裝連結交給你的 agent，它就能替你查價、下單、續費、開關機、提工單。",
