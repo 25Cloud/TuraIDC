@@ -145,6 +145,8 @@
         />
 
         <!-- 卡片式：商品卡片网格。卡片只做辨认与比价，点击进入独立的 /products/:id 配置页 -->
+        <!-- 目录态页面无可见标题，用 sr-only h1 补页面主标题层级（axe page-has-heading-one） -->
+        <h1 class="sr-only">{{ $t("product.list.catalogTitle") }}</h1>
         <ProductCardGrid
           v-if="showCardGrid && !catalogLoading"
           class="product-card-grid-wrap"

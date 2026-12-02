@@ -28,6 +28,7 @@
               <el-input
                 v-model="keyword"
                 :placeholder="config.searchPlaceholder"
+                :aria-label="config.searchPlaceholder"
                 class="hero-search__input"
                 @keyup.enter="submitSearch"
                 @clear="submitSearch"
