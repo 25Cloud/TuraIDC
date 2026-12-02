@@ -387,15 +387,17 @@
             class="header-lang"
             trigger="click"
             popper-class="header-lang__popper"
-            @command="changeLocale"
+            @command="handleLocaleCommand"
           >
             <button
               type="button"
               class="header-lang__trigger"
+              :aria-busy="localeSwitching ? 'true' : undefined"
               :aria-label="`${$t('layout.a11y.languageSwitch')}：${activeLanguageLabel}`"
             >
               <svg
                 class="header-lang__globe"
+                :class="{ 'header-lang__globe--switching': localeSwitching }"
                 viewBox="0 0 16 16"
                 width="15"
                 height="15"
@@ -678,8 +680,9 @@
                 <select
                   class="mobile-lang-select"
                   :value="locale"
+                  :disabled="localeSwitching"
                   aria-label="Language"
-                  @change="changeLocale(String($event.target.value))"
+                  @change="handleLocaleCommand(String($event.target.value))"
                 >
                   <option
                     v-for="item in languageList"
@@ -1185,7 +1188,8 @@
               type="button"
               class="footer-lang__item"
               :class="{ 'is-active': locale === item.value }"
-              @click="changeLocale(String(item.value))"
+              :aria-busy="localeSwitching ? 'true' : undefined"
+              @click="handleLocaleCommand(String(item.value))"
             >
               {{ item.content }}
             </button>
@@ -1262,6 +1266,8 @@ import { seoLandingFooterLinks } from "@/data/seoLandingMeta";
 // 于是 setup 阶段抛 ReferenceError: t is not defined，整个布局挂掉、官网整页白屏。
 import { languageList, t } from "@/locales";
 import { useLocale } from "@/locales/useLocale";
+// 函数式 API 不走 unplugin 组件解析，必须显式 import（样式由 bootstrap 全局引入）
+import { ElMessage } from "element-plus/es/components/message/index.mjs";
 import { applyRouteMetaFor } from "@/app/router/guards";
 import { buildConsoleUrl, isConsolePath } from "@/utils/consoleUrl";
 import { useNavProductMenu } from "./useNavProductMenu";
@@ -1599,7 +1605,14 @@ function formatDate(value) {
 }
 
 // 产品选购页隐藏页脚，避免干扰购买流程
-const { changeLocale, locale } = useLocale();
+const { changeLocale, localeSwitching, locale } = useLocale();
+// 语言切换：目标语言包按需加载，加载失败回退当前语言并提示（成功时调用方无需感知）
+async function handleLocaleCommand(value) {
+  const applied = await changeLocale(String(value ?? ""));
+  if (!applied && !localeSwitching.value) {
+    ElMessage.warning(t("common.localeLoadFailed"));
+  }
+}
 // 语言切换不产生路由跳转（afterEach 只在路由切换时同步 meta），这里补一次
 // 重写：路由 meta 的 title/description 是读取时调用的函数字段，重写时取到
 // 当前语言文案；切回原语言自然还原。
@@ -3128,6 +3141,18 @@ onBeforeUnmount(() => {
 
 .header-lang__globe {
   opacity: 0.75;
+}
+
+// 语言包按需加载期间地球图标微转一圈：加载通常 <100ms，动画作为可感知的等待提示，
+// 不改变按钮本身的外观与尺寸（避免切换前视觉跳动）。
+.header-lang__globe--switching {
+  animation: header-lang-globe-spin 0.8s linear infinite;
+}
+
+@keyframes header-lang-globe-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 1180px) {

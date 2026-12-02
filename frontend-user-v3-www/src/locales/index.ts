@@ -1,7 +1,4 @@
-import elementEn from "element-plus/es/locale/lang/en";
 import elementZhCn from "element-plus/es/locale/lang/zh-cn";
-import elementZhTw from "element-plus/es/locale/lang/zh-tw";
-import elementZhHk from "element-plus/es/locale/lang/zh-hk";
 import { computed } from "vue";
 import type { I18nOptions } from "vue-i18n";
 import { createI18n } from "vue-i18n";
@@ -22,56 +19,105 @@ export const localeConfigKey = localeStorageKey("www");
 export const supportedLocales = SUPPORTED_LOCALES;
 export type { SupportedLocale };
 
-const elementLocaleMap = {
-  zh_CN: elementZhCn,
-  zh_TW: elementZhTw,
-  zh_HK: elementZhHk,
-  en_US: elementEn,
-};
-
-// 语言包用静态导入而不是 import.meta.glob：glob 是 Vite 专有 API，node 单测里
-// 直接 import 语言包（例如 seoLandingPages 的数据文件）会报 glob is not a function。
-// 四种语言本来就 eager 全量加载，静态导入与 glob(eager:true) 产物等价，且多运行时可用。
-import enUS from "./lang/en_US.json" with { type: "json" };
+// 默认语言（fallback）静态加载：createI18n 同步创建时必须有一份完整语言包，
+// 否则模块顶层的 t() 调用（router / siteBranding / request 等 24 处）拿不到文案；
+// 任何语言切换瞬间 fallback 也始终可用，不会出现未译键。
+// 其余三种语言改为动态 import（见 localeLoaders）：首屏只加载初始语言，
+// 其余语言切换时按需注入 —— locales chunk 从四语言全量约 260KB 降到约 75KB。
 import zhCN from "./lang/zh_CN.json" with { type: "json" };
-import zhHK from "./lang/zh_HK.json" with { type: "json" };
-import zhTW from "./lang/zh_TW.json" with { type: "json" };
 
-const langModules: Record<string, { default: Record<string, unknown> }> = {
-  // 语言选择器的显式展示顺序：简体中文、English、繁體中文（台灣）、繁體中文（香港）。
-  // langList / langCode 都按这里的插入顺序生成；此前按 import 顺序排列，
-  // English 恒排第一，与「简中优先」的产品口径不符。
-  "./lang/zh_CN.json": { default: zhCN },
-  "./lang/en_US.json": { default: enUS },
-  "./lang/zh_TW.json": { default: zhTW },
-  "./lang/zh_HK.json": { default: zhHK },
-};
+const FALLBACK_LOCALE: SupportedLocale = "zh_CN";
 
-const langCode: SupportedLocale[] = [];
-const messages: I18nOptions["messages"] = {};
+// 语言切换器显式展示顺序：简体中文、English、繁體中文（台灣）、繁體中文（香港）。
+// content 必须与各语言 JSON 的 lang 字段保持一致（由 tests/locales.test.mjs 守护），
+// 这里不能读 JSON：动态语言包在切换前尚未加载，语言名列表必须立即可渲染。
 interface LanguageOption {
   content: string;
   value: SupportedLocale;
 }
 
-const langList: LanguageOption[] = [];
+const langList: LanguageOption[] = [
+  { content: "简体中文", value: "zh_CN" },
+  { content: "English", value: "en_US" },
+  { content: "繁體中文（台灣）", value: "zh_TW" },
+  { content: "繁體中文（香港）", value: "zh_HK" },
+];
 
-Object.entries(langModules).forEach(([file, module]) => {
-  const code = file.match(/\.\/lang\/([^.]+)\.json$/)?.[1] as
-    SupportedLocale | undefined;
-  if (!code || !supportedLocales.includes(code)) return;
-  langCode.push(code);
-  messages[code] = {
-    ...module.default,
-    componentsLocale: elementLocaleMap[code],
-  };
-  langList.push({ content: String(module.default.lang ?? code), value: code });
-});
+const langCode: SupportedLocale[] = langList.map((item) => item.value);
 
 export { langCode };
 
+// 语言包加载器：zh_CN 走静态 import（fallback 兜底），其余按需拆 chunk。
+// 动态 import 的 with type 属性既满足浏览器/Node 的 JSON 模块要求，
+// 也让 Vite 把每种语言拆成独立 chunk。
+const localeLoaders: Record<
+  SupportedLocale,
+  () => Promise<{ default: Record<string, unknown> }>
+> = {
+  zh_CN: () => Promise.resolve({ default: zhCN }),
+  en_US: () => import("./lang/en_US.json", { with: { type: "json" } }),
+  zh_TW: () => import("./lang/zh_TW.json", { with: { type: "json" } }),
+  zh_HK: () => import("./lang/zh_HK.json", { with: { type: "json" } }),
+};
+
+// Element Plus 组件文案跟随语言包按需加载（每种仅几 KB，不值得提前）。
+const elementLocaleLoaders: Record<
+  SupportedLocale,
+  () => Promise<{ default?: unknown }>
+> = {
+  zh_CN: () => Promise.resolve({ default: elementZhCn }),
+  en_US: () => import("element-plus/es/locale/lang/en"),
+  zh_TW: () => import("element-plus/es/locale/lang/zh-tw"),
+  zh_HK: () => import("element-plus/es/locale/lang/zh-hk"),
+};
+
+const loadedLocales = new Set<SupportedLocale>([FALLBACK_LOCALE]);
+const localeLoadingTasks = new Map<SupportedLocale, Promise<void>>();
+
+async function injectLocale(locale: SupportedLocale): Promise<void> {
+  const [messagesModule, elementLocaleModule] = await Promise.all([
+    localeLoaders[locale](),
+    elementLocaleLoaders[locale](),
+  ]);
+  const componentsLocale =
+    (elementLocaleModule as { default?: unknown }).default ??
+    elementLocaleModule;
+
+  i18n.global.setLocaleMessage(locale, {
+    ...(messagesModule.default as Record<string, unknown>),
+    componentsLocale,
+  } as I18nOptions["messages"][string]);
+  loadedLocales.add(locale);
+}
+
+// 确保某语言的消息包已注入 i18n：已加载直接返回，并发调用共享同一加载任务。
+// 失败返回 false 且不抛出（清掉缓存后可重试），调用方据此回退当前语言并提示。
+export async function ensureLocaleMessages(
+  locale: SupportedLocale,
+): Promise<boolean> {
+  if (loadedLocales.has(locale)) return true;
+
+  const existing = localeLoadingTasks.get(locale);
+  if (existing) {
+    await existing;
+    return true;
+  }
+
+  const task = injectLocale(locale).catch((error) => {
+    localeLoadingTasks.delete(locale);
+    throw error;
+  });
+  localeLoadingTasks.set(locale, task);
+
+  try {
+    await task;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // 首屏语言：显式选择 > 浏览器偏好 > 默认简体中文。
-// 此前完全不看浏览器偏好，海外访客首屏一律是中文。
 // shared/locale 内部已处理 SSR（无 window 时回落默认）与隐私模式的存储异常，
 // 归一化规则与后端 SetLocale 中间件一致。
 function getInitialLocale(): SupportedLocale {
@@ -79,16 +125,33 @@ function getInitialLocale(): SupportedLocale {
 }
 
 // 与另两端对齐：首帧就把 <html lang> 设成实际语言。
-// 原先只有 useLocale() 被调用时才设置，挂在布局里的组件晚于首帧执行。
 applyDocumentLang(getInitialLocale());
+
+const initialLocale = getInitialLocale();
+
+// 显式注解为 I18nOptions["messages"]：内联对象字面量会让 createI18n 的泛型把
+// Locale/Schema 推断成 zh_CN 单语言的窄类型，导致 setLocaleMessage / locale 赋值报错。
+const initialMessages: I18nOptions["messages"] = {
+  [FALLBACK_LOCALE]: {
+    ...zhCN,
+    componentsLocale: elementZhCn,
+  },
+};
 
 export const i18n = createI18n({
   legacy: false,
-  locale: getInitialLocale(),
-  fallbackLocale: "zh_CN",
-  messages,
+  locale: initialLocale,
+  fallbackLocale: FALLBACK_LOCALE,
+  messages: initialMessages,
   globalInjection: true,
 });
+
+// 初始语言不是 zh_CN 时，在应用挂载前把对应语言包注入完成（bootstrap 会 await）。
+// 失败时 bootstrap 把 locale 回退到 zh_CN，保证 <html lang> 与实际文案一致。
+export const initialLocaleReady: Promise<boolean> =
+  initialLocale === FALLBACK_LOCALE
+    ? Promise.resolve(true)
+    : ensureLocaleMessages(initialLocale);
 
 export const languageList = computed(() => langList);
 // tm/rt 用于读取语言包里的数组（如行业方案的适用场景列表）：

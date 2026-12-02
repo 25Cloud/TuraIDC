@@ -248,6 +248,14 @@ export default defineConfig(({ mode, command }) => {
         'element-plus': path.resolve(__dirname, 'node_modules/element-plus'),
       },
     },
+    // Vue 编译期特性开关：全站 SFC 均为 <script setup> 组合式写法，shared/ 无
+    // data()/methods 等 Options API 用法（Element Plus 组件内部走 setup + props，
+    // 不依赖运行时 applyOptions），关掉后 vendor-vue 里整段 Options API 支持代码被摇除。
+    // __VUE_PROD_DEVTOOLS__ 生产默认 false，显式声明防止依赖兜底。
+    define: {
+      __VUE_OPTIONS_API__: 'false',
+      __VUE_PROD_DEVTOOLS__: 'false',
+    },
     server: {
       headers: {
         'X-Content-Type-Options': 'nosniff',

@@ -863,6 +863,7 @@
         }
     },
     "common": {
+        "localeLoadFailed": "語言包載入失敗，請稍後再試",
         "request": {
             "apiBaseUrlRequired": "VITE_API_BASE_URL 必須配置",
             "failed": "請求失敗",

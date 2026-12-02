@@ -12,7 +12,7 @@ import {
   initClientRuntimeConnectionHints,
   primeClientConnectionHints,
 } from "@/app/runtime/network";
-import { i18n } from "@/locales";
+import { i18n, initialLocaleReady } from "@/locales";
 import { useAppStore } from "@/stores/app";
 import "@/assets/styles/global.scss";
 
@@ -39,7 +39,15 @@ async function preloadSiteConfig(appStore: ReturnType<typeof useAppStore>) {
   return Boolean(result);
 }
 
-export function bootstrapClientApp() {
+// 语言包按需加载：首屏只加载初始语言，非 zh_CN 访客在这里等一次动态 chunk 注入，
+// 期间 #app-splash 骨架照常显示（本来就在等 JS 下载执行），挂载即可见正确语言。
+// 注入失败则回退 zh_CN，保证 <html lang> 与首屏文案一致。
+export async function bootstrapClientApp() {
+  const localeReady = await initialLocaleReady;
+  if (!localeReady) {
+    i18n.global.locale.value = "zh_CN";
+  }
+
   const app = createApp(App);
   const pinia = createPinia();
   const router = createClientRouter();

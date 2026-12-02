@@ -18,7 +18,9 @@ import { normalizeExternalLink } from "@/utils/externalLink";
 // 站点配置接口是品牌唯一真源：不再读构建期 VITE_APP_TITLE 当兜底，否则服务器
 // 本地 env 写死什么品牌，首访就会先闪什么品牌再被接口回包改掉。
 // 未解析出品牌时用中性描述、空 logo / 空 favicon（中性占位），避免任何品牌闪烁。
-const DEFAULT_SITE_NAME = t("common.site.slogan");
+// 中性占位标题惰性求值：语言包按需加载后，模块顶层执行时非 zh_CN 首访的
+// 初始语言尚未注入（bootstrap 里异步注入），顶层 t() 会把中文写死进英文页面。
+const DEFAULT_SITE_NAME = () => t("common.site.slogan");
 const DEFAULT_FAVICON = "";
 const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || "");
 
@@ -216,10 +218,18 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
     pick(initialSiteConfig, ["icp_record_url", "icpRecordUrl"], ""),
   );
   const publicSecurityRecord = ref(
-    pick(initialSiteConfig, ["public_security_record", "publicSecurityRecord"], ""),
+    pick(
+      initialSiteConfig,
+      ["public_security_record", "publicSecurityRecord"],
+      "",
+    ),
   );
   const publicSecurityRecordUrl = ref(
-    pick(initialSiteConfig, ["public_security_record_url", "publicSecurityRecordUrl"], ""),
+    pick(
+      initialSiteConfig,
+      ["public_security_record_url", "publicSecurityRecordUrl"],
+      "",
+    ),
   );
   const icpFilingLink = computed(() =>
     resolveFilingLink(icpRecordUrl.value, ICP_FILING_URL),
@@ -276,9 +286,7 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
   const aboutMilestones = ref(
     pick(initialSiteConfig, ["about_milestones", "aboutMilestones"], ""),
   );
-  const aboutSla = ref(
-    pick(initialSiteConfig, ["about_sla", "aboutSla"], ""),
-  );
+  const aboutSla = ref(pick(initialSiteConfig, ["about_sla", "aboutSla"], ""));
   // 首页区块编排（JSON 字符串）；留空由首页按内置默认顺序渲染
   const homeSections = ref(
     pick(initialSiteConfig, ["home_sections", "homeSections"], ""),
@@ -329,7 +337,8 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
   }
 
   function applyPageTitle(pageTitle = "") {
-    const baseTitle = browserTitle.value || siteName.value || DEFAULT_SITE_NAME;
+    const baseTitle =
+      browserTitle.value || siteName.value || DEFAULT_SITE_NAME();
     applyDocumentTitle(
       pageTitle,
       baseTitle,
@@ -340,16 +349,16 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
 
   function hydrateSiteConfig(data = {}) {
     const previousBaseTitle =
-      browserTitle.value || siteName.value || DEFAULT_SITE_NAME;
+      browserTitle.value || siteName.value || DEFAULT_SITE_NAME();
     siteName.value = pick(
       data,
       ["site_name"],
-      siteName.value || DEFAULT_SITE_NAME,
+      siteName.value || DEFAULT_SITE_NAME(),
     );
     browserTitle.value = pick(
       data,
       ["browser_title"],
-      siteName.value || DEFAULT_SITE_NAME,
+      siteName.value || DEFAULT_SITE_NAME(),
     );
     siteLogo.value = resolveApiAssetUrl(
       pick(data, ["site_logo"], siteLogo.value || ""),
@@ -495,9 +504,9 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
       productPageMaxWidth.value,
     );
     syncDocumentTitle(
-      browserTitle.value || siteName.value || DEFAULT_SITE_NAME,
+      browserTitle.value || siteName.value || DEFAULT_SITE_NAME(),
       previousBaseTitle,
-      DEFAULT_SITE_NAME,
+      DEFAULT_SITE_NAME(),
     );
     if (siteFavicon.value) {
       updateFavicon(siteFavicon.value, "");
@@ -533,8 +542,8 @@ export const useSiteBrandingStore = defineStore("site-branding", () => {
       .catch(() => {
         // 接口失败时保持中性：不塞默认 logo / favicon；站点名用中性描述，
         // 至少标题与页头不是空白，但绝不闪出与站点无关的品牌。
-        siteName.value = siteName.value || DEFAULT_SITE_NAME;
-        browserTitle.value = browserTitle.value || DEFAULT_SITE_NAME;
+        siteName.value = siteName.value || DEFAULT_SITE_NAME();
+        browserTitle.value = browserTitle.value || DEFAULT_SITE_NAME();
         brandingResolved.value = true;
       })
       .finally(() => {

@@ -863,6 +863,7 @@
         }
     },
     "common": {
+        "localeLoadFailed": "语言包加载失败，请稍后重试",
         "request": {
             "apiBaseUrlRequired": "VITE_API_BASE_URL 必须配置",
             "failed": "请求失败",
