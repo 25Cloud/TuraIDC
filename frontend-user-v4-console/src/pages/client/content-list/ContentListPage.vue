@@ -348,7 +348,7 @@ async function handleMarkAllRead() {
   }
 }
 
-@media (width <= 48rem) {
+@media (width < 48rem) {
   .content-sidebar {
     grid-template-columns: 1fr;
   }

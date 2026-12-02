@@ -66,7 +66,7 @@ function openProducts() {
   justify-content: center;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .client-order-create {
     align-items: stretch;
     min-height: auto;

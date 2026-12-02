@@ -291,13 +291,13 @@ const logColumns: PrimaryTableCol[] = [
   }
 }
 
-@media (width <= 48rem) {
+@media (width < 48rem) {
   .referral-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .referral-stats,
   .referral-link-row {
     grid-template-columns: 1fr;

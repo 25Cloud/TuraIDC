@@ -1412,7 +1412,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   }
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .client-services {
     padding: var(--td-comp-paddingTB-l) var(--td-comp-paddingLR-l);
   }

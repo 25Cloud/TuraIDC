@@ -18,7 +18,7 @@
 @screen-lg-max: calc(@screen-xl-min - 1px);
 
 // rem 版本断点（业务页 @media 统一引用，根字号 16px）
-// @screen-sm-rem: 手机 → 平板（≤ 48rem 为手机）
+// @screen-sm-rem: 手机 → 平板（< 48rem 为手机，与 useDeviceLayout 的 mobile = width < 768 对齐）
 // @screen-md-rem: 平板 → PC（≤ 64rem 为平板）
 // @screen-lg-rem: PC → 宽屏（≥ 75rem 为宽屏）
 @screen-sm-rem: 48rem;

@@ -277,7 +277,7 @@ onMounted(async () => {
   justify-content: center;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .checkout-resume-page {
     align-items: stretch;
     min-height: auto;

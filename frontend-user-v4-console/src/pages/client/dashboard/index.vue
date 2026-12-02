@@ -255,13 +255,17 @@
           <t-card class="dashboard-card" :bordered="false">
             <template #title>{{ supportGroupTitle }}</template>
             <div class="support-box">
+              <!-- 站点配置未下发二维码或图片加载失败时，都不渲染 <img>，用「二维码待更新」占位，避免裂图 -->
               <img
-                v-if="supportQr"
+                v-if="supportQr && !supportQrBroken"
                 :src="supportQr"
                 :alt="t('client.dashboard.supportQrAlt')"
                 class="support-box__qr"
+                @error="supportQrBroken = true"
               />
-              <div v-else class="support-box__qr support-box__qr--empty">{{ siteBranding.brandInitials }}</div>
+              <div v-else class="support-box__qr support-box__qr--empty">
+                <span>{{ t('client.dashboard.supportQrPending') }}</span>
+              </div>
               <div class="support-box__content">
                 <strong>{{ supportGroupText }}</strong>
                 <span>{{ t('client.dashboard.supportGroupNo', { no: supportPhoneText }) }}</span>
@@ -301,7 +305,7 @@ import {
 } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import type { Component } from 'vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import clientApi from '@/api/client';
@@ -458,6 +462,11 @@ const agentGroupName = computed(() =>
   String(userInfo.value.agent_group?.name || userInfo.value.agent_group_name || ''),
 );
 const supportQr = computed(() => siteBranding.supportGroupQr || '');
+// 二维码图片加载失败（如配置里的 URL 已 404）：切换占位「二维码待更新」，不再渲染裂图。
+const supportQrBroken = ref(false);
+watch(supportQr, () => {
+  supportQrBroken.value = false;
+});
 const supportGroupLink = computed(() => siteBranding.supportGroupLink || '');
 const supportPhoneText = computed(() => siteBranding.serviceQqGroup || '-');
 const supportGroupTitle = computed(() => siteBranding.supportGroupTitle || t('client.dashboard.supportGroupTitle'));
@@ -1325,8 +1334,15 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0.5rem;
   color: var(--td-text-color-secondary);
   background: var(--td-bg-color-component);
+  text-align: center;
+
+  span {
+    font: var(--td-font-body-small);
+    line-height: 1.5;
+  }
 }
 
 .support-box__content {

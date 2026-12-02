@@ -347,7 +347,7 @@ onMounted(async () => {
   font: var(--td-font-body-medium);
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .verification-status-card__main,
   .verification-meta-grid,
   .verification-guide-grid {

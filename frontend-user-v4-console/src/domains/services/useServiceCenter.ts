@@ -45,7 +45,7 @@ const SERVICE_VIEW_MODE_STORAGE_KEY = 'client-services-view-mode';
 // 已暂停（流量超额 / 线路清退 / 服务到期等）也要露出，客户才能续费或手动解除暂停。
 const DEFAULT_SERVICE_STATUS_SCOPE = 'active_pending_suspended';
 const DEFAULT_SERVICE_STATUS = DEFAULT_SERVICE_STATUS_SCOPE;
-const MOBILE_VIEW_MODE_QUERY = '(max-width: 48rem)';
+const MOBILE_VIEW_MODE_QUERY = '(width < 48rem)';
 const DEFAULT_SERVICE_STATUS_OPTION = {
   label: t('client.services.defaultCategory'),
   value: DEFAULT_SERVICE_STATUS_SCOPE,

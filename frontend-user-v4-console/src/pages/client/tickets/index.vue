@@ -415,7 +415,7 @@ onMounted(() => {
   width: 100%;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .client-tickets {
     padding: var(--td-comp-paddingTB-l) var(--td-comp-paddingLR-l);
   }

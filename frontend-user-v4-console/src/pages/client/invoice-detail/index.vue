@@ -1719,7 +1719,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .pay-toolbar {
     align-items: flex-start;
     flex-direction: column;

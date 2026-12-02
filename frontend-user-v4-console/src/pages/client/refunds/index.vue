@@ -641,7 +641,7 @@ const applicationColumns: PrimaryTableCol[] = [
   overflow-wrap: anywhere;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .refund-action {
     align-items: flex-start;
   }

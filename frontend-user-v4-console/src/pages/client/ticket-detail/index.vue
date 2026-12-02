@@ -516,7 +516,7 @@ onMounted(() => {
   width: 100%;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .ticket-detail-page {
     min-height: calc(100vh - var(--td-comp-size-xxxl));
   }

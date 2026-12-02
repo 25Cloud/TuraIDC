@@ -274,7 +274,7 @@ const {
   }
 }
 
-@media (width <= 48rem) {
+@media (width < 48rem) {
   .content-detail-page {
     padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-s);
   }

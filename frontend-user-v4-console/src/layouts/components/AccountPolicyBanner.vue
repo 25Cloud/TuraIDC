@@ -87,7 +87,7 @@ function goBind() {
   align-items: center;
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .account-policy-banner {
     margin: var(--td-comp-margin-s) var(--td-comp-margin-s) 0;
   }

@@ -365,7 +365,7 @@ const pageTitle = computed(() =>
 
 // 复制账户ID：原生button，尺寸完全由本样式控制。
 // 六个尺寸属性全部锁成 32px（= 左侧输入框 .t-input 的高度），结构上就是正方形；
-// 必须写全 min-/max-，因为 style/reset.less 在移动端(width<=768px)会给所有
+// 必须写全 min-/max-，因为 style/reset.less 在移动端(width<768px)会给所有
 // button 强制 min-height/min-width:40px 的触控区，这里要压住它。
 .profile-copy-btn {
   flex: 0 0 auto;

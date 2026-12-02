@@ -589,7 +589,7 @@ function mergeCouponProductHierarchy(data: CouponHierarchyItem[]): MergedCouponH
   }
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .coupon-page {
     padding: var(--td-comp-paddingTB-l) var(--td-comp-paddingLR-l);
   }

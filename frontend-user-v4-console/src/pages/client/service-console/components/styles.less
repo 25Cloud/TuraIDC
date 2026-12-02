@@ -1196,6 +1196,11 @@
       margin: 0;
       color: var(--td-text-color-secondary);
     }
+
+    /* 能力缺失的禁用态说明，与全站 warning 提示一致 */
+    .vnc-toolbar__hint--unavailable {
+      color: var(--td-warning-color);
+    }
   }
 
   .vnc-frame-shell,
@@ -1209,7 +1214,7 @@
   }
 
   /* 窄屏下外壳只负责包边，高度完全交给 iframe，避免 min-height 撑出空白 */
-  @media (max-width: @screen-sm-rem) {
+  @media (width < @screen-sm-rem) {
     .vnc-frame-shell {
       min-height: 0;
       border: 0;
@@ -1226,7 +1231,7 @@
   }
 
   /* 手机上按视口比例给足高度，VNC 画面才不会被压成一条 */
-  @media (max-width: @screen-sm-rem) {
+  @media (width < @screen-sm-rem) {
     .vnc-frame {
       height: 70vh;
       min-height: 22rem;
@@ -1277,7 +1282,7 @@
     animation: area-spin 0.9s linear infinite;
   }
 
-  @media (max-width: @screen-sm-rem) {
+  @media (width < @screen-sm-rem) {
     .vnc-empty,
     .area-frame-shell,
     .area-frame,
@@ -1534,7 +1539,7 @@
     }
   }
 
-  @media (max-width: @screen-sm-rem) {
+  @media (width < @screen-sm-rem) {
     .console-title-line {
       h1 {
         font-size: 1rem;
@@ -1647,6 +1652,27 @@
     .security-rules-cards {
       display: grid;
       gap: 0.75rem;
+    }
+
+    /* 数据面板卡片头：窄屏标题与时间段按钮组分两行，标题禁止被挤压竖排 */
+    .console-panel-section .t-card__header {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+    }
+
+    .console-panel-section .t-card__title {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .console-panel-section .t-card__actions {
+      width: 100%;
+      justify-content: flex-start;
+    }
+
+    .console-panel-section .t-card__actions .t-space {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
     }
   }
 }

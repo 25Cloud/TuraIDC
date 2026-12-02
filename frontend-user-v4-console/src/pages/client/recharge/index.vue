@@ -271,7 +271,7 @@ const QrcodeVue = defineAsyncComponent(() => import('qrcode.vue'));
 
 import { useMediaQuery } from '@/composables/useMediaQuery';
 
-const isMobileScreen = useMediaQuery('(max-width: 48rem)');
+const isMobileScreen = useMediaQuery('(width < 48rem)');
 const mobileCustomMode = ref(false);
 const mobileAgreementChecked = ref(true);
 
@@ -920,7 +920,7 @@ onMounted(() => {
   }
 }
 
-@media (max-width: @screen-sm-rem) {
+@media (width < @screen-sm-rem) {
   .recharge-panel {
     grid-template-columns: 1fr;
   }
