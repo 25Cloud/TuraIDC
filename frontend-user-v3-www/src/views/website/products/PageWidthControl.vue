@@ -214,7 +214,8 @@ onBeforeUnmount(() => {
   width: 292px;
   padding: 14px;
   border: 1px solid $divider-color;
-  border-radius: 10px;
+  /* 卡片级浮层统一 $base-border-radius（design.md 两档圆角体系） */
+  border-radius: $base-border-radius;
   background: #fff;
   box-shadow: $shadow-md;
 }

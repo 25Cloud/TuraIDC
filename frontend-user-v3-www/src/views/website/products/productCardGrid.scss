@@ -41,28 +41,21 @@
   max-width: 380px;
   background: $bg-color-card;
   border: 1px solid $divider-color;
-  border-radius: 10px;
+  /* 卡片圆角只允许 $base-border-radius 一档（design.md：禁止同一页面混用多套圆角） */
+  border-radius: $base-border-radius;
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-  /* 轻微上浮 + 描边加深：和站内卡片的轻量观感一致，不做大幅位移 */
-  transition:
-    transform 0.18s ease,
-    box-shadow 0.18s ease,
-    border-color 0.18s ease;
 
+  /*
+   * hover 位移与阴影由 global.scss 的官网卡片 hover 白名单统一供给
+   * （.home-page / .shop-wrap 两处同值 -4px + 重阴影）。
+   * 本文件此前自带的 -3px 上浮与 scoped 属性选择器同权重且后加载，
+   * 会压过白名单导致两页两种手感——因此这里只保留描边变色，不再自设
+   * transform / box-shadow / transition，避免双属主漂移。
+   */
   @media (hover: hover) {
     &:hover {
-      transform: translateY(-3px);
       border-color: rgba($color-primary, 0.3);
-      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-
-    &:hover {
-      transform: none;
     }
   }
 }
@@ -70,7 +63,7 @@
 .product-card--sold-out {
   background: #fcfdff;
 
-  // 售罄卡片保持静态，避免误以为可点
+  // 售罄卡片保持静态，避免误以为可点：同时压制白名单的 hover 位移与阴影
   &:hover {
     transform: none;
     border-color: $divider-color;

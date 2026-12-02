@@ -3022,18 +3022,24 @@ onBeforeUnmount(() => {
 
 .footer-lang {
   display: flex;
-  gap: 4px;
+  /* 390px 下四枚按钮总宽贴近容器上限：间距压缩到 3px，并允许换行兜底，
+     保证任何语言组合下按钮文字自身不再折行（配合子项 nowrap）。 */
+  flex-wrap: wrap;
+  gap: 3px;
   margin-bottom: 10px;
 }
 
 .footer-lang__item {
-  padding: 4px 10px;
+  /* 规格与顶栏触发器/手机 select 统一：字号 12px、圆角 4px，
+     纵向 6px 对齐顶栏触发器、横向 8px 对齐手机 select，成钮高度同为 32px。 */
+  padding: 6px 8px;
   border: 1px solid var(--td-border-color, rgba(255, 255, 255, 0.28));
   border-radius: 4px;
   background: transparent;
   color: inherit;
   font-size: 12px;
   line-height: 1.5;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -3094,7 +3100,8 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: transparent;
   color: #46536b;
-  font-size: 13px;
+  /* 字号与手机 select / 页脚语言按钮统一为 12px（此前 13px 是三处中唯一的离群值） */
+  font-size: 12px;
   cursor: pointer;
   transition: background 0.15s ease;
 }

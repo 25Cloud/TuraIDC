@@ -1510,11 +1510,14 @@ $site-header-height: 64px;
   align-items: center;
   justify-content: center;
   min-width: 152px;
-  height: 48px;
-  padding: 0 28px;
+  /* 尺寸语言与全站按钮对齐：高度 40px（el-button large / .os-btn 同档），
+     圆角跟随 el-button 基线，padding 对齐 .os-btn（0 20px）；
+     主 CTA 的强视觉只保留在配色与阴影上，轮廓不再脱节。 */
+  height: 40px;
+  padding: 0 20px;
   border: none;
-  border-radius: 3px;
-  font-size: 15px;
+  border-radius: var(--el-border-radius-base, 4px);
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -1829,10 +1832,10 @@ $site-header-height: 64px;
   .hero-cta {
     flex: 1 1 0;
     min-width: 0;
-    height: 42px;
+    height: 40px;
     padding: 0 14px;
     font-size: 14px;
-    border-radius: 3px;
+    border-radius: var(--el-border-radius-base, 4px);
   }
 
   .hero-cta--primary,

@@ -102,7 +102,8 @@ defineProps({
   max-width: 380px;
   padding: 16px 16px 14px;
   border: 1px solid $divider-color;
-  border-radius: 10px;
+  /* 与 .product-card 同档：骨架 → 真实卡片替换时圆角不跳变 */
+  border-radius: $base-border-radius;
   background: $bg-color-card;
   box-sizing: border-box;
 }

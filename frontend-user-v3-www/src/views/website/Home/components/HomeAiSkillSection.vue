@@ -74,7 +74,7 @@ siteApi
   });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .ai-skill-section {
   padding: 72px 0;
   background: #ffffff;
@@ -111,7 +111,8 @@ siteApi
 .ai-skill-card {
   padding: 24px;
   border: 1px solid #e6ecf5;
-  border-radius: 14px;
+  /* 卡片圆角归位 $base-border-radius（design.md：禁止同一页面混用多套圆角） */
+  border-radius: $base-border-radius;
   background: #f8fafd;
 }
 
@@ -142,7 +143,8 @@ siteApi
   margin: 0 auto 18px;
   padding: 12px 16px;
   border: 1px solid #e6ecf5;
-  border-radius: 10px;
+  /* 卡片级控制台条与同页卡片同档圆角，避免首页出现第三套圆角 */
+  border-radius: $base-border-radius;
   background: #0f172a;
   text-align: left;
 }

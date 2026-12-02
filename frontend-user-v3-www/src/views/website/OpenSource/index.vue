@@ -563,7 +563,8 @@ h1 {
   h2 {
     margin: 0;
     color: #0f172a;
-    font-size: 24px;
+    /* 与 .os-heading h2 同档：同页面同级标题只允许一种尺度（design.md） */
+    font-size: 28px;
   }
 }
 
@@ -680,8 +681,10 @@ h1 {
     font-size: 30px;
   }
 
-  .os-heading h2 {
-    font-size: 22px;
+  /* 同级标题（各区块 h2）移动端统一 24px：桌面 28 / 移动 24 只此一档 */
+  .os-heading h2,
+  .os-contact h2 {
+    font-size: 24px;
   }
 
   .os-card,

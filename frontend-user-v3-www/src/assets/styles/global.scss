@@ -760,11 +760,16 @@ ol {
     animation-delay: 0.24s;
   }
 
-  /* 卡片 hover：轻微上浮 + 阴影增强，统一官网卡片交互手感 */
+  /* 卡片 hover：轻微上浮 + 阴影增强，统一官网卡片交互手感。
+     商品页商品卡与内容列表页（公告/帮助中心）列表卡、侧栏卡共用同一套体系；
+     transform 不改变文档流，三端无布局抖动。 */
   .home-page .product-card,
   .home-page .ai-skill-card,
   .home-page .news-list__item,
   .home-page .hero-feature,
+  .shop-wrap .product-card,
+  .content-list-page .list-panel,
+  .content-list-page .sidebar-card,
   .about-page .about-card,
   .legal-page .legal-card {
     transition:
@@ -775,9 +780,18 @@ ol {
 
   .home-page .product-card:hover,
   .home-page .ai-skill-card:hover,
-  .home-page .hero-feature:hover {
+  .home-page .hero-feature:hover,
+  .shop-wrap .product-card:hover {
     transform: translateY(-4px);
     box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+  }
+
+  /* 内容列表页的大面板/侧栏卡只做轻上浮 + 既有 $shadow-md：面积大，用商品卡的
+     -4px + 重阴影会显得漂浮；-2px 与新闻列表行同一强度档。 */
+  .content-list-page .list-panel:hover,
+  .content-list-page .sidebar-card:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-md;
   }
 
   .home-page .news-list__item:hover {
