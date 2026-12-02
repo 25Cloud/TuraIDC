@@ -299,12 +299,15 @@ class SeoRenderService
         ];
     }
 
-    private function articleDetailPage(string $type, string $articleType, int $articleId): array
+    private function articleDetailPage(string $type, string $articleType, int $articleId): ?array
     {
         try {
             $article = $this->contentArticleService->publishedDetail($articleType, $articleId);
         } catch (\Throwable) {
-            abort(404);
+            // 文章不存在/未发布：返回 null 让 render() 统一走品牌 404 壳。
+            // 原先 abort(404) 会落到 Laravel 默认错误页（裸「Not Found」），
+            // 与未知路径的品牌 noindex 404 壳不一致。
+            return null;
         }
 
         $articleTitle = (string) $article->title;
