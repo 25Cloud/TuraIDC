@@ -69,6 +69,7 @@
       @mouseleave="resumeRotation"
       @touchstart="handleTouchStart"
       @touchend="handleTouchEnd"
+      @touchcancel="handleTouchCancel"
     >
       <aside
         class="hero-rail"
@@ -833,13 +834,20 @@ function resumeRotation() {
 function handleTouchStart(event) {
   if (!event.touches || event.touches.length !== 1) return;
   touchStartX = event.touches[0].clientX;
+  // 手势期间暂停自动轮播：6s 起步的轮转定时器若恰好落在手势窗口里，
+  // 会先自动切一张，touchend 的位移判定再切一张，用户看到连跳两张。
+  // touchend/touchcancel 恢复计时，桌面 hover 暂停（isHovering）不受影响。
+  stopRotation();
 }
 
 function handleTouchEnd(event) {
   if (!event.changedTouches || event.changedTouches.length !== 1) return;
   const deltaX = event.changedTouches[0].clientX - touchStartX;
-  if (Math.abs(deltaX) < SWIPE_THRESHOLD) return;
-  stopRotation();
+  touchStartX = 0;
+  if (Math.abs(deltaX) < SWIPE_THRESHOLD) {
+    startRotation();
+    return;
+  }
   const count = heroSlides.value.length || 1;
   if (deltaX < 0) {
     activeIndex.value = (activeIndex.value + 1) % count;
@@ -847,6 +855,13 @@ function handleTouchEnd(event) {
     activeIndex.value = (activeIndex.value - 1 + count) % count;
   }
   switchToSlide(activeIndex.value);
+  startRotation();
+}
+
+function handleTouchCancel() {
+  touchStartX = 0;
+  // 手势被系统打断（边缘滑动/来电等）不会派发 touchend：恢复轮播，
+  // 避免从这一次起自动轮播永远停摆。
   startRotation();
 }
 

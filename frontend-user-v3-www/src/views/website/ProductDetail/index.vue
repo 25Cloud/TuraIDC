@@ -1168,6 +1168,10 @@ import {
   resolveWebsiteProductRoutePayloadByDetail,
 } from "@/utils/productRoute";
 import { useWebsiteProductConfigurator } from "@/domains/products/useWebsiteProductConfigurator";
+import {
+  stashLegacyProductHandoff,
+  takeLegacyProductHandoff,
+} from "./legacyProductHandoff";
 import MobileOptionPicker from "@/components/MobileOptionPicker.vue";
 import MobileOsPicker from "@/components/MobileOsPicker.vue";
 import MobileRangePicker from "@/components/MobileRangePicker.vue";
@@ -2246,24 +2250,45 @@ async function loadProduct() {
     router.push("/products");
     return;
   }
+
+  // 旧版单段地址规范化跳转的交接分支：跳转切换了路由记录，本组件会整体重挂载，
+  // 重挂载后的实例直接续用跳转前拉到的商品，详情/库存/同组机型不再打第二遍。
+  if (route.params?.productId) {
+    const handedProduct = takeLegacyProductHandoff(pid);
+    if (handedProduct) {
+      product.value = handedProduct;
+      syncProductMeta(product.value);
+      initDefaults();
+      void loadGroupProducts(product.value);
+      void refreshProductStock(pid);
+      return;
+    }
+  }
+
   const token = ++productLoadToken;
   productStock.value = null;
   productStockError.value = "";
-  refreshProductStock(pid);
   loading.value = true;
   try {
     const res = await siteApi.product(pid);
     if (token !== productLoadToken) return;
-    product.value = res.data.product || null;
+    const nextProduct = res.data.product || null;
 
     // 旧版单段地址（/products/{id}）加载到商品后规范成四段商品地址：
     // 地址统一后，列表式与卡片式用户分享的链接完全一致。
-    const canonicalPath = resolveCanonicalProductPath(product.value);
+    // 跳转前商品先放进交接缓存、本组件保持骨架（不把需要数据的完整页面
+    // 渲染出来再跳），replace 完成后由重挂载的实例从缓存续用。
+    const canonicalPath = resolveCanonicalProductPath(nextProduct);
     if (canonicalPath && !router.currentRoute.value.params?.productId) {
+      stashLegacyProductHandoff(pid, nextProduct);
       await router.replace(canonicalPath);
       return;
     }
 
+    product.value = nextProduct;
+    // 库存同步放在「确认不跳转」之后：跳转路径上旧实例不发库存请求，
+    // 由重挂载实例（交接分支或本次拉取）发出，库存接口全程只打一次。
+    refreshProductStock(pid);
     syncProductMeta(product.value);
     initDefaults();
     void loadGroupProducts(product.value);
