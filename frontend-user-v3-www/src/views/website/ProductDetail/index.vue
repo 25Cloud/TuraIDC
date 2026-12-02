@@ -2995,7 +2995,8 @@ onBeforeUnmount(() => {
 
 .cycle-price {
   font-size: 12px;
-  color: #86909c;
+  /* 周期价格文字：#86909c 在浅蓝选中底上 3.1:1 不过 WCAG，加深到 secondary 档 */
+  color: #5b6b82;
   line-height: 1.4;
 }
 
