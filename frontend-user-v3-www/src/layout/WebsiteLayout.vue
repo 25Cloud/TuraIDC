@@ -668,17 +668,21 @@
                   >{{ $t("layout.user.signInOrRegister") }}</a
                 >
               </template>
-              <div class="mobile-lang-row" role="group" aria-label="Language">
-                <button
-                  v-for="item in languageList"
-                  :key="'m-lang-' + item.value"
-                  type="button"
-                  class="mobile-lang-item"
-                  :class="{ 'is-active': locale === item.value }"
-                  @click="changeLocale(String(item.value))"
+              <div class="mobile-lang-row">
+                <select
+                  class="mobile-lang-select"
+                  :value="locale"
+                  aria-label="Language"
+                  @change="changeLocale(String($event.target.value))"
                 >
-                  {{ item.content }}
-                </button>
+                  <option
+                    v-for="item in languageList"
+                    :key="'m-lang-' + item.value"
+                    :value="item.value"
+                  >
+                    {{ item.content }}
+                  </option>
+                </select>
               </div>
             </div>
           </div>
@@ -790,6 +794,28 @@
               </div>
               <div v-else class="mobile-menu-empty">
                 {{ $t("layout.product.emptyCategories") }}
+              </div>
+            </template>
+
+            <template v-else-if="mobileActiveFirstLevel === 'solutions'">
+              <div class="mobile-second-group">
+                <div class="mobile-solutions-head">
+                  <span class="mobile-second-level-label">{{
+                    $t("layout.nav.solutions")
+                  }}</span>
+                  <span class="mobile-solutions-desc">{{
+                    $t("home.solutions.subtitle")
+                  }}</span>
+                </div>
+                <router-link
+                  v-for="item in navSolutionItems"
+                  :key="`m-sol-${item.key}`"
+                  :to="`/solutions/${item.key}`"
+                  class="mobile-third-level-item"
+                  @click="closeMobileMenu()"
+                >
+                  {{ item.title }}
+                </router-link>
               </div>
             </template>
 
@@ -2637,6 +2663,21 @@ onBeforeUnmount(() => {
   margin-bottom: 4px;
 }
 
+// 手机端「解决方案」二级面板头部：标题 + 描述（对齐桌面 mega-menu 的结构）
+.mobile-solutions-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 4px 8px;
+  border-bottom: 1px solid $divider-color;
+}
+
+.mobile-solutions-desc {
+  color: $text-color-placeholder;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .mobile-second-level-item {
   display: flex;
   align-items: center;
@@ -2794,28 +2835,33 @@ onBeforeUnmount(() => {
 }
 
 .mobile-lang-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   margin-top: 10px;
 }
 
-.mobile-lang-item {
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+// 语言切换改为单个下拉：原先四个按钮占地过大（用户反馈）。
+// 面板是浅色主题（#f5f7fa 左栏），原按钮组的白字样式在浅底上本就看不清——一并修正为浅色适配。
+.mobile-lang-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid $divider-color;
   border-radius: 4px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.85);
+  background: #ffffff;
+  color: $text-color-primary;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 34px;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='rgba(70,83,107,0.55)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px 6px;
 }
 
-.mobile-lang-item.is-active {
-  border-color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  font-weight: 600;
+.mobile-lang-select option {
+  background: #ffffff;
+  color: $text-color-primary;
 }
 
 .mobile-action-btn {
@@ -3029,30 +3075,36 @@ onBeforeUnmount(() => {
   transform: translateY(-4px);
 }
 
+// 顶栏语言切换按钮：全局样式（此前被锁进 1180px media 块，宽屏下裸按钮无样式）
+.header-lang__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #46536b;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.header-lang__trigger:hover {
+  background: rgba(22, 93, 255, 0.06);
+}
+
+.header-lang__globe {
+  opacity: 0.75;
+}
+
 @media (max-width: 1180px) {
   // 之前这里直接把登录隐藏了，笔记本窄视口下头部只剩「免费注册」，
   // 用户根本找不到登录入口；改成保留按钮、只压缩内边距。
-  .header-link,
-  .header-lang__trigger {
+  .header-link {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
     padding: 6px 10px;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: #46536b;
-    font-size: 13px;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-
-  .header-lang__trigger:hover {
-    background: rgba(22, 93, 255, 0.06);
-  }
-
-  .header-lang__globe {
-    opacity: 0.75;
   }
 
   .header-register {
