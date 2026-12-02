@@ -560,8 +560,17 @@ class InvoiceOrderReconciliationService
         $paidAmount = $status === InvoiceStatus::PAID
             ? ($this->positiveDecimal($order->paid_amount ?? null) ?? number_format($invoiceAmount, 2, '.', ''))
             : '0.00';
-        $paidAt = $status === InvoiceStatus::PAID ? ($order->paid_at ?: now()) : null;
+        // 补录账单的 paid_at 落回订单创建时间：回退 now() 会把历史账单计入
+        // 「今日已支付」统计（实证：2026-12-02 补跑把 ¥2.0 万历史单刷成今日营业额）。
+        $paidAt = $status === InvoiceStatus::PAID ? ($order->paid_at ?: $order->created_at ?: now()) : null;
         $createdAt = $order->created_at ?: now();
+        // 补录标记：仪表盘/对账可据此区分「数据修复回填」与「真实当日支付」
+        $traceId = filled($order->trace_id) ? (string) $order->trace_id : null;
+        if ($traceId === null) {
+            $traceId = 'reconcile-backfill';
+        } elseif (! str_starts_with($traceId, 'reconcile-backfill:')) {
+            $traceId = 'reconcile-backfill:'.$traceId;
+        }
 
         return [
             'invoice_no' => $invoiceNo,
@@ -587,7 +596,7 @@ class InvoiceOrderReconciliationService
             'status' => $status,
             'due_date' => $paidAt ?: Carbon::parse($createdAt)->addDays(7),
             'paid_at' => $paidAt,
-            'trace_id' => $order->trace_id ?? null,
+            'trace_id' => $traceId,
             'created_at' => $createdAt,
             'updated_at' => now(),
         ];
