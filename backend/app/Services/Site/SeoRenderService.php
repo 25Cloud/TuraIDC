@@ -276,7 +276,7 @@ class SeoRenderService
         ];
     }
 
-    private function articleListPage(string $type, string $title, string $description, string $articleType, array $segments): array
+    private function articleListPage(string $type, string $title, string $description, string $articleType, array $segments): ?array
     {
         $articleId = isset($segments[1]) && ctype_digit($segments[1]) ? (int) $segments[1] : 0;
 
