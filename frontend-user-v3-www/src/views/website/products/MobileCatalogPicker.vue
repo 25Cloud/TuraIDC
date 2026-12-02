@@ -265,7 +265,9 @@ function pickChild(child) {
   height: 34px;
   padding: 0 16px;
   border: 1px solid $divider-color;
-  border-radius: 17px;
+  /* 一级分组标签是 34px 高的全圆胶囊：按胶囊口径写 999px（半高即 17px，视觉一致，
+     将来改高度仍自动保持全圆），与 643cfd7e 对计数徽标的口径归位同一规则。 */
+  border-radius: 999px;
   background: #fff;
   color: $text-color-secondary;
   font-size: 14px;

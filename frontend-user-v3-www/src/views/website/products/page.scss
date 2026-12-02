@@ -565,16 +565,20 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 34px;
+  /* 长机型标签（如 AMD EPYC 9754 全称）在窄内容区会超过卡片宽度：
+     改为可换行 + min-height（单行仍 34px），与配置页 .opt-btn 同口径。 */
+  min-height: 34px;
   padding: 0 16px;
   border: 1px solid $border-color;
   border-radius: 4px;
   background: #fff;
   color: $text-color-primary;
   font-size: 13px;
+  line-height: 1.4;
+  word-break: break-word;
   cursor: pointer;
   transition: all $motion-fast ease;
-  white-space: nowrap;
+  white-space: normal;
 
   &:hover {
     border-color: $color-primary;
@@ -1155,16 +1159,19 @@
 }
 
 .ver-btn {
-  height: 30px;
+  /* 与 .opt-btn 同口径：长版本名（Windows Server 2022 数据中心版（含桌面体验））可换行 */
+  min-height: 30px;
   padding: 0 12px;
   border: 1px solid $border-color;
   border-radius: 4px;
   background: #fff;
   color: $text-color-primary;
   font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
   cursor: pointer;
   transition: all $motion-fast ease;
-  white-space: nowrap;
+  white-space: normal;
 
   &:hover {
     border-color: $color-primary;

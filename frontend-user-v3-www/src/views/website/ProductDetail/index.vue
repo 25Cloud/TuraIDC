@@ -2681,15 +2681,20 @@ onBeforeUnmount(() => {
 .opt-btn {
   display: inline-flex;
   align-items: center;
-  height: 34px;
+  /* 长机型标签（如 AMD EPYC 9754 全称、Windows Server 2022 数据中心版（含桌面体验））
+     在 900-1100px 窄内容区会超过卡片宽度：改为可换行 + min-height，
+     单行按钮仍是 34px，多行自动长高，不再戳出卡片右边界。 */
+  min-height: 34px;
   padding: 0 14px;
   border: 1px solid #d0d3d9;
   border-radius: 4px;
   background: #fafafa;
   color: #1d2129;
   font-size: 13px;
+  line-height: 1.4;
+  word-break: break-word;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
   transition: all 0.15s;
 
   &:not(:disabled):hover {
@@ -2848,15 +2853,18 @@ onBeforeUnmount(() => {
 }
 
 .ver-btn {
-  height: 30px;
+  /* 与 .opt-btn 同口径：长版本名（Windows Server 2022 数据中心版（含桌面体验））可换行 */
+  min-height: 30px;
   padding: 0 12px;
   border: 1px solid $border-color;
   border-radius: 4px;
   background: #fff;
   color: $text-color-primary;
   font-size: 12px;
-  white-space: nowrap;
+  line-height: 1.4;
+  word-break: break-word;
   cursor: pointer;
+  white-space: normal;
   transition: all $motion-fast ease;
 
   &:hover {
