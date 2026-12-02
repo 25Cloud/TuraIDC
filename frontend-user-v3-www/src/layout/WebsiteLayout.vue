@@ -392,7 +392,7 @@
             <button
               type="button"
               class="header-lang__trigger"
-              :aria-label="$t('layout.a11y.languageSwitch')"
+              :aria-label="`${$t('layout.a11y.languageSwitch')}：${activeLanguageLabel}`"
             >
               <svg
                 class="header-lang__globe"
@@ -604,7 +604,12 @@
             </div>
           </transition>
         </div>
-        <a v-else :href="consoleUrl('/client/login')" class="mobile-user-icon">
+        <a
+          v-else
+          :href="consoleUrl('/client/login')"
+          class="mobile-user-icon"
+          :aria-label="$t('layout.user.accountLogin')"
+        >
           <el-icon :size="20"><User /></el-icon>
         </a>
         <button
@@ -1096,7 +1101,8 @@
 
           <div class="footer-columns">
             <div class="footer-col">
-              <h4>{{ $t("layout.nav.products") }}</h4>
+              <!-- footer 标题用 h2：页面大纲 h1 之后直接是 footer，h4 跳级（axe heading-order） -->
+              <h2>{{ $t("layout.nav.products") }}</h2>
               <router-link
                 v-for="item in seoLandingFooterLinks"
                 :key="item.to"
@@ -1107,7 +1113,7 @@
             </div>
 
             <div class="footer-col">
-              <h4>{{ $t("layout.nav.solutions") }}</h4>
+              <h2>{{ $t("layout.nav.solutions") }}</h2>
               <router-link to="/products">{{
                 $t("layout.solutions.ecommerce")
               }}</router-link>
@@ -1123,7 +1129,7 @@
             </div>
 
             <div class="footer-col">
-              <h4>{{ $t("layout.footer.support") }}</h4>
+              <h2>{{ $t("layout.footer.support") }}</h2>
               <router-link to="/notices">{{
                 $t("layout.footer.siteAnnouncements")
               }}</router-link>
@@ -1139,7 +1145,7 @@
             </div>
 
             <div class="footer-col">
-              <h4>{{ $t("layout.footer.account") }}</h4>
+              <h2>{{ $t("layout.footer.account") }}</h2>
               <a :href="consoleUrl('/client/register')">{{
                 $t("layout.user.registerFree")
               }}</a>
@@ -1157,7 +1163,7 @@
             <!-- 开源入口：AGPL 第 13 条要求向网络用户提供源码获取途径，
                  未修改部署指回官方仓库即可，修改版须在本站提供对应源码。 -->
             <div class="footer-col">
-              <h4>{{ $t("openSource.kicker") }}</h4>
+              <h2>{{ $t("openSource.kicker") }}</h2>
               <router-link to="/open-source">{{
                 $t("openSource.footer.version")
               }}</router-link>
@@ -2998,9 +3004,10 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.footer-col h4 {
+.footer-col h2 {
   margin: 0 0 4px;
   color: $text-color-primary;
+  /* 视觉保持原 h4 尺寸：footer 标题只是列头，不按 h2 默认样式放大 */
   font-size: 14px;
   font-weight: 600;
 }
@@ -3259,7 +3266,7 @@ onBeforeUnmount(() => {
     gap: 18px 12px;
   }
 
-  .footer-col h4 {
+  .footer-col h2 {
     font-size: 13px;
   }
 

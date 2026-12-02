@@ -127,7 +127,8 @@ export function buildIndustrySolutions() {
       image: "/img/website/solutions/go-global.svg",
       productPath: "/products",
       consultPath: "/help",
-      accent: "#0EA5E9",
+      // #0EA5E9 在白底 CTA 文字上对比度 2.77（axe serious），加深到 sky-700 达标
+      accent: "#0369A1",
       accentSoft: "rgba(14, 165, 233, 0.12)",
     },
     {

@@ -35,6 +35,8 @@
             :src="strip.src"
             :alt="copy === 1 ? $t(strip.altKey) : ''"
             :aria-hidden="copy !== 1"
+            :width="strip.width"
+            :height="strip.height"
             loading="lazy"
             decoding="async"
             draggable="false"

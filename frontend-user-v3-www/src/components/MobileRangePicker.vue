@@ -6,6 +6,7 @@
         <button
           type="button"
           class="mrange-btn"
+          :aria-label="`${label} ${t('layout.a11y.stepperDecrease')}`"
           :disabled="isFixed || modelValue <= min"
           @click="step(-1)"
         >
@@ -22,6 +23,7 @@
         <button
           type="button"
           class="mrange-btn"
+          :aria-label="`${label} ${t('layout.a11y.stepperIncrease')}`"
           :disabled="isFixed || modelValue >= max"
           @click="step(1)"
         >
@@ -41,6 +43,7 @@
         type="range"
         class="mrange-slider"
         :class="{ 'is-disabled': isFixed }"
+        :aria-label="label"
         :min="sliderMin"
         :max="sliderMax"
         :step="stepSize"
@@ -58,6 +61,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { t } from "@/locales";
 
 const props = defineProps({
   modelValue: { type: Number, default: 1 },

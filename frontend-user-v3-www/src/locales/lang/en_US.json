@@ -279,7 +279,9 @@
         "a11y": {
             "skipToMainContent": "Skip to main content",
             "mainNavigation": "Main Navigation",
-            "languageSwitch": "Switch language"
+            "languageSwitch": "Switch language",
+            "stepperDecrease": "Decrease",
+            "stepperIncrease": "Increase"
         },
         "doc": {
             "categoryTitle": "Documentation Categories",

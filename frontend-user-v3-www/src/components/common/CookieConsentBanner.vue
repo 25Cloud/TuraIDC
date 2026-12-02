@@ -168,7 +168,9 @@ function reject() {
 
 .cookie-consent__text a {
   color: var(--el-color-primary, #165dff);
-  text-decoration: none;
+  /* 13px 正文里的链接不能只靠颜色区分（axe link-in-text-block serious），
+     常显下划线保证可辨识 */
+  text-decoration: underline;
 
   &:hover {
     text-decoration: underline;

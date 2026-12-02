@@ -24,6 +24,9 @@ export const partnerStrips = Object.freeze([
     altKey: "home.partners.mediaAndReading",
     direction: "forward",
     speed: "62s",
+    // 原始像素尺寸：写进 <img width/height> 让浏览器提前预留宽高比（CLS）
+    width: 3976,
+    height: 212,
   },
   {
     id: "row2",
@@ -31,6 +34,8 @@ export const partnerStrips = Object.freeze([
     altKey: "home.partners.internetTech",
     direction: "reverse",
     speed: "70s",
+    width: 3976,
+    height: 212,
   },
   {
     id: "row3",
@@ -38,6 +43,8 @@ export const partnerStrips = Object.freeze([
     altKey: "home.partners.telecomAndTravel",
     direction: "forward",
     speed: "78s",
+    width: 3976,
+    height: 212,
   },
   {
     id: "row4",
@@ -45,6 +52,8 @@ export const partnerStrips = Object.freeze([
     altKey: "home.partners.ecommerceAndMobility",
     direction: "reverse",
     speed: "86s",
+    width: 3569,
+    height: 212,
   },
   {
     id: "row5",
@@ -52,6 +61,8 @@ export const partnerStrips = Object.freeze([
     altKey: "home.partners.electronicsAndEv",
     direction: "forward",
     speed: "94s",
+    width: 3976,
+    height: 212,
   },
 ]);
 

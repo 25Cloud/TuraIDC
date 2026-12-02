@@ -129,10 +129,10 @@
               :aria-label="$t('product.detail.skuCompare')"
             >
               <div class="sku-row sku-row--head" role="row">
-                <span class="sku-cell sku-cell--name">{{
+                <span role="columnheader" class="sku-cell sku-cell--name">{{
                   $t("product.list.instanceSpecs")
                 }}</span>
-                <span class="sku-cell sku-cell--sortable">
+                <span role="columnheader" class="sku-cell sku-cell--sortable">
                   <span>vCPU</span>
                   <span class="sku-sort">
                     <button
@@ -161,7 +161,7 @@
                     </button>
                   </span>
                 </span>
-                <span class="sku-cell sku-cell--sortable">
+                <span role="columnheader" class="sku-cell sku-cell--sortable">
                   <span>{{ $t("product.list.memory") }}</span>
                   <span class="sku-sort">
                     <button
@@ -192,11 +192,13 @@
                     </button>
                   </span>
                 </span>
-                <span class="sku-cell">{{ $t("product.list.processor") }}</span>
-                <span class="sku-cell">{{
+                <span role="columnheader" class="sku-cell">{{
+                  $t("product.list.processor")
+                }}</span>
+                <span role="columnheader" class="sku-cell">{{
                   $t("product.list.clockSpeed")
                 }}</span>
-                <span class="sku-cell sku-cell--sortable">
+                <span role="columnheader" class="sku-cell sku-cell--sortable">
                   <span>{{ $t("product.detail.skuPrice") }}</span>
                   <span class="sku-sort">
                     <button
@@ -237,13 +239,13 @@
                 role="row"
                 @click="switchProduct(row.id)"
               >
-                <span class="sku-cell sku-cell--name">
+                <span role="cell" class="sku-cell sku-cell--name">
                   <span class="sku-radio" aria-hidden="true"></span>
                   <span class="sku-name">{{ row.name }}</span>
                 </span>
-                <span class="sku-cell">{{ row.cpuText }}</span>
-                <span class="sku-cell">{{ row.memoryText }}</span>
-                <span class="sku-cell sku-cell--processor">
+                <span role="cell" class="sku-cell">{{ row.cpuText }}</span>
+                <span role="cell" class="sku-cell">{{ row.memoryText }}</span>
+                <span role="cell" class="sku-cell sku-cell--processor">
                   <span
                     v-if="row.brandBadge"
                     class="cpu-brand-badge"
@@ -260,8 +262,10 @@
                     row.processorLabel || "-"
                   }}</span>
                 </span>
-                <span class="sku-cell">{{ row.frequency || "-" }}</span>
-                <span class="sku-cell sku-cell--price">
+                <span role="cell" class="sku-cell">{{
+                  row.frequency || "-"
+                }}</span>
+                <span role="cell" class="sku-cell sku-cell--price">
                   <template v-if="row.agentDiscount">
                     <span class="agent-price-original"
                       >¥{{ row.agentOriginalPrice }}</span
@@ -559,6 +563,7 @@
                             :min="cfg.min ?? 1"
                             :max="cfg.max ?? undefined"
                             controls-position="right"
+                            :aria-label="cfg.label"
                             @change="fetchQuote"
                           />
                         </template>
@@ -826,6 +831,7 @@
                       :model-value="selectedCouponId || undefined"
                       clearable
                       :placeholder="$t('product.detail.selectCoupon')"
+                      :aria-label="$t('product.detail.selectCoupon')"
                       @change="handleCouponChange"
                     >
                       <el-option
@@ -3640,9 +3646,14 @@ button.sku-row {
 }
 
 .sku-sort-btn {
+  /* 8px 箭头视觉不变，热区扩到 24×24（Lighthouse target-size）：
+     负 margin 把两枚按钮的扩大盒相互抵消，列头行高基本不变 */
+  min-width: 24px;
+  min-height: 12px;
+  margin: -6px 0;
+  padding: 6px 0;
   border: none;
   background: none;
-  padding: 0;
   font-size: 8px;
   line-height: 1;
   color: $text-color-placeholder;

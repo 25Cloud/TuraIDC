@@ -99,6 +99,7 @@
 
         <div
           class="seo-category-tabs"
+          role="group"
           :aria-label="$t('seoLanding.productCategories')"
         >
           <button
@@ -736,7 +737,7 @@ watch(
   display: -webkit-box;
   margin: 10px 0 0;
   overflow: hidden;
-  color: #66758a;
+  color: #5b6b82;
   font-size: 13px;
   line-height: 1.75;
   -webkit-box-orient: vertical;
@@ -813,7 +814,7 @@ watch(
 
 .seo-section__heading p {
   margin: 14px 0 0;
-  color: #66758a;
+  color: #5b6b82;
   font-size: 14px;
   line-height: 1.8;
 }
@@ -918,7 +919,7 @@ watch(
 .seo-product-card p {
   min-height: 58px;
   margin: 14px 0 0;
-  color: #66758a;
+  color: #5b6b82;
   font-size: 14px;
   line-height: 1.75;
 }
@@ -1117,7 +1118,7 @@ watch(
 
 .seo-process__item p {
   margin: 10px 0 0;
-  color: #66758a;
+  color: #5b6b82;
   font-size: 13px;
   line-height: 1.78;
 }
@@ -1158,7 +1159,9 @@ watch(
 
 .seo-register {
   padding: 44px 0;
-  background: #165dff;
+  /* #165dff 上白字仅 3.99（axe serious）：整块加深到 #0f4bdb，
+     白/浅蓝文字均 ≥5.1，品牌蓝观感基本不变 */
+  background: #0f4bdb;
   color: #fff;
 }
 
@@ -1199,7 +1202,8 @@ watch(
 .seo-action--white {
   border: 1px solid #fff;
   background: #fff;
-  color: #165dff;
+  /* 白底按钮文字随底色一并加深（#165dff 白底上 3.99 不达标） */
+  color: #0f4bdb;
 }
 
 .seo-action--outline {

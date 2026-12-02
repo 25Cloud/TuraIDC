@@ -140,7 +140,8 @@ function openDocument() {
 
 .legal-updated {
   margin: 12px 0 0;
-  color: #94a3b8;
+  /* #94a3b8 在白底上 2.56（axe serious），加深到 #5f6f86 后 5.12 */
+  color: #5f6f86;
   font-size: 13px;
 }
 

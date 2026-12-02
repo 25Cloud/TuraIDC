@@ -17,7 +17,8 @@
         <span class="ai-skill-section__console-label">{{
           $t("home.aiSkill.commandLabel")
         }}</span>
-        <code class="ai-skill-section__code">{{ command }}</code>
+        <!-- 可横向滚动区域必须可键盘聚焦（axe scrollable-region-focusable serious） -->
+        <code class="ai-skill-section__code" tabindex="0">{{ command }}</code>
       </div>
       <a class="ai-skill-section__button" :href="keysUrl">{{
         $t("home.aiSkill.cta")
@@ -183,7 +184,8 @@ siteApi
 
 .ai-skill-section__hint {
   margin: 12px 0 0;
-  color: #8695a9;
+  /* #8695a9 白底上 3.04（Lighthouse color-contrast），加深达标 */
+  color: #5f6f86;
   font-size: 12px;
 }
 

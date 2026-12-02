@@ -24,8 +24,13 @@
       </div>
 
       <div class="container solution-stage__inner">
-        <div class="solution-panel" @mouseenter="pauseAutoSwitch" @mouseleave="resumeAutoSwitch">
-          <aside
+        <div
+          class="solution-panel"
+          @mouseenter="pauseAutoSwitch"
+          @mouseleave="resumeAutoSwitch"
+        >
+          <!-- aside 不允许覆盖为 tablist（axe aria-allowed-role）：换 div 保留 role -->
+          <div
             class="solution-panel__rail"
             role="tablist"
             :aria-label="$t('home.solutions.industrySolutions')"
@@ -43,7 +48,7 @@
             >
               {{ item.label }}
             </button>
-          </aside>
+          </div>
 
           <div class="solution-panel__content">
             <!-- 切换方案时整块内容淡入淡出，只换文字不动图片会显得生硬 -->
@@ -86,7 +91,9 @@
                   <button
                     type="button"
                     class="solution-panel__action"
-                    @click="router.push(`/solutions/${activeIndustrySolution.key}`)"
+                    @click="
+                      router.push(`/solutions/${activeIndustrySolution.key}`)
+                    "
                   >
                     {{ $t("home.solutions.learnMore") }}
                   </button>

@@ -279,7 +279,9 @@
         "a11y": {
             "skipToMainContent": "跳到主内容",
             "mainNavigation": "主导航",
-            "languageSwitch": "切换语言"
+            "languageSwitch": "切换语言",
+            "stepperDecrease": "减少",
+            "stepperIncrease": "增加"
         },
         "doc": {
             "categoryTitle": "文档分类",

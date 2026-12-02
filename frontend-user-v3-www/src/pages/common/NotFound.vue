@@ -1,5 +1,6 @@
 <template>
-  <div class="not-found-page">
+  <!-- main 地标：404 页没有其他 main 容器（axe landmark-one-main/region） -->
+  <main class="not-found-page">
     <div class="not-found-card">
       <p class="not-found-code">404</p>
       <h1>{{ $t("common.notFound.title") }}</h1>
@@ -16,7 +17,7 @@
         }}</el-button>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">

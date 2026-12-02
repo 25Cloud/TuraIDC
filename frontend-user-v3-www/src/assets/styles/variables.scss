@@ -25,9 +25,12 @@ $bg-color-stripe: #fbfcfe;
 $bg-color-overlay: rgba(245, 247, 251, 0.96);
 
 // 3. Text
+// placeholder 灰原 #94a0b2 在全站浅色底（footer #f4f7fc / 白卡 / #f8fafc）上
+// 对比度只有 2.4-2.6，axe-core 全站扫描 405 节点报 serious；加深到 #5f6f86
+// 后各浅底均 ≥4.5（WCAG 1.4.3），且仍比 secondary #5b6b82 浅一档保留层级。
 $text-color-primary: #1f2937;
 $text-color-secondary: #5b6b82;
-$text-color-placeholder: #94a0b2;
+$text-color-placeholder: #5f6f86;
 $text-color-disabled: #c9cdd4;
 $text-color-inverse: #ffffff;
 

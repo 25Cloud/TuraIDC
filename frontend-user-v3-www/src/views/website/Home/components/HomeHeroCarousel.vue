@@ -71,7 +71,8 @@
       @touchend="handleTouchEnd"
       @touchcancel="handleTouchCancel"
     >
-      <aside
+      <!-- aside 不允许覆盖为 tablist（axe aria-allowed-role）：换 div 保留 role -->
+      <div
         class="hero-rail"
         role="tablist"
         :aria-label="$t('home.hero.productEntries')"
@@ -96,7 +97,7 @@
           <span class="hero-rail__label">{{ slide.railTitle }}</span>
           <el-icon class="hero-rail__arrow"><ArrowRight /></el-icon>
         </button>
-      </aside>
+      </div>
 
       <div ref="bodyRef" class="hero-body">
         <Transition :name="bodySlideName">
@@ -1879,21 +1880,43 @@ $site-header-height: 64px;
     gap: 6px;
   }
 
+  /* 圆点视觉保持 6px/20px 不变，热区扩到 ≥24px（Lighthouse target-size）：
+     按钮盒 24px，圆点用 ::before 画在中心 */
   .hero-mobile-nav__dot {
-    width: 6px;
-    height: 6px;
+    position: relative;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: rgba(44, 54, 84, 0.22);
+    background: transparent;
     cursor: pointer;
     transition: background 0.2s ease;
   }
 
+  .hero-mobile-nav__dot::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(44, 54, 84, 0.22);
+    transform: translate(-50%, -50%);
+    transition:
+      background 0.2s ease,
+      width 0.2s ease;
+  }
+
   .hero-mobile-nav__dot.is-active {
-    width: 20px;
-    border-radius: 999px;
-    background: $color-primary;
+    width: 36px;
+
+    &::before {
+      width: 20px;
+      height: 6px;
+      background: $color-primary;
+    }
   }
 
   .hero-feature-strip {
