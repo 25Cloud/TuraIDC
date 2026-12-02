@@ -643,14 +643,15 @@
               v-for="item in navigationItems"
               :key="`mobile-${item.to}`"
             >
-              <a
+              <button
                 v-if="item.menuId"
+                type="button"
                 class="mobile-first-level-item"
                 :class="{ active: mobileActiveFirstLevel === item.menuId }"
                 @click="mobileActiveFirstLevel = item.menuId"
               >
                 <span class="mobile-first-level-label">{{ item.label }}</span>
-              </a>
+              </button>
             </template>
             <div class="mobile-left-bottom">
               <template v-if="userStore.isLoggedIn">
@@ -2620,16 +2621,24 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
+// 走查 #14：一级项由无 href 的 <a> 改为 <button type="button">（键盘可达），
+// 需要覆盖 button 的浏览器默认样式，视觉与原 <a> 完全一致。
 .mobile-first-level-item {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
   min-height: 48px;
   padding: 0 16px;
+  border: none;
+  background: transparent;
   color: $text-color-secondary;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
   transition:
     color 0.15s ease,
     background 0.15s ease;

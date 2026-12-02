@@ -347,7 +347,6 @@
                 "console": "Instance Console"
             },
             "subtitle": "Quickly find step-by-step guides for purchasing, payment, renewal, instance management, and more.",
-            "searchPlaceholder": "Search help docs, billing notes, renewal rules",
             "empty": "No help content available",
             "hotDocuments": "Popular Documents",
             "recentlyUpdated": "Recently Updated",
@@ -886,7 +885,7 @@
             "backHome": "Back to Home",
             "title": "Page Not Found",
             "description": "The page you visited may have been moved, or the link address is incorrect.",
-            "goBack": "Go Back"
+            "browseProducts": "Browse Products"
         },
         "product": {
             "specNotConfigured": "Specification not configured #{productId}"
@@ -1016,7 +1015,8 @@
             "currentCategory": "Current category",
             "categoryCatalog": "{name} catalog",
             "recommendedIntro": "Featuring {name}. Review the configuration online and choose quickly.",
-            "groupIntro": "{count} products are available under {category}. Pick the one that fits your workload."
+            "groupIntro": "{count} products are available under {category}. Pick the one that fits your workload.",
+            "soloGroupIntro": "All {category} products are gathered here. Open it to review configurations and quotes."
         },
         "solutions": {
             "title": "Comprehensive Solutions for Every Industry",

@@ -331,29 +331,28 @@
     box-shadow $motion-fast ease,
     transform $motion-fast ease;
 
-  &:hover:not(.is-disabled) {
+  &:hover {
     box-shadow: 0 4px 12px rgba($color-primary, 0.28);
     transform: translateY(-1px);
   }
 }
 
 /*
- * 售罄卡片的「立即选购」必须明确不可点：Element Plus 的 primary 禁用态只是浅蓝
- * （#a0cfff 一类），在一排蓝色主按钮里看着仍像能点。这里压成中性灰、去掉主按钮的
- * 阴影与位移，并把指针改成 not-allowed。
+ * 走查 #12：售罄卡底部不再是灰禁用的「立即选购」按钮，而是明确的「已售罄」标签。
+ * 色彩与顶部库存徽标 --danger 同源（$color-danger-soft 底 + $color-danger 字），
+ * 尺寸与 32px 主按钮等高，footer 右侧不留空。
  */
-// Element Plus 的 .el-button--primary 用了 background-color: ... !important，
-// 普通特异度盖不过它（实测禁用态仍是主色蓝），这里必须同样 !important。
-.product-card--sold-out .product-card-buy.is-disabled,
-.product-card--sold-out .product-card-buy.is-disabled:hover,
-.product-card-buy:disabled,
-.product-card-buy:disabled:hover {
-  background: $divider-color !important;
-  border-color: $divider-color !important;
-  color: $text-color-placeholder !important;
-  box-shadow: none !important;
-  cursor: not-allowed;
-  transform: none;
+.product-card-soldout {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  color: $color-danger;
+  background: $color-danger-soft;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
 }
 
 .product-card-empty {

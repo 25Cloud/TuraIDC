@@ -347,7 +347,6 @@
                 "console": "實例控制台"
             },
             "subtitle": "快速查找購買、支付、續費、實例管理等常見操作指引。",
-            "searchPlaceholder": "搜尋幫助文檔、賬單説明、續費規則",
             "empty": "暫無幫助內容",
             "hotDocuments": "熱門文檔",
             "recentlyUpdated": "最近更新",
@@ -886,7 +885,7 @@
             "backHome": "返回首頁",
             "title": "頁面不存在",
             "description": "你訪問的頁面可能已遷移，或者鏈接地址有誤。",
-            "goBack": "返回上一頁"
+            "browseProducts": "瀏覽商品"
         },
         "product": {
             "specNotConfigured": "未配置規格 #{productId}"
@@ -1016,7 +1015,8 @@
             "currentCategory": "當前分類",
             "categoryCatalog": "{name}目錄",
             "recommendedIntro": "主推 {name}，可在線查看配置並快速完成選型。",
-            "groupIntro": "{category} 下已上架 {count} 款在售商品，可按業務需求快速選型。"
+            "groupIntro": "{category} 下已上架 {count} 款在售商品，可按業務需求快速選型。",
+            "soloGroupIntro": "已彙集全部{category}商品，點擊進入查看完整配置與報價。"
         },
         "solutions": {
             "title": "為千行百業提供全面的解決方案",

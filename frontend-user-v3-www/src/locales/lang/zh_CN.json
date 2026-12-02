@@ -347,7 +347,6 @@
                 "console": "实例控制台"
             },
             "subtitle": "快速查找购买、支付、续费、实例管理等常见操作指引。",
-            "searchPlaceholder": "搜索帮助文档、账单说明、续费规则",
             "empty": "暂无帮助内容",
             "hotDocuments": "热门文档",
             "recentlyUpdated": "最近更新",
@@ -886,7 +885,7 @@
             "backHome": "返回首页",
             "title": "页面不存在",
             "description": "你访问的页面可能已迁移，或者链接地址有误。",
-            "goBack": "返回上一页"
+            "browseProducts": "浏览商品"
         },
         "product": {
             "specNotConfigured": "未配置规格 #{productId}"
@@ -1016,7 +1015,8 @@
             "currentCategory": "当前分类",
             "categoryCatalog": "{name}目录",
             "recommendedIntro": "主推 {name}，可在线查看配置并快速完成选型。",
-            "groupIntro": "{category} 下已上架 {count} 款在售商品，可按业务需求快速选型。"
+            "groupIntro": "{category} 下已上架 {count} 款在售商品，可按业务需求快速选型。",
+            "soloGroupIntro": "已汇集全部{category}商品，点击进入查看完整配置与报价。"
         },
         "solutions": {
             "title": "为千行百业提供全面的解决方案",

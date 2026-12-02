@@ -2,11 +2,18 @@
   <div class="not-found-page">
     <div class="not-found-card">
       <p class="not-found-code">404</p>
-      <h1>{{ $t('common.notFound.title') }}</h1>
-      <p>{{ $t('common.notFound.description') }}</p>
+      <h1>{{ $t("common.notFound.title") }}</h1>
+      <p>{{ $t("common.notFound.description") }}</p>
       <div class="not-found-actions">
-        <el-button type="primary" @click="router.push('/')">{{ $t('common.notFound.backHome') }}</el-button>
-        <el-button @click="router.back()">{{ $t('common.notFound.goBack') }}</el-button>
+        <!-- 走查 #13：404 页无顶栏无页脚，页内必须给出可去的导航出口——
+             主入口回首页，次入口去商品目录（替换掉价值有限的「返回上一页」，
+             直链输错来源时 back 往往无处可回）。 -->
+        <el-button type="primary" @click="router.push('/')">{{
+          $t("common.notFound.backHome")
+        }}</el-button>
+        <el-button @click="router.push('/products')">{{
+          $t("common.notFound.browseProducts")
+        }}</el-button>
       </div>
     </div>
   </div>

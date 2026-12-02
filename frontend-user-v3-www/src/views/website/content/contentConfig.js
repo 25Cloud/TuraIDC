@@ -92,7 +92,7 @@ export function getContentConfig(contentType, scope = CONTENT_SCOPE_CLIENT) {
       detailTitle: t("content.help.detailTitle"),
       heroTitle: t("content.help.pageTitle"),
       heroDescription: t("content.help.subtitle"),
-      searchPlaceholder: t("content.help.searchPlaceholder"),
+      searchPlaceholder: t("content.search.placeholder"),
       emptyText: t("content.help.empty"),
       allCategoryLabel: t("content.nav.allCategories"),
       hotTitle: t("content.help.hotDocuments"),
@@ -114,17 +114,19 @@ export function getContentConfig(contentType, scope = CONTENT_SCOPE_CLIENT) {
       ],
       shortcuts: isSiteScope
         ? [
-            {
-              key: "help",
-              label: t("content.nav.docs"),
-              icon: Reading,
-              route: "/help",
-            },
+            // 与公告页（notices）保持同一栏目序：新闻动态 → 文档中心 → 商品目录。
+            // 两页「更多栏目」此前互相镜像，顺序不一致（走查 #11）。
             {
               key: "notices",
               label: t("content.nav.news"),
-              icon: Bell,
+              icon: Notification,
               route: "/notices",
+            },
+            {
+              key: "help",
+              label: t("content.nav.docs"),
+              icon: Files,
+              route: "/help",
             },
             {
               key: "products",

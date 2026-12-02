@@ -1263,8 +1263,10 @@ $site-header-height: 64px;
   padding: 14px 20px;
   border: none;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.36);
-  color: #2c3654;
+  // 非激活项底衬与文字都要足够深：导轨垫在磨砂视频/图片上，
+  // 0.36 白底 + 浅字在深色背景帧里几乎不可读（走查 #8），提底衬、加深文字。
+  background: rgba(255, 255, 255, 0.55);
+  color: #111a34;
   font-size: 16px;
   font-weight: 500;
   text-align: left;
@@ -1276,8 +1278,8 @@ $site-header-height: 64px;
 }
 
 .hero-rail__item:hover {
-  background: rgba(255, 255, 255, 0.7);
-  color: #111a34;
+  background: rgba(255, 255, 255, 0.72);
+  color: #050b1e;
 }
 
 .hero-rail__item:focus-visible {
@@ -1744,7 +1746,7 @@ $site-header-height: 64px;
     padding: 8px 16px;
     border-radius: 999px;
     font-size: 14px;
-    background: rgba(255, 255, 255, 0.58);
+    background: rgba(255, 255, 255, 0.7);
   }
 
   .hero-rail__item.is-active {

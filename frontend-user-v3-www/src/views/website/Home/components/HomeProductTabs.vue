@@ -146,7 +146,12 @@ const activeEnterpriseCards = computed(() =>
       icon: resolveGroupIcon(group?.icon_resolved, group?.name || ""),
       title:
         group?.name || t("home.products.groupFallback", { index: index + 1 }),
-      desc: resolveEnterpriseCategoryDesc(group, summary, primaryProduct),
+      desc: resolveEnterpriseCategoryDesc(
+        group,
+        summary,
+        primaryProduct,
+        activeEnterpriseGroups.value.length === 1,
+      ),
       path: resolveEnterpriseCategoryPath(group, primaryProduct),
     };
   }),
@@ -219,7 +224,12 @@ function activateEnterpriseService(key) {
   activeEnterpriseServiceKey.value = String(key);
 }
 
-function resolveEnterpriseCategoryDesc(group, summary, primaryProduct) {
+function resolveEnterpriseCategoryDesc(
+  group,
+  summary,
+  primaryProduct,
+  soloGroup = false,
+) {
   const featuredName = resolveProductDisplayName(summary?.featured_product);
   if (featuredName) {
     return t("home.products.recommendedIntro", { name: featuredName });
@@ -235,6 +245,14 @@ function resolveEnterpriseCategoryDesc(group, summary, primaryProduct) {
   }
 
   const totalProducts = Number(group?.product_count || 0);
+  // 走查 #9：分类下只有 1 张分组卡时，「已上架 N 款在售商品」的分组级统计
+  // 与看到的卡片数（1 张）对不上，观感像统计错位；改用不带数字的引导文案。
+  if (soloGroup) {
+    return t("home.products.soloGroupIntro", {
+      category: group?.product_type_label || t("home.products.currentCategory"),
+    });
+  }
+
   return t("home.products.groupIntro", {
     category: group?.product_type_label || t("home.products.currentCategory"),
     count: totalProducts,
