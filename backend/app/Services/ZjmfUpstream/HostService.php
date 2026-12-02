@@ -358,6 +358,8 @@ class HostService
                 'msg' => '续费账单已创建',
                 'data' => [
                     'invoiceid' => (int) $invoice->id,
+                    // 魔方 3.7.6 协议要求返回付款方式，下游插件据此发起 /pay 余额支付主通道
+                    'payment' => 'credit',
                 ],
             ];
         } catch (\Throwable $exception) {
