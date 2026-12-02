@@ -25,6 +25,23 @@ class CreditController extends Controller
         return response()->json($this->credit->applyCredit($this->user($request), $request->all()), 200);
     }
 
+    /**
+     * 魔方 3.7.6 续费通道：余额支付账单（POST /pay，body: {invoiceid, use_credit, payment, ...}）。
+     * 语义与 apply_credit 相同（余额扣减 + 幂等），复用同一服务入口。
+     */
+    public function pay(Request $request): JsonResponse
+    {
+        return response()->json($this->credit->applyCredit($this->user($request), $request->all()), 200);
+    }
+
+    /**
+     * 魔方 3.7.6 续费通道：账单支付状态查询（POST /check_order，body: {id}）。
+     */
+    public function checkOrder(Request $request): JsonResponse
+    {
+        return response()->json($this->credit->checkOrder($this->user($request), $request->all()), 200);
+    }
+
     public function applyCreditLimit(Request $request): JsonResponse
     {
         return response()->json($this->credit->applyCreditLimit($this->user($request), $request->all()), 200);

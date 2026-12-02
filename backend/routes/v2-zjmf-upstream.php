@@ -103,6 +103,8 @@ Route::middleware(['zjmf.upstream', 'throttle:zjmf-upstream-write'])->group(func
     Route::post('/upgrade/checkout_config_upgrade', [UpgradeController::class, 'checkoutConfig']);
     Route::post('/upgrade/upgrade_product_post', [UpgradeController::class, 'productPost']);
     Route::post('/upgrade/checkout_upgrade_product', [UpgradeController::class, 'checkoutProduct']);
+    Route::post('/pay', [CreditController::class, 'pay']);
+    Route::post('/check_order', [CreditController::class, 'checkOrder']);
     Route::post('/apply_credit', [CreditController::class, 'applyCredit']);
     Route::post('/apply_credit_limit', [CreditController::class, 'applyCreditLimit']);
     // 下游工单投递（ticketDeliver / ticketReplyDeliver）

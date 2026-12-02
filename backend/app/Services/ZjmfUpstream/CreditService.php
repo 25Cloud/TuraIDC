@@ -35,6 +35,39 @@ class CreditService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
+    /**
+     * 魔方 3.7.6 续费通道的账单查询（POST /check_order，body: {id}）。
+     * 响应形态按下游插件解析口径：业务码 1001 表示已付，data.invoices.status 给字符串状态。
+     * 仅查询不扣款——扣款走 /pay 或 /apply_credit。
+     */
+    public function checkOrder(User $user, array $data): array
+    {
+        $invoiceId = (int) ($data['id'] ?? 0);
+
+        if ($invoiceId <= 0) {
+            return ['status' => 400, 'msg' => '参数缺失'];
+        }
+
+        $invoice = Invoice::query()
+            ->where('user_id', (int) $user->id)
+            ->find($invoiceId);
+
+        if (! $invoice instanceof Invoice) {
+            return ['status' => 400, 'msg' => '账单不存在'];
+        }
+
+        $paid = (int) $invoice->status === InvoiceStatus::PAID;
+
+        return [
+            'status' => $paid ? 1001 : 200,
+            'msg' => $paid ? '支付完成' : '未支付',
+            'data' => [
+                'invoiceid' => $invoiceId,
+                'invoices' => ['status' => $paid ? 'paid' : 'unpaid'],
+            ],
+        ];
+    }
+
     public function applyCredit(User $user, array $data): array
     {
         $invoiceId = (int) ($data['invoiceid'] ?? 0);
