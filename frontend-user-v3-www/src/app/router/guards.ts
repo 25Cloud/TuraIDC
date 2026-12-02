@@ -2,7 +2,9 @@ import { useAppStore } from "@/stores/app";
 import { setToken } from "@/utils/auth";
 import { applyRouteMeta } from "@/utils/pageMeta";
 
-const DEFAULT_PUBLIC_SITE_URL = "https://www.coyjs.cn";
+// 兜底公开站地址：VITE_PUBLIC_SITE_URL 未配置时用于 canonical/og:url。
+// 旧值是历史演示域名（coyjs.cn），会随产物进全站 meta 误导排查，改为生产域名。
+const DEFAULT_PUBLIC_SITE_URL = "https://idc.25y.cn";
 const DYNAMIC_IMPORT_RELOAD_KEY = "www-router-dynamic-import-reload";
 const dynamicImportErrorPattern =
   /Failed to fetch dynamically imported module|Importing a module script failed/i;
