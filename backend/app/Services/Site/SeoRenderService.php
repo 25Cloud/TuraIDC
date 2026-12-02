@@ -7,6 +7,7 @@ namespace App\Services\Site;
 use App\Models\ContentArticle;
 use App\Models\Product;
 use App\Services\Content\ContentArticleService;
+use App\Services\ProductCatalog\SiteCatalogCacheInvalidator;
 use App\Support\BrandThemeTokens;
 use App\Support\ContentPublishedCacheVersion;
 use App\Support\RichHtmlSanitizer;
@@ -51,12 +52,16 @@ class SeoRenderService
             return ['html' => $this->renderNotFoundShell(), 'status' => 404];
         }
 
-        // 缓存键除内容版本外还要并入 shell 指纹：页面 HTML 里内联了前端构建产物的
-        // 资源引用，文件名带内容哈希。前端一旦重新构建，旧缓存就会继续返回引用
-        // 已删除文件的 HTML，而静态资源缺失时 nginx 会回退成 index.html（200 + text/html），
-        // 浏览器把 HTML 当 JS 执行，页面只剩服务端预渲染的老结构、交互全部失效。
+        // 缓存键除内容版本外还要并入 shell 指纹与商品目录版本：
+        // - shell 指纹：页面 HTML 里内联了前端构建产物的资源引用（文件名带内容哈希），
+        //   前端一旦重新构建，旧缓存会继续返回引用已删除文件的 HTML，而静态资源缺失时
+        //   nginx 会回退成 index.html（200 + text/html），浏览器把 HTML 当 JS 执行，
+        //   页面只剩服务端预渲染的老结构、交互全部失效。
+        // - 目录版本：商品上架/下架/改价只 bump siteCatalogSplitVersion、不 bump
+        //   ContentPublishedCacheVersion，此前官网 SEO 商品页要等 300s TTL 才更新。
         $cacheKey = self::PAGE_CACHE_PREFIX.$path
             .':v'.ContentPublishedCacheVersion::current()
+            .':c'.app(SiteCatalogCacheInvalidator::class)->currentVersion()
             .':s'.substr(sha1($this->fetchShellTemplate()), 0, 12);
 
         return [
