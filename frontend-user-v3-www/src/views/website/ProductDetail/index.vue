@@ -3446,6 +3446,7 @@ onBeforeUnmount(() => {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
     background: rgba(247, 248, 250, 0.94);
     backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-top: 1px solid rgba(208, 211, 217, 0.78);
   }
 }
