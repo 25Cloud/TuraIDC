@@ -749,8 +749,10 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): array {
-        // 写请求使 host/header 短缓存版本号失效（读实时性由 30 秒 TTL 兜底）
-        if (in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        // 写请求使 host/header 短缓存版本号失效（读实时性由 30 秒 TTL 兜底）；
+        // 面板 HTML 拉取（/provision/custom/content）虽是 POST 但只读，不触发失效。
+        if (in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+            && ! str_contains($uri, '/provision/custom/content')) {
             $this->bumpHostHeaderGeneration($supplier);
         }
 
@@ -1133,23 +1135,29 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function fetchCustomModulePage(Supplier $supplier, int $hostId, string $moduleKey, ?string $jwt = null, string $apiUrl = ''): string
     {
-        $response = $this->post(
-            $supplier,
-            $this->resolveSupplierRootUrl($supplier).'/zjmf_api/provision/custom/content',
-            [
-                'id' => $hostId,
-                'key' => $moduleKey,
-                'api_url' => $apiUrl,
-                'now_jwt' => (string) $jwt,
-            ],
-            $jwt,
-        );
+        // 控制台面板轮询热点（审计 ×80）：内容只在管理员编辑自定义 tab 时变化，
+        // 缓存 15 秒并沿用写请求版本号失效（post 内部 bump 会同时清掉本缓存）。
+        $key = $this->customPageCacheKey($supplier, $hostId, $moduleKey);
 
-        if ((int) ($response['status'] ?? 0) !== 200) {
-            return '';
-        }
+        return $this->jwtCache()->remember($key, 15, function () use ($supplier, $hostId, $moduleKey, $jwt, $apiUrl) {
+            $response = $this->request(
+                $supplier,
+                'POST',
+                $this->resolveSupplierRootUrl($supplier).'/zjmf_api/provision/custom/content',
+                [
+                    'id' => $hostId,
+                    'key' => $moduleKey,
+                    'api_url' => $apiUrl,
+                    'now_jwt' => (string) $jwt,
+                ],
+            );
 
-        return trim((string) ($response['data']['html'] ?? ''));
+            if ((int) ($response['status'] ?? 0) !== 200) {
+                return '';
+            }
+
+            return trim((string) ($response['data']['html'] ?? ''));
+        });
     }
 
     /**
@@ -1703,6 +1711,14 @@ PHP;
                 'message' => $exception->getMessage(),
             ]);
         }
+    }
+
+    private function customPageCacheKey(Supplier $supplier, int $hostId, string $moduleKey): string
+    {
+        $providerKey = trim((string) ($supplier->provider_key ?? '')) ?: ProviderKey::HOSTING_PANEL_API;
+        $generation = (int) $this->jwtCache()->get($this->hostHeaderGenerationKey($supplier), 0);
+
+        return "upstream:{$providerKey}:custom_page:{$supplier->id}:gen{$generation}:{$hostId}:{$moduleKey}";
     }
 
     private function jwtCacheKey(Supplier $supplier): string
