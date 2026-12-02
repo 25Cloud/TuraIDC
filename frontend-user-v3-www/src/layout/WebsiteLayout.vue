@@ -3250,4 +3250,11 @@ onBeforeUnmount(() => {
   width: 0;
   height: 0;
 }
+
+/* 语言下拉的 popper teleport 到 body，scoped 样式够不着：当前语言项沿用
+   全站选中态（主题色 + 加粗），与导航 / 页脚语言按钮的 is-active 一致。 */
+.header-lang__popper .el-dropdown-menu__item.is-active {
+  color: $color-primary;
+  font-weight: 600;
+}
 </style>

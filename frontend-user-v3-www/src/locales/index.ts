@@ -38,10 +38,13 @@ import zhHK from "./lang/zh_HK.json" with { type: "json" };
 import zhTW from "./lang/zh_TW.json" with { type: "json" };
 
 const langModules: Record<string, { default: Record<string, unknown> }> = {
-  "./lang/en_US.json": { default: enUS },
+  // 语言选择器的显式展示顺序：简体中文、English、繁體中文（台灣）、繁體中文（香港）。
+  // langList / langCode 都按这里的插入顺序生成；此前按 import 顺序排列，
+  // English 恒排第一，与「简中优先」的产品口径不符。
   "./lang/zh_CN.json": { default: zhCN },
-  "./lang/zh_HK.json": { default: zhHK },
+  "./lang/en_US.json": { default: enUS },
   "./lang/zh_TW.json": { default: zhTW },
+  "./lang/zh_HK.json": { default: zhHK },
 };
 
 const langCode: SupportedLocale[] = [];

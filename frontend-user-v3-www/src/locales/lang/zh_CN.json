@@ -1099,7 +1099,7 @@
                 "label": "金融",
                 "title": "金融业务解决方案",
                 "subtitle": "稳定交付、审计留痕、合规支撑",
-                "description": "围绕资金处理、敏感操作留痕、故障兜底 and 高可用资源编排，帮助金融场景建立更稳妥的基础设施与运维体系。",
+                "description": "围绕资金处理、敏感操作留痕、故障兜底与高可用资源编排，帮助金融场景建立更稳妥的基础设施与运维体系。",
                 "points": {
                     "clearBillingAndInvoicing": "账单与计费链路清晰",
                     "coreResourceHighAvailabilityDeployment": "核心资源高可用部署",

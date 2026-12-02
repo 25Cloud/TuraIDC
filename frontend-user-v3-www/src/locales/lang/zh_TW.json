@@ -1099,7 +1099,7 @@
                 "label": "金融",
                 "title": "金融業務解決方案",
                 "subtitle": "穩定交付、審計留痕、合規支撐",
-                "description": "圍繞資金處理、敏感操作留痕、故障兜底 and 高可用資源編排，幫助金融場景建立更穩妥的基礎設施與運維體系。",
+                "description": "圍繞資金處理、敏感操作留痕、故障兜底與高可用資源編排，幫助金融場景建立更穩妥的基礎設施與運維體系。",
                 "points": {
                     "clearBillingAndInvoicing": "賬單與計費鏈路清晰",
                     "coreResourceHighAvailabilityDeployment": "核心資源高可用部署",

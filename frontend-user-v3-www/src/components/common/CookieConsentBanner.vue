@@ -129,7 +129,11 @@ function reject() {
   left: 16px;
   right: 16px;
   bottom: 16px;
-  z-index: 2100;
+  /* 层级语义：横幅是全局常驻的低优先级提示，必须被用户主动打开的浮层盖住——
+     手机菜单面板（z-index 99）展开时要盖住横幅底部的语言行；Element Plus 的
+     dialog / dropdown / message 等弹层（默认 2000+）也都在其上。
+     此前 2100 会压住手机菜单，属于层级倒挂。 */
+  z-index: 90;
   display: flex;
   align-items: center;
   justify-content: space-between;
