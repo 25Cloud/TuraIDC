@@ -61,15 +61,19 @@ const localeLoaders: Record<
 };
 
 // Element Plus 组件文案跟随语言包按需加载（每种仅几 KB，不值得提前）。
+// elementLocaleMap 为 i18n 护栏约定结构（backend I18nLocaleConsistencyTest 断言
+// 「elementLocaleMap = { zh_CN … zh_TW … zh_HK … en_US }」四语言齐全），
+// 因此这里不用 Record 类型注解（注解里的 `=>` 会让护栏正则失配），保持纯对象字面量。
+const elementLocaleMap = {
+  zh_CN: () => Promise.resolve({ default: elementZhCn }),
+  zh_TW: () => import("element-plus/es/locale/lang/zh-tw"),
+  zh_HK: () => import("element-plus/es/locale/lang/zh-hk"),
+  en_US: () => import("element-plus/es/locale/lang/en"),
+};
 const elementLocaleLoaders: Record<
   SupportedLocale,
   () => Promise<{ default?: unknown }>
-> = {
-  zh_CN: () => Promise.resolve({ default: elementZhCn }),
-  en_US: () => import("element-plus/es/locale/lang/en"),
-  zh_TW: () => import("element-plus/es/locale/lang/zh-tw"),
-  zh_HK: () => import("element-plus/es/locale/lang/zh-hk"),
-};
+> = elementLocaleMap;
 
 const loadedLocales = new Set<SupportedLocale>([FALLBACK_LOCALE]);
 const localeLoadingTasks = new Map<SupportedLocale, Promise<void>>();
