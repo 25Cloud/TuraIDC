@@ -436,7 +436,7 @@
                 "announcements": "Announcements",
                 "cloudServers": "Cloud servers",
                 "containerSystems": "Container systems",
-                "acs": "007ACS"
+                "acs": "Security Advisories"
             },
             "help": {
                 "basics": "Getting started",

@@ -1542,6 +1542,13 @@ $site-header-height: 64px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
 }
 
+/* 按压态：hover 同色时按下无反馈增量，用 1px 下沉补足「按下去」的手感 */
+.hero-cta--primary:active {
+  background: $color-primary-hover;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.1);
+  transform: translateY(1px);
+}
+
 .hero-cta--secondary {
   background: #ffffff;
   color: $color-primary;
