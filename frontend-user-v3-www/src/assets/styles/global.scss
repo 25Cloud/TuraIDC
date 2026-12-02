@@ -819,3 +819,14 @@ ol {
     transition: none;
   }
 }
+
+/* 打印/导出 PDF：没有滚动事件，reveal 的入场动效与兜底定时器都不可靠，
+   打印快照必须直接落终态，否则打印出来的首页下半部分是空白。 */
+@media print {
+  .reveal-init,
+  .reveal-init.is-revealed {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
