@@ -378,7 +378,7 @@ function selectType(type) {
   padding: 8px 12px;
   overflow: hidden;
   border: 0;
-  border-radius: 8px;
+  border-radius: $sm-border-radius;
   background: transparent;
   color: $text-color-primary;
   font: inherit;

@@ -15,10 +15,18 @@
             :key="item.key"
             class="si-card"
             :to="`/solutions/${item.key}`"
-            :style="{ '--si-accent': item.accent, '--si-accent-soft': item.accentSoft }"
+            :style="{
+              '--si-accent': item.accent,
+              '--si-accent-soft': item.accentSoft,
+            }"
           >
             <span class="si-card__media" aria-hidden="true">
-              <img :src="item.image" :alt="item.title" loading="lazy" decoding="async" />
+              <img
+                :src="item.image"
+                :alt="item.title"
+                loading="lazy"
+                decoding="async"
+              />
             </span>
             <h2 class="si-card__title">{{ item.title }}</h2>
             <p class="si-card__desc">{{ item.description }}</p>
@@ -91,7 +99,7 @@ const solutions = computed(() => buildIndustrySolutions());
   flex-direction: column;
   padding: 26px 26px 22px;
   border: 1px solid #e5eaf3;
-  border-radius: 8px;
+  border-radius: $base-border-radius;
   background: #fff;
   color: inherit;
   text-decoration: none;

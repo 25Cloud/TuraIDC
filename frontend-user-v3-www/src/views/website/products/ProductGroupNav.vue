@@ -162,7 +162,7 @@ function selectChild(child) {
   gap: 8px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: $sm-border-radius;
   background: transparent;
   color: $text-color-primary;
   text-align: left;
@@ -207,7 +207,8 @@ function selectChild(child) {
   min-width: 22px;
   height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  /* 计数徽标为 18px 高的全圆胶囊，写法归胶囊口径（999px），视觉与原 9px 半高一致 */
+  border-radius: 999px;
   background: $bg-color-soft;
   color: $text-color-placeholder;
   font-size: 12px;

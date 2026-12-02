@@ -142,7 +142,7 @@ function reject() {
   margin: 0 auto;
   padding: 14px 20px;
   border: 1px solid #e5eaf3;
-  border-radius: 8px;
+  border-radius: $base-border-radius;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
   backdrop-filter: blur(6px);

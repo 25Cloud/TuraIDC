@@ -170,7 +170,7 @@
   gap: 6px;
   padding: 6px 10px;
   border: 1px solid $divider-color;
-  border-radius: 8px;
+  border-radius: $sm-border-radius;
   background: $bg-color-soft;
   color: $text-color-primary;
   font: inherit;

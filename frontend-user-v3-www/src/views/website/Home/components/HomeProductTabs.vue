@@ -497,7 +497,7 @@ watch(
   width: 36px;
   height: 36px;
   margin-bottom: 4px;
-  border-radius: 8px;
+  border-radius: $sm-border-radius;
   background: rgba($color-primary, 0.1);
   color: $color-primary;
   font-size: 18px;
