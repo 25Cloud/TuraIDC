@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { parse } from 'vue/compiler-sfc'
 
 const ROOT = process.cwd()
 const TARGETS = [
@@ -31,6 +32,17 @@ function inspectFile(relativePath, content, issues) {
     })
   }
 
+  // Vue 属性允许跨行；交给编译器检查，避免把合法绑定误报成缺少引号。
+  if (path.extname(relativePath) === '.vue') {
+    const { errors } = parse(content, { filename: relativePath })
+    for (const error of errors) {
+      issues.push({
+        file: relativePath,
+        problem: error.message || String(error),
+      })
+    }
+  }
+
   const lines = content.split(/\r?\n/)
   lines.forEach((line, index) => {
     const trimmed = line.trim()
@@ -44,13 +56,6 @@ function inspectFile(relativePath, content, issues) {
       issues.push({
         file: relativePath,
         problem: `第 ${index + 1} 行疑似缺失起始尖括号`,
-      })
-    }
-
-    if (/title="[^"]*$/.test(trimmed) || /label="[^"]*$/.test(trimmed) || /placeholder="[^"]*$/.test(trimmed)) {
-      issues.push({
-        file: relativePath,
-        problem: `第 ${index + 1} 行疑似存在未闭合属性引号`,
       })
     }
   })
