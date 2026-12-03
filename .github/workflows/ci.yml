@@ -274,6 +274,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          # lock 一变（加/升级依赖）key 就换新，若没有前缀回退就要重下整套浏览器，
+          # 每次多花 1-2 分钟；带上前缀至少能命中旧缓存里的同版本 chromium。
+          restore-keys: |
+            playwright-${{ runner.os }}-
 
       - name: Install Playwright browsers
         run: pnpm --filter turaidc-admin-v3 exec playwright install --with-deps chromium

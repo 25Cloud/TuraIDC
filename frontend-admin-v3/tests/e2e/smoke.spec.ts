@@ -3762,9 +3762,13 @@ test.describe('frontend-admin-v3 shell smoke', () => {
         });
       });
       await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
-      await page.waitForLoadState('networkidle');
+      // CI 4 核 runner 上 echarts 初始化 + 首屏接口会比本地慢一截，
+      // 默认 30s 会在慢 runner 上偶发假红（本地 1.4s 即静默）——给足上限，逻辑不变。
+      await page.waitForLoadState('networkidle', { timeout: 60_000 });
       await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
-      await page.waitForLoadState('networkidle');
+      // CI 4 核 runner 上 echarts 初始化 + 首屏接口会比本地慢一截，
+      // 默认 30s 会在慢 runner 上偶发假红（本地 1.4s 即静默）——给足上限，逻辑不变。
+      await page.waitForLoadState('networkidle', { timeout: 60_000 });
     } finally {
       await page.close();
     }
@@ -3823,7 +3827,9 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/admin\/dashboard/);
     // 看板要等 echarts 图表与首屏接口都落地：先等网络静默，再断言结构
-    await page.waitForLoadState('networkidle');
+    // CI 4 核 runner 上 echarts 初始化 + 首屏接口会比本地慢一截，
+    // 默认 30s 会在慢 runner 上偶发假红（本地 1.4s 即静默）——给足上限，逻辑不变。
+    await page.waitForLoadState('networkidle', { timeout: 60_000 });
     await expect(page.locator('.recent-invoices-card .t-card__title')).toHaveText('最近账单');
     await expect(page.getByText('INV-TEST-001')).toBeVisible();
     await expect(page.getByText('Result')).toHaveCount(0);
@@ -6075,7 +6081,9 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await userDetailTab(page, '实例').click();
     // 页签会改 query，等它落地再点行内跳转，否则两次路由跳转互相打断
     await expect(page).toHaveURL(/tab=services/);
-    await page.waitForLoadState('networkidle');
+    // CI 4 核 runner 上 echarts 初始化 + 首屏接口会比本地慢一截，
+    // 默认 30s 会在慢 runner 上偶发假红（本地 1.4s 即静默）——给足上限，逻辑不变。
+    await page.waitForLoadState('networkidle', { timeout: 60_000 });
     await expect(page.getByText('测试云服务器').first()).toBeVisible();
     // 「管理实例」已从抽屉改为跳转实例控制台页面（固定列会复制单元格，用事件派发避开重复节点）
     await page.locator('button', { hasText: '管理实例' }).last().dispatchEvent('click');

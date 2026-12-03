@@ -32,6 +32,10 @@ assert.equal(i18n.global.fallbackLocale.value ?? i18n.global.fallbackLocale, 'zh
 assert.ok(i18n.global.getLocaleMessage('zh_CN').product, 'zh_CN 消息包必须随 createI18n 注入')
 
 // 四语言逐个往返：切换成功、文案与 EP 组件 locale 均注入
+// 基线先显式切回 zh_CN 再取：初始语言随运行环境的浏览器偏好漂移
+// （Node 较新版本内置 navigator.language，CI 上会解析成 en_US），
+// 直接取初始值会让往返还原断言在 CI 与本地得出不同基线。
+assert.equal(await changeLocale('zh_CN'), true)
 const baseline = i18n.global.t('layout.nav.home')
 for (const code of supportedLocales) {
   assert.equal(await changeLocale(String(code)), true, `切换到 ${code} 必须成功`)
