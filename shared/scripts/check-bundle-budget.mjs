@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+/**
+ * 前端产物体积预算守卫（CI 用）。
+ *
+ * 为什么需要：官网战役把 locales 从 260KB 压到 114KB（-52KB gzip）、
+ * 三端还做过 vendor 摇除——这种收益极易被后续「随手 import 一个大依赖」
+ * 悄悄吃掉。体积预算让回归在 CI 就暴露，而不是等 Lighthouse 掉分。
+ *
+ * 口径：按 dist 目录内文件实际字节统计（gzip 前），阈值 = 当前基线 + 余量。
+ * 超阈值时退出码 1 并打印超出的项，提示用 `--report` 更新基线前先确认是
+ * 真实增长而非重复打包。
+ *
+ * 用法：
+ *   node scripts/check-bundle-budget.mjs            # 校验
+ *   node scripts/check-bundle-budget.mjs --report   # 打印当前体积（更新基线用）
+ */
+import { readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** 每端预算（KB，gzip 前总字节）。留 ~10% 余量，超出基本等于「又塞了个大依赖」。 */
+const BUDGETS = {
+  'frontend-user-v3-www': { total: 3200, js: 1400 },
+  'frontend-user-v4-console': { total: 6400, js: 3550 },
+  'frontend-admin-v3': { total: 8800, js: 5150 },
+}
+
+// 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）
+const ROOT = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+
+function sumDir(dir, filter) {
+  let total = 0
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name)
+    if (entry.isDirectory()) total += sumDir(p, filter)
+    else if (!filter || filter(entry.name)) total += statSync(p).size
+  }
+  return total
+}
+
+const report = process.argv.includes('--report')
+let failed = false
+for (const [app, budget] of Object.entries(BUDGETS)) {
+  const dist = join(ROOT, app, 'dist')
+  let total = 0
+  let js = 0
+  try {
+    total = sumDir(dist)
+    js = sumDir(dist, (n) => n.endsWith('.js'))
+  } catch {
+    console.log(`- ${app}: 无 dist，跳过（未构建）`)
+    continue
+  }
+  const totalKb = Math.round(total / 1024)
+  const jsKb = Math.round(js / 1024)
+  if (report) {
+    console.log(`- ${app}: total=${totalKb}KB js=${jsKb}KB（预算 ${budget.total}/${budget.js}）`)
+    continue
+  }
+  const overTotal = totalKb > budget.total
+  const overJs = jsKb > budget.js
+  if (overTotal || overJs) {
+    failed = true
+    console.error(
+      `✗ ${app}: 体积超预算 total=${totalKb}KB(限${budget.total}) js=${jsKb}KB(限${budget.js})`,
+    )
+  } else {
+    console.log(`✓ ${app}: total=${totalKb}KB js=${jsKb}KB`)
+  }
+}
+
+if (failed && !report) {
+  console.error(
+    '\n体积预算失败：确认增长是真实功能所需，而不是重复打包/未摇除的依赖；\n' +
+      '确属需要时更新 scripts/check-bundle-budget.mjs 的 BUDGETS（并在 PR 说明原因）。',
+  )
+  process.exit(1)
+}

@@ -308,6 +308,12 @@ jobs:
             echo "构建失败，可能为 less worker 瞬时故障，重试一次"
           done
 
+      - name: Check bundle budget
+        # 体积预算守卫：官网战役把 locales 从 260KB 压到 114KB（-52KB gzip），
+        # 这类收益极易被后续随手 import 的大依赖吃掉——构建完成后立刻校验，
+        # 超阈值直接红，避免等 Lighthouse 掉分才发现。
+        run: node shared/scripts/check-bundle-budget.mjs
+
       - name: Run ${{ matrix.app }} E2E
         env:
           PW_E2E_PREVIEW: '1'
