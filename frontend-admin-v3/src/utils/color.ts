@@ -94,6 +94,53 @@ function pickAccessibleBrandColor(theme: string, colorPalette: Array<string>, br
 }
 
 /**
+ * 深色模式实底品牌色（白字压品牌底的按钮、选中菜单项）。
+ *
+ * 深色下 `--td-brand-color` 取的是偏亮的档位（要在深底上做文字），白字压上去只有 3.1:1
+ * （#165dff 的深色档 #678cff，axe color-contrast 实测）。所以实底单独挑一档：
+ * 从偏亮档位向深色方向找第一个「白字对比度 ≥ 4.5」的档位。
+ */
+function pickAccessibleBrandSurface(colorPalette: Array<string>, brandColorIdx: number): string {
+  for (let index = brandColorIdx - 1; index >= 0; index -= 1) {
+    if (contrastOnWhite(colorPalette[index]) >= MIN_TEXT_CONTRAST) {
+      return colorPalette[index];
+    }
+  }
+
+  return colorPalette[0];
+}
+
+/** 深色模式里最亮的一块「有文字的容器面」（灰 -11 #262f3e），品牌文字要在它上面也 ≥4.5 */
+const DARK_TEXT_SURFACE = '#262f3e';
+
+/** 任意两色的对比度 */
+function contrastBetween(hexA: string, hexB: string): number {
+  const a = relativeLuminance(hexA);
+  const b = relativeLuminance(hexB);
+  const [lighter, darker] = a > b ? [a, b] : [b, a];
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * 深色模式品牌文字色。
+ *
+ * 深色色阶第 5 档（#165dff → #678cff）压在 #262f3e 这类稍亮的深色面上只有 3.93:1
+ * （品牌色文字，axe color-contrast 实测）。沿色阶向更亮的方向找第一个在深色面上达标的档位。
+ */
+function pickAccessibleBrandTextOnDark(colorPalette: Array<string>, brandColorIdx: number): string {
+  for (let index = brandColorIdx; index < colorPalette.length; index += 1) {
+    const color = colorPalette[index];
+
+    // 第 1 档是带透明度的「浅底」，不能当文字色
+    if (color.length === 7 && contrastBetween(color, DARK_TEXT_SURFACE) >= MIN_TEXT_CONTRAST) {
+      return color;
+    }
+  }
+
+  return colorPalette[colorPalette.length - 1];
+}
+
+/**
  * 根据当前主题色、模式等情景 计算最后生成的色阶
  */
 export function generateColorMap(theme: string, colorPalette: Array<string>, mode: ModeType, brandColorIdx: number) {
@@ -110,8 +157,12 @@ export function generateColorMap(theme: string, colorPalette: Array<string>, mod
 
   const colorMap: TColorToken = {
     '--td-brand-color': isDarkMode
-      ? colorPalette[brandColorIdx]
+      ? pickAccessibleBrandTextOnDark(colorPalette, brandColorIdx)
       : pickAccessibleBrandColor(theme, colorPalette, brandColorIdx), // 主题色
+    // 实底填充色：浅色与文字色同值；深色下另挑一档能承载白字的深色档
+    '--td-brand-color-surface': isDarkMode
+      ? pickAccessibleBrandSurface(colorPalette, brandColorIdx)
+      : pickAccessibleBrandColor(theme, colorPalette, brandColorIdx),
     '--td-brand-color-1': colorPalette[0], // light
     '--td-brand-color-2': colorPalette[1], // focus
     '--td-brand-color-3': colorPalette[2], // disabled
@@ -137,6 +188,7 @@ export function insertThemeStylesheet(theme: string, colorMap: TColorToken, mode
   styleSheet.type = 'text/css';
   styleSheet.textContent = `${root}{
     --td-brand-color: ${colorMap['--td-brand-color']};
+    --td-brand-color-surface: ${colorMap['--td-brand-color-surface']};
     --td-brand-color-1: ${colorMap['--td-brand-color-1']};
     --td-brand-color-2: ${colorMap['--td-brand-color-2']};
     --td-brand-color-3: ${colorMap['--td-brand-color-3']};

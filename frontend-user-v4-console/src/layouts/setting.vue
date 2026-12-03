@@ -209,6 +209,27 @@ const changeColor = (hex: string) => {
   formData.value.brandTheme = hex;
 };
 
+/**
+ * 抽屉关闭后把焦点还给页头的齿轮按钮。
+ *
+ * TDesign 抽屉关闭时焦点会落在抽屉容器上（已关闭、被移出屏外），下一次 Tab 只能从页头重来，
+ * 等于丢了位置。必须等关闭动画走完再还焦点，否则 TDesign 的 focus-lock 会把焦点拉回抽屉。
+ */
+watch(showSettingPanel, (visible) => {
+  if (visible) {
+    return;
+  }
+
+  window.setTimeout(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const focusLeftBehind = !active || active === document.body || !!active.closest('.setting-drawer-container');
+
+    if (focusLeftBehind) {
+      document.querySelector<HTMLElement>('[data-setting-trigger]')?.focus();
+    }
+  }, 320);
+});
+
 const handleDynamicColorClick = () => {
   isColoPickerDisplay.value = true;
 };

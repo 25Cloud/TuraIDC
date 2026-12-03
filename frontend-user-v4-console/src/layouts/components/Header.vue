@@ -100,6 +100,7 @@
               shape="square"
               variant="text"
               :aria-label="t('layout.header.setting')"
+              data-setting-trigger
               @click="toggleSettingPanel"
             >
               <setting-icon />

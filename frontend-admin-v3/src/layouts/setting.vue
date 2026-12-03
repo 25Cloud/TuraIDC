@@ -89,7 +89,7 @@
   </t-drawer>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
 
 import Thumbnail from '@/components/thumbnail/index.vue';
 import type { AdminViewMode } from '@/composables/useAdminViewMode';
@@ -173,6 +173,28 @@ const handleCloseDrawer = () => {
     showSettingPanel: false,
   });
 };
+
+/**
+ * 抽屉关闭后把焦点还给页头的齿轮按钮。
+ *
+ * TDesign 抽屉关闭时焦点会留在抽屉容器上（已关闭、被移出屏外），键盘用户下一次 Tab
+ * 只能从页头重新开始，等于丢了位置。Esc 和关闭按钮两条路径都走这里。
+ * 必须等关闭动画走完再还焦点，否则 TDesign 的 focus-lock 会把焦点重新拉回抽屉。
+ */
+watch(showSettingPanel, (visible) => {
+  if (visible) {
+    return;
+  }
+
+  window.setTimeout(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const focusLeftBehind = !active || active === document.body || !!active.closest('.setting-drawer-container');
+
+    if (focusLeftBehind) {
+      document.querySelector<HTMLElement>('[data-setting-trigger]')?.focus();
+    }
+  }, 320);
+});
 
 const handleModeChange = (mode: unknown) => {
   settingStore.updateConfig({

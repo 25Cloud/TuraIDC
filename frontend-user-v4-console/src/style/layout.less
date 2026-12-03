@@ -578,8 +578,10 @@
 }
 
 .version-container {
-  color: var(--td-text-color-primary);
-  opacity: 0.4;
+  // 版本号是正文而不是装饰：原来用 primary 色 + opacity .4，白底上实际落到 #999999（2.84:1），
+  // 深色底上同样偏淡。改用 secondary 色并去掉透明度衰减。
+  color: var(--td-text-color-secondary);
+  opacity: 1;
 }
 
 // 侧边栏菜单层级样式：一级白色，二级灰色
