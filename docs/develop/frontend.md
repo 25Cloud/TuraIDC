@@ -17,6 +17,8 @@ owner: frontend
 
 旧路径 `frontend-admin`、`frontend-client`、`frontend-user-v3-console`、`frontend-www-v2`、`frontend-console-v2` 当前不存在，不要新增引用。
 
+三端的构建配置里，静态资源分类与 gzip/Brotli 预压缩统一走 `shared/vite/buildAssets.mjs`（`resolveAssetFileName`、`createPrecompressedAssetsPlugin`）——不要在某一端再写一份副本；预压缩按 `configResolved` 的 `build.outDir` 取目录，自定义输出路径也能跟上。产物体积由 `shared/scripts/check-bundle-budget.mjs` 在 CI 里守卫（超阈值直接红，避免优化成果被后续随手引入的大依赖吃掉）。
+
 ## 2. 通用规则
 
 - 使用 Vue 3 `script setup` + Composition API。

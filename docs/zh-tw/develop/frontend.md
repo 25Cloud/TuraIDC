@@ -3,7 +3,7 @@ status: current
 updated: 2026-07-02
 owner: frontend
 source: develop/frontend.md
-sourceHash: 2b3064c3af1da2812df4e4f011513fae579e260923f888a8c8cfe65863dc79b7
+sourceHash: f2637ae6399bab2d2283250a8fe20ea6bb851b7bd774e163673c7872c1d9a13b
 generated: zh-tw
 ---
 
@@ -20,6 +20,8 @@ generated: zh-tw
 - `shared`：跨端共享包，匯出狀態、runtime、content 和使用者控制台基礎元件。
 
 舊路徑 `frontend-admin`、`frontend-client`、`frontend-user-v3-console`、`frontend-www-v2`、`frontend-console-v2` 當前不存在，不要新增引用。
+
+三端的構建配置裡，靜態資源分類與 gzip/Brotli 預壓縮統一走 `shared/vite/buildAssets.mjs`（`resolveAssetFileName`、`createPrecompressedAssetsPlugin`）——不要在某一端再寫一份副本；預壓縮按 `configResolved` 的 `build.outDir` 取目錄，自定義輸出路徑也能跟上。產物體積由 `shared/scripts/check-bundle-budget.mjs` 在 CI 裡守衛（超閾值直接紅，避免最佳化成果被後續隨手引入的大依賴吃掉）。
 
 ## 2. 通用規則
 
