@@ -49,56 +49,65 @@
     </t-card>
 
     <t-loading :loading="loading" size="small">
-      <!-- 卡片式是本页既有形态；列表式给需要逐行扫状态与优先级的场景 -->
-      <div v-if="isMobile || viewMode === 'card'" class="ticket-grid">
-        <article v-for="item in list" :key="item.id" class="ticket-card" @click="openDetail(item.id)">
-          <div class="ticket-card__head">
-            <span>#{{ item.id }}</span>
-            <t-tag :theme="statusTheme(item.status)" variant="light">{{ statusLabel(item.status) }}</t-tag>
-          </div>
-          <h2>{{ item.subject || '-' }}</h2>
-          <div class="ticket-card__meta">
-            <span>
-              <user-icon />
-              <button type="button" @click.stop="goUserDetail(item.user?.id || item.user_id)">
-                {{ userName(item) }}
+      <!-- 分栏与筛选在上面的卡片里，不在错误块内：失败时仍可切栏、改条件再重试 -->
+      <data-state
+        :error="!!loadError"
+        :error-text="$t('common.listPage.loadFailed')"
+        :error-detail="loadError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
+      >
+        <!-- 卡片式是本页既有形态；列表式给需要逐行扫状态与优先级的场景 -->
+        <div v-if="isMobile || viewMode === 'card'" class="ticket-grid">
+          <article v-for="item in list" :key="item.id" class="ticket-card" @click="openDetail(item.id)">
+            <div class="ticket-card__head">
+              <span>#{{ item.id }}</span>
+              <t-tag :theme="statusTheme(item.status)" variant="light">{{ statusLabel(item.status) }}</t-tag>
+            </div>
+            <h2>{{ item.subject || '-' }}</h2>
+            <div class="ticket-card__meta">
+              <span>
+                <user-icon />
+                <button type="button" @click.stop="goUserDetail(item.user?.id || item.user_id)">
+                  {{ userName(item) }}
+                </button>
+              </span>
+              <span>{{ $t('tickets.index.assignee', { name: assigneeName(item) }) }}</span>
+            </div>
+            <div class="ticket-card__foot">
+              <t-tag :theme="priorityTheme(item.priority)" variant="light">{{ priorityLabel(item.priority) }}</t-tag>
+              <t-tag theme="default" variant="light">{{ departmentLabel(item.department) }}</t-tag>
+              <time>{{ formatDateTime(item.updated_at || item.created_at) }}</time>
+            </div>
+          </article>
+        </div>
+        <div v-else class="table-scroll">
+          <t-table row-key="id" :data="list" :columns="columns" hover table-layout="fixed" @row-click="handleRowClick">
+            <template #id="{ row }">
+              <button type="button" class="ticket-id-link" @click.stop="openDetail(row.id)">#{{ row.id }}</button>
+            </template>
+            <template #subject="{ row }">
+              <button type="button" class="ticket-subject-link" @click.stop="openDetail(row.id)">
+                {{ row.subject || '-' }}
               </button>
-            </span>
-            <span>{{ $t('tickets.index.assignee', { name: assigneeName(item) }) }}</span>
-          </div>
-          <div class="ticket-card__foot">
-            <t-tag :theme="priorityTheme(item.priority)" variant="light">{{ priorityLabel(item.priority) }}</t-tag>
-            <t-tag theme="default" variant="light">{{ departmentLabel(item.department) }}</t-tag>
-            <time>{{ formatDateTime(item.updated_at || item.created_at) }}</time>
-          </div>
-        </article>
-      </div>
-      <div v-else class="table-scroll">
-        <t-table row-key="id" :data="list" :columns="columns" hover table-layout="fixed" @row-click="handleRowClick">
-          <template #id="{ row }">
-            <button type="button" class="ticket-id-link" @click.stop="openDetail(row.id)">#{{ row.id }}</button>
-          </template>
-          <template #subject="{ row }">
-            <button type="button" class="ticket-subject-link" @click.stop="openDetail(row.id)">
-              {{ row.subject || '-' }}
-            </button>
-          </template>
-          <template #user="{ row }">
-            <button type="button" class="ticket-user-link" @click.stop="goUserDetail(row.user?.id || row.user_id)">
-              {{ userName(row) }}
-            </button>
-          </template>
-          <template #status="{ row }">
-            <t-tag :theme="statusTheme(row.status)" variant="light">{{ statusLabel(row.status) }}</t-tag>
-          </template>
-          <template #priority="{ row }">
-            <t-tag :theme="priorityTheme(row.priority)" variant="light">{{ priorityLabel(row.priority) }}</t-tag>
-          </template>
-          <template #department="{ row }">{{ departmentLabel(row.department) }}</template>
-          <template #updatedAt="{ row }">{{ formatDateTime(row.updated_at || row.created_at) }}</template>
-        </t-table>
-      </div>
-      <t-empty v-if="!list.length && !loading" :description="emptyDescription" />
+            </template>
+            <template #user="{ row }">
+              <button type="button" class="ticket-user-link" @click.stop="goUserDetail(row.user?.id || row.user_id)">
+                {{ userName(row) }}
+              </button>
+            </template>
+            <template #status="{ row }">
+              <t-tag :theme="statusTheme(row.status)" variant="light">{{ statusLabel(row.status) }}</t-tag>
+            </template>
+            <template #priority="{ row }">
+              <t-tag :theme="priorityTheme(row.priority)" variant="light">{{ priorityLabel(row.priority) }}</t-tag>
+            </template>
+            <template #department="{ row }">{{ departmentLabel(row.department) }}</template>
+            <template #updatedAt="{ row }">{{ formatDateTime(row.updated_at || row.created_at) }}</template>
+          </t-table>
+        </div>
+        <t-empty v-if="!list.length && !loading" :description="emptyDescription" />
+      </data-state>
     </t-loading>
 
     <div v-if="total > 0" class="ticket-pagination">
@@ -116,6 +125,7 @@
 <script setup lang="ts">
 import './index.less';
 
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { useMediaQuery } from '@vueuse/core';
 import { SearchIcon, UserIcon } from 'tdesign-icons-vue-next';
 import type { PageInfo, PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
@@ -170,6 +180,8 @@ const columns: PrimaryTableCol<TableRowData>[] = [
 ];
 
 const loading = ref(false);
+/** 列表加载失败原因；静默轮询失败不算：那种情况保留旧列表，不打断阅读 */
+const loadError = ref('');
 /** 静默刷新中：只给刷新提示点打光，不整块 loading，避免翻页/阅读时列表闪白 */
 const syncing = ref(false);
 const list = ref<TicketRecord[]>([]);
@@ -232,6 +244,7 @@ async function loadList(options: { silent?: boolean } = {}) {
     syncing.value = true;
   } else {
     loading.value = true;
+    loadError.value = '';
   }
 
   try {
@@ -274,8 +287,10 @@ async function loadList(options: { silent?: boolean } = {}) {
     // 静默刷新失败保持旧数据：每 30 秒弹一次报错比不刷新更烦
     if (silent) return;
 
+    console.error('[tickets] 工单列表加载失败:', error);
     list.value = [];
     total.value = 0;
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
     MessagePlugin.error(errorMessage(error, t('tickets.index.loadFailed')));
   } finally {
     if (currentSeq === loadRequestSeq) {

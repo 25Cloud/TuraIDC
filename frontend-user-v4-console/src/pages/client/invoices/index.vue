@@ -55,7 +55,12 @@
         :empty-text="$t('shared.state.empty')"
         :loading="loading"
         :empty="!list.length"
-        :description="listError || $t('client.invoices.empty')"
+        :description="$t('client.invoices.empty')"
+        :error="!!listError"
+        :error-text="$t('common.loadFailed')"
+        :error-detail="listError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
       >
         <t-table class="record-table" row-key="id" :data="list" :columns="columns" :pagination="null" hover>
           <template #invoice="{ row }">

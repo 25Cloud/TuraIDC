@@ -1,6 +1,14 @@
 <template>
   <section class="client-dashboard">
-    <loading-state :loading="loading" :text="t('client.dashboard.loading')">
+    <data-state
+      :loading="loading"
+      :loading-text="t('client.dashboard.loading')"
+      :error="!!loadError"
+      :error-text="t('common.loadFailed')"
+      :error-detail="loadError"
+      :retry-text="t('common.retry')"
+      @retry="loadDashboard"
+    >
       <div class="summary-grid">
         <t-card class="account-card dashboard-card" :bordered="false">
           <div class="account-card__user">
@@ -284,11 +292,11 @@
           </t-card>
         </aside>
       </div>
-    </loading-state>
+    </data-state>
   </section>
 </template>
 <script setup lang="ts">
-import LoadingState from '@shared/user-v3/components/LoadingState.vue';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import {
   CouponIcon,
   DashboardIcon,
@@ -346,6 +354,9 @@ const siteBranding = useSiteBrandingStore();
 const { unreadCount, fetchUnreadCount } = useNoticeReadStatus();
 
 const loading = ref(false);
+// 首屏核心请求全部失败时的失败态：之前只弹一条 toast，页面照常渲染一堆 0，
+// 用户会以为「这个月真的没消费 / 真的没有实例」。部分失败仍展示可用内容。
+const loadError = ref('');
 const activeNoticeTab = ref<'notice' | 'help'>('notice');
 const balanceLogsDaily = ref<BalanceLog[]>([]);
 const paidInvoices = ref<InvoiceRecord[]>([]);
@@ -762,6 +773,7 @@ const quickLinks = [
 
 async function loadDashboard() {
   loading.value = true;
+  loadError.value = '';
   const currentYear = new Date().getFullYear();
 
   try {
@@ -819,6 +831,18 @@ async function loadDashboard() {
       }
     }
 
+    // 六个核心请求全部失败 = 这不是「没数据」而是接口挂了，必须给失败态和重试入口。
+    // 只有部分失败时保留已拿到的内容（例如公告加载失败不该挡住余额与实例）。
+    const coreResults = [noticesRes, ticketsRes, financeRes, couponsRes, serviceOverviewRes, referralRes];
+    if (coreResults.every((item) => item.status === 'rejected')) {
+      loadError.value = getErrorMessage(
+        (coreResults[0] as PromiseRejectedResult).reason,
+        t('client.dashboard.loadFailed'),
+      );
+      loading.value = false;
+      return;
+    }
+
     // 首屏核心数据加载完成（总览卡片 + 产品概览 + 待办项）
     loading.value = false;
 
@@ -844,13 +868,15 @@ async function loadDashboard() {
         }
         if (balanceLogsRes.status === 'fulfilled') {
           balanceLogsDaily.value = resolvePagedList(balanceLogsRes.value.data);
-          balanceLogsLoaded.value = true;
         }
 
         if (paidInvoicesRes.status === 'fulfilled') {
           paidInvoices.value = resolvePagedList(paidInvoicesRes.value.data);
-          invoicesLoaded.value = true;
         }
+        // 次屏两张图表无论成功失败都要结束 loading：之前只在成功时置 true，
+        // 失败时 t-loading 会一直转圈，看起来像页面卡死。
+        balanceLogsLoaded.value = true;
+        invoicesLoaded.value = true;
       } catch (error) {
         // 静默失败，不影响首屏显示
         console.error('Failed to load secondary data:', error);

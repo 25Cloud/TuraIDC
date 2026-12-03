@@ -46,7 +46,12 @@
           :empty-text="$t('shared.state.empty')"
           :loading="candidatesLoading"
           :empty="!candidates.length"
-          :description="candidatesError || $t('client.refunds.candidatesEmpty')"
+          :description="$t('client.refunds.candidatesEmpty')"
+          :error="!!candidatesError"
+          :error-text="$t('common.loadFailed')"
+          :error-detail="candidatesError"
+          :retry-text="$t('common.retry')"
+          @retry="loadCandidates"
         >
           <t-table
             class="record-table"
@@ -183,7 +188,12 @@
           :empty-text="$t('shared.state.empty')"
           :loading="applicationsLoading"
           :empty="!applications.length"
-          :description="applicationsError || $t('client.refunds.applicationsEmpty')"
+          :description="$t('client.refunds.applicationsEmpty')"
+          :error="!!applicationsError"
+          :error-text="$t('common.loadFailed')"
+          :error-detail="applicationsError"
+          :retry-text="$t('common.retry')"
+          @retry="loadApplications"
         >
           <t-table
             class="record-table"
@@ -439,6 +449,8 @@ const {
   handleSubmit,
   handleCancel,
   openApplicationTicket,
+  loadCandidates,
+  loadApplications,
 } = useAutoRefundCenter();
 
 const candidateColumns: PrimaryTableCol[] = [

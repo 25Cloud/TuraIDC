@@ -29,6 +29,11 @@
         :loading="loading"
         :empty="!list.length"
         :description="$t('tickets.empty')"
+        :error="!!listError"
+        :error-text="$t('common.loadFailed')"
+        :error-detail="listError"
+        :retry-text="$t('common.retry')"
+        @retry="loadTickets"
       >
         <div class="ticket-table-shell">
           <t-table row-key="id" :data="list" :columns="columns" :pagination="null" hover>
@@ -204,6 +209,7 @@ const {
   uploading,
   list,
   total,
+  listError,
   filters,
   createForm,
   serviceSelectOptions,

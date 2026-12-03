@@ -419,6 +419,9 @@ export function useServiceCenter() {
 
   const loading = ref(false);
   const overviewLoading = ref(false);
+  // 列表取数失败的原因：实例页据此渲染「加载失败 + 重新加载」。
+  // 之前 loadList 没有 catch，请求失败会冒成 unhandled rejection，页面只剩一片空。
+  const listError = ref('');
   const list = shallowRef<ServiceInstance[]>([]);
   const total = ref(0);
   const overview = shallowRef<ServiceOverview>(createEmptyOverview());
@@ -545,6 +548,9 @@ export function useServiceCenter() {
     try {
       const res = await clientApi.groupedOverview();
       overview.value = { ...createEmptyOverview(), ...(res.data || {}) };
+    } catch (error: unknown) {
+      // 概览只影响顶部统计与分组 tab，失败时留空即可；但不能让它冒成未捕获 rejection
+      console.error('[services] 概览加载失败:', error);
     } finally {
       overviewLoading.value = false;
     }
@@ -556,6 +562,7 @@ export function useServiceCenter() {
   async function loadList() {
     const seq = ++listRequestSeq;
     loading.value = true;
+    listError.value = '';
     try {
       const params: ServiceListParams = { page: filters.page, page_size: filters.page_size };
       if (String(filters.keyword).trim()) params.keyword = String(filters.keyword).trim();
@@ -577,6 +584,11 @@ export function useServiceCenter() {
       if (seq !== listRequestSeq) return;
       list.value = Array.isArray(res.data?.list) ? res.data.list : [];
       total.value = Number(res.data?.total || 0);
+    } catch (error: unknown) {
+      if (seq !== listRequestSeq) return;
+      list.value = [];
+      total.value = 0;
+      listError.value = getErrorMessage(error, t('common.loadFailed'));
     } finally {
       if (seq === listRequestSeq) {
         loading.value = false;
@@ -778,6 +790,7 @@ export function useServiceCenter() {
   return {
     loading,
     overviewLoading,
+    listError,
     list,
     total,
     overview,

@@ -70,7 +70,12 @@
                 :empty-text="$t('shared.state.empty')"
                 :loading="loading"
                 :empty="!list.length"
-                :description="listError || $t('apiKeys.empty')"
+                :description="$t('apiKeys.empty')"
+                :error="!!listError"
+                :error-text="$t('common.loadFailed')"
+                :error-detail="listError"
+                :retry-text="$t('common.retry')"
+                @retry="loadList"
               >
                 <t-table class="record-table" row-key="id" :data="list" :columns="columns" :pagination="null" hover>
                   <template #key_name="{ row }">
@@ -337,6 +342,7 @@ const {
   copySecret,
   openUsageLogs,
   closeSecret,
+  loadList,
 } = useApiKeys();
 
 function confirmRemove(row: ApiKeyRecord) {

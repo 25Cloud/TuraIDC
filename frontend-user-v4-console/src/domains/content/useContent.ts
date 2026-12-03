@@ -177,6 +177,9 @@ export function useContentList(contentType: ContentType) {
   const router = useRouter();
   const config = CONTENT_CONFIG[contentType];
   const loading = ref(false);
+  // 列表取数失败的原因：页面据此渲染「加载失败 + 重新加载」，
+  // 不能只弹一条 toast 就把空列表当成「本来就没有内容」。
+  const listError = ref('');
   const categories = ref<ContentCategoryRecord[]>([]);
   const articleList = ref<ContentArticleRecord[]>([]);
   const hotArticles = ref<ContentArticleRecord[]>([]);
@@ -231,13 +234,16 @@ export function useContentList(contentType: ContentType) {
 
   async function syncPage() {
     loading.value = true;
+    listError.value = '';
     try {
       keyword.value = parseQueryString(route.query.keyword);
       page.value = parseQueryNumber(route.query.page, 1);
       activeCategoryId.value = parseQueryNumber(route.query.category, 0);
       await Promise.all([loadOverview(), loadList(), loadSidebarContent()]);
     } catch (error: unknown) {
-      MessagePlugin.error(getErrorMessage(error, `${config.pageTitle}加载失败`));
+      const message = getErrorMessage(error, `${config.pageTitle}加载失败`);
+      listError.value = message;
+      MessagePlugin.error(message);
     } finally {
       loading.value = false;
     }
@@ -295,6 +301,9 @@ export function useContentList(contentType: ContentType) {
   return {
     config,
     loading,
+    listError,
+    // 失败态重试：重新走一遍 syncPage（路由 watch 已 immediate 跑过，重试不能再靠它）
+    reload: syncPage,
     categories,
     articleList,
     hotArticles,
@@ -319,6 +328,8 @@ export function useContentDetail(contentType: ContentType) {
   const router = useRouter();
   const config = CONTENT_CONFIG[contentType];
   const loading = ref(false);
+  // 详情取数失败的原因：正文区据此渲染「加载失败 + 重新加载」而不是一句空描述
+  const listError = ref('');
   const categories = ref<ContentCategoryRecord[]>([]);
   const currentArticle = ref<ContentDetailPayload | null>(null);
   const currentCategoryId = ref<number | null>(null);
@@ -376,10 +387,13 @@ export function useContentDetail(contentType: ContentType) {
 
   async function syncPage() {
     loading.value = true;
+    listError.value = '';
     try {
       await Promise.all([loadOverview(), loadArticleDetail(route.params.id)]);
     } catch (error: unknown) {
-      MessagePlugin.error(getErrorMessage(error, `${config.detailTitle}加载失败`));
+      const message = getErrorMessage(error, `${config.detailTitle}加载失败`);
+      listError.value = message;
+      MessagePlugin.error(message);
     } finally {
       loading.value = false;
     }
@@ -441,6 +455,9 @@ export function useContentDetail(contentType: ContentType) {
   return {
     config,
     loading,
+    listError,
+    // 失败态重试：重新走一遍 syncPage
+    reload: syncPage,
     categories,
     currentArticle,
     currentCategoryId,

@@ -104,6 +104,11 @@
         :loading="loading"
         :empty="!list.length"
         :description="$t('client.services.empty')"
+        :error="!!listError"
+        :error-text="$t('common.loadFailed')"
+        :error-detail="listError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
       >
         <template #default>
           <div v-if="viewMode === 'grid'" class="service-card-grid">
@@ -563,6 +568,7 @@ const {
   loading,
   list,
   total,
+  listError,
   filters,
   viewMode,
   renewVisible,

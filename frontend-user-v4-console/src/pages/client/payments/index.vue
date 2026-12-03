@@ -50,6 +50,11 @@
         :loading="loading"
         :empty="!hasRows"
         :description="$t('client.payments.empty')"
+        :error="!!listError"
+        :error-text="$t('common.loadFailed')"
+        :error-detail="listError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
       >
         <t-table class="record-table" row-key="id" :data="list" :columns="columns" :pagination="null" hover>
           <template #payment="{ row }">
@@ -126,8 +131,18 @@ import type { PaymentRecord } from '@/types/client';
 
 const router = useRouter();
 
-const { loading, list, total, filters, hasRows, loadList, handleSearch, handlePageSizeChange, applyQuickFilter } =
-  useRecordList(recordApi.payments, t('finance.messages.paymentRecordsLoadFailed'));
+const {
+  loading,
+  list,
+  total,
+  listError,
+  filters,
+  hasRows,
+  loadList,
+  handleSearch,
+  handlePageSizeChange,
+  applyQuickFilter,
+} = useRecordList(recordApi.payments, t('finance.messages.paymentRecordsLoadFailed'));
 
 const quickFilters = [
   { key: '', label: t('client.payments.all') },

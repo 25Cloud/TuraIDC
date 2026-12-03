@@ -20,6 +20,7 @@
         "listPage": {
             "loadFailed": "Failed to load. Please try again later"
         },
+        "retry": "Reload",
         "copiedToClipboard": "Copied to clipboard",
         "copyFailedManual": "Copy failed, please copy manually",
         "user": "User",

@@ -20,6 +20,7 @@
         "listPage": {
             "loadFailed": "加载失败，请稍后重试"
         },
+        "retry": "重新加载",
         "copiedToClipboard": "已复制到剪贴板",
         "copyFailedManual": "复制失败，请手动复制",
         "user": "用户",

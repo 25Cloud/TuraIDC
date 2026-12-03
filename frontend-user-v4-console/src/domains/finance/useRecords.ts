@@ -272,6 +272,9 @@ export function useRecordList(fetcher: Fetcher, errorMessage: string, options: {
   const detailLoading = ref(false);
   const list = shallowRef<RecordListItem[]>([]);
   const total = ref(0);
+  // 列表取数失败的原因：页面据此渲染「加载失败 + 重新加载」，
+  // 否则失败只剩 toast，空列表会被读成「本来就没有记录」。
+  const listError = ref('');
   const detailVisible = ref(false);
   const currentRow = shallowRef<RecordListItem | null>(null);
   const filters = reactive({
@@ -307,6 +310,7 @@ export function useRecordList(fetcher: Fetcher, errorMessage: string, options: {
   async function loadList() {
     const seq = ++listRequestSeq;
     loading.value = true;
+    listError.value = '';
     try {
       const response = await fetcher(buildParams());
       if (seq !== listRequestSeq) return;
@@ -315,7 +319,9 @@ export function useRecordList(fetcher: Fetcher, errorMessage: string, options: {
       total.value = payload.total;
     } catch (error: unknown) {
       if (seq !== listRequestSeq) return;
-      MessagePlugin.error(getErrorMessage(error, errorMessage));
+      const message = getErrorMessage(error, errorMessage);
+      listError.value = message;
+      MessagePlugin.error(message);
     } finally {
       if (seq === listRequestSeq) {
         loading.value = false;
@@ -395,6 +401,7 @@ export function useRecordList(fetcher: Fetcher, errorMessage: string, options: {
     detailLoading,
     list,
     total,
+    listError,
     detailVisible,
     currentRow,
     filters,

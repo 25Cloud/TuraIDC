@@ -38,121 +38,141 @@
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
       </div>
 
-      <t-table
+      <!-- 桌面表格与移动卡片是两套互斥渲染区，各自包一层错误态：分页器与工具栏留在外面仍可用 -->
+      <data-state
         v-if="!isCardView"
-        class="users-desktop-table"
-        row-key="id"
-        :data="list"
-        :columns="columns"
-        :loading="loading"
-        :hover="true"
-        :pagination="pagination"
-        table-layout="fixed"
-        @page-change="handlePageChange"
+        :error="!!loadError"
+        :error-text="$t('common.listPage.loadFailed')"
+        :error-detail="loadError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
       >
-        <template #id="{ row }">
-          <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="openDetail(row.id)">
-            <strong>{{ fieldValue(row.id) }}</strong>
-          </button>
-        </template>
-        <template #account="{ row }">
-          <button class="users-account" type="button" @click="openDetail(row.id)">
-            <span>{{ row.phone || $t('users.index.unboundPhone') }}</span>
-            <em>{{ row.email || $t('users.index.unboundEmail') }}</em>
-          </button>
-        </template>
-        <template #nickname="{ row }">
-          <span class="users-name">
-            <check-circle-filled-icon
-              v-if="Number(row.verification_status) === 2 || Number(row.is_verified) === 1"
-              class="users-verified"
-            />
-            <span>{{ row.display_name || row.nickname || '-' }}</span>
-          </span>
-        </template>
-        <template #balance="{ row }">
-          <span class="users-balance">{{ formatMoney(row.cash_balance) }}</span>
-        </template>
-        <template #openedServices="{ row }">
-          <span :class="{ 'users-empty-count': !Number(row.opened_product_count || 0) }">
-            {{
-              Number(row.opened_product_count || 0) ? `${row.opened_product_count} ${$t('users.index.itemUnit')}` : '-'
-            }}
-          </span>
-        </template>
-        <template #agentGroup="{ row }">
-          <t-tag v-if="row.agent_group?.name" theme="primary" variant="light">{{ row.agent_group.name }}</t-tag>
-          <span v-else>-</span>
-        </template>
-        <template #status="{ row }">
-          <t-tag :theme="Number(row.status) === 1 ? 'success' : 'danger'" variant="light">
-            {{ Number(row.status) === 1 ? $t('users.index.statusNormal') : $t('users.index.statusDisabled') }}
-          </t-tag>
-        </template>
-        <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
-      </t-table>
+        <t-table
+          v-if="!isCardView"
+          class="users-desktop-table"
+          row-key="id"
+          :data="list"
+          :columns="columns"
+          :loading="loading"
+          :hover="true"
+          :pagination="pagination"
+          table-layout="fixed"
+          @page-change="handlePageChange"
+        >
+          <template #id="{ row }">
+            <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="openDetail(row.id)">
+              <strong>{{ fieldValue(row.id) }}</strong>
+            </button>
+          </template>
+          <template #account="{ row }">
+            <button class="users-account" type="button" @click="openDetail(row.id)">
+              <span>{{ row.phone || $t('users.index.unboundPhone') }}</span>
+              <em>{{ row.email || $t('users.index.unboundEmail') }}</em>
+            </button>
+          </template>
+          <template #nickname="{ row }">
+            <span class="users-name">
+              <check-circle-filled-icon
+                v-if="Number(row.verification_status) === 2 || Number(row.is_verified) === 1"
+                class="users-verified"
+              />
+              <span>{{ row.display_name || row.nickname || '-' }}</span>
+            </span>
+          </template>
+          <template #balance="{ row }">
+            <span class="users-balance">{{ formatMoney(row.cash_balance) }}</span>
+          </template>
+          <template #openedServices="{ row }">
+            <span :class="{ 'users-empty-count': !Number(row.opened_product_count || 0) }">
+              {{
+                Number(row.opened_product_count || 0)
+                  ? `${row.opened_product_count} ${$t('users.index.itemUnit')}`
+                  : '-'
+              }}
+            </span>
+          </template>
+          <template #agentGroup="{ row }">
+            <t-tag v-if="row.agent_group?.name" theme="primary" variant="light">{{ row.agent_group.name }}</t-tag>
+            <span v-else>-</span>
+          </template>
+          <template #status="{ row }">
+            <t-tag :theme="Number(row.status) === 1 ? 'success' : 'danger'" variant="light">
+              {{ Number(row.status) === 1 ? $t('users.index.statusNormal') : $t('users.index.statusDisabled') }}
+            </t-tag>
+          </template>
+          <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
+        </t-table>
+      </data-state>
 
       <div
         v-if="isMobile || isCardView"
         class="users-mobile-list"
         :style="isCardView && !isMobile ? { display: 'block' } : undefined"
       >
-        <t-loading :loading="loading" size="small">
-          <div
-            v-if="list.length"
-            class="users-mobile-stack"
-            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
-          >
-            <article v-for="row in list" :key="row.id" class="users-mobile-card">
-              <div class="users-mobile-card__head">
-                <button class="users-mobile-card__account" type="button" @click="openDetail(row.id)">
-                  <span>{{ row.phone || $t('users.index.unboundPhone') }}</span>
-                  <em>{{ row.email || $t('users.index.unboundEmail') }}</em>
-                </button>
-                <t-tag :theme="Number(row.status) === 1 ? 'success' : 'danger'" variant="light">
-                  {{ Number(row.status) === 1 ? $t('users.index.statusNormal') : $t('users.index.statusDisabled') }}
-                </t-tag>
-              </div>
-              <div class="users-mobile-card__name">
-                <check-circle-filled-icon
-                  v-if="Number(row.verification_status) === 2 || Number(row.is_verified) === 1"
-                  class="users-verified"
-                />
-                <span>{{ row.display_name || row.nickname || '-' }}</span>
-              </div>
-              <dl class="users-mobile-card__meta">
-                <div>
-                  <dt>{{ $t('users.index.balance') }}</dt>
-                  <dd class="users-balance">{{ formatMoney(row.cash_balance) }}</dd>
+        <data-state
+          :error="!!loadError"
+          :error-text="$t('common.listPage.loadFailed')"
+          :error-detail="loadError"
+          :retry-text="$t('common.retry')"
+          @retry="loadList"
+        >
+          <t-loading :loading="loading" size="small">
+            <div
+              v-if="list.length"
+              class="users-mobile-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <article v-for="row in list" :key="row.id" class="users-mobile-card">
+                <div class="users-mobile-card__head">
+                  <button class="users-mobile-card__account" type="button" @click="openDetail(row.id)">
+                    <span>{{ row.phone || $t('users.index.unboundPhone') }}</span>
+                    <em>{{ row.email || $t('users.index.unboundEmail') }}</em>
+                  </button>
+                  <t-tag :theme="Number(row.status) === 1 ? 'success' : 'danger'" variant="light">
+                    {{ Number(row.status) === 1 ? $t('users.index.statusNormal') : $t('users.index.statusDisabled') }}
+                  </t-tag>
                 </div>
-                <div>
-                  <dt>{{ $t('users.index.agentGroup') }}</dt>
-                  <dd>
-                    <t-tag v-if="row.agent_group?.name" theme="primary" variant="light">{{
-                      row.agent_group.name
-                    }}</t-tag>
-                    <span v-else>-</span>
-                  </dd>
+                <div class="users-mobile-card__name">
+                  <check-circle-filled-icon
+                    v-if="Number(row.verification_status) === 2 || Number(row.is_verified) === 1"
+                    class="users-verified"
+                  />
+                  <span>{{ row.display_name || row.nickname || '-' }}</span>
                 </div>
-                <div>
-                  <dt>{{ $t('users.index.services') }}</dt>
-                  <dd>
-                    {{
-                      Number(row.opened_product_count || 0)
-                        ? `${row.opened_product_count} ${$t('users.index.itemUnit')}`
-                        : '-'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{{ $t('users.index.registeredAt') }}</dt>
-                  <dd>{{ formatDateTime(row.created_at) }}</dd>
-                </div>
-              </dl>
-            </article>
-          </div>
-          <t-empty v-else />
-        </t-loading>
+                <dl class="users-mobile-card__meta">
+                  <div>
+                    <dt>{{ $t('users.index.balance') }}</dt>
+                    <dd class="users-balance">{{ formatMoney(row.cash_balance) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ $t('users.index.agentGroup') }}</dt>
+                    <dd>
+                      <t-tag v-if="row.agent_group?.name" theme="primary" variant="light">{{
+                        row.agent_group.name
+                      }}</t-tag>
+                      <span v-else>-</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ $t('users.index.services') }}</dt>
+                    <dd>
+                      {{
+                        Number(row.opened_product_count || 0)
+                          ? `${row.opened_product_count} ${$t('users.index.itemUnit')}`
+                          : '-'
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ $t('users.index.registeredAt') }}</dt>
+                    <dd>{{ formatDateTime(row.created_at) }}</dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
+            <t-empty v-else />
+          </t-loading>
+        </data-state>
         <t-pagination
           v-model:current="page"
           v-model:page-size="pageSize"
@@ -203,6 +223,7 @@ const isMobile = useMediaQuery('(max-width: 768px)');
 
 import './index.less';
 
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { useMediaQuery } from '@vueuse/core';
 import { CheckCircleFilledIcon, SearchIcon, UserAddIcon } from 'tdesign-icons-vue-next';
 import type { FormInstanceFunctions, FormRule, PageInfo, PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
@@ -224,6 +245,8 @@ const router = useRouter();
 const canManageUsers = computed(() => hasAdminPermission(AdminPermissions.USER_MANAGE));
 
 const loading = ref(false);
+/** 列表加载失败原因：空列表本身分不清「没有用户」和「请求挂了」，失败态单独记一份 */
+const loadError = ref('');
 const submitLoading = ref(false);
 const list = ref<AdminUser[]>([]);
 const total = ref(0);
@@ -273,6 +296,7 @@ let loadRequestSeq = 0;
 async function loadList() {
   const currentSeq = ++loadRequestSeq;
   loading.value = true;
+  loadError.value = '';
   try {
     const response = await userApi.list({
       keyword: filters.keyword,
@@ -283,10 +307,12 @@ async function loadList() {
     if (currentSeq !== loadRequestSeq) return;
     list.value = response.list || [];
     total.value = Number(response.total || 0);
-  } catch {
+  } catch (error) {
     if (currentSeq !== loadRequestSeq) return;
+    console.error('[users] 用户列表加载失败:', error);
     list.value = [];
     total.value = 0;
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
   } finally {
     if (currentSeq === loadRequestSeq) loading.value = false;
   }

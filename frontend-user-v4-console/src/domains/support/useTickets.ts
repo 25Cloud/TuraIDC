@@ -144,6 +144,9 @@ export function useTicketList() {
   const uploading = ref(false);
   const list = ref<TicketRecord[]>([]);
   const total = ref(0);
+  // 列表取数失败的原因：页面据此渲染「加载失败 + 重新加载」，
+  // 否则失败只剩一条 toast，列表空着会被当成「一张工单都没有」。
+  const listError = ref('');
   const serviceOptions = ref<ServiceOption[]>([]);
   const uploadFiles = ref<TicketImageUploadPayload[]>([]);
   const previewVisible = ref(false);
@@ -184,6 +187,7 @@ export function useTicketList() {
   async function loadTickets() {
     const seq = ++listRequestSeq;
     loading.value = true;
+    listError.value = '';
     try {
       const res = await clientApi.tickets({
         page: filters.page,
@@ -197,7 +201,9 @@ export function useTicketList() {
       total.value = Number(payload?.total || list.value.length || 0);
     } catch (error: unknown) {
       if (seq !== listRequestSeq) return;
-      MessagePlugin.error(getErrorMessage(error, t('ticket.errors.listLoadFailed')));
+      const message = getErrorMessage(error, t('ticket.errors.listLoadFailed'));
+      listError.value = message;
+      MessagePlugin.error(message);
     } finally {
       if (seq === listRequestSeq) {
         loading.value = false;
@@ -309,6 +315,7 @@ export function useTicketList() {
     uploading,
     list,
     total,
+    listError,
     filters,
     createForm,
     serviceOptions,

@@ -616,5 +616,8 @@ export function useAutoRefundCenter() {
     handleSubmit,
     handleCancel,
     openApplicationTicket,
+    // 列表失败态的重试入口：页面错误块上的「重新加载」直接调这两个
+    loadCandidates,
+    loadApplications,
   };
 }

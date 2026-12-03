@@ -32,141 +32,154 @@
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
       </div>
 
-      <div v-if="!isMobile && !isCardView" class="table-scroll">
-        <t-table
-          row-key="id"
-          :data="services"
-          :columns="columns"
-          :loading="loading"
-          :selected-row-keys="selectedRowKeys"
-          hover
-          table-layout="fixed"
-          @select-change="handleSelectChange"
-        >
-          <template #service="{ row }">
-            <div class="service-cell">
-              <div class="service-primary">
-                <button
-                  type="button"
-                  class="user-link"
-                  :disabled="!Number(row.service_id || row.id || 0)"
-                  @click="goServiceDetail(row)"
-                >
-                  <strong
-                    >{{ $t('services.index.serviceInstanceLabel') }} #{{ fieldValue(row.service_id || row.id) }}</strong
+      <!-- 批量操作按钮、筛选与分页都在错误块外：失败后仍能改条件或翻页重试 -->
+      <data-state
+        :error="!!loadError"
+        :error-text="$t('common.listPage.loadFailed')"
+        :error-detail="loadError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
+      >
+        <div v-if="!isMobile && !isCardView" class="table-scroll">
+          <t-table
+            row-key="id"
+            :data="services"
+            :columns="columns"
+            :loading="loading"
+            :selected-row-keys="selectedRowKeys"
+            hover
+            table-layout="fixed"
+            @select-change="handleSelectChange"
+          >
+            <template #service="{ row }">
+              <div class="service-cell">
+                <div class="service-primary">
+                  <button
+                    type="button"
+                    class="user-link"
+                    :disabled="!Number(row.service_id || row.id || 0)"
+                    @click="goServiceDetail(row)"
                   >
-                </button>
-                <t-tag v-if="row.invoice?.id" variant="light"
-                  >{{ $t('services.index.invoiceLabel') }} #{{ row.invoice.id }}</t-tag
+                    <strong
+                      >{{ $t('services.index.serviceInstanceLabel') }} #{{
+                        fieldValue(row.service_id || row.id)
+                      }}</strong
+                    >
+                  </button>
+                  <t-tag v-if="row.invoice?.id" variant="light"
+                    >{{ $t('services.index.invoiceLabel') }} #{{ row.invoice.id }}</t-tag
+                  >
+                </div>
+                <span v-if="row.invoice?.invoice_no"
+                  >{{ $t('services.index.invoiceNoLabel') }} {{ row.invoice.invoice_no }}</span
                 >
               </div>
-              <span v-if="row.invoice?.invoice_no"
-                >{{ $t('services.index.invoiceNoLabel') }} {{ row.invoice.invoice_no }}</span
+            </template>
+            <template #host="{ row }">
+              <div class="host-cell">
+                <span v-if="row.upstream_host_id_text || row.upstream_host_id">
+                  <em>{{ $t('services.index.upstream') }}</em
+                  >{{ row.upstream_host_id_text || row.upstream_host_id }}
+                </span>
+                <span v-if="row.host_ips?.length"><em>IP</em>{{ row.host_ips.join(' / ') }}</span>
+                <span v-if="row.host_username || row.connection?.username">
+                  <em>{{ $t('services.index.login') }}</em
+                  >{{ row.host_username || row.connection?.username }}
+                </span>
+                <span v-if="!hasHostInfo(row)" class="muted">-</span>
+              </div>
+            </template>
+            <template #user="{ row }">
+              <button type="button" class="user-link" :disabled="!isEntityId(row.user?.id)" @click="goUserDetail(row)">
+                <strong>{{ userName(row.user) }}</strong>
+                <span>{{ fieldValue(row.user?.email) }}</span>
+              </button>
+            </template>
+            <template #product="{ row }">
+              <button
+                type="button"
+                class="user-link"
+                :disabled="!canGoService(row.service_id || row.id, row.user?.id)"
+                @click="goServiceDetail(row)"
               >
-            </div>
-          </template>
-          <template #host="{ row }">
-            <div class="host-cell">
-              <span v-if="row.upstream_host_id_text || row.upstream_host_id">
-                <em>{{ $t('services.index.upstream') }}</em
-                >{{ row.upstream_host_id_text || row.upstream_host_id }}
-              </span>
-              <span v-if="row.host_ips?.length"><em>IP</em>{{ row.host_ips.join(' / ') }}</span>
-              <span v-if="row.host_username || row.connection?.username">
-                <em>{{ $t('services.index.login') }}</em
-                >{{ row.host_username || row.connection?.username }}
-              </span>
-              <span v-if="!hasHostInfo(row)" class="muted">-</span>
-            </div>
-          </template>
-          <template #user="{ row }">
-            <button type="button" class="user-link" :disabled="!isEntityId(row.user?.id)" @click="goUserDetail(row)">
-              <strong>{{ userName(row.user) }}</strong>
-              <span>{{ fieldValue(row.user?.email) }}</span>
-            </button>
-          </template>
-          <template #product="{ row }">
-            <button
-              type="button"
-              class="user-link"
-              :disabled="!canGoService(row.service_id || row.id, row.user?.id)"
-              @click="goServiceDetail(row)"
-            >
-              <strong>{{
-                fieldValue(
-                  row.product_full_path ||
-                    row.product_display_name ||
-                    row.product?.display_name ||
-                    (row.product_id ? $t('services.index.noSpecAssigned', { id: row.product_id }) : ''),
-                )
-              }}</strong>
-              <span>{{ fieldValue(row.domain) }}</span>
-            </button>
-          </template>
-          <template #status="{ row }">
-            <status-tag :status-map="SERVICE_STATUS_MAP" :status="row.status" />
-          </template>
-          <template #billing="{ row }">
-            <div class="billing-cell">
-              <strong>{{ formatMoney(row.amount) }}</strong>
-              <span>{{ billingCycleLabel(row.billing_cycle) }}</span>
-            </div>
-          </template>
-          <template #expires="{ row }">
-            <span :class="{ 'expiring-soon': isExpiringSoon(row.expires_at) }">{{ shortDate(row.expires_at) }}</span>
-          </template>
-          <template #created="{ row }">{{ shortDate(row.created_at) }}</template>
-          <template #operation="{ row }">
-            <t-button
-              variant="text"
-              theme="primary"
-              size="small"
-              :disabled="!canGoService(row.service_id || row.id, row.user?.id)"
-              @click="goServiceDetail(row)"
-            >
-              {{ $t('services.index.manageInstance') }}
-            </t-button>
-          </template>
-        </t-table>
-      </div>
+                <strong>{{
+                  fieldValue(
+                    row.product_full_path ||
+                      row.product_display_name ||
+                      row.product?.display_name ||
+                      (row.product_id ? $t('services.index.noSpecAssigned', { id: row.product_id }) : ''),
+                  )
+                }}</strong>
+                <span>{{ fieldValue(row.domain) }}</span>
+              </button>
+            </template>
+            <template #status="{ row }">
+              <status-tag :status-map="SERVICE_STATUS_MAP" :status="row.status" />
+            </template>
+            <template #billing="{ row }">
+              <div class="billing-cell">
+                <strong>{{ formatMoney(row.amount) }}</strong>
+                <span>{{ billingCycleLabel(row.billing_cycle) }}</span>
+              </div>
+            </template>
+            <template #expires="{ row }">
+              <span :class="{ 'expiring-soon': isExpiringSoon(row.expires_at) }">{{ shortDate(row.expires_at) }}</span>
+            </template>
+            <template #created="{ row }">{{ shortDate(row.created_at) }}</template>
+            <template #operation="{ row }">
+              <t-button
+                variant="text"
+                theme="primary"
+                size="small"
+                :disabled="!canGoService(row.service_id || row.id, row.user?.id)"
+                @click="goServiceDetail(row)"
+              >
+                {{ $t('services.index.manageInstance') }}
+              </t-button>
+            </template>
+          </t-table>
+        </div>
 
-      <div v-if="isMobile || isCardView" class="service-mobile-list">
-        <t-loading :loading="loading" size="small">
-          <div
-            v-if="services.length"
-            class="service-mobile-stack"
-            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
-          >
-            <mobile-record-card
-              v-for="row in services"
-              :key="row.id"
-              :title="serviceTitle(row)"
-              :eyebrow="$t('services.index.serviceListEyebrow')"
-              linkable
-              :link-disabled="!Number(row.service_id || row.id || 0)"
-              :subtitle="
-                fieldValue(
-                  row.invoice?.invoice_no
-                    ? $t('services.index.invoiceWithNo', { no: row.invoice.invoice_no })
-                    : row.upstream_host_id_text || row.upstream_host_id,
-                )
-              "
-              :description="
-                fieldValue(row.product_full_path || row.product_display_name || row.product?.display_name || row.domain)
-              "
-              :highlight-label="$t('services.index.serviceAmountLabel')"
-              :highlight-value="formatMoney(row.amount)"
-              :status-map="SERVICE_STATUS_MAP"
-              :status="row.status"
-              :rows="serviceMobileRows(row)"
-              :action-options="mobileActionOptions(row)"
-              @title-click="goServiceDetail(row)"
-              @action="(value) => handleMobileAction(value, row)"
-            />
-          </div>
-          <t-empty v-else :description="$t('services.index.emptyServices')" />
-        </t-loading>
-      </div>
+        <div v-if="isMobile || isCardView" class="service-mobile-list">
+          <t-loading :loading="loading" size="small">
+            <div
+              v-if="services.length"
+              class="service-mobile-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <mobile-record-card
+                v-for="row in services"
+                :key="row.id"
+                :title="serviceTitle(row)"
+                :eyebrow="$t('services.index.serviceListEyebrow')"
+                linkable
+                :link-disabled="!Number(row.service_id || row.id || 0)"
+                :subtitle="
+                  fieldValue(
+                    row.invoice?.invoice_no
+                      ? $t('services.index.invoiceWithNo', { no: row.invoice.invoice_no })
+                      : row.upstream_host_id_text || row.upstream_host_id,
+                  )
+                "
+                :description="
+                  fieldValue(
+                    row.product_full_path || row.product_display_name || row.product?.display_name || row.domain,
+                  )
+                "
+                :highlight-label="$t('services.index.serviceAmountLabel')"
+                :highlight-value="formatMoney(row.amount)"
+                :status-map="SERVICE_STATUS_MAP"
+                :status="row.status"
+                :rows="serviceMobileRows(row)"
+                :action-options="mobileActionOptions(row)"
+                @title-click="goServiceDetail(row)"
+                @action="(value) => handleMobileAction(value, row)"
+              />
+            </div>
+            <t-empty v-else :description="$t('services.index.emptyServices')" />
+          </t-loading>
+        </div>
+      </data-state>
 
       <div v-if="total > 0" class="pagination-row">
         <t-pagination
@@ -248,6 +261,7 @@ import './index.less';
 
 import { billingCycleLabel as billingCycleLabelOf } from '@shared/billingCycle';
 import { SERVICE_STATUS_MAP, toSelectOptions } from '@shared/statusConfig';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { SearchIcon } from 'tdesign-icons-vue-next';
 import type { PageInfo, PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
@@ -277,6 +291,8 @@ interface HostnameRow {
 
 const router = useRouter();
 const loading = ref(false);
+/** 实例列表加载失败原因；为空才渲染数据区 */
+const loadError = ref('');
 const services = ref<ServiceRecord[]>([]);
 const total = ref(0);
 const selectedRowKeys = ref<Array<string | number>>([]);
@@ -336,12 +352,18 @@ function buildParams() {
 
 async function loadList() {
   loading.value = true;
+  loadError.value = '';
   try {
     const response = await serviceApi.list(buildParams());
     services.value = response.list || [];
     total.value = Number(response.total || 0);
     selectedRowKeys.value = [];
   } catch (error) {
+    console.error('[services] 实例列表加载失败:', error);
+    services.value = [];
+    total.value = 0;
+    selectedRowKeys.value = [];
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
     MessagePlugin.error(errorMessage(error, t('services.index.loadServicesFailed')));
   } finally {
     loading.value = false;

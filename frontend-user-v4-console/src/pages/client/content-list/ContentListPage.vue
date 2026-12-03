@@ -66,6 +66,11 @@
             :loading="loading"
             :empty="!articleList.length"
             :description="config.emptyText"
+            :error="!!listError"
+            :error-text="$t('common.loadFailed')"
+            :error-detail="listError"
+            :retry-text="$t('common.retry')"
+            @retry="reload"
           >
             <article v-for="item in articleList" :key="item.id" class="article-row">
               <div class="article-row__head">
@@ -134,6 +139,8 @@ const props = defineProps<{
 const {
   config,
   loading,
+  listError,
+  reload,
   categories,
   articleList,
   hotArticles,

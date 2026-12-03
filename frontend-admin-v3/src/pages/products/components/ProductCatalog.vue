@@ -263,195 +263,204 @@
           @success="loadProducts"
         />
 
-        <!-- 卡片视图：字段与列表式同源（同一批行数据与格式化函数），不另建一份字段清单 -->
-        <div v-if="isProductCardView" class="admin-card-grid product-card-view">
-          <t-card v-for="row in products" :key="row.id" :bordered="false" class="product-record-card">
-            <div class="product-record-head">
-              <button
-                type="button"
-                class="user-link product-record-title"
-                :class="{ 'is-hidden': !isProductVisible(row) }"
-                :disabled="!isEntityId(row.id)"
-                @click="goProductEditPage(row)"
-              >
-                <strong>{{ productSpecDisplayName(row) }}</strong>
-              </button>
-              <span
-                class="visibility-status-text"
-                :class="{ 'is-hidden': !isProductVisible(row), 'is-deleted': row.is_deleted }"
-                >{{ productVisibilityLabel(row) }}</span
-              >
-            </div>
-
-            <p class="product-record-sub">{{ productSubtitle(row) }}</p>
-
-            <dl class="product-record-meta">
-              <div>
-                <dt>{{ $t('products.catalog.categoryColumn') }}</dt>
-                <dd>{{ row.effective_product_group_full_name || '-' }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('products.catalog.priceMonthly') }}</dt>
-                <dd>{{ formatMonthlyPrice(row) }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('products.catalog.stock') }}</dt>
-                <dd>{{ formatStock(row.stock) }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('products.catalog.servicesCount') }}</dt>
-                <dd>{{ formatCount(row.active_services_count ?? row.services_count) }}</dd>
-              </div>
-            </dl>
-
-            <div class="product-record-actions">
-              <t-button size="small" variant="outline" @click="goProductEditPage(row)">
-                {{ $t('products.catalog.editProduct') }}
-              </t-button>
-            </div>
-          </t-card>
-
-          <t-empty
-            v-if="!products.length"
-            class="product-record-empty"
-            :description="$t('products.catalog.emptyProduct')"
-          />
-        </div>
-
-        <div v-else class="table-scroll">
-          <t-table
-            row-key="id"
-            :data="products"
-            :columns="productColumns"
-            :loading="productLoading"
-            :selected-row-keys="selectedProductKeys"
-            hover
-            table-layout="fixed"
-            :aria-label="$t('products.catalog.productListAria')"
-            @select-change="handleProductSelectChange"
-          >
-            <template #empty>
-              <t-empty
-                :description="
-                  productLoading
-                    ? $t('products.catalog.loading')
-                    : catalogFilters.keyword ||
-                        catalogFilters.status !== '' ||
-                        catalogFilters.lifecycle_status !== 'active'
-                      ? $t('products.catalog.noMatchingProduct')
-                      : $t('products.catalog.emptyProduct')
-                "
-              />
-            </template>
-            <template #id="{ row }">
-              <button
-                type="button"
-                class="user-link"
-                :disabled="!isEntityId(row.id)"
-                @click="goProductEdit(router, row.id)"
-              >
-                <strong>{{ row.id }}</strong>
-              </button>
-            </template>
-            <template #name="{ row }">
-              <div
-                class="product-name"
-                :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
-                @dragover="handleProductDragOver(row, $event)"
-                @drop="handleProductDrop(row, $event)"
-              >
+        <!-- 错误块只替换商品数据区：分类树、筛选、批量操作条与分页器都留在外面 -->
+        <data-state
+          :error="!!loadError"
+          :error-text="$t('common.listPage.loadFailed')"
+          :error-detail="loadError"
+          :retry-text="$t('common.retry')"
+          @retry="loadProducts"
+        >
+          <!-- 卡片视图：字段与列表式同源（同一批行数据与格式化函数），不另建一份字段清单 -->
+          <div v-if="isProductCardView" class="admin-card-grid product-card-view">
+            <t-card v-for="row in products" :key="row.id" :bordered="false" class="product-record-card">
+              <div class="product-record-head">
                 <button
-                  v-if="canSortProducts"
                   type="button"
-                  class="product-drag"
-                  :class="{ 'is-dragging': productDragState?.id === row.id }"
-                  :disabled="productSortLoading ? true : undefined"
-                  :aria-label="`${$t('products.catalog.dragSortPrefix')}${productSpecDisplayName(row)}${$t(
-                    'products.catalog.dragSortKeyboardSuffix',
-                  )}`"
-                  draggable="true"
-                  @dragstart="handleProductDragStart(row, $event)"
-                  @dragend="handleProductDragEnd"
-                  @keydown.up.prevent="moveProduct(row, 'up')"
-                  @keydown.down.prevent="moveProduct(row, 'down')"
-                  @click.stop
+                  class="user-link product-record-title"
+                  :class="{ 'is-hidden': !isProductVisible(row) }"
+                  :disabled="!isEntityId(row.id)"
+                  @click="goProductEditPage(row)"
                 >
-                  ::
+                  <strong>{{ productSpecDisplayName(row) }}</strong>
                 </button>
-                <!-- 键盘可达的排序入口：拖拽对键盘用户不可用 -->
-                <div class="product-name-main">
-                  <button
-                    type="button"
-                    class="product-name-link"
-                    :class="{ 'is-hidden': !isProductVisible(row) }"
-                    :title="productSpecDisplayName(row)"
-                    @click.stop="goProductEditPage(row)"
-                  >
-                    {{ productSpecDisplayName(row) }}
-                  </button>
-                  <span>{{ productSubtitle(row) }}</span>
+                <span
+                  class="visibility-status-text"
+                  :class="{ 'is-hidden': !isProductVisible(row), 'is-deleted': row.is_deleted }"
+                  >{{ productVisibilityLabel(row) }}</span
+                >
+              </div>
+
+              <p class="product-record-sub">{{ productSubtitle(row) }}</p>
+
+              <dl class="product-record-meta">
+                <div>
+                  <dt>{{ $t('products.catalog.categoryColumn') }}</dt>
+                  <dd>{{ row.effective_product_group_full_name || '-' }}</dd>
                 </div>
+                <div>
+                  <dt>{{ $t('products.catalog.priceMonthly') }}</dt>
+                  <dd>{{ formatMonthlyPrice(row) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ $t('products.catalog.stock') }}</dt>
+                  <dd>{{ formatStock(row.stock) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ $t('products.catalog.servicesCount') }}</dt>
+                  <dd>{{ formatCount(row.active_services_count ?? row.services_count) }}</dd>
+                </div>
+              </dl>
+
+              <div class="product-record-actions">
+                <t-button size="small" variant="outline" @click="goProductEditPage(row)">
+                  {{ $t('products.catalog.editProduct') }}
+                </t-button>
               </div>
-            </template>
-            <template #status="{ row }">
-              <span
-                class="visibility-status-text"
-                :class="{ 'is-hidden': !isProductVisible(row), 'is-deleted': row.is_deleted }"
-              >
-                {{ productVisibilityLabel(row) }}
-              </span>
-            </template>
-            <template #cpu="{ row }">
-              <div class="product-cpu-cell">
-                <span class="product-cpu-cell__model">{{ row.cpu_model || '—' }}</span>
-                <span v-if="row.cpu_turbo" class="product-cpu-cell__turbo"
-                  >{{ $t('products.catalog.turboPrefix') }} {{ row.cpu_turbo }}</span
+            </t-card>
+
+            <t-empty
+              v-if="!products.length"
+              class="product-record-empty"
+              :description="$t('products.catalog.emptyProduct')"
+            />
+          </div>
+
+          <div v-else class="table-scroll">
+            <t-table
+              row-key="id"
+              :data="products"
+              :columns="productColumns"
+              :loading="productLoading"
+              :selected-row-keys="selectedProductKeys"
+              hover
+              table-layout="fixed"
+              :aria-label="$t('products.catalog.productListAria')"
+              @select-change="handleProductSelectChange"
+            >
+              <template #empty>
+                <t-empty
+                  :description="
+                    productLoading
+                      ? $t('products.catalog.loading')
+                      : catalogFilters.keyword ||
+                          catalogFilters.status !== '' ||
+                          catalogFilters.lifecycle_status !== 'active'
+                        ? $t('products.catalog.noMatchingProduct')
+                        : $t('products.catalog.emptyProduct')
+                  "
+                />
+              </template>
+              <template #id="{ row }">
+                <button
+                  type="button"
+                  class="user-link"
+                  :disabled="!isEntityId(row.id)"
+                  @click="goProductEdit(router, row.id)"
                 >
-              </div>
-            </template>
-            <template #discountGroup="{ row }">
-              <t-tag v-if="row.product_discount_group_id" theme="primary" variant="light" size="small">
-                {{
-                  row.product_discount_group_name ||
-                  `${$t('products.catalog.groupPrefix')}#${row.product_discount_group_id}`
-                }}
-              </t-tag>
-              <span v-else class="product-discount-group-empty">{{ $t('products.catalog.notSet') }}</span>
-            </template>
-            <template #price="{ row }">
-              {{ formatMonthlyPrice(row) }}
-            </template>
-            <template #stock="{ row }">
-              {{ formatStock(row.stock) }}
-            </template>
-            <template #services_count="{ row }">
-              {{ formatCount(row.active_services_count ?? row.services_count) }}
-            </template>
-            <template #operation="{ row }">
-              <div class="product-row-actions" @contextmenu.prevent.stop="openProductRowMenu(row.id)">
-                <t-dropdown
-                  trigger="click"
-                  placement="bottom-right"
-                  :options="productRowMenuOptions(row)"
-                  :popup-props="{
-                    overlayClassName: 'product-row-dropdown',
-                    visible: productRowMenuKey === row.id,
-                    onVisibleChange: (visible: boolean) => handleProductRowMenuVisible(visible, row.id),
-                  }"
-                  @click="handleProductRowMenuClick(row, $event as DropdownOption)"
+                  <strong>{{ row.id }}</strong>
+                </button>
+              </template>
+              <template #name="{ row }">
+                <div
+                  class="product-name"
+                  :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
+                  @dragover="handleProductDragOver(row, $event)"
+                  @drop="handleProductDrop(row, $event)"
                 >
-                  <t-button
-                    size="small"
-                    shape="square"
-                    variant="text"
-                    :aria-label="`${$t('products.catalog.moreActionsPrefix')}${row.display_name || row.name || row.id}`"
-                    >...</t-button
+                  <button
+                    v-if="canSortProducts"
+                    type="button"
+                    class="product-drag"
+                    :class="{ 'is-dragging': productDragState?.id === row.id }"
+                    :disabled="productSortLoading ? true : undefined"
+                    :aria-label="`${$t('products.catalog.dragSortPrefix')}${productSpecDisplayName(row)}${$t(
+                      'products.catalog.dragSortKeyboardSuffix',
+                    )}`"
+                    draggable="true"
+                    @dragstart="handleProductDragStart(row, $event)"
+                    @dragend="handleProductDragEnd"
+                    @keydown.up.prevent="moveProduct(row, 'up')"
+                    @keydown.down.prevent="moveProduct(row, 'down')"
+                    @click.stop
                   >
-                </t-dropdown>
-              </div>
-            </template>
-          </t-table>
-        </div>
+                    ::
+                  </button>
+                  <!-- 键盘可达的排序入口：拖拽对键盘用户不可用 -->
+                  <div class="product-name-main">
+                    <button
+                      type="button"
+                      class="product-name-link"
+                      :class="{ 'is-hidden': !isProductVisible(row) }"
+                      :title="productSpecDisplayName(row)"
+                      @click.stop="goProductEditPage(row)"
+                    >
+                      {{ productSpecDisplayName(row) }}
+                    </button>
+                    <span>{{ productSubtitle(row) }}</span>
+                  </div>
+                </div>
+              </template>
+              <template #status="{ row }">
+                <span
+                  class="visibility-status-text"
+                  :class="{ 'is-hidden': !isProductVisible(row), 'is-deleted': row.is_deleted }"
+                >
+                  {{ productVisibilityLabel(row) }}
+                </span>
+              </template>
+              <template #cpu="{ row }">
+                <div class="product-cpu-cell">
+                  <span class="product-cpu-cell__model">{{ row.cpu_model || '—' }}</span>
+                  <span v-if="row.cpu_turbo" class="product-cpu-cell__turbo"
+                    >{{ $t('products.catalog.turboPrefix') }} {{ row.cpu_turbo }}</span
+                  >
+                </div>
+              </template>
+              <template #discountGroup="{ row }">
+                <t-tag v-if="row.product_discount_group_id" theme="primary" variant="light" size="small">
+                  {{
+                    row.product_discount_group_name ||
+                    `${$t('products.catalog.groupPrefix')}#${row.product_discount_group_id}`
+                  }}
+                </t-tag>
+                <span v-else class="product-discount-group-empty">{{ $t('products.catalog.notSet') }}</span>
+              </template>
+              <template #price="{ row }">
+                {{ formatMonthlyPrice(row) }}
+              </template>
+              <template #stock="{ row }">
+                {{ formatStock(row.stock) }}
+              </template>
+              <template #services_count="{ row }">
+                {{ formatCount(row.active_services_count ?? row.services_count) }}
+              </template>
+              <template #operation="{ row }">
+                <div class="product-row-actions" @contextmenu.prevent.stop="openProductRowMenu(row.id)">
+                  <t-dropdown
+                    trigger="click"
+                    placement="bottom-right"
+                    :options="productRowMenuOptions(row)"
+                    :popup-props="{
+                      overlayClassName: 'product-row-dropdown',
+                      visible: productRowMenuKey === row.id,
+                      onVisibleChange: (visible: boolean) => handleProductRowMenuVisible(visible, row.id),
+                    }"
+                    @click="handleProductRowMenuClick(row, $event as DropdownOption)"
+                  >
+                    <t-button
+                      size="small"
+                      shape="square"
+                      variant="text"
+                      :aria-label="`${$t('products.catalog.moreActionsPrefix')}${row.display_name || row.name || row.id}`"
+                      >...</t-button
+                    >
+                  </t-dropdown>
+                </div>
+              </template>
+            </t-table>
+          </div>
+        </data-state>
 
         <div v-if="productTotal > 0" class="pagination-row">
           <t-pagination
@@ -1511,6 +1520,7 @@
 </template>
 <script setup lang="ts">
 import { abbreviateGroupName } from '@shared/text';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { useMediaQuery } from '@vueuse/core';
 import {
   AddIcon,
@@ -1633,6 +1643,8 @@ const typeLoading = ref(false);
 const typeSubmitting = ref(false);
 const categoryLoading = ref(false);
 const productLoading = ref(false);
+/** 商品列表加载失败原因；分类树与筛选独立加载，不属于这里 */
+const loadError = ref('');
 const productSubmitting = ref(false);
 const productActionLoading = ref<number | string | null>(null);
 
@@ -3129,6 +3141,7 @@ async function loadProducts() {
   const requestVersion = ++productRequestVersion;
   const productType = String(catalogFilters.product_type || '').trim();
   productLoading.value = true;
+  loadError.value = '';
   try {
     const selectedGroup = findProductGroupByKey(categoryOptions.value, catalogFilters.product_group_key);
     if (shouldAutoRevealDeletedProducts(selectedGroup)) {
@@ -3152,9 +3165,11 @@ async function loadProducts() {
     productPageSize.value = Number(response.page_size || productPageSize.value);
   } catch (error) {
     if (requestVersion !== productRequestVersion || productType !== catalogFilters.product_type) return;
+    console.error('[products/catalog] 商品列表加载失败:', error);
     products.value = [];
     selectedProductKeys.value = [];
     productTotal.value = 0;
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
     MessagePlugin.error(errorMessage(error, t('products.catalog.loadProductsFailed')));
   } finally {
     if (requestVersion === productRequestVersion) productLoading.value = false;

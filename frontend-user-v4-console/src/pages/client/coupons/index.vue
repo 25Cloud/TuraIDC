@@ -57,6 +57,11 @@
           :loading="ownedState.loading"
           :empty="!ownedState.list.length"
           :description="$t('client.coupons.emptyOwned')"
+          :error="!!ownedState.error"
+          :error-text="$t('common.loadFailed')"
+          :error-detail="ownedState.error"
+          :retry-text="$t('common.retry')"
+          @retry="loadList('owned')"
         >
           <div class="coupon-grid">
             <article v-for="item in ownedState.list" :key="item.id" class="coupon-item">
@@ -113,6 +118,11 @@
           :loading="plazaState.loading"
           :empty="!plazaState.list.length"
           :description="$t('client.coupons.emptyPlaza')"
+          :error="!!plazaState.error"
+          :error-text="$t('common.loadFailed')"
+          :error-detail="plazaState.error"
+          :retry-text="$t('common.retry')"
+          @retry="loadList('plaza')"
         >
           <div class="coupon-grid">
             <article v-for="item in plazaState.list" :key="item.id" class="coupon-item">
@@ -244,6 +254,7 @@ const {
   plazaState,
   currentState,
   currentStatusOptions,
+  loadList,
   handleSearch,
   handlePageChange,
   handlePageSizeChange,

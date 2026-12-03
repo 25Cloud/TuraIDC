@@ -56,96 +56,105 @@
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
       </div>
 
-      <div v-if="!isMobile && !isCardView" class="table-scroll">
-        <t-table row-key="id" :data="invoices" :columns="columns" :loading="loading" hover table-layout="fixed">
-          <template #invoice_no="{ row }">
-            <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="openDetail(row)">
-              <strong>{{ fieldValue(row.invoice_no) }}</strong>
-            </button>
-          </template>
-          <template #user="{ row }">
-            <div class="stack-cell">
-              <button
-                type="button"
-                class="user-link"
-                :disabled="!isEntityId(row.user_id || row.user?.id)"
-                @click="goUserDetail(row)"
-              >
-                <strong>{{ userName(row.user) }}</strong>
-                <span>{{ fieldValue(row.user?.email) }}</span>
+      <!-- 错误块只替换数据渲染区：筛选栏、工具栏、分页器与详情抽屉都留在外面 -->
+      <data-state
+        :error="!!loadError"
+        :error-text="$t('common.listPage.loadFailed')"
+        :error-detail="loadError"
+        :retry-text="$t('common.retry')"
+        @retry="loadList"
+      >
+        <div v-if="!isMobile && !isCardView" class="table-scroll">
+          <t-table row-key="id" :data="invoices" :columns="columns" :loading="loading" hover table-layout="fixed">
+            <template #invoice_no="{ row }">
+              <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="openDetail(row)">
+                <strong>{{ fieldValue(row.invoice_no) }}</strong>
               </button>
-            </div>
-          </template>
-          <template #item="{ row }">
-            <div class="stack-cell">
-              <button
-                type="button"
-                class="user-link"
-                :disabled="!canGoService(toRecord(row.service).id, row.user_id || row.user?.id)"
-                @click="goServiceDetail(row)"
-              >
-                <strong>{{ invoiceTitle(row) }}</strong>
-              </button>
-              <span>{{ fieldValue(row.order?.order_no || row.summary?.highlight || row.order_no) }}</span>
-            </div>
-          </template>
-          <template #type="{ row }">{{ row.type_label || invoiceTypeLabel(row.type) }}</template>
-          <template #amount="{ row }">{{ formatMoney(row.amount) }}</template>
-          <template #paid="{ row }">{{ formatMoney(row.paid_amount) }}</template>
-          <template #status="{ row }">
-            <status-tag :status-map="INVOICE_STATUS_MAP" :status="row.status" />
-          </template>
-          <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
-          <template #paidAt="{ row }">{{ formatDateTime(row.paid_at) }}</template>
-          <template #operation="{ row }">
-            <t-space v-if="!isMobile" size="small">
-              <t-button size="small" variant="text" theme="primary" @click="openDetail(row)">{{
-                $t('finance.invoices.detail')
-              }}</t-button>
-              <t-button
-                v-if="canCancel(row)"
-                size="small"
-                variant="text"
-                theme="danger"
-                :loading="cancelLoadingId === row.id"
-                @click="confirmCancel(row)"
-              >
-                {{ $t('finance.invoices.cancel') }}
-              </t-button>
-            </t-space>
-            <t-dropdown v-else :options="mobileActionOptions(row)" @click="handleMobileActionHandler(row)">
-              <t-button size="small" variant="text">{{ $t('finance.invoices.more') }}</t-button>
-            </t-dropdown>
-          </template>
-        </t-table>
-      </div>
+            </template>
+            <template #user="{ row }">
+              <div class="stack-cell">
+                <button
+                  type="button"
+                  class="user-link"
+                  :disabled="!isEntityId(row.user_id || row.user?.id)"
+                  @click="goUserDetail(row)"
+                >
+                  <strong>{{ userName(row.user) }}</strong>
+                  <span>{{ fieldValue(row.user?.email) }}</span>
+                </button>
+              </div>
+            </template>
+            <template #item="{ row }">
+              <div class="stack-cell">
+                <button
+                  type="button"
+                  class="user-link"
+                  :disabled="!canGoService(toRecord(row.service).id, row.user_id || row.user?.id)"
+                  @click="goServiceDetail(row)"
+                >
+                  <strong>{{ invoiceTitle(row) }}</strong>
+                </button>
+                <span>{{ fieldValue(row.order?.order_no || row.summary?.highlight || row.order_no) }}</span>
+              </div>
+            </template>
+            <template #type="{ row }">{{ row.type_label || invoiceTypeLabel(row.type) }}</template>
+            <template #amount="{ row }">{{ formatMoney(row.amount) }}</template>
+            <template #paid="{ row }">{{ formatMoney(row.paid_amount) }}</template>
+            <template #status="{ row }">
+              <status-tag :status-map="INVOICE_STATUS_MAP" :status="row.status" />
+            </template>
+            <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
+            <template #paidAt="{ row }">{{ formatDateTime(row.paid_at) }}</template>
+            <template #operation="{ row }">
+              <t-space v-if="!isMobile" size="small">
+                <t-button size="small" variant="text" theme="primary" @click="openDetail(row)">{{
+                  $t('finance.invoices.detail')
+                }}</t-button>
+                <t-button
+                  v-if="canCancel(row)"
+                  size="small"
+                  variant="text"
+                  theme="danger"
+                  :loading="cancelLoadingId === row.id"
+                  @click="confirmCancel(row)"
+                >
+                  {{ $t('finance.invoices.cancel') }}
+                </t-button>
+              </t-space>
+              <t-dropdown v-else :options="mobileActionOptions(row)" @click="handleMobileActionHandler(row)">
+                <t-button size="small" variant="text">{{ $t('finance.invoices.more') }}</t-button>
+              </t-dropdown>
+            </template>
+          </t-table>
+        </div>
 
-      <div v-if="isMobile || isCardView" class="invoice-mobile-list">
-        <t-loading :loading="loading" size="small">
-          <div
-            v-if="invoices.length"
-            class="invoice-mobile-stack"
-            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
-          >
-            <mobile-record-card
-              v-for="row in invoices"
-              :key="row.id"
-              :title="fieldValue(row.invoice_no || row.id)"
-              :eyebrow="$t('finance.invoices.eyebrow')"
-              :subtitle="row.type_label || invoiceTypeLabel(row.type)"
-              :description="invoiceTitle(row)"
-              :highlight-label="$t('finance.invoices.amountLabel')"
-              :highlight-value="formatMoney(row.amount)"
-              :status-map="INVOICE_STATUS_MAP"
-              :status="row.status"
-              :rows="invoiceMobileRows(row)"
-              :action-options="mobileActionOptions(row)"
-              @action="(value) => handleMobileAction(value, row)"
-            />
-          </div>
-          <t-empty v-else :description="$t('finance.invoices.empty')" />
-        </t-loading>
-      </div>
+        <div v-if="isMobile || isCardView" class="invoice-mobile-list">
+          <t-loading :loading="loading" size="small">
+            <div
+              v-if="invoices.length"
+              class="invoice-mobile-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <mobile-record-card
+                v-for="row in invoices"
+                :key="row.id"
+                :title="fieldValue(row.invoice_no || row.id)"
+                :eyebrow="$t('finance.invoices.eyebrow')"
+                :subtitle="row.type_label || invoiceTypeLabel(row.type)"
+                :description="invoiceTitle(row)"
+                :highlight-label="$t('finance.invoices.amountLabel')"
+                :highlight-value="formatMoney(row.amount)"
+                :status-map="INVOICE_STATUS_MAP"
+                :status="row.status"
+                :rows="invoiceMobileRows(row)"
+                :action-options="mobileActionOptions(row)"
+                @action="(value) => handleMobileAction(value, row)"
+              />
+            </div>
+            <t-empty v-else :description="$t('finance.invoices.empty')" />
+          </t-loading>
+        </div>
+      </data-state>
 
       <div v-if="total > 0" class="pagination-row">
         <t-pagination
@@ -190,6 +199,7 @@ const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminVie
 import './index.less';
 
 import { INVOICE_STATUS_MAP, INVOICE_TYPE_MAP, toLabelMap, toTagTypeMap } from '@shared/statusConfig';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { SearchIcon } from 'tdesign-icons-vue-next';
 import type { DropdownOption, PrimaryTableCol } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
@@ -210,6 +220,8 @@ import { canGoService, goOrder, goService, goUser, isEntityId } from '@/utils/ro
 import { errorMessage } from '@/utils/userMessage';
 
 const loading = ref(false);
+/** 账单列表加载失败原因；为空才渲染表格/卡片 */
+const loadError = ref('');
 const invoices = ref<InvoiceRecord[]>([]);
 const total = ref(0);
 const cancelLoadingId = ref<number | string | null>(null);
@@ -298,6 +310,7 @@ function buildParams() {
 
 async function loadList() {
   loading.value = true;
+  loadError.value = '';
   try {
     const response = await adminApi.invoices.list(buildParams());
     invoices.value = response.list || [];
@@ -305,6 +318,11 @@ async function loadList() {
     pagination.page = Number(response.page || pagination.page);
     pagination.page_size = Number(response.page_size || pagination.page_size);
   } catch (error) {
+    console.error('[finance/invoices] 账单列表加载失败:', error);
+    // 列表清空并记录原因：否则失败后页面只剩「暂无数据」，看不出是请求挂了
+    invoices.value = [];
+    total.value = 0;
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
     MessagePlugin.error(errorMessage(error, t('finance.invoices.loadFailed')));
   } finally {
     loading.value = false;

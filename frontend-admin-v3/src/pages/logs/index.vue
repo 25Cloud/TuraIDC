@@ -275,194 +275,115 @@
           />
         </div>
 
-        <div v-if="!isMobile" class="table-scroll" :class="{ 'table-scroll--upstream': isUpstreamLogTab }">
-          <t-table
-            row-key="id"
-            :data="displayLogRows"
-            :columns="logTableColumns"
-            :loading="logLoading"
-            hover
-            table-layout="fixed"
-            :class="{ 'upstream-log-table': isUpstreamLogTab }"
-            :expand-icon="isUpstreamLogTab"
-            :expanded-row-keys="expandedLogGroupKeys"
-            @expand-change="handleLogGroupExpand"
-          >
-            <template #time="{ row }">{{
-              formatDate(row.occurred_at || row.time || row.created_at || row.sent_at)
-            }}</template>
-            <template #primary="{ row }">
-              <div class="stack-cell">
-                <strong>{{ primaryTitle(row) }}</strong>
-                <span>{{ primarySubText(row) }}</span>
-              </div>
-            </template>
-            <template #request="{ row }">
-              <div class="request-cell">
-                <div>
-                  <t-tag variant="light">{{ fieldValue(row.method) }}</t-tag>
-                  <strong>{{ fieldValue(row.path) }}</strong>
+        <!-- 只包主列表数据区：筛选栏、分页器、调度/清理等其它面板不受影响 -->
+        <data-state
+          :error="!!loadError"
+          :error-text="$t('common.listPage.loadFailed')"
+          :error-detail="loadError"
+          :retry-text="$t('common.retry')"
+          @retry="loadLogs"
+        >
+          <div v-if="!isMobile" class="table-scroll" :class="{ 'table-scroll--upstream': isUpstreamLogTab }">
+            <t-table
+              row-key="id"
+              :data="displayLogRows"
+              :columns="logTableColumns"
+              :loading="logLoading"
+              hover
+              table-layout="fixed"
+              :class="{ 'upstream-log-table': isUpstreamLogTab }"
+              :expand-icon="isUpstreamLogTab"
+              :expanded-row-keys="expandedLogGroupKeys"
+              @expand-change="handleLogGroupExpand"
+            >
+              <template #time="{ row }">{{
+                formatDate(row.occurred_at || row.time || row.created_at || row.sent_at)
+              }}</template>
+              <template #primary="{ row }">
+                <div class="stack-cell">
+                  <strong>{{ primaryTitle(row) }}</strong>
+                  <span>{{ primarySubText(row) }}</span>
                 </div>
-                <span>{{ fieldValue(row.request_id || $t('logs.index.noRequestId')) }}</span>
-              </div>
-            </template>
-            <template #level="{ row }">
-              <t-tag :theme="levelTheme(row.level)" variant="light">{{ fieldValue(row.level) }}</t-tag>
-            </template>
-            <template #status="{ row }">
-              <t-tag :theme="statusTheme(statusValue(row))" variant="light">{{ statusLabel(statusValue(row)) }}</t-tag>
-            </template>
-            <template #ticket_id="{ row }">
-              <div class="stack-cell">
-                <button
-                  type="button"
-                  class="user-link"
-                  :disabled="!isEntityId(row.ticket_id)"
-                  @click="goTicket(router, row.ticket_id)"
-                >
-                  <strong>{{ $t('logs.index.ticketLabel') }} #{{ fieldValue(row.ticket_id) }}</strong>
-                  <span>{{ $t('logs.index.pushRecordCount', { count: row.log_count || 1 }) }}</span>
-                </button>
-              </div>
-            </template>
-            <template #httpStatus="{ row }">
-              <t-tag :theme="httpStatusTheme(row.status)" variant="light">{{ fieldValue(row.status) }}</t-tag>
-            </template>
-            <template #subject_type="{ row }">
-              {{ subjectText(row) }}
-            </template>
-            <template #message="{ row }">
-              <div v-if="isTextLog" class="log-message">
-                <t-tag v-if="messageTag(row)" size="small" variant="light" class="log-message__tag">{{
-                  messageTag(row)
-                }}</t-tag>
-                <span class="log-message__body">
-                  <template v-for="(seg, si) in parseMessageSegments(row)" :key="si">
-                    <span v-if="seg.type === 'text'">{{ seg.text }}</span>
-                    <t-tag
-                      v-else
-                      size="small"
-                      variant="outline"
-                      class="log-message__id-tag"
-                      :title="idSegmentTitle(seg)"
-                      @click="copyId(seg.label, seg.id)"
-                      >{{ seg.label }}:{{ seg.id }}</t-tag
-                    >
-                  </template>
-                </span>
-              </div>
-              <span v-else class="line-clamp">{{ messageText(row) }}</span>
-            </template>
-            <template #error="{ row }">
-              <span :class="{ 'danger-text': row.error_msg }">{{ fieldValue(row.error_msg) }}</span>
-            </template>
-            <template #gateway="{ row }">
-              {{ gatewayLabel(row.gateway) }}
-            </template>
-            <template #result_status="{ row }">
-              <t-tag :theme="gatewayResultStatusTheme(row.result_status)" variant="light">{{
-                gatewayResultStatusLabel(row.result_status)
-              }}</t-tag>
-            </template>
-            <template #actions="{ row }">
-              <t-button theme="primary" variant="text" @click="openDetail(row)">{{ $t('logs.index.detail') }}</t-button>
-            </template>
-            <template #expandedRow="{ row }">
-              <div v-if="isUpstreamLogTab" class="upstream-log-group">
-                <div class="upstream-log-group__title">
-                  {{ $t('logs.index.totalPushRecords', { count: row.log_count || 0 }) }}
-                </div>
-                <div v-for="log in upstreamGroupLogs(row)" :key="String(log.id)" class="upstream-log-group__item">
-                  <div class="upstream-log-group__meta">
-                    <t-tag :theme="statusTheme(log.status)" variant="light" size="small">{{
-                      statusLabel(log.status)
-                    }}</t-tag>
-                    <span>{{ fieldValue(log.operation) }}</span>
-                    <span>{{ fieldValue(log.event) }}</span>
-                    <time>{{ formatDate(log.occurred_at) }}</time>
+              </template>
+              <template #request="{ row }">
+                <div class="request-cell">
+                  <div>
+                    <t-tag variant="light">{{ fieldValue(row.method) }}</t-tag>
+                    <strong>{{ fieldValue(row.path) }}</strong>
                   </div>
-                  <div class="upstream-log-group__message">{{ fieldValue(log.message || log.reason_code) }}</div>
-                  <t-button theme="primary" variant="text" size="small" @click="openDetail(log)">{{
-                    $t('logs.index.detail')
-                  }}</t-button>
+                  <span>{{ fieldValue(row.request_id || $t('logs.index.noRequestId')) }}</span>
                 </div>
-              </div>
-            </template>
-          </t-table>
-        </div>
-
-        <div v-else class="table-scroll">
-          <t-loading :loading="logLoading" size="small">
-            <div v-if="displayLogRows.length" class="log-mobile-stack">
-              <article
-                v-for="row in displayLogRows"
-                :key="String(row.id || row.order_no || row.sent_no)"
-                class="log-mobile-card"
-              >
-                <div class="log-mobile-card__head">
-                  <span class="log-mobile-card__time">{{
-                    formatDate(row.occurred_at || row.time || row.created_at || row.sent_at)
-                  }}</span>
-                  <t-tag v-if="row.level" :theme="levelTheme(row.level)" variant="light" size="small">{{
-                    fieldValue(row.level)
+              </template>
+              <template #level="{ row }">
+                <t-tag :theme="levelTheme(row.level)" variant="light">{{ fieldValue(row.level) }}</t-tag>
+              </template>
+              <template #status="{ row }">
+                <t-tag :theme="statusTheme(statusValue(row))" variant="light">{{
+                  statusLabel(statusValue(row))
+                }}</t-tag>
+              </template>
+              <template #ticket_id="{ row }">
+                <div class="stack-cell">
+                  <button
+                    type="button"
+                    class="user-link"
+                    :disabled="!isEntityId(row.ticket_id)"
+                    @click="goTicket(router, row.ticket_id)"
+                  >
+                    <strong>{{ $t('logs.index.ticketLabel') }} #{{ fieldValue(row.ticket_id) }}</strong>
+                    <span>{{ $t('logs.index.pushRecordCount', { count: row.log_count || 1 }) }}</span>
+                  </button>
+                </div>
+              </template>
+              <template #httpStatus="{ row }">
+                <t-tag :theme="httpStatusTheme(row.status)" variant="light">{{ fieldValue(row.status) }}</t-tag>
+              </template>
+              <template #subject_type="{ row }">
+                {{ subjectText(row) }}
+              </template>
+              <template #message="{ row }">
+                <div v-if="isTextLog" class="log-message">
+                  <t-tag v-if="messageTag(row)" size="small" variant="light" class="log-message__tag">{{
+                    messageTag(row)
                   }}</t-tag>
-                  <t-tag v-if="isTextLog && messageTag(row)" size="small" variant="light">{{ messageTag(row) }}</t-tag>
-                  <t-tag
-                    v-if="logStatusValue(row)"
-                    :theme="statusTheme(logStatusValue(row))"
-                    variant="light"
-                    size="small"
-                    >{{ statusLabel(logStatusValue(row)) }}</t-tag
-                  >
-                  <t-tag
-                    v-if="row.result_status"
-                    :theme="gatewayResultStatusTheme(row.result_status)"
-                    variant="light"
-                    size="small"
-                    >{{ gatewayResultStatusLabel(row.result_status) }}</t-tag
-                  >
+                  <span class="log-message__body">
+                    <template v-for="(seg, si) in parseMessageSegments(row)" :key="si">
+                      <span v-if="seg.type === 'text'">{{ seg.text }}</span>
+                      <t-tag
+                        v-else
+                        size="small"
+                        variant="outline"
+                        class="log-message__id-tag"
+                        :title="idSegmentTitle(seg)"
+                        @click="copyId(seg.label, seg.id)"
+                        >{{ seg.label }}:{{ seg.id }}</t-tag
+                      >
+                    </template>
+                  </span>
                 </div>
-                <div class="log-mobile-card__body">{{ logCardMessage(row) }}</div>
-                <div class="log-mobile-card__meta">
-                  <t-tag v-if="row.method" variant="outline" size="small">{{ fieldValue(row.method) }}</t-tag>
-                  <span v-if="row.path" class="muted-text">{{ fieldValue(row.path) }}</span>
-                  <span v-if="row.gateway" class="muted-text"
-                    >{{ $t('logs.index.gatewayLabel') }}: {{ gatewayLabel(row.gateway) }}</span
-                  >
-                  <span v-if="row.gateway_key" class="muted-text"
-                    >{{ $t('logs.index.gatewayKeyLabel') }}: {{ fieldValue(row.gateway_key) }}</span
-                  >
-                  <span v-if="row.driver_key" class="muted-text"
-                    >{{ $t('logs.index.driverKeyLabel') }}: {{ fieldValue(row.driver_key) }}</span
-                  >
-                  <span v-if="row.plugin_key" class="muted-text"
-                    >{{ $t('logs.index.pluginLabel') }}: {{ fieldValue(row.plugin_key) }}</span
-                  >
-                  <span v-if="row.trace_id" class="muted-text">Trace: {{ fieldValue(row.trace_id) }}</span>
-                  <span v-if="row.status" class="muted-text">HTTP {{ fieldValue(row.status) }}</span>
-                </div>
-                <div class="log-mobile-card__actions">
-                  <t-button
-                    v-if="isUpstreamLogTab"
-                    theme="primary"
-                    variant="text"
-                    size="small"
-                    @click="toggleLogGroup(row)"
-                  >
-                    {{
-                      isLogGroupExpanded(row)
-                        ? $t('logs.index.collapseLogs')
-                        : $t('logs.index.viewLogs', { count: row.log_count || 0 })
-                    }}
-                  </t-button>
-                  <t-button theme="primary" variant="text" size="small" @click="openDetail(row)">{{
-                    $t('logs.index.detail')
-                  }}</t-button>
-                </div>
-                <div
-                  v-if="isUpstreamLogTab && isLogGroupExpanded(row)"
-                  class="upstream-log-group upstream-log-group--mobile"
-                >
+                <span v-else class="line-clamp">{{ messageText(row) }}</span>
+              </template>
+              <template #error="{ row }">
+                <span :class="{ 'danger-text': row.error_msg }">{{ fieldValue(row.error_msg) }}</span>
+              </template>
+              <template #gateway="{ row }">
+                {{ gatewayLabel(row.gateway) }}
+              </template>
+              <template #result_status="{ row }">
+                <t-tag :theme="gatewayResultStatusTheme(row.result_status)" variant="light">{{
+                  gatewayResultStatusLabel(row.result_status)
+                }}</t-tag>
+              </template>
+              <template #actions="{ row }">
+                <t-button theme="primary" variant="text" @click="openDetail(row)">{{
+                  $t('logs.index.detail')
+                }}</t-button>
+              </template>
+              <template #expandedRow="{ row }">
+                <div v-if="isUpstreamLogTab" class="upstream-log-group">
+                  <div class="upstream-log-group__title">
+                    {{ $t('logs.index.totalPushRecords', { count: row.log_count || 0 }) }}
+                  </div>
                   <div v-for="log in upstreamGroupLogs(row)" :key="String(log.id)" class="upstream-log-group__item">
                     <div class="upstream-log-group__meta">
                       <t-tag :theme="statusTheme(log.status)" variant="light" size="small">{{
@@ -478,11 +399,105 @@
                     }}</t-button>
                   </div>
                 </div>
-              </article>
-            </div>
-            <t-empty v-else :description="$t('logs.index.emptyLogs')" />
-          </t-loading>
-        </div>
+              </template>
+            </t-table>
+          </div>
+
+          <div v-else class="table-scroll">
+            <t-loading :loading="logLoading" size="small">
+              <div v-if="displayLogRows.length" class="log-mobile-stack">
+                <article
+                  v-for="row in displayLogRows"
+                  :key="String(row.id || row.order_no || row.sent_no)"
+                  class="log-mobile-card"
+                >
+                  <div class="log-mobile-card__head">
+                    <span class="log-mobile-card__time">{{
+                      formatDate(row.occurred_at || row.time || row.created_at || row.sent_at)
+                    }}</span>
+                    <t-tag v-if="row.level" :theme="levelTheme(row.level)" variant="light" size="small">{{
+                      fieldValue(row.level)
+                    }}</t-tag>
+                    <t-tag v-if="isTextLog && messageTag(row)" size="small" variant="light">{{
+                      messageTag(row)
+                    }}</t-tag>
+                    <t-tag
+                      v-if="logStatusValue(row)"
+                      :theme="statusTheme(logStatusValue(row))"
+                      variant="light"
+                      size="small"
+                      >{{ statusLabel(logStatusValue(row)) }}</t-tag
+                    >
+                    <t-tag
+                      v-if="row.result_status"
+                      :theme="gatewayResultStatusTheme(row.result_status)"
+                      variant="light"
+                      size="small"
+                      >{{ gatewayResultStatusLabel(row.result_status) }}</t-tag
+                    >
+                  </div>
+                  <div class="log-mobile-card__body">{{ logCardMessage(row) }}</div>
+                  <div class="log-mobile-card__meta">
+                    <t-tag v-if="row.method" variant="outline" size="small">{{ fieldValue(row.method) }}</t-tag>
+                    <span v-if="row.path" class="muted-text">{{ fieldValue(row.path) }}</span>
+                    <span v-if="row.gateway" class="muted-text"
+                      >{{ $t('logs.index.gatewayLabel') }}: {{ gatewayLabel(row.gateway) }}</span
+                    >
+                    <span v-if="row.gateway_key" class="muted-text"
+                      >{{ $t('logs.index.gatewayKeyLabel') }}: {{ fieldValue(row.gateway_key) }}</span
+                    >
+                    <span v-if="row.driver_key" class="muted-text"
+                      >{{ $t('logs.index.driverKeyLabel') }}: {{ fieldValue(row.driver_key) }}</span
+                    >
+                    <span v-if="row.plugin_key" class="muted-text"
+                      >{{ $t('logs.index.pluginLabel') }}: {{ fieldValue(row.plugin_key) }}</span
+                    >
+                    <span v-if="row.trace_id" class="muted-text">Trace: {{ fieldValue(row.trace_id) }}</span>
+                    <span v-if="row.status" class="muted-text">HTTP {{ fieldValue(row.status) }}</span>
+                  </div>
+                  <div class="log-mobile-card__actions">
+                    <t-button
+                      v-if="isUpstreamLogTab"
+                      theme="primary"
+                      variant="text"
+                      size="small"
+                      @click="toggleLogGroup(row)"
+                    >
+                      {{
+                        isLogGroupExpanded(row)
+                          ? $t('logs.index.collapseLogs')
+                          : $t('logs.index.viewLogs', { count: row.log_count || 0 })
+                      }}
+                    </t-button>
+                    <t-button theme="primary" variant="text" size="small" @click="openDetail(row)">{{
+                      $t('logs.index.detail')
+                    }}</t-button>
+                  </div>
+                  <div
+                    v-if="isUpstreamLogTab && isLogGroupExpanded(row)"
+                    class="upstream-log-group upstream-log-group--mobile"
+                  >
+                    <div v-for="log in upstreamGroupLogs(row)" :key="String(log.id)" class="upstream-log-group__item">
+                      <div class="upstream-log-group__meta">
+                        <t-tag :theme="statusTheme(log.status)" variant="light" size="small">{{
+                          statusLabel(log.status)
+                        }}</t-tag>
+                        <span>{{ fieldValue(log.operation) }}</span>
+                        <span>{{ fieldValue(log.event) }}</span>
+                        <time>{{ formatDate(log.occurred_at) }}</time>
+                      </div>
+                      <div class="upstream-log-group__message">{{ fieldValue(log.message || log.reason_code) }}</div>
+                      <t-button theme="primary" variant="text" size="small" @click="openDetail(log)">{{
+                        $t('logs.index.detail')
+                      }}</t-button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+              <t-empty v-else :description="$t('logs.index.emptyLogs')" />
+            </t-loading>
+          </div>
+        </data-state>
 
         <div v-if="logPagination.total > 0" class="pagination-row">
           <t-pagination
@@ -737,6 +752,7 @@
 <script setup lang="ts">
 import './index.less';
 
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { SearchIcon } from 'tdesign-icons-vue-next';
 import type { PageInfo, PrimaryTableCol, TableRowData, TagProps } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
@@ -791,6 +807,8 @@ const validTabs: LogsTab[] = [
 ];
 const activeTab = ref<LogsTab>(resolveRouteTab());
 const logLoading = ref(false);
+/** 主列表加载失败原因；调度、清理等其它面板的加载失败各走自己的提示 */
+const loadError = ref('');
 const scheduleLoading = ref(false);
 const scheduleSourceFilter = ref<'all' | 'system' | 'third_party'>('all');
 const cleanupLoading = ref(false);
@@ -1405,6 +1423,7 @@ const logRequestSeq = ref(0);
 async function loadLogs() {
   if (!isLogTab(activeTab.value)) return;
   logLoading.value = true;
+  loadError.value = '';
   const seq = ++logRequestSeq.value;
   try {
     const params = buildLogParams();
@@ -1417,8 +1436,10 @@ async function loadLogs() {
     logPagination.page_size = Number(response.page_size || logPagination.page_size);
   } catch (error) {
     if (seq !== logRequestSeq.value) return;
+    console.error('[logs] 日志列表加载失败:', error);
     logRows.value = [];
     logPagination.total = 0;
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
     MessagePlugin.error(errorMessage(error, t('logs.index.loadLogFailed', { title: currentLogMeta.value.title })));
   } finally {
     if (seq === logRequestSeq.value) {

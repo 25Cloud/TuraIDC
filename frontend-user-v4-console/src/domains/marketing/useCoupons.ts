@@ -25,6 +25,8 @@ function createTabState() {
     pageSize: 10,
     keyword: '',
     status: '',
+    // 取数失败的原因（每个页签各存一份）：页面据此渲染「加载失败 + 重新加载」
+    error: '',
   });
 }
 
@@ -124,6 +126,7 @@ export function useCoupons() {
     const requestMethod = tab === 'plaza' ? clientApi.publicCoupons : clientApi.coupons;
     const seq = ++listRequestSeq[tab];
     state.loading = true;
+    state.error = '';
     try {
       const response = await requestMethod({
         page: state.page,
@@ -137,7 +140,9 @@ export function useCoupons() {
       state.total = payload.total;
     } catch (error: unknown) {
       if (seq !== listRequestSeq[tab]) return;
-      MessagePlugin.error(getErrorMessage(error, tab === 'plaza' ? '优惠券广场加载失败' : '优惠券列表加载失败'));
+      const message = getErrorMessage(error, tab === 'plaza' ? '优惠券广场加载失败' : '优惠券列表加载失败');
+      state.error = message;
+      MessagePlugin.error(message);
     } finally {
       if (seq === listRequestSeq[tab]) {
         state.loading = false;

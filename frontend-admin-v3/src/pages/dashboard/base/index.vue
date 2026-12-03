@@ -1,72 +1,83 @@
 <template>
   <t-loading :loading="loading" show-overlay>
-    <div class="dashboard-page">
-      <top-panel :stats="dashboardStats" />
+    <data-state
+      :error="!!loadError"
+      :error-text="$t('common.listPage.loadFailed')"
+      :error-detail="loadError"
+      :retry-text="$t('common.retry')"
+      @retry="loadDashboard"
+    >
+      <div class="dashboard-page">
+        <top-panel :stats="dashboardStats" />
 
-      <section class="chart-grid">
+        <section class="chart-grid">
+          <t-card
+            :bordered="false"
+            :title="$t('dashboard.base.productRevenueShare')"
+            :subtitle="monthLabel || $t('dashboard.base.thisMonth')"
+          >
+            <div ref="productChartRef" class="chart-box" />
+          </t-card>
+          <t-card
+            :bordered="false"
+            :title="$t('dashboard.base.dailyRevenueTrend')"
+            :subtitle="monthLabel || $t('dashboard.base.thisMonth')"
+          >
+            <div ref="dailyChartRef" class="chart-box" />
+          </t-card>
+        </section>
+
         <t-card
           :bordered="false"
-          :title="$t('dashboard.base.productRevenueShare')"
-          :subtitle="monthLabel || $t('dashboard.base.thisMonth')"
+          :title="$t('dashboard.base.recentInvoices')"
+          :subtitle="$t('dashboard.base.recentInvoicesSubtitle')"
+          class="recent-invoices-card"
         >
-          <div ref="productChartRef" class="chart-box" />
+          <template #actions>
+            <t-button theme="primary" variant="text" @click="goInvoiceList">{{
+              $t('dashboard.base.viewAll')
+            }}</t-button>
+          </template>
+          <t-table
+            v-if="recentInvoices.length"
+            row-key="id"
+            :data="recentInvoices"
+            :columns="invoiceColumns"
+            :pagination="null"
+            table-layout="fixed"
+          >
+            <template #invoice_no="{ row }">
+              <button type="button" class="user-link invoice-no" @click="goInvoiceList">
+                <strong>{{ row.invoice_no || `#${row.id}` }}</strong>
+              </button>
+            </template>
+            <template #amount="{ row }">
+              <strong>{{ formatCurrency(row.amount) }}</strong>
+            </template>
+            <template #status="{ row }">
+              <status-tag :status-map="INVOICE_STATUS_MAP" :status="row.status" />
+            </template>
+            <template #created_at="{ row }">
+              <span class="muted">{{ formatDateTime(row.created_at) }}</span>
+            </template>
+          </t-table>
+          <t-empty
+            v-else
+            :title="$t('dashboard.base.emptyRecentInvoices')"
+            :description="$t('dashboard.base.emptyRecentInvoicesDesc')"
+          >
+            <t-button theme="primary" variant="outline" @click="goInvoiceList">{{
+              $t('dashboard.base.goToInvoiceList')
+            }}</t-button>
+          </t-empty>
         </t-card>
-        <t-card
-          :bordered="false"
-          :title="$t('dashboard.base.dailyRevenueTrend')"
-          :subtitle="monthLabel || $t('dashboard.base.thisMonth')"
-        >
-          <div ref="dailyChartRef" class="chart-box" />
-        </t-card>
-      </section>
-
-      <t-card
-        :bordered="false"
-        :title="$t('dashboard.base.recentInvoices')"
-        :subtitle="$t('dashboard.base.recentInvoicesSubtitle')"
-        class="recent-invoices-card"
-      >
-        <template #actions>
-          <t-button theme="primary" variant="text" @click="goInvoiceList">{{ $t('dashboard.base.viewAll') }}</t-button>
-        </template>
-        <t-table
-          v-if="recentInvoices.length"
-          row-key="id"
-          :data="recentInvoices"
-          :columns="invoiceColumns"
-          :pagination="null"
-          table-layout="fixed"
-        >
-          <template #invoice_no="{ row }">
-            <button type="button" class="user-link invoice-no" @click="goInvoiceList">
-              <strong>{{ row.invoice_no || `#${row.id}` }}</strong>
-            </button>
-          </template>
-          <template #amount="{ row }">
-            <strong>{{ formatCurrency(row.amount) }}</strong>
-          </template>
-          <template #status="{ row }">
-            <status-tag :status-map="INVOICE_STATUS_MAP" :status="row.status" />
-          </template>
-          <template #created_at="{ row }">
-            <span class="muted">{{ formatDateTime(row.created_at) }}</span>
-          </template>
-        </t-table>
-        <t-empty
-          v-else
-          :title="$t('dashboard.base.emptyRecentInvoices')"
-          :description="$t('dashboard.base.emptyRecentInvoicesDesc')"
-        >
-          <t-button theme="primary" variant="outline" @click="goInvoiceList">{{
-            $t('dashboard.base.goToInvoiceList')
-          }}</t-button>
-        </t-empty>
-      </t-card>
-    </div>
+      </div>
+    </data-state>
   </t-loading>
 </template>
 <script setup lang="ts">
 import { INVOICE_STATUS_MAP } from '@shared/statusConfig';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
@@ -90,6 +101,7 @@ import { adminApi } from '@/api/admin';
 import StatusTag from '@/components/status-tag/index.vue';
 import { t } from '@/locales';
 import { formatDateTime } from '@/utils/format';
+import { errorMessage } from '@/utils/userMessage';
 
 import TopPanel from './components/TopPanel.vue';
 
@@ -101,6 +113,8 @@ echarts.use([TooltipComponent, LegendComponent, GridComponent, LineChart, PieCha
 
 const router = useRouter();
 const loading = ref(false);
+/** 首页三个请求任一失败都算加载失败：失败时整页只剩空图空表，必须给重试入口 */
+const loadError = ref('');
 const recentInvoices = ref<RecentInvoice[]>([]);
 const monthlyRevenue = shallowRef<MonthlyRevenue>({});
 const dashboardStats = shallowRef<DashboardStats>({});
@@ -210,6 +224,7 @@ function scheduleResizeCharts() {
 
 async function loadDashboard() {
   loading.value = true;
+  loadError.value = '';
   try {
     const [recentInvoicesRes, monthlyRevenueRes, statsRes] = await Promise.all([
       adminApi.dashboardRecentInvoices(),
@@ -219,10 +234,13 @@ async function loadDashboard() {
     recentInvoices.value = recentInvoicesRes?.recent_invoices || [];
     monthlyRevenue.value = monthlyRevenueRes || {};
     dashboardStats.value = statsRes || {};
-  } catch {
+  } catch (error) {
+    console.error('[dashboard/base] 首页数据加载失败:', error);
+    // 失败时清空数据，避免旧数据配着错误块让人误以为是最新的
     recentInvoices.value = [];
     monthlyRevenue.value = {};
     dashboardStats.value = {};
+    loadError.value = errorMessage(error, t('common.listPage.loadFailed'));
   } finally {
     loading.value = false;
     await nextTick();

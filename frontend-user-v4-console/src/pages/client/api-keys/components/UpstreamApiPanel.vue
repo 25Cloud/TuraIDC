@@ -4,7 +4,11 @@
     :empty-text="$t('shared.state.empty')"
     :loading="loading"
     :empty="false"
-    :description="loadError || ''"
+    :error="!!loadError"
+    :error-text="$t('common.loadFailed')"
+    :error-detail="loadError"
+    :retry-text="$t('common.retry')"
+    @retry="loadStatus"
   >
     <div class="upstream-panel">
       <t-form label-align="top" class="upstream-form">
@@ -165,6 +169,7 @@ const {
   openUsageLogs,
   copyText,
   closeCredential,
+  loadStatus,
 } = useUpstreamApi();
 
 // 展示给用户填进魔方财务的「上游地址」：登录地址去掉登录路径段，方便直接复制接入

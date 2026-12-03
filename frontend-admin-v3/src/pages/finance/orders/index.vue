@@ -68,96 +68,105 @@
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
       </div>
 
-      <div v-if="!isMobile && !isCardView" class="table-scroll">
-        <t-table row-key="id" :data="orders" :columns="columns" :loading="loading" hover table-layout="fixed">
-          <template #order_no="{ row }">
-            <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="goDetail(row)">
-              <strong>{{ fieldValue(row.order_no) }}</strong>
-            </button>
-          </template>
-          <template #user="{ row }">
-            <div class="stack-cell">
-              <button
-                type="button"
-                class="user-link"
-                :disabled="!isEntityId(row.user_id)"
-                @click="goUserLink(row.user_id)"
-              >
-                <strong>{{ userName(row) }}</strong>
-                <span>{{ fieldValue(row.user?.email) }}</span>
-              </button>
-            </div>
-          </template>
-          <template #product="{ row }">
-            <div class="stack-cell">
-              <button
-                type="button"
-                class="user-link"
-                :disabled="!canGoService(row.service?.id, row.user_id || row.user?.id)"
-                @click="goServiceDetail(row)"
-              >
-                <strong>{{ fieldValue(row.product_full_path || row.product_name) }}</strong>
-              </button>
-              <span>{{ serviceIdLabel(row.service) }}</span>
-            </div>
-          </template>
-          <template #type="{ row }">{{ row.type_label || orderTypeLabel(row.type) }}</template>
-          <template #upgrade="{ row }">
-            <div class="stack-cell">
-              <strong>{{ row.upgrade_kind_label || $t('orders.index.extraConfig') }}</strong>
-              <span>{{ fieldValue(row.upgrade_target_label || row.upgrade_mode) }}</span>
-            </div>
-          </template>
-          <template #amount="{ row }">{{ formatMoney(row.amount) }}</template>
-          <template #quantity="{ row }">{{ row.quantity || 1 }}</template>
-          <template #status="{ row }">
-            <status-tag :status-map="ORDER_STATUS_MAP" :status="row.status" />
-          </template>
-          <template #invoice="{ row }">
-            <div class="stack-cell">
+      <!-- 分页器在错误块外：失败时仍可翻页/改每页条数，重试不必先恢复视图 -->
+      <data-state
+        :error="!!loadError"
+        :error-text="$t('common.listPage.loadFailed')"
+        :error-detail="loadError"
+        :retry-text="$t('common.retry')"
+        @retry="retryLoad"
+      >
+        <div v-if="!isMobile && !isCardView" class="table-scroll">
+          <t-table row-key="id" :data="orders" :columns="columns" :loading="loading" hover table-layout="fixed">
+            <template #order_no="{ row }">
               <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="goDetail(row)">
-                <strong>{{ fieldValue(row.invoice?.invoice_no) }}</strong>
+                <strong>{{ fieldValue(row.order_no) }}</strong>
               </button>
-              <span v-if="row.invoice?.paid_at">
-                {{ $t('orders.index.paid') }}{{ formatDateTime(row.invoice.paid_at) }}
-              </span>
-            </div>
-          </template>
-          <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
-          <template #operation="{ row }">
-            <t-button size="small" variant="text" theme="primary" @click="goDetail(row)">
-              {{ $t('orders.index.detail') }}
-            </t-button>
-          </template>
-        </t-table>
-      </div>
+            </template>
+            <template #user="{ row }">
+              <div class="stack-cell">
+                <button
+                  type="button"
+                  class="user-link"
+                  :disabled="!isEntityId(row.user_id)"
+                  @click="goUserLink(row.user_id)"
+                >
+                  <strong>{{ userName(row) }}</strong>
+                  <span>{{ fieldValue(row.user?.email) }}</span>
+                </button>
+              </div>
+            </template>
+            <template #product="{ row }">
+              <div class="stack-cell">
+                <button
+                  type="button"
+                  class="user-link"
+                  :disabled="!canGoService(row.service?.id, row.user_id || row.user?.id)"
+                  @click="goServiceDetail(row)"
+                >
+                  <strong>{{ fieldValue(row.product_full_path || row.product_name) }}</strong>
+                </button>
+                <span>{{ serviceIdLabel(row.service) }}</span>
+              </div>
+            </template>
+            <template #type="{ row }">{{ row.type_label || orderTypeLabel(row.type) }}</template>
+            <template #upgrade="{ row }">
+              <div class="stack-cell">
+                <strong>{{ row.upgrade_kind_label || $t('orders.index.extraConfig') }}</strong>
+                <span>{{ fieldValue(row.upgrade_target_label || row.upgrade_mode) }}</span>
+              </div>
+            </template>
+            <template #amount="{ row }">{{ formatMoney(row.amount) }}</template>
+            <template #quantity="{ row }">{{ row.quantity || 1 }}</template>
+            <template #status="{ row }">
+              <status-tag :status-map="ORDER_STATUS_MAP" :status="row.status" />
+            </template>
+            <template #invoice="{ row }">
+              <div class="stack-cell">
+                <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="goDetail(row)">
+                  <strong>{{ fieldValue(row.invoice?.invoice_no) }}</strong>
+                </button>
+                <span v-if="row.invoice?.paid_at">
+                  {{ $t('orders.index.paid') }}{{ formatDateTime(row.invoice.paid_at) }}
+                </span>
+              </div>
+            </template>
+            <template #createdAt="{ row }">{{ formatDateTime(row.created_at) }}</template>
+            <template #operation="{ row }">
+              <t-button size="small" variant="text" theme="primary" @click="goDetail(row)">
+                {{ $t('orders.index.detail') }}
+              </t-button>
+            </template>
+          </t-table>
+        </div>
 
-      <div v-if="isMobile || isCardView" class="order-mobile-list">
-        <t-loading :loading="loading" size="small">
-          <div
-            v-if="orders.length"
-            class="order-mobile-stack"
-            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
-          >
-            <mobile-record-card
-              v-for="row in orders"
-              :key="row.id"
-              :title="fieldValue(row.order_no || row.id)"
-              :eyebrow="mobileEyebrow"
-              :subtitle="row.type_label || orderTypeLabel(row.type)"
-              :description="fieldValue(row.product_full_path || row.product_name)"
-              :highlight-label="$t('orders.index.orderAmount')"
-              :highlight-value="formatMoney(row.amount)"
-              :status-map="ORDER_STATUS_MAP"
-              :status="row.status"
-              :rows="orderMobileRows(row)"
-              :action-options="[{ content: $t('orders.index.detail'), value: 'detail' }]"
-              @action="(value) => handleMobileAction(value, row)"
-            />
-          </div>
-          <t-empty v-else :description="$t('orders.index.empty')" />
-        </t-loading>
-      </div>
+        <div v-if="isMobile || isCardView" class="order-mobile-list">
+          <t-loading :loading="loading" size="small">
+            <div
+              v-if="orders.length"
+              class="order-mobile-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <mobile-record-card
+                v-for="row in orders"
+                :key="row.id"
+                :title="fieldValue(row.order_no || row.id)"
+                :eyebrow="mobileEyebrow"
+                :subtitle="row.type_label || orderTypeLabel(row.type)"
+                :description="fieldValue(row.product_full_path || row.product_name)"
+                :highlight-label="$t('orders.index.orderAmount')"
+                :highlight-value="formatMoney(row.amount)"
+                :status-map="ORDER_STATUS_MAP"
+                :status="row.status"
+                :rows="orderMobileRows(row)"
+                :action-options="[{ content: $t('orders.index.detail'), value: 'detail' }]"
+                @action="(value) => handleMobileAction(value, row)"
+              />
+            </div>
+            <t-empty v-else :description="$t('orders.index.empty')" />
+          </t-loading>
+        </div>
+      </data-state>
 
       <div v-if="total > 0" class="pagination-row">
         <t-pagination
@@ -181,6 +190,7 @@ const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminVie
 import './index.less';
 
 import { ORDER_STATUS_MAP, ORDER_TYPE_MAP, toSelectOptions } from '@shared/statusConfig';
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { SearchIcon } from 'tdesign-icons-vue-next';
 import type { PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
@@ -241,7 +251,10 @@ const {
   list: orders,
   total,
   loading,
+  error: loadError,
+  clearError,
   pagination,
+  loadList,
   handleSearch,
   resetFilters,
   handlePaginationChange,
@@ -257,6 +270,7 @@ const {
   defaultPageSize: 20,
   onError: (error) => MessagePlugin.error(errorMessage(error, t('orders.index.loadFailed'))),
   fetch: async () => {
+    resetListError();
     const apiCall =
       mode.value === 'renewals'
         ? adminApi.financeMenu.renewalOrders
@@ -267,6 +281,19 @@ const {
     return response;
   },
 });
+
+/**
+ * hook 只在 catch 里写 error，成功与重试开始时都不清空；
+ * 不主动清的话，错误块会一直盖住新数据，重试也像没反应。
+ */
+function resetListError() {
+  clearError();
+}
+
+function retryLoad() {
+  resetListError();
+  loadList();
+}
 
 const columns = computed<PrimaryTableCol<TableRowData>[]>(() => {
   const base: PrimaryTableCol<TableRowData>[] = [

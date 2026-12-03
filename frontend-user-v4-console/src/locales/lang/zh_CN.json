@@ -13,6 +13,8 @@
     "admin": "admin",
     "cancel": "取消",
     "confirm": "确认",
+    "loadFailed": "加载失败，请稍后重试",
+    "retry": "重新加载",
     "copiedToClipboard": "已复制到剪贴板",
     "copyFailedManual": "复制失败，请手动复制",
     "confirmDelete": "确认删除",
