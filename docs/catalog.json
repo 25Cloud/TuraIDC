@@ -560,6 +560,12 @@
       "review_by": "2026-12-13"
     },
     {
+      "path": "internal/execution-plans/completed/frontend-quality-round2-2026-12-04.md",
+      "status": "completed",
+      "summary": "admin/console 走查修复、无障碍两轮审计归零、字包按需与静态缓存优化、构建模块统一、备份可恢复演练与保留策略。",
+      "review_by": "2027-06-04"
+    },
+    {
       "path": "internal/execution-plans/completed/local-idc-heterogeneous-data-migration-20260722.md",
       "status": "completed",
       "summary": "本地 IDC 异构表数据映射迁移的审计、执行与验收记录。"

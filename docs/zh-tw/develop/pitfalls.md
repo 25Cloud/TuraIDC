@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 0fc43aeb234523c440c1cf16cfe1092b45afa70ca86386d812e28734220b8961
+sourceHash: 8490f9a18ac7b9d6caef3f16b750ce9e9537123eeeba9e09853095134df27a46
 generated: zh-tw
 ---
 
@@ -174,12 +174,12 @@ if (preg_match_all('/>([^<>{}]*中文[^<>{}]*)</u', $tpl, $m) === 1) {
 
 把上述兩處修好之後，同一道守衛又暴露三個新問題，命中數一路從 `0 → 171 → 12 → 1005 → 482`：
 
-| 做法 | 結果 | 問題 |
-| --- | --- | --- |
-| 每份 `.vue` 只取**第一個** `<template>` 段 | 171 | 3000+ 行的 SFC 從第二段起全在盲區 |
-| **逐段收集但只返回標籤之間的內容** | 12 | 錯得最隱蔽：純文本判據是 `>文本<`，去掉外層標籤後 `<template #title>等级列表</template>` 只剩「等級列表」，前後沒有 `>` `<`，永遠匹配不上 |
-| 「每遇到一個閉標籤就記一段」 | 1005（虛高） | 巢狀時內外層重複計數 |
-| **棧式取根 `<template>` 塊（含標籤）** | 482 | 正確口徑 |
+| 做法                                       | 結果         | 問題                                                                                                                                      |
+| ------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 每份 `.vue` 只取**第一個** `<template>` 段 | 171          | 3000+ 行的 SFC 從第二段起全在盲區                                                                                                         |
+| **逐段收集但只返回標籤之間的內容**         | 12           | 錯得最隱蔽：純文本判據是 `>文本<`，去掉外層標籤後 `<template #title>等级列表</template>` 只剩「等級列表」，前後沒有 `>` `<`，永遠匹配不上 |
+| 「每遇到一個閉標籤就記一段」               | 1005（虛高） | 巢狀時內外層重複計數                                                                                                                      |
+| **棧式取根 `<template>` 塊（含標籤）**     | 482          | 正確口徑                                                                                                                                  |
 
 要點：
 
@@ -270,8 +270,8 @@ SyntaxError: Message compilation error: Invalid linked format
 
 ```js
 // 扫所有语言 JSON，找出仍然裸用 @ 的值
-for (const [k, v] of flatten(JSON.parse(readFileSync(file, 'utf8')))) {
-  if (/@(?![.:])/.test(v.replace(/\{'@'\}/g, ''))) console.log(k, v);
+for (const [k, v] of flatten(JSON.parse(readFileSync(file, "utf8")))) {
+  if (/@(?![.:])/.test(v.replace(/\{'@'\}/g, ""))) console.log(k, v);
 }
 ```
 
@@ -374,6 +374,7 @@ error TS2307: Cannot find module '@demo-fixtures/admin.json' or its correspondin
 以後新增任何跨目錄別名（`@xxx` 指向 `../xxx`），先把該目錄補進 frontends Dockerfile 的 COPY。
 
 ## 四、提交
+
 ### 4.1 必須 `--no-verify`
 
 根 `package.json` 的 lint-staged 有 `*.{css,scss,json,md}` → `prettier --write`，

@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 0fc43aeb234523c440c1cf16cfe1092b45afa70ca86386d812e28734220b8961
+sourceHash: 8490f9a18ac7b9d6caef3f16b750ce9e9537123eeeba9e09853095134df27a46
 translatedAt: 2026-10-26
 ---
 
