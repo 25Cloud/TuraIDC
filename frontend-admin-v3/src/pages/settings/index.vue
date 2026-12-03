@@ -171,14 +171,22 @@
               <strong class="slide-card-head__name">{{
                 slide.rail_title || $t('settings.index.untitledSlide')
               }}</strong>
+              <!-- 图标按钮必须带可访问名：纯图标按钮 axe button-name 判 critical，读屏与语音控制都点不动 -->
               <div class="slide-card-head__actions">
-                <t-button variant="text" size="small" :disabled="index === 0" @click="moveSlide(index, -1)">
+                <t-button
+                  variant="text"
+                  size="small"
+                  :disabled="index === 0"
+                  :aria-label="$t('settings.index.moveUp')"
+                  @click="moveSlide(index, -1)"
+                >
                   <template #icon><arrow-up-icon /></template>
                 </t-button>
                 <t-button
                   variant="text"
                   size="small"
                   :disabled="index === heroForm.slides.length - 1"
+                  :aria-label="$t('settings.index.moveDown')"
                   @click="moveSlide(index, 1)"
                 >
                   <template #icon><arrow-down-icon /></template>
@@ -188,6 +196,7 @@
                   variant="text"
                   size="small"
                   :disabled="heroForm.slides.length <= 1"
+                  :aria-label="$t('settings.index.removeSlide')"
                   @click="removeSlide(index)"
                 >
                   <template #icon><delete-icon /></template>
@@ -392,13 +401,20 @@
               <div class="feature-card-head">
                 <span class="slide-card-head__index">{{ index + 1 }}</span>
                 <div class="slide-card-head__actions">
-                  <t-button variant="text" size="small" :disabled="index === 0" @click="moveFeature(index, -1)">
+                  <t-button
+                    variant="text"
+                    size="small"
+                    :disabled="index === 0"
+                    :aria-label="$t('settings.index.moveUp')"
+                    @click="moveFeature(index, -1)"
+                  >
                     <template #icon><arrow-up-icon /></template>
                   </t-button>
                   <t-button
                     variant="text"
                     size="small"
                     :disabled="index === heroForm.features.length - 1"
+                    :aria-label="$t('settings.index.moveDown')"
                     @click="moveFeature(index, 1)"
                   >
                     <template #icon><arrow-down-icon /></template>
@@ -408,6 +424,7 @@
                     variant="text"
                     size="small"
                     :disabled="heroForm.features.length <= 1"
+                    :aria-label="$t('settings.index.removeFeature')"
                     @click="removeFeature(index)"
                   >
                     <template #icon><delete-icon /></template>

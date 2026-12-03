@@ -1070,7 +1070,9 @@
       font-weight: 700;
     }
 
-    span {
+    // 只给左侧「分组名 + 规则条数」上色。用裸 span 会把右侧按钮内部的
+    // .t-button__text 一并染色，品牌底上的深色文字实测 2.75:1，按钮文字糊在底里。
+    > div > span {
       color: var(--td-text-color-secondary);
       font-size: 0.75rem;
     }

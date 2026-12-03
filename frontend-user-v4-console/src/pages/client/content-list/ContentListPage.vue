@@ -8,11 +8,14 @@
             <p>{{ config.heroDescription }}</p>
             <div class="hero-keywords">
               <span>{{ $t('content.hotSearchLabel') }}</span>
+              <!-- 关键词用 outline 而不是 text：文字按钮的品牌色直接压在页面底色 #ebeef2 上
+                   只有 4.46:1（白底 5.19），白底描边按钮既达标又与下方分类按钮视觉统一。 -->
               <t-button
                 v-for="item in heroKeywords"
                 :key="item"
                 theme="primary"
-                variant="text"
+                variant="outline"
+                size="small"
                 @click="applyKeyword(item)"
               >
                 {{ item }}
@@ -266,7 +269,7 @@ async function handleMarkAllRead() {
   flex-wrap: wrap;
   gap: var(--td-comp-margin-m);
   margin-top: var(--td-comp-margin-s);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font: var(--td-font-body-small);
 }
 

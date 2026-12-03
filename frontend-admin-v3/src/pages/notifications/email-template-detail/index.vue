@@ -2,7 +2,9 @@
   <div class="email-template-detail-page">
     <div class="template-toolbar">
       <div class="template-toolbar__left">
-        <t-button theme="primary" variant="text" @click="goBack">
+        <!-- 文字按钮直接压在页面底色 #ebeef2 上只有 4.46:1（品牌色 #165dff 对白底 5.19），
+             改成 outline：白底描边按钮，与右侧两个操作按钮同款，也顺手修掉对比度。 -->
+        <t-button theme="primary" variant="outline" @click="goBack">
           <template #icon><chevron-left-icon /></template>
           {{ $t('notifications.emailTemplate.backToList') }}
         </t-button>

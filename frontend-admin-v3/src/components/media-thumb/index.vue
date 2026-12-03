@@ -67,7 +67,7 @@ function markMissing() {
   width: 100%;
   height: 100%;
   background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: 12px;
   line-height: 1.4;
   text-align: center;

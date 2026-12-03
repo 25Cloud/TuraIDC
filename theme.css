@@ -342,9 +342,18 @@
    浅灰底 4.76~5.22:1 仍达标）。--td-text-color-placeholder 本身保持不动，placeholder 语义不变。 */
 #app .t-descriptions__body .t-descriptions__label,
 #app .t-empty__description,
+#app .t-table__empty,
 #app .t-textarea__limit,
+#app .t-upload__add-text,
 #app .t-breadcrumb__item:not(.t-is-current, :last-child) {
   color: var(--td-text-color-secondary);
+}
+
+/* 未选中的 switch 轨道是浅灰（#cfd5de），TDesign 固定用白字画轨内标签，
+   实测 1.47:1 完全读不出「普通 / 不推荐」这类状态词。选中态是品牌底白字（5.19:1）不动，
+   只把未选中态的标签改成正文色（黑 90% 叠浅灰底 11.6:1）。 */
+#app .t-switch:not(.t-is-checked) .t-switch__content {
+  color: var(--td-text-color-primary);
 }
 
 #app .t-button {

@@ -31,12 +31,22 @@
     </t-card>
 
     <div class="coupon-tabs" role="tablist" :aria-label="$t('client.coupons.categoryAriaLabel')">
-      <t-button :theme="activeTab === 'owned' ? 'primary' : 'default'" @click="switchTab('owned')">{{
-        $t('client.coupons.ownedTab')
-      }}</t-button>
-      <t-button :theme="activeTab === 'plaza' ? 'primary' : 'default'" @click="switchTab('plaza')">{{
-        $t('client.coupons.plazaTab')
-      }}</t-button>
+      <!-- tablist 的子元素必须是 role="tab"：按钮默认语义是 button，
+           axe aria-required-children 会因此判整组标签不可用。 -->
+      <t-button
+        role="tab"
+        :aria-selected="activeTab === 'owned'"
+        :theme="activeTab === 'owned' ? 'primary' : 'default'"
+        @click="switchTab('owned')"
+        >{{ $t('client.coupons.ownedTab') }}</t-button
+      >
+      <t-button
+        role="tab"
+        :aria-selected="activeTab === 'plaza'"
+        :theme="activeTab === 'plaza' ? 'primary' : 'default'"
+        @click="switchTab('plaza')"
+        >{{ $t('client.coupons.plazaTab') }}</t-button
+      >
     </div>
 
     <template v-if="activeTab === 'owned'">

@@ -299,7 +299,7 @@ function hasPermission(permission: string) {
   }
 
   .candidates-empty {
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-secondary);
   }
 }
 </style>

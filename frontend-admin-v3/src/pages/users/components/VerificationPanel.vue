@@ -799,7 +799,7 @@ onMounted(() => {
 }
 
 .verification-mobile-card__meta dt {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
   line-height: 20px;
 }

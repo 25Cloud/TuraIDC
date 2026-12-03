@@ -503,7 +503,7 @@ onMounted(() => {
 .state-placeholder {
   padding: var(--td-comp-paddingTB-xxl) 0;
   text-align: center;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 
 /* 配置项排版走全局 .admin-field / .admin-field-grid，页面内不再套一层小卡片 */
