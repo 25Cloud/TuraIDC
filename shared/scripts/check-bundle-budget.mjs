@@ -41,8 +41,8 @@ const report = process.argv.includes('--report')
 let failed = false
 for (const [app, budget] of Object.entries(BUDGETS)) {
   const dist = join(ROOT, app, 'dist')
-  let total = 0
-  let js = 0
+  let total
+  let js
   try {
     total = sumDir(dist)
     js = sumDir(dist, (n) => n.endsWith('.js'))
