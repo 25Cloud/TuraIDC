@@ -366,6 +366,31 @@ test.describe('走查缺陷修复回归', () => {
     await expect(page.locator('.product-card-view .product-record-card')).toHaveCount(0);
   });
 
+  test('品牌正文色与白底对比度达到 AA（≥4.5）', async ({ page }) => {
+    await seedSession(page);
+    await mockAdminApi(page);
+    await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+
+    // 品牌色在全站既当背景也当文字（文字按钮/链接/选中 tab），这里直接量：
+    // 页面根元素上实际生效的 --td-brand-color 与白底的对比度。
+    // tvision-color 的第 6 档曾把 #165dff 提亮成 #326bff（4.48），两端因此各挂 200+ 节点。
+    const brand = await page.evaluate(() => {
+      const value = getComputedStyle(document.documentElement).getPropertyValue('--td-brand-color').trim();
+      return value;
+    });
+    expect(brand).toMatch(/^#([0-9a-f]{6})$/i);
+
+    const contrast = await page.evaluate((hex) => {
+      const clean = hex.replace('#', '');
+      const channels = [0, 2, 4].map((i) => Number.parseInt(clean.slice(i, i + 2), 16) / 255);
+      const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      return 1.05 / (luminance + 0.05);
+    }, brand);
+
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  });
+
   test('代理折扣：窄视口给出左右滑动提示，桌面端不出现', async ({ page }, testInfo) => {
     const narrow = testInfo.project.name !== 'desktop';
 
