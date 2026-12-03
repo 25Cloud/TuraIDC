@@ -18,7 +18,13 @@
         </div>
         <!-- 手机端 side 布局：顶栏 logo + 菜单按钮 -->
         <div v-if="isMobileSideHeader" class="header-mobile-logo-bar">
-          <t-button theme="default" shape="square" variant="text" @click="toggleMobileSidebar">
+          <t-button
+            theme="default"
+            shape="square"
+            variant="text"
+            :aria-label="t('layout.header.openNavigationMenu')"
+            @click="toggleMobileSidebar"
+          >
             <t-icon name="view-list" />
           </t-button>
           <span class="header-mobile-logo" @click="handleNav(ADMIN_HOME_PATH)">

@@ -402,7 +402,7 @@ watch(
 .related-empty {
   padding: var(--td-comp-paddingTB-xl) 0;
   text-align: center;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 
 .payment-list {

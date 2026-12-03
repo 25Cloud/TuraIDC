@@ -167,7 +167,7 @@ function handleAction(option: DropdownOption) {
 }
 
 .mobile-record-card__eyebrow {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -223,7 +223,7 @@ function handleAction(option: DropdownOption) {
   height: 44px;
   min-height: 44px;
   padding: 0;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-weight: 700;
   letter-spacing: 1px;
 }
@@ -251,7 +251,7 @@ function handleAction(option: DropdownOption) {
 }
 
 .mobile-record-card__highlight span {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
 }
 
@@ -279,7 +279,7 @@ function handleAction(option: DropdownOption) {
 }
 
 .mobile-record-card__rows dt {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
   line-height: 20px;
 }

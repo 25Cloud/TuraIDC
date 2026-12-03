@@ -63,9 +63,17 @@
   --td-font-gray-3: rgba(0, 0, 0, 0.4);
   --td-font-gray-4: rgba(0, 0, 0, 0.25);
   --td-brand-color: var(--td-brand-color-6);
-  --td-warning-color: var(--td-warning-color-6);
-  --td-error-color: var(--td-error-color-6);
-  --td-success-color: var(--td-success-color-6);
+  /* 状态色不再取色阶第 6 档（#0abf5b / #ff7200 / #e54545）：它们在浅色标签底和白底上
+     对比度只有 2.1~4.0，「已支付/正常/已开通/待支付」等关键状态文字不可读（axe color-contrast）。
+     改用审计复核过的达标色：success #1f7a4d（浅底 4.54 / 白底 5.32）、
+     warning #a94f00（浅底 4.67 / 白底 5.52）、error #c62828（浅底 4.51 / 白底 5.62）。 */
+  --td-warning-color: #a94f00;
+  --td-error-color: #c62828;
+  --td-success-color: #1f7a4d;
+  /* 品牌文字/链接色跟随 --td-brand-color：原先固定取 -6 档 #006eff（白底 4.49，差 0.01 不达标），
+     且运行时品牌色阶由 generateColorMap 动态生成，固定档位会与实际品牌色脱节。 */
+  --td-text-color-brand: var(--td-brand-color);
+  --td-text-color-link: var(--td-brand-color);
   --td-brand-color-hover: var(--td-brand-color-5);
   --td-brand-color-focus: var(--td-brand-color-2);
   --td-brand-color-active: var(--td-brand-color-7);
@@ -327,6 +335,16 @@
 #app .t-table th,
 #app .t-table td {
   padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-m);
+}
+
+/* TDesign 把一批「可读的次要信息」也画成 placeholder 色（rgba(0,0,0,.4)，白底 2.85:1），
+   这些位置承载的是正文而不是占位符，按 axe color-contrast 改用 secondary 色（白底 5.74:1、
+   浅灰底 4.76~5.22:1 仍达标）。--td-text-color-placeholder 本身保持不动，placeholder 语义不变。 */
+#app .t-descriptions__body .t-descriptions__label,
+#app .t-empty__description,
+#app .t-textarea__limit,
+#app .t-breadcrumb__item:not(.t-is-current, :last-child) {
+  color: var(--td-text-color-secondary);
 }
 
 #app .t-button {

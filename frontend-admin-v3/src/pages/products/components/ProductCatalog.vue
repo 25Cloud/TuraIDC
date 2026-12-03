@@ -7,7 +7,6 @@
           :key="item.value"
           :theme="catalogFilters.product_type === item.value ? 'primary' : 'default'"
           :variant="catalogFilters.product_type === item.value ? 'base' : 'outline'"
-          :aria-label="`${item.label}${$t('products.catalog.typeCountLabel', { count: item.usage_count || 0 })}`"
           :aria-pressed="catalogFilters.product_type === item.value ? 'true' : 'false'"
           @click="handleProductTypeChange(item.value)"
         >

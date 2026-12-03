@@ -173,8 +173,11 @@ onMounted(() => {
   --auth-card-shadow: 0 18px 42px rgb(114 131 161 / 12%);
   --auth-heading-color: #1d2738;
   --auth-title-color: #2563eb;
-  --auth-copy-color: #617086;
-  --auth-footer-color: #94a0b2;
+  /* 登录页副本文字要过 WCAG AA：原 #617086 压在浅灰底只有 4.28、#94a0b2 只有 2.53，
+     而这里承载的是功能说明与备案号/版权等正文。改用加深后的灰蓝，
+     在 #dde4ee~#ffffff 的渐变底色上都 ≥4.5，同时仍保留「正文 > 页脚」的层级差。 */
+  --auth-copy-color: #4f5c70;
+  --auth-footer-color: #55637a;
   --auth-brand-divider: rgb(110 123 149 / 24%);
   --auth-guide-cta-bg: rgb(255 255 255 / 72%);
   --auth-guide-cta-border: rgb(22 93 255 / 26%);

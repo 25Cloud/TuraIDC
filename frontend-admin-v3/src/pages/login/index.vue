@@ -330,7 +330,7 @@ async function handleLogin() {
   margin-top: 28px;
   text-align: center;
   font-size: var(--td-font-size-size-1, 12px);
-  color: var(--td-text-color-placeholder, #94a0b2);
+  color: var(--td-text-color-secondary);
   line-height: 1.6;
 }
 

@@ -887,6 +887,7 @@
     "skillScopesHint": "The key needs at least these scopes: {scopes}",
     "skillManifest": "View the tool manifest (manifest.json)",
     "skillApiBase": "API base: ",
+    "skillCodeAria": "{label}, scrollable horizontally",
     "nameRequired": "Enter the key name",
     "updated": "Credential updated",
     "deleted": "Credential deleted",

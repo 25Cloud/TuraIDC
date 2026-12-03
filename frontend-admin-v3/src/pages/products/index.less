@@ -142,6 +142,12 @@
   opacity: 0.72;
 }
 
+/* 选中态分类按钮的底色是品牌色，数字用 72% 白压上去只有 3.43:1（axe color-contrast），
+   选中态直接给足不透明度，未选中态仍保留弱化效果。 */
+.t-button--theme-primary .type-count {
+  opacity: 1;
+}
+
 .mobile-catalog-sidebar-entry {
   display: none;
   width: 100%;
@@ -995,7 +1001,7 @@
 }
 
 .category-level-tag.category-level-3 {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   background: var(--td-bg-color-component);
   font-weight: 500;
 }
@@ -1011,7 +1017,7 @@
 
 .category-name.is-hidden,
 .product-name strong.is-hidden {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   text-decoration: line-through;
 }
 
@@ -1717,17 +1723,17 @@
 }
 
 .product-cpu-cell__turbo {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
 }
 
 .product-discount-group-empty {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
 }
 
 .product-name span {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-1, 12px);
 }
 

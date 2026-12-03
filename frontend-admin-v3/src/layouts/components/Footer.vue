@@ -16,13 +16,13 @@ const currentYear = new Date().getFullYear();
 </script>
 <style lang="less" scoped>
 .@{starter-prefix}-footer {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   line-height: 20px;
   text-align: center;
 
   .footer-repository {
     margin-left: 6px;
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-secondary);
     text-decoration: none;
 
     &:hover {

@@ -1156,7 +1156,7 @@ onMounted(() => {
 .bar-chart__label {
   position: absolute;
   bottom: calc(var(--td-comp-margin-l) * -1);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font: var(--td-font-body-small);
 }
 

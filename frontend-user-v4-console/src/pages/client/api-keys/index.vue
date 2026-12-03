@@ -22,7 +22,13 @@
 
       <div class="api-skill-card__row">
         <span class="api-skill-card__label">{{ $t('apiKeys.skillUrlLabel') }}</span>
-        <code class="api-skill-card__code">{{ skillInfo.skill_url }}</code>
+        <code
+          class="api-skill-card__code"
+          tabindex="0"
+          role="region"
+          :aria-label="$t('apiKeys.skillCodeAria', { label: $t('apiKeys.skillUrlLabel') })"
+          >{{ skillInfo.skill_url }}</code
+        >
         <t-button size="small" variant="text" theme="primary" @click="copySkillText(skillInfo.skill_url)">
           {{ $t('apiKeys.skillCopy') }}
         </t-button>
@@ -30,7 +36,13 @@
 
       <div class="api-skill-card__row">
         <span class="api-skill-card__label">{{ $t('apiKeys.skillCommandLabel') }}</span>
-        <code class="api-skill-card__code">{{ skillInfo.commands.install_by_url }}</code>
+        <code
+          class="api-skill-card__code"
+          tabindex="0"
+          role="region"
+          :aria-label="$t('apiKeys.skillCodeAria', { label: $t('apiKeys.skillCommandLabel') })"
+          >{{ skillInfo.commands.install_by_url }}</code
+        >
         <t-button size="small" variant="text" theme="primary" @click="copySkillText(skillInfo.commands.install_by_url)">
           {{ $t('apiKeys.skillCopy') }}
         </t-button>
@@ -406,7 +418,7 @@ const logColumns: PrimaryTableCol[] = [
    line-height 必须放在 font 简写之后，否则会被 font 里的行高覆盖。 */
 .api-key-hero__linkage {
   margin: var(--td-comp-margin-xs) 0 0;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font: var(--td-font-body-small);
   line-height: 1.7;
   max-width: 52rem;
@@ -444,7 +456,7 @@ const logColumns: PrimaryTableCol[] = [
 
 .scope-matrix__tip {
   margin: var(--td-comp-margin-xs) 0 0;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font: var(--td-font-body-small);
 }
 
@@ -528,7 +540,7 @@ const logColumns: PrimaryTableCol[] = [
 
 .api-skill-card__hint {
   margin: 0 0 var(--td-comp-margin-xs);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font: var(--td-font-body-small);
   word-break: break-all;
 }

@@ -368,7 +368,7 @@ onMounted(() => {
 
 .meta-id {
   margin-left: var(--td-comp-margin-xs);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 
 .ticket-conversation-card {
@@ -456,7 +456,7 @@ onMounted(() => {
 }
 
 .message-recalled {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-style: italic;
 }
 

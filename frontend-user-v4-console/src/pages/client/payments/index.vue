@@ -167,4 +167,10 @@ const columns: PrimaryTableCol[] = [
   cursor: pointer;
   user-select: none;
 }
+
+/* 选中态是「品牌色描边 + 品牌色文字」，直接压在页面底色（#ebeef2）上只有 4.46:1，
+   给选中项一个容器色胶囊底，品牌色文字回到 5.19:1（axe color-contrast）。 */
+.quick-filter-tag.t-tag--primary {
+  background: var(--td-bg-color-container);
+}
 </style>

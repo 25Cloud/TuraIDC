@@ -52,6 +52,47 @@ export function changeChartsTheme(chartsList: echarts.EChartsType[]): void {
   }
 }
 
+/** WCAG 2.1 相对亮度（十六进制 RGB） */
+function relativeLuminance(hex: string): number {
+  const value = hex.replace('#', '').slice(0, 6);
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255);
+  const [r, g, b] = channels.map((channel) =>
+    channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** 与白色背景的对比度 */
+function contrastOnWhite(hex: string): number {
+  const luminance = relativeLuminance(hex);
+  return 1.05 / (luminance + 0.05);
+}
+
+/** AA 正文对比度门槛 */
+const MIN_TEXT_CONTRAST = 4.5;
+
+/**
+ * 选一个可作正文色的品牌色。
+ *
+ * 品牌色在全站既当背景也当文字（文字按钮、链接、选中 tab、描边），浅色模式下都压在白底上。
+ * tvision-color 生成的色阶第 6 档比站点品牌色更浅（#165dff → #326bff，白底 4.48 < AA 的 4.5），
+ * 曾造成两端 200+ 个 color-contrast 违规。因此优先直接用站点品牌色本身；
+ * 站点选的色太浅时（如浅蓝、浅黄）再沿色阶向深色方向找第一个达标的档位。
+ */
+function pickAccessibleBrandColor(theme: string, colorPalette: Array<string>, brandColorIdx: number): string {
+  if (contrastOnWhite(theme) >= MIN_TEXT_CONTRAST) {
+    return theme;
+  }
+
+  for (let index = brandColorIdx; index < colorPalette.length; index += 1) {
+    if (contrastOnWhite(colorPalette[index]) >= MIN_TEXT_CONTRAST) {
+      return colorPalette[index];
+    }
+  }
+
+  return colorPalette[colorPalette.length - 1];
+}
+
 /**
  * 根据当前主题色、模式等情景 计算最后生成的色阶
  */
@@ -68,7 +109,9 @@ export function generateColorMap(theme: string, colorPalette: Array<string>, mod
   }
 
   const colorMap: TColorToken = {
-    '--td-brand-color': colorPalette[brandColorIdx], // 主题色
+    '--td-brand-color': isDarkMode
+      ? colorPalette[brandColorIdx]
+      : pickAccessibleBrandColor(theme, colorPalette, brandColorIdx), // 主题色
     '--td-brand-color-1': colorPalette[0], // light
     '--td-brand-color-2': colorPalette[1], // focus
     '--td-brand-color-3': colorPalette[2], // disabled

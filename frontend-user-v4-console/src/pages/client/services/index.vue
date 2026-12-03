@@ -813,7 +813,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   padding: 0 0.3125rem;
   border-radius: 62.4375rem;
   background: var(--td-bg-color-component);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-body-small);
   font-weight: 600;
   line-height: 1;
@@ -1079,7 +1079,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   padding: 0 0.4375rem;
   border-radius: 62.4375rem;
   background: var(--td-bg-color-component);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: 0.6875rem;
   font-weight: 600;
 }
@@ -1114,7 +1114,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   white-space: nowrap;
 
   &.empty {
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-secondary);
   }
 }
 
@@ -1230,7 +1230,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
 
 /* 暂停原因：跟在状态标签后面，让客户一眼看到实例为什么被挂 */
 .service-suspend-reason {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: 0.6875rem;
   line-height: 1.4;
   word-break: break-all;
@@ -1244,7 +1244,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
 }
 
 .service-ip-label {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
   font-size: 0.6875rem;
 }
 
@@ -1261,7 +1261,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   cursor: pointer;
 
   &.disabled {
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-secondary);
     cursor: default;
   }
 
@@ -1274,7 +1274,7 @@ function resolveBillingCycleValue(item: Record<string, any>) {
 
 /* CDN 摘要行：规格取不到时的兜底文案 */
 .service-spec-empty {
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 
 .service-table-traffic {

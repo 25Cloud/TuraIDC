@@ -887,6 +887,7 @@
     "skillScopesHint": "金鑰至少需要這些作用域：{scopes}",
     "skillManifest": "檢視工具清單（manifest.json）",
     "skillApiBase": "介面位址：",
+    "skillCodeAria": "{label}，可橫向捲動檢視",
     "nameRequired": "請輸入金鑰名稱",
     "updated": "金鑰已更新",
     "deleted": "金鑰已刪除",
