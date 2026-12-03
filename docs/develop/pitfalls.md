@@ -167,12 +167,12 @@ if (preg_match_all('/>([^<>{}]*中文[^<>{}]*)</u', $tpl, $m) === 1) {
 
 把上述两处修好之后，同一道守卫又暴露三个新问题，命中数一路从 `0 → 171 → 12 → 1005 → 482`：
 
-| 做法 | 结果 | 问题 |
-| --- | --- | --- |
-| 每份 `.vue` 只取**第一个** `<template>` 段 | 171 | 3000+ 行的 SFC 从第二段起全在盲区 |
-| **逐段收集但只返回标签之间的内容** | 12 | 错得最隐蔽：纯文本判据是 `>文本<`，去掉外层标签后 `<template #title>等级列表</template>` 只剩「等级列表」，前后没有 `>` `<`，永远匹配不上 |
-| 「每遇到一个闭标签就记一段」 | 1005（虚高） | 嵌套时内外层重复计数 |
-| **栈式取根 `<template>` 块（含标签）** | 482 | 正确口径 |
+| 做法                                       | 结果         | 问题                                                                                                                                      |
+| ------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 每份 `.vue` 只取**第一个** `<template>` 段 | 171          | 3000+ 行的 SFC 从第二段起全在盲区                                                                                                         |
+| **逐段收集但只返回标签之间的内容**         | 12           | 错得最隐蔽：纯文本判据是 `>文本<`，去掉外层标签后 `<template #title>等级列表</template>` 只剩「等级列表」，前后没有 `>` `<`，永远匹配不上 |
+| 「每遇到一个闭标签就记一段」               | 1005（虚高） | 嵌套时内外层重复计数                                                                                                                      |
+| **栈式取根 `<template>` 块（含标签）**     | 482          | 正确口径                                                                                                                                  |
 
 要点：
 
@@ -263,8 +263,8 @@ SyntaxError: Message compilation error: Invalid linked format
 
 ```js
 // 扫所有语言 JSON，找出仍然裸用 @ 的值
-for (const [k, v] of flatten(JSON.parse(readFileSync(file, 'utf8')))) {
-  if (/@(?![.:])/.test(v.replace(/\{'@'\}/g, ''))) console.log(k, v);
+for (const [k, v] of flatten(JSON.parse(readFileSync(file, "utf8")))) {
+  if (/@(?![.:])/.test(v.replace(/\{'@'\}/g, ""))) console.log(k, v);
 }
 ```
 
@@ -367,6 +367,7 @@ error TS2307: Cannot find module '@demo-fixtures/admin.json' or its correspondin
 以后新增任何跨目录别名（`@xxx` 指向 `../xxx`），先把该目录补进 frontends Dockerfile 的 COPY。
 
 ## 四、提交
+
 ### 4.1 必须 `--no-verify`
 
 根 `package.json` 的 lint-staged 有 `*.{css,scss,json,md}` → `prettier --write`，
@@ -388,3 +389,38 @@ git commit --no-verify -F $p
 远程可能已有他人提交，直接 push 会被拒。先 `git pull --rebase origin main`，
 冲突时手工处理——**不要**用 `git checkout origin/main -- <file>` 去「取单个文件」，
 那会让本地 HEAD 长期落后于远程，见部署文档里的说明。
+
+### 4.4 commitlint 的 type 白名单里没有 Test
+
+`Test:` 会被 `type-enum` 直接拒绝，允许的类型是
+Feat / Fix / Refactor / Chore / Docs / Build / Ci / Style / Perf / Revert。
+测试相关的提交用 `Chore:` 或 `Ci:`。主题（冒号后）必须以中文起头，
+`Chore: CI …` 这种英文缩写在句首也会被 subject 规则拦下。
+
+### 4.5 lint-staged 失败会 revert 整个暂存区
+
+pre-commit 里任一任务失败时，lint-staged 会把工作区恢复到「暂存之前」的状态
+（日志里有 `Backing up original state… / Reverting to original state`）。
+失败那次 `git add` 的内容会丢——尤其是 `node backend/scripts/i18n/docs-i18n.mjs trad …`
+这类生成物，得重跑生成脚本才能找回。看到 revert 日志先修 lint 再重新 add，
+不要以为「改好的文件还在」。
+
+### 4.6 攒批提交再 push，别让 CI 重复跑
+
+`concurrency: cancel-in-progress` 只对同一分支的「新 push」生效：逐笔 push 每笔都触发
+一轮 CI（前面的被取消，但 runner 时长照扣、日志也乱）。把同一批改动攒成一次 push，
+CI 只跑最后一个提交；提交粒度也别太碎，一个主题一笔（一次走查修复、一次基础设施调整）。
+
+### 4.7 CI 假红的三种典型形态
+
+这三类在本仓库都实际踩过，看到红先对照，别急着改业务代码：
+
+1. **本地 1 秒过、CI 连续 3 次重试全红**：4 核 runner 上多 worker 并行时，
+   preview 冷启动与组件动画抢时序（典型：抽屉「元素 15s 不出现」）。
+   处置：该端 workers 降到 1（墙钟多 1~2 分钟换稳定），个别断言等待放宽到 30s。
+2. **Node 版本特性差异**：`navigator.language` 在较新 Node 才内置，
+   单测里「以初始语言作基线」会在本地与 CI 得出不同基线（`'首页' !== 'Home'`）。
+   处置：断言前显式把语言切到固定值，不要依赖运行时初始态。
+3. **锁文件与 package.json 不同步**：新增依赖只提交了 `package.json`，
+   CI 的 `pnpm install --frozen-lockfile` 直接红。处置：加依赖必须同时提交
+   `pnpm-lock.yaml`（`pnpm install --lockfile-only` 生成）。

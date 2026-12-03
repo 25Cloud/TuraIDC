@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: ed69f1a93de2409a27da4c46cf35dcb5451d014eed2c34dc2eea52b9c4cdc5e1
+sourceHash: 0fc43aeb234523c440c1cf16cfe1092b45afa70ca86386d812e28734220b8961
 generated: zh-hk
 ---
 
@@ -395,3 +395,38 @@ git commit --no-verify -F $p
 遠程可能已有他人提交，直接 push 會被拒。先 `git pull --rebase origin main`，
 衝突時手工處理——**不要**用 `git checkout origin/main -- <file>` 去「取單個文件」，
 那會讓本地 HEAD 長期落後於遠程，見部署文檔裡的説明。
+
+### 4.4 commitlint 的 type 白名單裡沒有 Test
+
+`Test:` 會被 `type-enum` 直接拒絕，允許的類型是
+Feat / Fix / Refactor / Chore / Docs / Build / Ci / Style / Perf / Revert。
+測試相關的提交用 `Chore:` 或 `Ci:`。主題（冒號後）必須以中文起頭，
+`Chore: CI …` 這種英文縮寫在句首也會被 subject 規則攔下。
+
+### 4.5 lint-staged 失敗會 revert 整個暫存區
+
+pre-commit 裡任一任務失敗時，lint-staged 會把工作區恢復到「暫存之前」的狀態
+（日誌裡有 `Backing up original state… / Reverting to original state`）。
+失敗那次 `git add` 的內容會丟——尤其是 `node backend/scripts/i18n/docs-i18n.mjs trad …`
+這類生成物，得重跑生成腳本才能找回。看到 revert 日誌先修 lint 再重新 add，
+不要以為「改好的文件還在」。
+
+### 4.6 攢批提交再 push，別讓 CI 重複跑
+
+`concurrency: cancel-in-progress` 只對同一分支的「新 push」生效：逐筆 push 每筆都觸發
+一輪 CI（前面的被取消，但 runner 時長照扣、日誌也亂）。把同一批改動攢成一次 push，
+CI 只跑最後一個提交；提交粒度也別太碎，一個主題一筆（一次走查修復、一次基礎設施調整）。
+
+### 4.7 CI 假紅的三種典型形態
+
+這三類在本倉庫都實際踩過，看到紅先對照，別急着改業務代碼：
+
+1. **本地 1 秒過、CI 連續 3 次重試全紅**：4 核 runner 上多 worker 並行時，
+   preview 冷啟動與組件動畫搶時序（典型：抽屜「元素 15s 不出現」）。
+   處置：該端 workers 降到 1（牆鍾多 1~2 分鐘換穩定），個別斷言等待放寬到 30s。
+2. **Node 版本特性差異**：`navigator.language` 在較新 Node 才內置，
+   單測裡「以初始語言作基線」會在本地與 CI 得出不同基線（`'首页' !== 'Home'`）。
+   處置：斷言前顯式把語言切到固定值，不要依賴運行時初始態。
+3. **鎖文件與 package.json 不同步**：新增依賴只提交了 `package.json`，
+   CI 的 `pnpm install --frozen-lockfile` 直接紅。處置：加依賴必須同時提交
+   `pnpm-lock.yaml`（`pnpm install --lockfile-only` 生成）。
