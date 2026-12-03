@@ -1512,6 +1512,7 @@
 </template>
 <script setup lang="ts">
 import { abbreviateGroupName } from '@shared/text';
+import { useMediaQuery } from '@vueuse/core';
 import {
   AddIcon,
   ArrowDownIcon,
@@ -1646,12 +1647,18 @@ const products = ref<ProductRecord[]>([]);
  * 商品列表的展示方式：与其它列表页共用 useAdminViewMode，偏好按页面记住，
  * 默认值在设置面板里配置。列表式是既有形态，卡片式是可选的第二形态——
  * 两者只影响展示，不影响勾选与批量操作（卡片视图下暂不提供批选）。
+ *
+ * 窄视口（390/768）下这张表有 12 列，横滚着读一列、再滚回来点操作，
+ * 跟用户/账单页的卡片形态也不一致；因此没设置过默认值时，窄视口直接给卡片。
+ * 切换按钮仍在，管理员改回列表只在当前会话生效。
  */
+const isCompactViewport = useMediaQuery('(max-width: 768px)');
+
 const {
   mode: productViewMode,
   isCard: isProductCardView,
   setMode: setProductViewMode,
-} = useAdminViewMode('admin-products', 'list');
+} = useAdminViewMode('admin-products', isCompactViewport.value ? 'card' : 'list');
 
 const productTotal = ref(0);
 const productPage = ref(1);

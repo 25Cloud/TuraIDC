@@ -61,7 +61,16 @@
                         message.quote.recalled ? $t('tickets.detail.recalled') : message.quote.content || '-'
                       }}</strong>
                     </div>
-                    <div class="message-content">{{ message.content || $t('tickets.detail.noTextContent') }}</div>
+                    <!-- eslint-disable vue/no-v-html -- 内容已过 sanitizeRenderedHtml 白名单净化 -->
+                    <div
+                      v-if="message.rich.isHtml"
+                      class="message-content message-content--rich"
+                      v-html="message.rich.html"
+                    ></div>
+                    <!-- eslint-enable vue/no-v-html -->
+                    <div v-else class="message-content">
+                      {{ message.rich.text || $t('tickets.detail.noTextContent') }}
+                    </div>
                     <div v-if="parseAttachments(message).length" class="attachment-list">
                       <button
                         v-for="attachment in parseAttachments(message)"
@@ -340,6 +349,8 @@
 <script setup lang="ts">
 import './index.less';
 
+import type { RichTextContent } from '@turaidc/shared/content';
+import { resolveRichTextContent } from '@turaidc/shared/content';
 import { ChevronLeftIcon, CloseCircleIcon, RefreshIcon, UploadIcon } from 'tdesign-icons-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -378,6 +389,8 @@ interface UploadFileLike {
 type ConversationMessage = TicketReply & {
   messageKey: string;
   isInitial?: boolean;
+  /** 展示层解析结果：历史数据里被整段 HTML 转义过的正文在这里还原成可读富文本 */
+  rich: RichTextContent;
 };
 
 const route = useRoute();
@@ -431,12 +444,14 @@ const messages = computed<ConversationMessage[]>(() => {
       attachments: parseAttachments(detail.value),
       created_at: detail.value.created_at,
       isInitial: true,
+      rich: resolveRichTextContent(detail.value.content),
     });
   }
   return list.concat(
     (detail.value.replies || []).map((reply) => ({
       ...reply,
       messageKey: String(reply.id),
+      rich: resolveRichTextContent(reply.content),
     })),
   );
 });

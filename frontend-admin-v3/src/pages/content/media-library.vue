@@ -44,21 +44,7 @@
       >
         <template #preview="{ row }">
           <div class="media-preview">
-            <video
-              v-if="isVideo(row)"
-              class="media-preview__asset"
-              :src="String(row.url || '')"
-              muted
-              preload="metadata"
-              playsinline
-            ></video>
-            <img
-              v-else
-              class="media-preview__asset"
-              :src="String(row.url || '')"
-              :alt="String(row.filename || 'media')"
-              loading="lazy"
-            />
+            <media-thumb :src="String(row.url || '')" :alt="String(row.filename || 'media')" :is-video="isVideo(row)" />
           </div>
         </template>
 
@@ -131,6 +117,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 
 import type { MediaFileRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import MediaThumb from '@/components/media-thumb/index.vue';
 import { t } from '@/locales';
 
 defineOptions({ name: 'AdminMediaLibrary' });

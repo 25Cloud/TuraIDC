@@ -186,15 +186,7 @@
           :class="{ 'is-selected': form.cover_image === item.url }"
           @click="selectCoverImage(item.url)"
         >
-          <video
-            v-if="item.isVideo"
-            class="cover-drawer-card__img"
-            :src="item.url"
-            muted
-            preload="metadata"
-            playsinline
-          ></video>
-          <img v-else class="cover-drawer-card__img" :src="item.url" :alt="item.filename" loading="lazy" />
+          <media-thumb class="cover-drawer-card__img" :src="item.url" :alt="item.filename" :is-video="item.isVideo" />
           <div class="cover-drawer-card__label">
             <check-circle-filled-icon v-if="form.cover_image === item.url" class="cover-drawer-card__check" />
             <span>{{ item.filename }}</span>
@@ -233,6 +225,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import type { ContentArticlePayload, ContentArticleRecord, ContentCategoryRecord, MediaFileRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import MediaThumb from '@/components/media-thumb/index.vue';
 import { t } from '@/locales';
 
 interface CoverMediaItem {

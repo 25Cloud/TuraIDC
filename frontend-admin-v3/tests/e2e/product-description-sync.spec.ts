@@ -5,6 +5,16 @@ import type { ProductGroupV2Record } from '../../src/api/product';
 
 const secondGroupName = '云服务器';
 
+/**
+ * 窄视口（≤768）商品目录默认走卡片视图，行内勾选与行操作只在列表视图里有；
+ * 这里先把展示方式切回列表，再按表格定位行——桌面端行为不变。
+ */
+async function ensureProductListView(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) <= 768) {
+    await page.getByRole('button', { name: '列表式' }).click();
+  }
+}
+
 function groupTree(): ProductGroupV2Record[] {
   return [
     {
@@ -169,6 +179,7 @@ test.describe('商品描述同步上游', () => {
     );
 
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
+    await ensureProductListView(page);
 
     const row = page.locator('tr').filter({ hasText: '标准云服务器' }).first();
     await expect(row).toBeVisible();
@@ -181,6 +192,7 @@ test.describe('商品描述同步上游', () => {
 
   test('批量描述自动同步开关保存后调用商品级自动同步接口', async ({ page }) => {
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
+    await ensureProductListView(page);
 
     const row = page.locator('tr').filter({ hasText: '标准云服务器' }).first();
     await expect(row).toBeVisible();

@@ -6,6 +6,16 @@ import type { ProductGroupV2Record } from '../../src/api/product';
 const thirdGroupName = '枣庄BGP I9-149 游戏优化';
 
 /**
+ * 窄视口（≤768）商品目录默认走卡片视图，行内勾选与批量操作只在列表视图里有；
+ * 这里先把展示方式切回列表，再按表格定位行——桌面端行为不变。
+ */
+async function ensureProductListView(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) <= 768) {
+    await page.getByRole('button', { name: '列表式' }).click();
+  }
+}
+
+/**
  * 商品只能挂在三级分组下，所以这里给出一条完整的 一级 → 二级 → 三级 链。
  * 详情里的 classification 必须同样指向 53，否则编辑页会用 productGroupOptionKey()
  * 生成 `3:53` 去匹配级联选项，匹配不到就拦在「请选择三级分类」上，测不到保存。
@@ -183,6 +193,7 @@ test.describe('商品控制台面板回填与提交', () => {
     });
 
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
+    await ensureProductListView(page);
 
     const row = page.locator('tr').filter({ hasText: '枣庄BGP I9-149' }).first();
     await expect(row).toBeVisible();

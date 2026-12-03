@@ -1,6 +1,10 @@
 import { isObject, uniq } from 'lodash-es';
+import { watch } from 'vue';
 import type { RouteRecordRaw } from 'vue-router';
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+
+import type { LocalizedTitle } from '@/locales';
+import { i18n, t } from '@/locales';
 
 const env = import.meta.env.MODE || 'development';
 
@@ -109,3 +113,34 @@ const router = createRouter({
 });
 
 export default router;
+
+/**
+ * 标签页标题：此前无论进到哪个页面，浏览器标签都是 index.html 里写死的「管理后台」，
+ * 开多个标签做操作时分不清哪个是商品、哪个是工单。这里按 route.meta.title 生成
+ * 「{页面标题} - 管理后台」，取不到标题时回退成「管理后台」。
+ */
+function resolveRouteTitle(meta: unknown): string {
+  const title = (meta as { title?: LocalizedTitle | string } | undefined)?.title;
+  if (!title) return '';
+  if (typeof title === 'string') return title;
+
+  const locale = String(i18n.global.locale.value);
+  return title[locale as keyof LocalizedTitle] || title.zh_CN || title.en_US || '';
+}
+
+function applyDocumentTitle(meta: unknown): void {
+  const base = t('layout.header.adminConsole');
+  const pageTitle = resolveRouteTitle(meta).trim();
+
+  document.title = pageTitle ? `${pageTitle} - ${base}` : base;
+}
+
+router.afterEach((to) => {
+  applyDocumentTitle(to.meta);
+});
+
+// 切语言时不必等下一次导航，标题跟着换
+watch(
+  () => i18n.global.locale.value,
+  () => applyDocumentTitle(router.currentRoute.value.meta),
+);

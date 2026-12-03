@@ -16,6 +16,7 @@
             </t-button>
           </template>
 
+          <p class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
           <div class="table-scroll">
             <t-table
               row-key="id"
@@ -71,6 +72,7 @@
             </t-button>
           </template>
 
+          <p class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
           <div class="table-scroll">
             <t-table
               row-key="id"
@@ -132,6 +134,7 @@
 
           <p class="agent-matrix__hint">{{ $t('agentDiscounts.index.matrixHint') }}</p>
 
+          <p v-if="matrixRows.length && agentGroups.length" class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
           <div v-if="matrixRows.length && agentGroups.length" class="agent-matrix">
             <table>
               <thead>

@@ -316,7 +316,7 @@
                 <div class="admin-field__control">
                   <div class="slide-image-field">
                     <div class="slide-image-preview">
-                      <img
+                      <media-thumb
                         v-if="slide.image"
                         :src="resolveAssetUrl(slide.image)"
                         :alt="slide.rail_title || $t('settings.index.slideBackgroundImage')"
@@ -526,15 +526,7 @@
           :class="{ 'is-selected': currentMediaValue() === item.url }"
           @click="selectMediaFromDrawer(item)"
         >
-          <video
-            v-if="item.isVideo"
-            class="cover-drawer-card__img"
-            :src="item.url"
-            muted
-            preload="metadata"
-            playsinline
-          ></video>
-          <img v-else class="cover-drawer-card__img" :src="item.url" :alt="item.filename" loading="lazy" />
+          <media-thumb class="cover-drawer-card__img" :src="item.url" :alt="item.filename" :is-video="item.isVideo" />
           <div class="cover-drawer-card__label">
             <check-circle-filled-icon v-if="currentMediaValue() === item.url" class="cover-drawer-card__check" />
             <span>{{ item.filename }}</span>
@@ -621,6 +613,7 @@ import { useRoute } from 'vue-router';
 
 import type { HomeHeroFeature, HomeHeroPayload, HomeHeroSlide, MediaFileRecord, SettingItem } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import MediaThumb from '@/components/media-thumb/index.vue';
 import SecretInput from '@/components/secret-input/index.vue';
 import { AdminPermissions } from '@/constants/permissions';
 import { t } from '@/locales';

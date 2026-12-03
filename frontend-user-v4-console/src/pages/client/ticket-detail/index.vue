@@ -96,7 +96,9 @@
                     <span>{{ formatTicketTime(detail.created_at) }}</span>
                   </div>
                   <div class="message-bubble">
-                    <p>{{ detail.content }}</p>
+                    <!-- eslint-disable-next-line vue/no-v-html -- 内容已过 sanitizeRenderedHtml 白名单净化 -->
+                    <div v-if="initialRich.isHtml" class="message-rich" v-html="initialRich.html"></div>
+                    <p v-else>{{ initialRich.text }}</p>
                     <div v-if="parseAttachments(detail).length" class="message-attachments">
                       <button
                         v-for="attachment in parseAttachments(detail)"
@@ -136,7 +138,9 @@
                           reply.quote.recalled ? $t('client.ticketDetail.recalled') : reply.quote.content
                         }}
                       </blockquote>
-                      <p>{{ reply.content || $t('client.ticketDetail.noContent') }}</p>
+                      <!-- eslint-disable-next-line vue/no-v-html -- 内容已过 sanitizeRenderedHtml 白名单净化 -->
+                      <div v-if="replyRich(reply).isHtml" class="message-rich" v-html="replyRich(reply).html"></div>
+                      <p v-else>{{ replyRich(reply).text || $t('client.ticketDetail.noContent') }}</p>
                       <div v-if="parseAttachments(reply).length" class="message-attachments">
                         <button
                           v-for="attachment in parseAttachments(reply)"
@@ -220,9 +224,11 @@
   </section>
 </template>
 <script setup lang="ts">
+import type { RichTextContent } from '@shared/content';
+import { resolveRichTextContent } from '@shared/content';
 import LoadingState from '@shared/user-v3/components/LoadingState.vue';
 import { AddIcon } from 'tdesign-icons-vue-next';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 
 import {
   formatTicketTime,
@@ -234,6 +240,7 @@ import {
   resolveTicketTagTheme,
   useTicketDetail,
 } from '@/domains/support/useTickets';
+import type { TicketReplyRecord } from '@/types/client';
 
 const {
   loading,
@@ -270,6 +277,33 @@ async function handleReplyUpload(event: Event) {
     await uploadReplyImage(file);
   }
   input.value = '';
+}
+
+/** 工单正文（非回复列表）在富文本缓存里的键，避免与数字回复 id 撞键 */
+const INITIAL_MESSAGE_KEY = 'initial';
+
+/**
+ * 历史工单里有一部分正文被整段 HTML 转义过（库里是 `&lt;!DOCTYPE html&gt;…`），
+ * 直接插值会让客户看到满屏实体字符。这里按消息逐条解析一次，模板只读缓存结果，
+ * 避免每次渲染都重新解析 + 净化。
+ */
+const richContents = computed(() => {
+  const map = new Map<string, RichTextContent>();
+  const current = detail.value;
+  if (!current) return map;
+  map.set(INITIAL_MESSAGE_KEY, resolveRichTextContent(current.content));
+  (current.replies || []).forEach((reply) => {
+    map.set(String(reply.id), resolveRichTextContent(reply.content));
+  });
+  return map;
+});
+
+const initialRich = computed<RichTextContent>(
+  () => richContents.value.get(INITIAL_MESSAGE_KEY) ?? { isHtml: false, html: '', text: '' },
+);
+
+function replyRich(reply: TicketReplyRecord): RichTextContent {
+  return richContents.value.get(String(reply.id)) ?? { isHtml: false, html: '', text: '' };
 }
 
 onMounted(() => {
@@ -424,6 +458,66 @@ onMounted(() => {
 .message-recalled {
   color: var(--td-text-color-placeholder);
   font-style: italic;
+}
+
+/*
+ * 富文本正文：历史工单里被整段 HTML 转义过的内容解码净化后在这里渲染。
+ * v-html 注入的子节点不带 scoped 属性，子元素样式必须走 :deep()。
+ */
+.message-rich {
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  :deep(p),
+  :deep(div),
+  :deep(ul),
+  :deep(ol),
+  :deep(table),
+  :deep(pre) {
+    margin: 0 0 var(--td-comp-margin-s);
+  }
+
+  :deep(ul),
+  :deep(ol) {
+    padding-left: var(--td-comp-paddingLR-l);
+  }
+
+  :deep(h1),
+  :deep(h2),
+  :deep(h3),
+  :deep(h4),
+  :deep(h5),
+  :deep(h6) {
+    margin: 0 0 var(--td-comp-margin-s);
+    font: var(--td-font-title-small);
+  }
+
+  :deep(img) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  :deep(table) {
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+
+  :deep(th),
+  :deep(td) {
+    padding: var(--td-comp-paddingTB-xs) var(--td-comp-paddingLR-s);
+    border: thin solid var(--td-border-color);
+  }
+
+  :deep(a) {
+    color: var(--td-brand-color);
+  }
+
+  :deep(pre) {
+    overflow-x: auto;
+    padding: var(--td-comp-paddingTB-s) var(--td-comp-paddingLR-s);
+    border-radius: var(--td-radius-default);
+    background: var(--td-bg-color-secondarycontainer);
+  }
 }
 
 .message-attachments,

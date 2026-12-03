@@ -8,6 +8,25 @@
   overflow-x: auto;
 }
 
+/*
+ * 窄屏横滚提示：这两张表（代理组 6 列 / 商品折扣组 7 列）没有卡片形态，
+ * 移到 390 视口时表格被裁掉右侧几列，没有任何迹象告诉管理员「还能往右滑」。
+ * 只加一条轻提示，不重做卡片化——这一页是配置页，横滚读表比卡片更快核对。
+ */
+.table-scroll-hint {
+  display: none;
+  margin: 0 0 8px;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--td-font-size-size-1, 12px);
+  text-align: center;
+}
+
+@media (width <= 768px) {
+  .table-scroll-hint {
+    display: block;
+  }
+}
+
 .stack-cell {
   display: flex;
   min-width: 0;
