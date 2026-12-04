@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 8490f9a18ac7b9d6caef3f16b750ce9e9537123eeeba9e09853095134df27a46
+sourceHash: 8a9792c29b14dd709cffae62a8e7137cb2b7c95e68eb24b127c3e88a78fb6ae9
 generated: zh-tw
 ---
 
@@ -431,3 +431,15 @@ CI 只跑最後一個提交；提交粒度也別太碎，一個主題一筆（�
 3. **鎖檔案與 package.json 不同步**：新增依賴只提交了 `package.json`，
    CI 的 `pnpm install --frozen-lockfile` 直接紅。處置：加依賴必須同時提交
    `pnpm-lock.yaml`（`pnpm install --lockfile-only` 生成）。
+
+### 4.8 元件庫按需引入的迴歸面，比體積收益更貴
+
+admin 的 TDesign 從 `app.use(TDesign)` 全量改為 unplugin 按需（首屏 -220KB），
+e2e 在「優惠券活動」用例暴露布局錯版：頂部 `.operations-container` 蓋住頁面按鈕，
+點選被 header 攔截（`subtree intercepts pointer events`）。按需引入後某個元件樣式缺失，
+header 高度塌陷——這類錯版不是 e2e 能全部兜住的（只在這一頁暴露）。
+
+結論：**按需引入適合「元件面小、樣式覆蓋少」的應用**（console 已穩定）；
+元件面大的（admin 的表格/表單/樹/上傳）要麼逐頁截圖對比做視覺迴歸，要麼接受全量。
+P0 的兩項（語言包按需、圖示本地化）沒有這個問題——它們不動元件註冊與樣式，
+收益 -472KB 已落地。

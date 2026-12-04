@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 8490f9a18ac7b9d6caef3f16b750ce9e9537123eeeba9e09853095134df27a46
+sourceHash: 8a9792c29b14dd709cffae62a8e7137cb2b7c95e68eb24b127c3e88a78fb6ae9
 translatedAt: 2026-10-26
 ---
 
@@ -346,3 +346,18 @@ All three have actually happened in this repository; check them before touching 
    \`package.json\` makes CI's \`pnpm install --frozen-lockfile\` fail. Fix: always commit
    \`pnpm-lock.yaml\` together with the dependency (generate it with
    \`pnpm install --lockfile-only\`).
+
+### 4.8 The regression surface of on-demand component imports outweighs the bundle savings
+
+Switching admin's TDesign from the global `app.use(TDesign)` to unplugin-based on-demand
+imports (-220KB first-screen) passed builds and unit tests, but e2e exposed a layout
+regression on the "coupon campaigns" case: the top `.operations-container` overlays page
+buttons and intercepts clicks (`subtree intercepts pointer events`). One missing component
+style collapses the header height — and that kind of breakage is not fully caught by e2e
+(it surfaced on exactly one page).
+
+Conclusion: **on-demand imports fit apps with a small component surface** (console is stable
+with it). For apps with heavy tables/forms/trees/uploads (admin), either do per-page screenshot
+diffs as visual regression, or keep the full import. The P0 items (locale on-demand loading,
+local icon components) do not touch component registration or styles, and their -472KB of
+savings are already shipped.

@@ -424,3 +424,15 @@ CI 只跑最后一个提交；提交粒度也别太碎，一个主题一笔（�
 3. **锁文件与 package.json 不同步**：新增依赖只提交了 `package.json`，
    CI 的 `pnpm install --frozen-lockfile` 直接红。处置：加依赖必须同时提交
    `pnpm-lock.yaml`（`pnpm install --lockfile-only` 生成）。
+
+### 4.8 组件库按需引入的回归面，比体积收益更贵
+
+admin 的 TDesign 从 `app.use(TDesign)` 全量改为 unplugin 按需（首屏 -220KB），
+e2e 在「优惠券活动」用例暴露布局错版：顶部 `.operations-container` 盖住页面按钮，
+点击被 header 拦截（`subtree intercepts pointer events`）。按需引入后某个组件样式缺失，
+header 高度塌陷——这类错版不是 e2e 能全部兜住的（只在这一页暴露）。
+
+结论：**按需引入适合「组件面小、样式覆盖少」的应用**（console 已稳定）；
+组件面大的（admin 的表格/表单/树/上传）要么逐页截图对比做视觉回归，要么接受全量。
+P0 的两项（语言包按需、图标本地化）没有这个问题——它们不动组件注册与样式，
+收益 -472KB 已落地。
