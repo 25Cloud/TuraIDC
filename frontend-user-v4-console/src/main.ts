@@ -16,8 +16,10 @@ import 'tdesign-vue-next/es/message/style/index.css';
 import 'tdesign-vue-next/es/dialog/style/index.css';
 import 'tdesign-vue-next/es/popup/style/index.css';
 import 'tdesign-vue-next/es/loading/style/index.css';
-// 引入全量 TDesign 组件样式：TDesignResolver (esm) 不自动注入 CSS，
-// 布局/菜单/按钮/头像等组件需显式加载样式。
+// 全局 token/reset 基座：TDesign 组件样式只声明 var(--td-*)，设计令牌、reset 与
+// 动画类统一定义在此文件（实测缺失会导致全站颜色与布局塌陷）。组件样式本身已由
+// esm 组件 JS 按需携带（esm/<comp>/index.js 自行 import 组件 less），勿把本文件
+// 误当「全量组件样式」删除——它只有约 19KB，且不可再减。
 import 'tdesign-vue-next/es/style/index.css';
 import '@/style/index.less';
 import './permission';

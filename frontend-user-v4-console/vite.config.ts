@@ -142,9 +142,13 @@ export default ({ mode }: ConfigEnv): UserConfig => {
       // unplugin-vue-components 未声明 vite peer，类型解析可能命中 vite@5，
       // 运行时实际解析为本端 vite@6（API 兼容），仅做类型对齐。
       Components({
-        // 仅按需解析 TDesign 组件（含其样式），替代 main.ts 的全量 app.use(TDesign)。
+        // 仅按需解析 TDesign 组件（JS 从 esm 主入口按名导入，支持 tree-shaking），
+        // 替代 main.ts 的全量 app.use(TDesign)。
+        // 注意：TDesignResolver（unplugin-vue-components 32.x）只返回 from、不注入
+        // 样式；组件样式实际由 esm 组件 JS 自行 import less 携带，全局 token/reset
+        // 基座见 main.ts 的 es/style/index.css（不可删）。
         // 图标仍由各页面显式 import（tdesign-icons-vue-next），故关闭 resolveIcons。
-        // esm: true → 从 tdesign-vue-next/esm 引入，支持 rollup 静态 tree-shaking 且自动注入样式。
+        // esm: true → 从 tdesign-vue-next/esm 引入，支持 rollup 静态 tree-shaking。
         dts: false,
         resolvers: [
           TDesignResolver({

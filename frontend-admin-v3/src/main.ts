@@ -1,7 +1,6 @@
 /* eslint-disable simple-import-sort/imports */
 import { DEFAULT_LOCALE, applyDocumentLang } from '@turaidc/shared/locale';
 import { createApp } from 'vue';
-import TDesign from 'tdesign-vue-next';
 
 import App from './App.vue';
 import { initAdminSessionActivityTracking, initAdminSessionCrossTabGuard } from './app/runtime/session';
@@ -10,6 +9,17 @@ import router from './router';
 import { getSettingStore, store } from './store';
 import i18n, { initialLocaleReady } from './locales';
 
+// TDesign 组件按需引入（见 vite.config.ts 的 unplugin-vue-components + TDesignResolver），
+// 不再全量 app.use(TDesign)；函数式插件（MessagePlugin/DialogPlugin）仍从主入口按名导入。
+// 样式显式加载两类：
+// 1) 函数式插件（Message/Dialog）与弹层基座（Popup/Loading）样式（官方推荐兜底）；
+// 2) 全局 token/reset 基座：TDesign 组件样式只声明 var(--td-*)，设计令牌、reset 与
+//    动画类统一定义在 es/style/index.css（实测缺失会导致全站颜色与布局塌陷），
+//    组件样式本身由 esm 组件 JS 按需携带——勿把该文件误当「全量组件样式」删除。
+import 'tdesign-vue-next/es/message/style/index.css';
+import 'tdesign-vue-next/es/dialog/style/index.css';
+import 'tdesign-vue-next/es/popup/style/index.css';
+import 'tdesign-vue-next/es/loading/style/index.css';
 import 'tdesign-vue-next/es/style/index.css';
 import '../../theme.css';
 import '@/style/index.less';
@@ -29,7 +39,6 @@ async function bootstrap() {
   initAdminSessionActivityTracking();
   initAdminSessionCrossTabGuard();
 
-  app.use(TDesign);
   app.use(store);
   app.use(router);
   app.use(i18n);

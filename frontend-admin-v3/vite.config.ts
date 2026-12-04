@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import vue from '@vitejs/plugin-vue';
 import vueJsx from '@vitejs/plugin-vue-jsx';
+import { TDesignResolver } from 'unplugin-vue-components/resolvers';
+import Components from 'unplugin-vue-components/vite';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { loadEnv } from 'vite';
 import svgLoader from 'vite-svg-loader';
@@ -147,6 +149,26 @@ export default ({ mode }: ConfigEnv): UserConfig => {
     plugins: [
       vue(),
       vueJsx(),
+      // TDesign 组件按需引入（与 frontend-user-v4-console 同一范式）：模板里的
+      // t-xxx 组件从 esm 主入口按名导入（支持 tree-shaking），替代 main.ts 的全量
+      // app.use(TDesign)。注意：TDesignResolver（unplugin-vue-components 32.x）只返回
+      // from、不注入样式；组件样式实际由 esm 组件 JS 自行 import less 携带，全局
+      // token/reset 基座见 main.ts 的 es/style/index.css（不可删）。
+      // 图标仍由各页面显式 import（tdesign-icons-vue-next），故关闭 resolveIcons。
+      // unplugin-vue-components 未声明 vite peer，类型解析可能命中 vite@5，
+      // 运行时实际解析为本端 vite@6（API 兼容），仅做类型对齐。
+      Components({
+        dts: false,
+        resolvers: [
+          TDesignResolver({
+            library: 'vue-next',
+            resolveIcons: false,
+            // esm: false → from 用 es 主入口（tdesign-vue-next），与各文件
+            // MessagePlugin/DialogPlugin 的主入口 import 同一模块图，避免 es/esm
+            // 两套公共 chunk 重复进包（esm: true 实测 index chunk 反增 200KB raw）。
+          }),
+        ],
+      }) as unknown as PluginOption,
       // vite-svg-loader 未声明 vite peer，其类型 import 在 pnpm .pnpm 层级可能解析到
       // docs-web(vitepress) 引入的 vite@5，而运行时实际解析为本端 vite@6（API 兼容），
       // 仅做类型对齐，避免双 vite 版本造成的类型伪冲突。
