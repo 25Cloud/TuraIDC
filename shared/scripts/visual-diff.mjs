@@ -12,7 +12,7 @@
  *
  * 前提：对应端的 dist 已构建，且 mock 服务器已起（复用 .tmp/perf-audit/mock-server.mjs）。
  */
-import { readdirSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
