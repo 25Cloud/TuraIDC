@@ -53,11 +53,10 @@ const list = computed(() => {
   return getMenuList(props.navData);
 });
 
-const menuIcon = (item: ListItemType) => {
-  if (typeof item.icon === 'string') return <t-icon name={item.icon} />;
-  const RenderIcon = item.icon;
-  return RenderIcon;
-};
+// 路由 meta.icon 一律传图标组件（router/modules 里全部是 shallowRef(XxxIcon)）。
+// 字符串图标名不再支持：<t-icon name> 会走 loadDefaultIcons 拉 tdesign.gtimg.com 的
+// sprite 脚本，首屏多一次 200KB 第三方请求，因此这里直接渲染不到东西而不是回落。
+const menuIcon = (item: ListItemType) => (typeof item.icon === 'string' ? null : item.icon);
 
 const shouldShowIcon = (item: ListItemType) => {
   return props.level === 0 && !!item.icon;

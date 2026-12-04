@@ -7,6 +7,7 @@
     }
   },
   "common": {
+    "localeLoadFailed": "語言包載入失敗，請重試",
     "appName": "TuraIDC",
     "copyright": "Copyright {'@'} TuraIDC 貢獻者 · AGPL-3.0-or-later",
     "conjunction": "和",

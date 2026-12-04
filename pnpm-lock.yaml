@@ -347,9 +347,6 @@ importers:
       tdesign-vue-next:
         specifier: ^1.20.6
         version: 1.20.6(vue@3.5.41(typescript@5.9.3))
-      tvision-color:
-        specifier: ^1.6.0
-        version: 1.6.0
       vue:
         specifier: ^3.5.41
         version: 3.5.41(typescript@5.9.3)
@@ -459,6 +456,9 @@ importers:
 
   shared:
     dependencies:
+      '@material/material-color-utilities':
+        specifier: ^0.1.2
+        version: 0.1.2
       axios:
         specifier: ^1.18.1
         version: 1.19.0
@@ -7057,6 +7057,7 @@ snapshots:
 
   '@turaidc/shared@file:shared(typescript@5.9.3)':
     dependencies:
+      '@material/material-color-utilities': 0.1.2
       axios: 1.19.0
       markdown-it: 15.0.0
       tdesign-vue-next: 1.20.6(vue@3.5.41(typescript@5.9.3))

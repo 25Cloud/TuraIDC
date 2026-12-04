@@ -7,13 +7,14 @@
           <span class="stat-card__value">{{ card.value }}</span>
         </div>
         <div class="stat-card__icon" :style="{ background: card.iconBg }">
-          <t-icon :name="card.icon" :style="{ color: card.iconColor }" />
+          <component :is="card.icon" :style="{ color: card.iconColor }" />
         </div>
       </div>
     </t-card>
   </div>
 </template>
 <script setup lang="ts">
+import { ChartIcon, ChatIcon, MoneyIcon, UserIcon } from 'tdesign-icons-vue-next';
 import { computed } from 'vue';
 
 import type { DashboardStats } from '@/api/admin';
@@ -38,7 +39,7 @@ const cards = computed(() => [
     key: 'today_income',
     label: t('dashboard.base.todayRevenue'),
     value: formatCurrency(props.stats?.today?.income),
-    icon: 'money',
+    icon: MoneyIcon,
     iconBg: 'var(--td-brand-color-light)',
     iconColor: 'var(--td-brand-color)',
   },
@@ -46,7 +47,7 @@ const cards = computed(() => [
     key: 'month_income',
     label: t('dashboard.base.monthRevenue'),
     value: formatCurrency(props.stats?.month?.income),
-    icon: 'chart',
+    icon: ChartIcon,
     iconBg: 'var(--td-success-color-light, #EAFBF3)',
     iconColor: 'var(--td-success-color, #12B76A)',
   },
@@ -54,7 +55,7 @@ const cards = computed(() => [
     key: 'open_tickets',
     label: t('dashboard.base.openTickets'),
     value: String(props.stats?.counts?.open_tickets ?? 0),
-    icon: 'chat',
+    icon: ChatIcon,
     iconBg: 'var(--td-warning-color-light, #FFF6E5)',
     iconColor: 'var(--td-warning-color, #F59E0B)',
   },
@@ -62,7 +63,7 @@ const cards = computed(() => [
     key: 'today_new_users',
     label: t('dashboard.base.newUsersToday'),
     value: String(props.stats?.today?.new_users ?? 0),
-    icon: 'user',
+    icon: UserIcon,
     iconBg: 'var(--td-brand-color-light, #ECF2FE)',
     iconColor: 'var(--td-brand-color, #165DFF)',
   },

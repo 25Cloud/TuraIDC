@@ -10,7 +10,7 @@
         </span>
         <div v-else class="header-operate-left">
           <t-button theme="default" shape="square" variant="text" :title="sidebarButtonTitle" @click="changeCollapsed">
-            <t-icon class="collapsed-icon" name="view-list" />
+            <view-list-icon class="collapsed-icon" />
           </t-button>
           <t-breadcrumb class="header-breadcrumb">
             <t-breadcrumbItem v-for="item in breadcrumbs" :key="item.key" :to="item.to">
@@ -86,12 +86,12 @@
                 :value="String(item.value)"
                 class="operations-dropdown-container-item"
               >
-                <t-icon v-if="locale === item.value" name="check" />
+                <check-icon v-if="locale === item.value" />
                 {{ item.content }}
               </t-dropdown-item>
             </template>
             <t-button theme="default" shape="square" variant="text" :aria-label="t('layout.header.language')">
-              <template #icon><t-icon name="translate" /></template>
+              <template #icon><translate-icon /></template>
             </t-button>
           </t-dropdown>
           <t-tooltip placement="bottom" :content="t('layout.header.setting')">
@@ -166,11 +166,14 @@
 </template>
 <script setup lang="ts">
 import {
+  CheckIcon,
   ChevronDownIcon,
   NotificationIcon,
   PoweroffIcon,
   SettingIcon,
+  TranslateIcon,
   UserCircleIcon,
+  ViewListIcon,
   WalletIcon,
 } from 'tdesign-icons-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
@@ -232,12 +235,15 @@ const { locale } = useLocale();
 const settingStore = useSettingStore();
 
 // 语言切换入口从设置抽屉提到头部：与管理端同款交互
-const { changeLocale } = useLocale();
+const { changeLocale, localeSwitching } = useLocale();
 
-function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
+// 语言包按需加载：加载失败保持当前语言并提示，切换期间忽略其它切换请求。
+async function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
   const next = String(dropdownItem ?? '');
-  if (next && next !== locale.value) {
-    changeLocale(next);
+  if (!next || next === locale.value) return;
+  const applied = await changeLocale(next);
+  if (!applied && !localeSwitching.value) {
+    MessagePlugin.warning(t('common.localeLoadFailed'));
   }
 }
 const user = useUserStore();

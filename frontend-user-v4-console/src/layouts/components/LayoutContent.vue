@@ -32,26 +32,26 @@
             <template v-if="!routeItem.isHome">
               {{ renderTitle(routeItem.title) }}
             </template>
-            <t-icon v-else name="home" />
+            <home-icon v-else />
             <template #dropdown>
               <t-dropdown-menu>
                 <t-dropdown-item @click="() => handleRefresh(routeItem, index)">
-                  <t-icon name="refresh" />
+                  <refresh-icon />
                   {{ t('layout.tagTabs.refresh') }}
                 </t-dropdown-item>
                 <t-dropdown-item v-if="index > 1" @click="() => handleCloseAhead(routeItem.path, index)">
-                  <t-icon name="arrow-left" />
+                  <arrow-left-icon />
                   {{ t('layout.tagTabs.closeLeft') }}
                 </t-dropdown-item>
                 <t-dropdown-item
                   v-if="index < tabRouters.length - 1"
                   @click="() => handleCloseBehind(routeItem.path, index)"
                 >
-                  <t-icon name="arrow-right" />
+                  <arrow-right-icon />
                   {{ t('layout.tagTabs.closeRight') }}
                 </t-dropdown-item>
                 <t-dropdown-item v-if="tabRouters.length > 2" @click="() => handleCloseOther(routeItem.path, index)">
-                  <t-icon name="close-circle" />
+                  <close-circle-icon />
                   {{ t('layout.tagTabs.closeOther') }}
                 </t-dropdown-item>
               </t-dropdown-menu>
@@ -69,6 +69,7 @@
   </t-layout>
 </template>
 <script setup lang="ts">
+import { ArrowLeftIcon, ArrowRightIcon, CloseCircleIcon, HomeIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import type { PopupVisibleChangeContext } from 'tdesign-vue-next';
 import { computed, nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

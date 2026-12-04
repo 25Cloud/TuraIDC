@@ -3,8 +3,8 @@ import type { EChartsOption } from 'echarts';
 
 import type { TChartColor } from '@/config/color';
 import { t } from '@/locales/index';
+import { getChartListColor } from '@/utils/chartColor';
 import { getRandomArray } from '@/utils/charts';
-import { getChartListColor } from '@/utils/color';
 
 /** 首页 dashboard 折线图 */
 export function constructInitDashboardDataset(type: string) {

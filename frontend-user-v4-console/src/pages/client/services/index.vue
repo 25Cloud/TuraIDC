@@ -22,7 +22,10 @@
           :class="tab.icon.mode === 'icon' ? 'service-group-tab__icon--tdesign' : 'service-group-tab__icon--text'"
           aria-hidden="true"
         >
-          <t-icon v-if="tab.icon.mode === 'icon' && tab.icon.icon_name" :name="tab.icon.icon_name" />
+          <component
+            :is="resolveProductGroupIcon(tab.icon.icon_name)"
+            v-if="resolveProductGroupIcon(tab.icon.icon_name)"
+          />
           <template v-else>{{ tab.fallbackText }}</template>
         </span>
         <span class="service-group-tab__label">{{ tab.label }}</span>
@@ -539,6 +542,7 @@ import { CatalogIcon, CloudIcon, DashboardIcon, EditIcon, SearchIcon } from 'tde
 import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { shallowRef, triggerRef } from 'vue';
 
+import { resolveProductGroupIcon } from '@/components/localIcons';
 import {
   findListSpecValue,
   formatMoney,

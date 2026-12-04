@@ -33,7 +33,6 @@
     "qs": "^6.15.3",
     "tdesign-icons-vue-next": "^0.4.10",
     "tdesign-vue-next": "^1.20.6",
-    "tvision-color": "^1.6.0",
     "vue": "^3.5.41",
     "vue-i18n": "^11.4.8",
     "vue-router": "^5.2.0"

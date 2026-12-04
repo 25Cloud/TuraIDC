@@ -1323,7 +1323,7 @@
                     :aria-checked="normalizedTypeFormIcon === item.value"
                     @click="selectTypeIcon(item.value)"
                   >
-                    <t-icon :name="item.value" />
+                    <component :is="resolveProductGroupIcon(item.value)" />
                     <span>{{ item.label }}</span>
                   </button>
                 </div>
@@ -1377,9 +1377,9 @@
                       : `${item.label}（${resolveTypeGroupIcon(item).abbr}）`
                 "
               >
-                <t-icon
+                <component
+                  :is="resolveProductGroupIcon(resolveTypeGroupIcon(item).icon_name)"
                   v-if="resolveTypeGroupIcon(item).mode === 'icon'"
-                  :name="resolveTypeGroupIcon(item).icon_name"
                 />
                 <template v-else-if="resolveTypeGroupIcon(item).mode === 'text'">{{
                   resolveTypeGroupIcon(item).text
@@ -1400,7 +1400,7 @@
                   <span>{{ normalizeBusinessProductType(item.product_type) }}</span>
                   <span v-if="item.slug" class="type-manager-item__slug">/products/{{ item.slug }}</span>
                   <span v-if="item.icon && matchProductTypeIconOption(item.icon)" class="type-manager-item__icon-meta">
-                    <t-icon :name="matchProductTypeIconOption(item.icon)" />
+                    <component :is="resolveProductGroupIcon(matchProductTypeIconOption(item.icon))" />
                     {{ productTypeIconDisplayLabel(item.icon) }}
                   </span>
                 </div>
@@ -1546,6 +1546,7 @@ import { productApi } from '@/api/product';
 import type { ProviderTypeRecord, SupplierFormField, SupplierRecord } from '@/api/supplier';
 import { supplierApi } from '@/api/supplier';
 import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { resolveProductGroupIcon } from '@/components/localIcons';
 import { useAdminViewMode } from '@/composables/useAdminViewMode';
 import { AdminPermissions, hasPermissionInList } from '@/constants/permissions';
 import { t } from '@/locales';

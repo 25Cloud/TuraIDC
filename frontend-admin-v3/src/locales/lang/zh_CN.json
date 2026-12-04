@@ -7,6 +7,7 @@
         }
     },
     "common": {
+        "localeLoadFailed": "语言包加载失败，请重试",
         "appName": "TuraIDC",
         "copyright": "Copyright © TuraIDC 贡献者 · AGPL-3.0-or-later",
         "repository": "开源仓库",

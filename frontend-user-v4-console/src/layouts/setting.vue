@@ -26,7 +26,7 @@
           :value="locale"
           class="setting-language-radio"
           variant="default-filled"
-          @change="(val: unknown) => changeLocale(String(val))"
+          @change="handleLanguageChange"
         >
           <t-radio-button v-for="item in languageList" :key="String(item.value)" :value="String(item.value)">
             {{ item.content }}
@@ -138,7 +138,15 @@ import { useLocale } from '@/locales/useLocale';
 import { useSettingStore } from '@/store';
 
 const settingStore = useSettingStore();
-const { changeLocale, locale } = useLocale();
+const { changeLocale, localeSwitching, locale } = useLocale();
+
+// 语言包按需加载：加载失败保持当前语言并提示，切换期间忽略其它切换请求。
+async function handleLanguageChange(value: unknown) {
+  const applied = await changeLocale(String(value));
+  if (!applied && !localeSwitching.value) {
+    MessagePlugin.warning(t('common.localeLoadFailed'));
+  }
+}
 
 const LAYOUT_OPTION = ['side', 'top'];
 const LAYOUT_THUMBNAILS = Object.fromEntries(LAYOUT_OPTION.map((item) => [item, createLayoutThumbnail(item)]));

@@ -15,10 +15,12 @@
     "./statusConfig": "./statusConfig.js",
     "./extraStatusMaps": "./extraStatusMaps.js",
     "./htmlSanitizer": "./htmlSanitizer.js",
-    "./captcha": "./captcha.ts"
+    "./captcha": "./captcha.ts",
+    "./color/gradation": "./color/gradation.ts"
   },
   "types": "./index.d.ts",
   "dependencies": {
+    "@material/material-color-utilities": "^0.1.2",
     "axios": "^1.18.1",
     "markdown-it": "^15.0.0",
     "tdesign-vue-next": "^1.20.6",

@@ -13,7 +13,7 @@
             :aria-label="$t('layout.header.collapseSidebar')"
             @click="changeCollapsed"
           >
-            <t-icon class="collapsed-icon" name="view-list" />
+            <view-list-icon class="collapsed-icon" />
           </t-button>
         </div>
         <!-- 手机端 side 布局：顶栏 logo + 菜单按钮 -->
@@ -25,7 +25,7 @@
             :aria-label="t('layout.header.openNavigationMenu')"
             @click="toggleMobileSidebar"
           >
-            <t-icon name="view-list" />
+            <view-list-icon />
           </t-button>
           <span class="header-mobile-logo" @click="handleNav(ADMIN_HOME_PATH)">
             <img class="t-logo" :src="logoPng" :alt="$t('layout.header.adminConsole')" />
@@ -52,7 +52,7 @@
             </template>
             <t-button class="header-user-btn" theme="default" variant="text">
               <template #icon>
-                <t-icon class="header-user-avatar" name="user-circle" />
+                <user-circle-icon class="header-user-avatar" />
               </template>
               <div class="header-user-account">{{ user.userInfo.name }}</div>
               <template #suffix><chevron-down-icon /></template>
@@ -66,12 +66,12 @@
                 :value="String(item.value)"
                 class="operations-dropdown-container-item"
               >
-                <t-icon v-if="locale === item.value" name="check" />
+                <check-icon v-if="locale === item.value" />
                 {{ item.content }}
               </t-dropdown-item>
             </template>
             <t-button theme="default" shape="square" variant="text" :aria-label="t('layout.header.language')">
-              <template #icon><t-icon name="translate" /></template>
+              <template #icon><translate-icon /></template>
             </t-button>
           </t-dropdown>
           <t-tooltip placement="bottom" :content="t('layout.header.setting')">
@@ -124,7 +124,16 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ChevronDownIcon, HomeIcon, PoweroffIcon, SettingIcon, UserCircleIcon } from 'tdesign-icons-vue-next';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  HomeIcon,
+  PoweroffIcon,
+  SettingIcon,
+  TranslateIcon,
+  UserCircleIcon,
+  ViewListIcon,
+} from 'tdesign-icons-vue-next';
 import type { FormInstanceFunctions, FormRule } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import type { PropType } from 'vue';
@@ -179,12 +188,15 @@ const router = useRouter();
 const settingStore = useSettingStore();
 
 // 语言切换入口从设置抽屉提到头部：切语言是高频操作，不该藏在二级抽屉里
-const { changeLocale, locale } = useLocale();
+const { changeLocale, localeSwitching, locale } = useLocale();
 
-function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
+// 语言包按需加载：加载失败保持当前语言并提示，切换期间忽略其它切换请求。
+async function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
   const next = String(dropdownItem ?? '');
-  if (next && next !== locale.value) {
-    changeLocale(next);
+  if (!next || next === locale.value) return;
+  const applied = await changeLocale(next);
+  if (!applied && !localeSwitching.value) {
+    MessagePlugin.warning(t('common.localeLoadFailed'));
   }
 }
 const user = useUserStore();
