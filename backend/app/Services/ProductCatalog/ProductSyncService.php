@@ -155,7 +155,28 @@ class ProductSyncService
 
                 if ($syncPricing) {
                     $catalog = $catalogCapability->getProductCatalog($supplier);
-                    $catalogProducts = collect($catalog['products'] ?? [])
+                    $catalogProducts = $catalog['products'] ?? [];
+
+                    // ZJMF 等上游的列表接口不返回价格，价格要按选中的商品单独补充；
+                    // 少了这一步，buildImportedPricing() 会因「上游商品缺少可导入价格」
+                    // 把整批同步全部跳过（对接重上架后的供应商时实测）。
+                    if (method_exists($catalogCapability, 'hydrateSelectedPricing')) {
+                        $selectedIds = collect($supplierProducts)
+                            ->map(fn (Product $product) => $this->resolveProductUpstreamProductId($product))
+                            ->filter(fn (int $supplierProductId) => $supplierProductId > 0)
+                            ->values()
+                            ->all();
+
+                        if ($selectedIds !== []) {
+                            $catalogProducts = $catalogCapability->hydrateSelectedPricing(
+                                $supplier,
+                                $catalogProducts,
+                                $selectedIds,
+                            );
+                        }
+                    }
+
+                    $catalogProducts = collect($catalogProducts)
                         ->filter(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) > 0)
                         ->keyBy(fn (array $item) => (int) ($item['id'] ?? 0))
                         ->all();
