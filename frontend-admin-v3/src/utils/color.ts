@@ -147,7 +147,7 @@ export function insertThemeStylesheet(theme: string, colorMap: TColorToken, mode
   styleSheet.type = 'text/css';
   styleSheet.textContent = `${root}{
     --td-brand-color: ${colorMap['--td-brand-color']};
-    --td-brand-color-surface: ${colorMap['--td-brand-color-surface']};
+    --td-brand-color-surface: ${colorMap['--td-brand-color-surface'] || colorMap['--td-brand-color']};
     --td-brand-color-1: ${colorMap['--td-brand-color-1']};
     --td-brand-color-2: ${colorMap['--td-brand-color-2']};
     --td-brand-color-3: ${colorMap['--td-brand-color-3']};

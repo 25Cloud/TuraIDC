@@ -98,8 +98,8 @@ export const useSettingStore = defineStore('setting', {
       // 以主题色加显示模式作为键
       const colorKey = `${brandTheme}[${mode}]`;
       let colorMap = this.colorList[colorKey];
-      // 如果不存在色阶，就需要计算
-      if (colorMap === undefined) {
+      // 持久化的色阶可能来自新增 surface 令牌之前，缺字段就重算
+      if (!colorMap?.['--td-brand-color-surface']) {
         // 色阶由 shared/color/gradation 计算：与 tvision-color 的 getColorGradations 输出逐档一致，
         // 但不再把 @babel/runtime-corejs3 → core-js-pure（约 358 个模块）拖进首屏。
         const { colors: newPalette, primary: brandColorIndex } = buildColorGradation(brandTheme, 10);
