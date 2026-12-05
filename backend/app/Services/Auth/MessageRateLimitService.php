@@ -127,12 +127,16 @@ class MessageRateLimitService
     {
         $pluginConfig = $this->pluginConfig($channel);
         if ($pluginConfig === null) {
+            // 没绑短信/邮件插件时不能直接关掉频控：达到这里说明站点还没配通道，
+            // 但发码接口仍然对外（路由级只有 3/min/IP）。这里回落到代码内置默认阈值，
+            // 让「同一目标 1 分钟 1 次 / 1 小时 5 次 / 1 天 10 次」依旧生效，
+            // 避免插件缺位成为刷短信/刷邮件的空门。
             return [
-                'enabled' => false,
-                'ip_minute_limit' => 0,
-                'target_minute_limit' => 0,
-                'target_hour_limit' => 0,
-                'target_day_limit' => 0,
+                'enabled' => true,
+                'ip_minute_limit' => self::DEFAULT_IP_MINUTE_LIMIT,
+                'target_minute_limit' => self::DEFAULT_TARGET_MINUTE_LIMIT,
+                'target_hour_limit' => self::DEFAULT_TARGET_HOUR_LIMIT,
+                'target_day_limit' => self::DEFAULT_TARGET_DAY_LIMIT,
             ];
         }
 
