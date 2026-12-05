@@ -777,8 +777,6 @@ async function loadDashboard() {
   const currentYear = new Date().getFullYear();
 
   try {
-    await userStore.getUserInfo().catch(() => {});
-
     if (!siteBranding.siteName) {
       void siteBranding.fetchSiteConfig().catch(() => {});
     } else {
@@ -787,14 +785,17 @@ async function loadDashboard() {
 
     const monthRange = currentMonthRange();
     // 首屏核心数据：余额、服务概览、待办项、公告（优先加载）
-    const [noticesRes, ticketsRes, financeRes, couponsRes, serviceOverviewRes, referralRes] = await Promise.allSettled([
-      clientApi.notices({ page: 1, page_size: 5 }),
-      clientApi.tickets({ page: 1, page_size: 5 }),
-      clientApi.financeLedgerSummary(monthRange),
-      clientApi.couponsSummary(),
-      clientApi.groupedOverview(),
-      clientApi.referralOverview(),
-    ]);
+    // 身份信息原先串行前置 await，白白多花一个来回；它与其他请求互不依赖，一起发出去。
+    const [, noticesRes, ticketsRes, financeRes, couponsRes, serviceOverviewRes, referralRes] =
+      await Promise.allSettled([
+        userStore.getUserInfo(),
+        clientApi.notices({ page: 1, page_size: 5 }),
+        clientApi.tickets({ page: 1, page_size: 5 }),
+        clientApi.financeLedgerSummary(monthRange),
+        clientApi.couponsSummary(),
+        clientApi.groupedOverview(),
+        clientApi.referralOverview(),
+      ]);
 
     // 处理首屏数据
     if (noticesRes.status === 'fulfilled') {

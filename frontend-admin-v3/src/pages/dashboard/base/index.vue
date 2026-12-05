@@ -214,6 +214,59 @@ function resizeCharts() {
   dailyChart?.resize();
 }
 
+/**
+ * 首屏 TBT 的大头是 echarts 初始化（zrender 树构建）的同步执行。
+ * 这里把「实例创建 + 首次 setOption」推迟到图表容器可见、且浏览器空闲时再做，
+ * 首屏关键渲染与可交互不被它抢占主线程。数据与组件仍是静态引入，只延后绘制时机。
+ */
+let chartScheduleToken = 0;
+
+/** 等容器进入视口；始终不可见时超时放行，保证图表一定会画出来 */
+function waitForChartsVisible(elements: Element[]) {
+  if (typeof IntersectionObserver === 'undefined') return Promise.resolve();
+
+  return new Promise<void>((resolve) => {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      resolve();
+    });
+    elements.forEach((element) => observer.observe(element));
+    window.setTimeout(() => {
+      observer.disconnect();
+      resolve();
+    }, 500);
+  });
+}
+
+/** 等浏览器空闲；空闲回调被长期挤占时由 timeout 兜底 */
+function waitForChartsIdle() {
+  if (typeof window.requestIdleCallback !== 'function') return Promise.resolve();
+
+  return new Promise<void>((resolve) => {
+    window.requestIdleCallback(() => resolve(), { timeout: 1200 });
+  });
+}
+
+/** 取消上一次尚未执行的调度，避免重复渲染与过期渲染 */
+function cancelScheduledCharts() {
+  chartScheduleToken += 1;
+}
+
+async function scheduleCharts() {
+  const token = (chartScheduleToken += 1);
+  const containers = [productChartRef.value, dailyChartRef.value].filter(Boolean) as HTMLDivElement[];
+  if (!containers.length) return;
+
+  await waitForChartsVisible(containers);
+  if (token !== chartScheduleToken) return;
+
+  await waitForChartsIdle();
+  if (token !== chartScheduleToken) return;
+
+  renderCharts();
+}
+
 function scheduleResizeCharts() {
   if (resizeFrame) return;
   resizeFrame = window.requestAnimationFrame(() => {
@@ -244,12 +297,14 @@ async function loadDashboard() {
   } finally {
     loading.value = false;
     await nextTick();
-    renderCharts();
+    void scheduleCharts();
   }
 }
 
 watch(monthlyRevenue, () => {
-  nextTick(renderCharts);
+  nextTick(() => {
+    void scheduleCharts();
+  });
 });
 
 onMounted(() => {
@@ -263,7 +318,8 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
-  // 切走时释放 echarts 实例，避免常驻内存
+  // 切走时释放 echarts 实例，避免常驻内存；同时作废尚未执行的延迟渲染
+  cancelScheduledCharts();
   productChart?.dispose();
   productChart = null;
   dailyChart?.dispose();
@@ -271,6 +327,7 @@ onDeactivated(() => {
 });
 
 onBeforeUnmount(() => {
+  cancelScheduledCharts();
   window.removeEventListener('resize', scheduleResizeCharts);
   if (resizeFrame) {
     window.cancelAnimationFrame(resizeFrame);
