@@ -235,7 +235,43 @@ class ProvisionService
         return $this->submitUpstreamProvision($order, $service, true);
     }
 
+    /**
+     * 同一订单的上游开通串行化。
+     *
+     * 队列履约（ProcessPaidOrderFulfillmentJob 的 WithoutOverlapping）、管理员手动「重新开通」、
+     * 同步履约三条通道互相不认识：可能同时读到 upstream_host_id 为空、同时通过方法体内的
+     * 幂等回查，然后先后 checkout——先到者落库 upstream_invoice_id/host_id，后到者不再复查
+     * 就会再下一单，上游多出账单、平台二次扣供应商余额。
+     *
+     * 这里在进入开通逻辑前按订单加一把串行锁：后到者等待前到者跑完，再执行方法体时方法体
+     * 开头的幂等回查就能看到已落库的上游实例并直接复用。锁不改变任何既有判断逻辑，
+     * 单通道重试场景下没有竞争，语义与改动前一致。
+     */
     private function submitUpstreamProvision(Order $order, Service $service, bool $throwOnFailure = false): Service
+    {
+        // 未落库订单没有稳定锁键（部分过渡链路的内存模型），直接走原逻辑
+        if (! $order->exists || (int) $order->id <= 0) {
+            return $this->submitUpstreamProvisionUnlocked($order, $service, $throwOnFailure);
+        }
+
+        $lockKey = "lock:order-provision:{$order->id}";
+
+        return Cache::lock($lockKey, $this->supplierCartLockTtl())->block(
+            $this->provisionSerializationWaitSeconds(),
+            fn (): Service => $this->submitUpstreamProvisionUnlocked($order, $service, $throwOnFailure)
+        );
+    }
+
+    /**
+     * 等待另一条通道跑完开通的上限（秒）。上游 checkout 通常数秒内返回，取 15 秒既能让
+     * 后到者复用结果，又不会让请求无限挂着——超时会抛 LockTimeoutException，由上层转 500。
+     */
+    private function provisionSerializationWaitSeconds(): int
+    {
+        return 15;
+    }
+
+    private function submitUpstreamProvisionUnlocked(Order $order, Service $service, bool $throwOnFailure = false): Service
     {
         $this->markPending($order, $service);
         $providerKey = $this->resolveProviderKeyForProduct($order->product);
