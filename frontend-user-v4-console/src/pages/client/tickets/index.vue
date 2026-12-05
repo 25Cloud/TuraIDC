@@ -229,7 +229,8 @@ const {
 } = useTicketList();
 
 const columns: PrimaryTableCol[] = [
-  { colKey: 'subject', title: t('tickets.columnSubject'), minWidth: '18rem' },
+  // 主题可能是不含空格的超长串：加 ellipsis 让单元格单行省略，不撑行高
+  { colKey: 'subject', title: t('tickets.columnSubject'), minWidth: '18rem', ellipsis: true },
   { colKey: 'status', title: t('common.status'), width: '8rem' },
   { colKey: 'priority', title: t('tickets.columnPriority'), width: '8rem' },
   { colKey: 'updated_at', title: t('tickets.columnUpdatedAt'), minWidth: '12rem' },
