@@ -194,7 +194,6 @@ import { useLocale } from '@/locales/useLocale';
 import { getActive } from '@/router';
 import { useSettingStore, useUserStore } from '@/store';
 import type { MenuRoute, ModeType } from '@/types/interface';
-import { renderMarkdown } from '@/utils/markdown';
 
 import MenuContent from './MenuContent.vue';
 
@@ -365,13 +364,18 @@ const openInboxDetail = async (item: InboxItem) => {
   inboxDetailLoading.value = true;
   try {
     const noticeId = item.id.replace('notice-', '');
-    const response = await clientApi.noticeDetail(noticeId);
+    // markdown-it 体积较大且只有公告全文渲染在用：与详情接口并行异步加载，
+    // 模块就绪前弹窗保持 loading（v-else 有摘要文本占位），不会闪空。
+    const [response, { renderMarkdown }] = await Promise.all([
+      clientApi.noticeDetail(noticeId),
+      import('@/utils/markdown'),
+    ]);
     const content = (response.data as { content?: string } | undefined)?.content || '';
     inboxDetailHtml.value = renderMarkdown(content, {
       imageAltFallback: item.title || t('layout.header.inboxImageAlt'),
     });
   } catch {
-    // 加载失败时退回列表摘要展示，并给出提示
+    // 加载失败（详情接口或 markdown 模块）时退回列表摘要展示，并给出提示
     MessagePlugin.error(t('layout.notice.detailLoadFailed'));
   } finally {
     inboxDetailLoading.value = false;

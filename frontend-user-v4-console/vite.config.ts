@@ -89,10 +89,10 @@ function resolveManualChunk(id: string) {
     return 'vendor-tdesign';
   }
 
-  if (normalized.includes('/qrcode.vue/')) {
-    return 'vendor-qrcode';
-  }
-
+  // 注意：不要给 qrcode.vue 单独命名 manualChunks 分组——它只被充值/账单/实名
+  // 页面 defineAsyncComponent 异步引用，强行分组会让打包器把它与 vue 运行时
+  // 实现捆绑成一个首屏 chunk（vue 实现被 entry/vendor-vue/vendor-tdesign 静态
+  // 反向依赖，实测 -50KB 首屏）。保持无分组，由打包器自然归入异步 chunk。
   if (
     normalized.includes('/markdown-it/') ||
     normalized.includes('/entities/') ||
