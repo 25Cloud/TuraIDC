@@ -677,6 +677,20 @@ class ReferralService
             $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
             $account = $this->lockUserAccount($lockedUser->id);
 
+            // 锁内再查一次「是否有待处理提现」。
+            //
+            // 上面（事务外）那次预检挡不住并发：两笔请求可能同时通过预检，
+            // 随后在 users 行锁上串行——先到者建出 PENDING 提现并扣款，
+            // 后到者拿到锁时若不再查一次，就会再建一笔，破坏「同一用户只允许
+            // 一笔在途提现」的规则（钱不会多付，但平台要对两笔各自打款、对账变复杂）。
+            throw_if(
+                ReferralWithdrawal::query()
+                    ->where('user_id', $lockedUser->id)
+                    ->where('status', ReferralWithdrawal::STATUS_PENDING)
+                    ->exists(),
+                new BusinessException('已有待处理提现申请，请等待审核完成'),
+            );
+
             throw_if((float) $account->referral_available_balance < $amount, new BusinessException('可提现奖励不足'));
 
             $account = $this->accounts()->updateAccount($account, [
