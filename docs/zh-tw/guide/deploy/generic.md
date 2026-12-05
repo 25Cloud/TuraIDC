@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/generic.md
-sourceHash: 889964febba57daac8c8543a70a2ea958d5068d8224b40121186025a4ca21389
+sourceHash: 04c407ffa2ac66b863497e43d39958206620c21a50be853138d8f0b30d381465
 generated: zh-tw
 ---
 
@@ -95,6 +95,13 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
+> [!IMPORTANT] 多機部署必須用共享快取
+> 下單/支付/退款/上游開通/提現等資金鍊路的併發保護（冪等鍵、互斥鎖、支付會話）全部依賴
+> `Cache::lock`。`CACHE_STORE` 必須是 **Redis**（或多機共享的快取服務）；
+> 配成 `file` 或 `array` 時這些鎖只在單機生效——兩臺以上 PHP 節點會各自持鎖，
+> 等於併發保護失效（可能出現重複下單、重複開通、重複退款）。
+> 單機部署用 `file` 可以使用，但一旦擴到多機，務必先切 Redis 再擴。
 
 :::
 
