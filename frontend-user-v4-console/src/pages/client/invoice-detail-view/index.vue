@@ -17,6 +17,10 @@
         $t('client.invoiceDetail.backToList')
       }}</t-button>
       <div class="detail-toolbar__actions">
+        <t-button variant="outline" @click="printCurrentPage">
+          <template #icon><print-icon /></template>
+          {{ $t('common.print') }}
+        </t-button>
         <t-button variant="outline" :loading="loading" @click="loadInvoice()">
           <template #icon><refresh-icon /></template>
           {{ $t('client.invoiceDetail.refresh') }}
@@ -188,7 +192,7 @@
 <script setup lang="ts">
 import StatusTag from '@shared/user-v3/components/StatusTag.vue';
 import { INVOICE_STATUS_MAP, ORDER_STATUS_MAP, PAYMENT_STATUS_MAP } from '@turaidc/shared/statusConfig';
-import { RefreshIcon } from 'tdesign-icons-vue-next';
+import { PrintIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -198,6 +202,7 @@ import { formatMoney, isPayableInvoice } from '@/domains/finance/useInvoices';
 import { formatBillingCycle } from '@/domains/finance/useRecords';
 import { t } from '@/locales';
 import type { InvoiceItemInfo, InvoiceRecord } from '@/types/client';
+import { printCurrentPage } from '@/utils/print';
 
 const route = useRoute();
 const router = useRouter();

@@ -1,0 +1,206 @@
+/**
+ * 三端（frontend-admin-v3 / frontend-user-v4-console / frontend-user-v3-www）打印与
+ * 「导出 PDF」共用样式。
+ *
+ * 为什么放在 shared：打印口径必须三端一致（白底、12pt 正文、隐藏导航与交互控件、
+ * 表格行不跨页断开），各端各抄一份必然漂移；三端都通过 `@shared` 别名引入本文件。
+ *
+ * 约束：
+ * - 所有声明都在 `@media print` 内，普通屏幕渲染零影响，不参与首屏样式竞争。
+ * - 只做「减法」（隐藏外壳、去装饰、防断页）与最少的排版权重，不改页面自身布局数值。
+ * - 选择器覆盖 TDesign（.t-*）与 Element Plus（.el-*）两套 UI 框架：三端不混用框架，
+ *   另一个框架的选择器在本端不会命中，保留是为了让同一份文件能直接被三端共用。
+ */
+
+@media print {
+  /* ---- 1. 纸张与基础排版 ---- */
+  @page {
+    margin: 12mm 10mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body {
+    color: #000;
+    font-size: 12pt;
+    line-height: 1.6;
+  }
+
+  /* 屏幕上的阴影/发光在纸上只会变成脏灰块 */
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* 背景色与背景图不印：省墨且保证黑字可读 */
+  html,
+  body,
+  main,
+  section,
+  .site-main,
+  .legal-page,
+  .legal-card,
+  .t-card,
+  .t-card__body,
+  .el-card {
+    background: #fff !important;
+    background-image: none !important;
+  }
+
+  /* ---- 2. 外壳：导航 / 侧栏 / 标签页 / 面包屑 / 页脚一律不进纸张 ---- */
+  .site-header,
+  .site-footer,
+  .skip-to-content,
+  .sr-only,
+  /* TDesign 的 layout 组件渲染成 .t-layout__* 类，不保留 t-header / t-aside 标签名 */
+  .t-layout__header,
+  .t-layout__footer,
+  .t-layout__sider,
+  .tdesign-starter-layout-tabs-nav,
+  .tdesign-starter-side-nav,
+  .tdesign-starter-side-nav-logo-wrapper,
+  .tdesign-starter-sidebar-mobile,
+  .tdesign-starter-side-nav-mask,
+  .tdesign-starter-header-menu-fixed,
+  .tdesign-breadcrumb,
+  .t-breadcrumb,
+  .el-breadcrumb,
+  .account-policy-banner,
+  .cookie-consent,
+  #nprogress,
+  #aria-live-region {
+    display: none !important;
+  }
+
+  /* ---- 3. 交互控件：按钮、输入框、分页、标签页头都不该占纸 ---- */
+  button,
+  .t-button,
+  .el-button,
+  .t-pagination,
+  .el-pagination,
+  .t-input,
+  .t-select,
+  .t-textarea,
+  .t-input-number,
+  .t-date-picker,
+  .t-range-input,
+  .t-cascader,
+  .t-tree-select,
+  .el-input,
+  .el-select,
+  .el-textarea,
+  .el-input-number,
+  .el-date-editor,
+  .t-tabs__nav-wrap,
+  .el-tabs__header,
+  .t-transfer,
+  .t-jumper,
+  .t-dialog,
+  .t-popup,
+  .t-message,
+  .t-notification,
+  .el-message,
+  .el-dialog,
+  .t-loading__mask {
+    display: none !important;
+  }
+
+  /* 页面级操作条：三端历史命名不一致，统一在这里收口 */
+  .pay-toolbar,
+  .detail-toolbar,
+  .detail-action-bar,
+  .record-detail-toolbar,
+  .left-operation-container,
+  .operation-container,
+  .list-operation-container,
+  .legal-actions {
+    display: none !important;
+  }
+
+  /* ---- 4. 主内容区：去掉外壳留出的边距与滚动容器，铺满纸张 ---- */
+  #main-content,
+  .t-content,
+  .t-layout__content,
+  .tdesign-starter-content-layout,
+  .tdesign-starter-layout,
+  .t-layout,
+  .record-detail-page,
+  .record-detail-shell,
+  .record-detail-body,
+  .record-detail-body__content,
+  .site-main {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  .container {
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* 详情卡片在纸上不需要描边与圆角 */
+  .t-card,
+  .el-card,
+  .record-detail-shell,
+  .record-detail-body {
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  /* ---- 5. 分页控制：表格行、键值项、卡片不跨页断开 ---- */
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  tr,
+  .t-table tr,
+  .el-table tr,
+  .detail-kv-item,
+  .order-kv-item,
+  .finance-detail-grid > div,
+  .record-detail-summary {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* 标题不与它的内容分家 */
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* 打印时表格用实线细边，浅色主题的淡边在纸上几乎看不见 */
+  table,
+  th,
+  td {
+    border-color: #999 !important;
+  }
+
+  /* 链接保持黑字，避免整页蓝色 */
+  a {
+    color: #000 !important;
+  }
+}

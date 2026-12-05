@@ -7,6 +7,7 @@
     }
   },
   "common": {
+    "print": "Print",
     "localeLoadFailed": "Failed to load the language pack. Please try again.",
     "appName": "TuraIDC",
     "copyright": "Copyright {'@'} TuraIDC contributors · AGPL-3.0-or-later",

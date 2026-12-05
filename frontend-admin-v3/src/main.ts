@@ -23,6 +23,8 @@ import 'tdesign-vue-next/es/loading/style/index.css';
 import 'tdesign-vue-next/es/style/index.css';
 import '../../theme.css';
 import '@/style/index.less';
+// 打印 / 导出 PDF 的跨端共用样式（三端同一份，见文件头注释）
+import '@shared/style/print.css';
 import './permission';
 
 // 语言包按需加载：首屏只加载初始语言，非 zh_CN 管理员在这里等一次动态 chunk 注入。

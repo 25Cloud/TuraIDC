@@ -7,6 +7,10 @@
           {{ $t('users.detail.backToList') }}
         </t-button>
         <div class="user-detail-actions">
+          <t-button variant="outline" :disabled="!user.id" @click="printCurrentPage">
+            <template #icon><print-icon /></template>
+            {{ $t('common.print') }}
+          </t-button>
           <t-button
             v-if="canLoginAs"
             theme="primary"
@@ -1084,7 +1088,7 @@ import {
   toSelectOptions,
   toTagTypeMap,
 } from '@shared/statusConfig';
-import { ChevronLeftIcon, EditIcon, SearchIcon } from 'tdesign-icons-vue-next';
+import { ChevronLeftIcon, EditIcon, PrintIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import type { FormInstanceFunctions, FormRule, PageInfo, PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
@@ -1104,6 +1108,7 @@ import { fieldValue, formatDateTime, formatMoney } from '@/utils/format';
 import { required } from '@/utils/formRules';
 import { buildIdempotencyKey } from '@/utils/idempotency';
 import { hasAdminPermission } from '@/utils/permission';
+import { printCurrentPage } from '@/utils/print';
 import { canGoService, goService, goTicket, isEntityId } from '@/utils/route/adminEntityLink';
 import { errorMessage } from '@/utils/userMessage';
 

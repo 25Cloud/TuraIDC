@@ -3,6 +3,10 @@
     <div class="pay-toolbar">
       <t-button variant="outline" @click="router.push('/client/invoices')">{{ $t('invoiceDetail.back') }}</t-button>
       <div class="pay-toolbar__actions">
+        <t-button variant="outline" @click="printCurrentPage">
+          <template #icon><print-icon /></template>
+          {{ $t('common.print') }}
+        </t-button>
         <t-button variant="outline" :loading="loading" @click="loadDetail">
           <template #icon><refresh-icon /></template>
           {{ $t('invoiceDetail.refreshDetail') }}
@@ -337,6 +341,7 @@ import {
   DiscountIcon,
   LogoAlipayFilledIcon,
   LogoWechatpayFilledIcon,
+  PrintIcon,
   RefreshIcon,
   WalletIcon,
 } from 'tdesign-icons-vue-next';
@@ -352,6 +357,7 @@ import { formatMoney, resolveInvoiceNo, useInvoiceDetail } from '@/domains/finan
 import { flattenSnapshot, formatBillingCycle, resolvePaymentStatusLabel } from '@/domains/finance/useRecords';
 import { t } from '@/locales';
 import type { InvoicePaymentMethod, InvoiceRecord } from '@/types/client';
+import { printCurrentPage } from '@/utils/print';
 
 const {
   router,

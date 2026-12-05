@@ -15,6 +15,8 @@ import {
 import { i18n, initialLocaleReady } from "@/locales";
 import { useAppStore } from "@/stores/app";
 import "@/assets/styles/global.scss";
+// 打印 / 导出 PDF 的跨端共用样式（三端同一份，见文件头注释）
+import "@shared/style/print.css";
 
 const SITE_CONFIG_PREFETCH_TIMEOUT = 1200;
 

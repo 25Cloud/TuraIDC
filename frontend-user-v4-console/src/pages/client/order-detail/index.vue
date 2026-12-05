@@ -17,6 +17,10 @@
         $t('client.orderDetail.backToList')
       }}</t-button>
       <div class="detail-toolbar__actions">
+        <t-button variant="outline" @click="printCurrentPage">
+          <template #icon><print-icon /></template>
+          {{ $t('common.print') }}
+        </t-button>
         <t-button variant="outline" :loading="loading" @click="loadDetail(orderId)">
           <template #icon><refresh-icon /></template>
           {{ $t('client.orderDetail.refresh') }}
@@ -197,12 +201,13 @@
 import { billingCycleLabel as billingCycleLabelOf } from '@shared/billingCycle';
 import StatusTag from '@shared/user-v3/components/StatusTag.vue';
 import { INVOICE_STATUS_MAP, ORDER_STATUS_MAP } from '@turaidc/shared/statusConfig';
-import { RefreshIcon } from 'tdesign-icons-vue-next';
+import { PrintIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { formatMoney, orderProductDisplay, useOrderDetail } from '@/domains/finance/useOrders';
 import { configValueLabelMap, flattenSnapshot } from '@/domains/finance/useRecords';
+import { printCurrentPage } from '@/utils/print';
 
 const route = useRoute();
 const router = useRouter();

@@ -17,6 +17,13 @@
       @refresh="loadDetail"
       @update:active-tab="(value) => (activeTab = value)"
     >
+      <template #toolbar-actions>
+        <t-button variant="outline" @click="printCurrentPage">
+          <template #icon><print-icon /></template>
+          {{ $t('common.print') }}
+        </t-button>
+      </template>
+
       <template #relations>
         <t-button v-if="order.invoice_id" variant="outline" size="small" @click="openInvoiceDetail(order.invoice_id)">
           {{ $t('finance.orderDetail.viewInvoice') }}
@@ -283,6 +290,7 @@ import {
   toLabelMap,
   toTagTypeMap,
 } from '@shared/statusConfig';
+import { PrintIcon } from 'tdesign-icons-vue-next';
 import type { TagProps } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
@@ -295,6 +303,7 @@ import type { RecordDetailMetric, RecordDetailTab } from '@/components/record-de
 import RecordDetailPage from '@/components/record-detail-page/index.vue';
 import { t } from '@/locales';
 import { fieldValue, formatDateTime, formatMoney } from '@/utils/format';
+import { printCurrentPage } from '@/utils/print';
 import { goOrder, goService, goUser, isEntityId } from '@/utils/route/adminEntityLink';
 import { errorMessage } from '@/utils/userMessage';
 

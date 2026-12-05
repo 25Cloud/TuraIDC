@@ -19,6 +19,7 @@
         <el-button v-else-if="targetUrl" type="primary" @click="openDocument">{{
           $t("content.legal.openOriginal")
         }}</el-button>
+        <el-button @click="handlePrint">{{ $t("common.print") }}</el-button>
         <el-button @click="router.push('/')">{{
           $t("common.notFound.backHome")
         }}</el-button>
@@ -114,6 +115,12 @@ function openDocument() {
   }
   window.open(targetUrl.value, "_blank", "noopener,noreferrer");
 }
+
+// 条款/隐私政策是用户真要归档的文本页：给一个显式入口，省掉「Ctrl+P 前先找菜单」。
+// 打印态排版由 shared/style/print.css 统一处理（隐藏顶栏、页脚与按钮，正文 12pt）。
+function handlePrint() {
+  window.print();
+}
 </script>
 
 <style scoped lang="scss">
@@ -189,6 +196,38 @@ function openDocument() {
 @media (max-width: 768px) {
   .legal-card {
     padding: 24px 18px;
+  }
+}
+
+// ---- 打印样式 ----
+// 顶栏/页脚/按钮由 shared/style/print.css 统一隐藏；这里只处理本文档卡片自身的留白与底色。
+@media print {
+  .legal-page {
+    padding: 0;
+    min-height: 0;
+  }
+
+  .legal-card {
+    width: auto;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .legal-body {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  .legal-section p {
+    /* 打印正文统一 12pt（约 16px），行高收紧到纸面可读的 1.6 */
+    font-size: 12pt;
+    line-height: 1.6;
+    color: #000;
+  }
+
+  .legal-section h2 {
+    color: #000;
   }
 }
 </style>

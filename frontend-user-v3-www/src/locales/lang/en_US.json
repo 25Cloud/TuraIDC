@@ -863,6 +863,7 @@
         }
     },
     "common": {
+        "print": "Print",
         "localeLoadFailed": "Language pack failed to load, please try again",
         "request": {
             "apiBaseUrlRequired": "VITE_API_BASE_URL must be configured",
