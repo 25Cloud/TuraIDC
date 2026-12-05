@@ -712,6 +712,9 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 700;
   line-height: 1.5;
+  // 标题可能是不含空格的超长串（URL / 订单号 / 上游导入的英文名），
+  // 不换行会顶出容器；CJK 本来就会自然换行，这里只兜长串。
+  overflow-wrap: anywhere;
   transition: color $motion-fast ease;
 
   &:hover {

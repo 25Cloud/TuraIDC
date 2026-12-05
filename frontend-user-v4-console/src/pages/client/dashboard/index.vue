@@ -283,6 +283,7 @@
                   size="small"
                   :href="supportGroupLink"
                   target="_blank"
+                  rel="noopener noreferrer"
                   variant="outline"
                 >
                   {{ t('client.dashboard.joinGroup') }}

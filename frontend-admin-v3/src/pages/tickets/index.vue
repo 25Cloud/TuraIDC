@@ -171,7 +171,8 @@ const { mode: viewMode, setMode: setViewMode } = useAdminViewMode('admin-tickets
 
 const columns: PrimaryTableCol<TableRowData>[] = [
   { colKey: 'id', title: t('tickets.index.columnId'), width: 90 },
-  { colKey: 'subject', title: t('tickets.index.columnSubject'), minWidth: 260 },
+  // 主题可能是不含空格的超长串：加 ellipsis + 悬浮提示，避免把行高撑成一大块
+  { colKey: 'subject', title: t('tickets.index.columnSubject'), minWidth: 260, ellipsis: true },
   { colKey: 'user', title: t('tickets.index.columnUser'), width: 160 },
   { colKey: 'status', title: t('tickets.index.columnStatus'), width: 120 },
   { colKey: 'priority', title: t('tickets.index.columnPriority'), width: 100 },

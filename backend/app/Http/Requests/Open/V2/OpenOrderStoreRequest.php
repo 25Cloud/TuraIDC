@@ -17,8 +17,8 @@ class OpenOrderStoreRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'integer'],
-            'billing_cycle' => ['required', 'string'],
-            'quote_token' => ['required', 'string'],
+            'billing_cycle' => ['required', 'string', 'max:30'],
+            'quote_token' => ['required', 'string', 'max:120'],
             'idempotency_key' => ['required', 'string', 'max:64'],
             'quantity' => ['nullable', 'integer', 'min:1'],
             'config' => ['nullable', 'array'],
