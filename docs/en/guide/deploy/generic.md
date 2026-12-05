@@ -1,6 +1,6 @@
 ---
 source: guide/deploy/generic.md
-sourceHash: 889964febba57daac8c8543a70a2ea958d5068d8224b40121186025a4ca21389
+sourceHash: 04c407ffa2ac66b863497e43d39958206620c21a50be853138d8f0b30d381465
 translatedAt: 2026-11-28
 ---
 
@@ -94,6 +94,14 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
 ```
+
+> [!IMPORTANT] Multi-node deployments must use a shared cache
+> Concurrency protection on the money paths (order creation, payment, refunds, upstream
+> provisioning, withdrawals) relies on `Cache::lock`. `CACHE_STORE` must be **Redis**
+> (or another cache shared by all nodes); with `file` or `array` those locks only hold
+> on a single machine, so two or more PHP nodes would each hold their own lock — the
+> protection silently disappears (duplicate orders, duplicate provisioning, duplicate refunds).
+> `file` is fine for a single-node install, but switch to Redis before scaling out.
 
 :::
 
