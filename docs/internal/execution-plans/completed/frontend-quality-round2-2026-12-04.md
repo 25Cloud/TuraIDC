@@ -20,6 +20,8 @@ owner: frontend
 - [x] **admin 全站三端走查**：65 路由 × 三端 195 次渲染，5 项修复（媒体库缺失占位、工单历史 HTML 转义解码、标签页标题、面包屑首项、窄屏表格策略）。
 - [x] **无障碍两轮审计与修复**：console/admin 共 30+ 页 × 双视口 + 78 个含交互态用例；品牌色/对比度/placeholder 三层令牌修复，color-contrast 200+ → 0（生产复扫 20 次全 0）；TDesign 内部结构问题登记偏差并提上游 issue（#7135 Table、#7136 Menu、#7137 InputNumber/Textarea）。
 - [x] **性能**：官网移动端 Lighthouse 50 → 69（语言包按需 -52KB gzip，FCP/LCP 3.7s→2.0s）、桌面 93；nginx 静态资源 TTL 12h → 30d；TTFB 根因定位为 HTML 每次回源泉州（no-cache + Set-Cookie），优化建议已交付（LeCDN 控制台侧待决策）。
+- [x] **admin/console 首屏瘦身（第二批，2026-12-05）**：移动端 Lighthouse admin 61-63 → **91**、console 65-71 → **94**，FCP 5.6s → 2.6s / 4.7s → 2.3s。四组动作：语言包按需（admin -200KB / console -87KB gzip，同 www 手法）、TDesign 图标本地化（去掉 `tdesign.gtimg.com` 202KB 第三方脚本与 CSP 白名单项）、自写色阶替换 tvision-color（`shared/color/gradation.ts`，HCT + CIEDE2000，920 样本 0 差异，甩掉 core-js-pure 358 模块）、console 公告 markdown 渲染后移（-56KB）。首屏 gzip：admin 848 → **515KB**、console 679 → **445KB**。视觉回归由 `shared/scripts/visual-diff.mjs` 守住（58 张基线，改动前后逐页对比）。
+- [x] **键盘与深色模式审计**：K1 关闭态设置抽屉抢焦点、K2 Esc 后焦点丢失（0/12 → 12/12）、K3 表格焦点不可见；深色模式 5 类对比度（白字压实底品牌色 3.10、状态标签 4.21 等）全修，12 页深色 color-contrast 归零。
 - [x] **构建**：三端静态资源分类与预压缩统一到 `shared/vite/buildAssets.mjs`（采纳 PR #81 内容，-317/+64 行），清理三个确认无引用的遗留文件；体积预算守卫入 CI（`shared/scripts/check-bundle-budget.mjs`）。
 - [x] **备份**：恢复演练 dry-run 成功（最新 .sql.gz 导入隔离库 39 秒 / 89 表 / 业务抽样一致）；异地副本拉回本机；数据库保留期 96 → 672 份（48h → 14 天）；新增 media/uploads 每日备份任务（14 份滚动）。
 - [x] **CI 稳定性**：三类假红根治（多 worker 抢时序 → admin 降 1 worker + 等待放宽；Node `navigator.language` 导致单测基线漂移 → 显式切语言；lock 与 package.json 不同步 → 加依赖必带 lock），踩坑写入 `docs/develop/pitfalls.md` 4.4–4.7。
