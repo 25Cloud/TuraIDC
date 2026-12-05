@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 8a9792c29b14dd709cffae62a8e7137cb2b7c95e68eb24b127c3e88a78fb6ae9
+sourceHash: 3dffe531342a26a968d527814b32c996f91b9e875a75726afa14330d9e03a059
 translatedAt: 2026-10-26
 ---
 
@@ -361,3 +361,39 @@ with it). For apps with heavy tables/forms/trees/uploads (admin), either do per-
 diffs as visual regression, or keep the full import. The P0 items (locale on-demand loading,
 local icon components) do not touch component registration or styles, and their -472KB of
 savings are already shipped.
+
+### 4.9 Local upstream bindings go stale silently
+
+MW (`cnmrnmb.online`) deleted every product and re-listed them, so all upstream product IDs
+changed. 86 of the 99 local `product_upstream_bindings` rows pointed at IDs that no longer
+exist upstream — and **nothing warned**. The products stayed on sale and customers could
+still order them; the failure only surfaced at provisioning time.
+
+How it was handled (reusable):
+
+1. **Collect evidence read-only first**: pull the full upstream catalog and diff it against
+   local bindings by ID to get "still valid / stale";
+2. **Do not match by group name alone**: local groups are hand-made (`镇江铂金BGP`) while the
+   upstream reorganized into `MW|镇江铂金 ①区` / `②区`. They are not 1:1, so an explicit
+   "local group → upstream group" map has to be built by a human first;
+3. **Match specs too**: extract CPU / memory / bandwidth from the names for a 1:1 match. What
+   does not match falls into two buckets — "series discontinued upstream" (→ unpublish) and
+   "upstream changed the product granularity" (e.g. 10 single-spec products ↔ 1 multi-spec
+   product; that needs a product-structure rework, not an ID swap);
+4. **Back up before writing**: JSON snapshots of the binding and product rows plus two
+   `CREATE TABLE AS SELECT` snapshot tables, so a single SQL statement rolls it back;
+5. **Verify after writing**: spot-check "product → new upstream ID → status", then confirm the
+   upstream really returns each ID.
+
+**Do not assume prices should simply mirror upstream.** Run a price diff first: 16 of the 34
+rebound products were priced below the upstream list price (worst case -91 per order). The
+direction (same price / markup rate / unpublish) is a business decision and must be confirmed
+before syncing.
+
+**A product defect surfaced along the way**: admin's "batch sync pricing" had never actually
+worked for ZJMF-style upstreams — their product list API returns no prices, and
+`batchSyncProducts()` lacked the `hydrateSelectedPricing()` step that
+`bulkConnectSupplierProducts()` already had, so every item was skipped with
+"upstream product has no importable price". Fixed in
+`ProductSyncService::batchSyncProducts()`. Paths that only break when onboarding a _new_
+supplier have no test coverage, so run them against a real upstream before calling them usable.
