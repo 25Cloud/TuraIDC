@@ -23,6 +23,7 @@ use App\Services\System\OperationLogService;
 use App\Support\OrderInvoiceNoGenerator;
 use App\Support\StockReservation;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -125,7 +126,7 @@ class CheckoutService
                     $recentInvoiceId = $this->checkoutSecurityService->resolveFingerprintInvoiceId($userId, $fingerprint);
                     if ($recentInvoiceId) {
                         $recent = $this->freshCheckoutInvoice($recentInvoiceId);
-                        if ($recent) {
+                        if ($recent instanceof Invoice && $this->isReusableByFingerprint($recent)) {
                             $this->checkoutSecurityService->rememberCreatedInvoice($userId, $idempotencyKey, $fingerprint, (int) $recent->id);
 
                             return $recent;
@@ -277,6 +278,15 @@ class CheckoutService
             return $invoice;
         } catch (LockTimeoutException) {
             throw new BusinessException('订单正在处理中，请勿重复提交');
+        } catch (QueryException $exception) {
+            // 幂等键撞唯一索引：上面按键查到账单但它已作废（freshCheckoutInvoice 返回 null），
+            // 于是仍拿同一个 idempotency_key 插入，撞 invoices_user_idempotency_key_unique。
+            // 事务已回滚，这里按 (user_id, idempotency_key) 再查一次，避免把可恢复冲突变成 500。
+            if ($this->isIdempotencyKeyConflict($exception)) {
+                return $this->reuseInvoiceOnIdempotencyKeyConflict($userId, $idempotencyKey);
+            }
+
+            throw $exception;
         }
     }
 
@@ -545,6 +555,56 @@ class CheckoutService
             ->with(['product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires', 'service'])
             ->where('status', '!=', InvoiceStatus::CANCELLED)
             ->find($invoiceId);
+    }
+
+    /**
+     * 指纹去重只复用「仍可支付」的账单：未付/逾期且支付窗口未过期。
+     * 已支付、已退款、已取消的账单代表一次已经完成的交易，复用会把旧账单当作新下单结果
+     * 返回，用户会以为自己又买了一台，实际没有新服务。
+     */
+    private function isReusableByFingerprint(Invoice $invoice): bool
+    {
+        if (! in_array((int) $invoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true)) {
+            return false;
+        }
+
+        return ! $this->checkoutSecurityService->isPaymentSessionExpired($invoice);
+    }
+
+    private function isIdempotencyKeyConflict(QueryException $exception): bool
+    {
+        $message = $exception->getMessage();
+
+        if (str_contains($message, 'invoices_user_idempotency_key_unique')) {
+            return true;
+        }
+
+        // SQLite 等驱动只给列名：UNIQUE constraint failed: invoices.user_id, invoices.idempotency_key
+        return str_contains($message, 'invoices')
+            && str_contains($message, 'idempotency_key')
+            && str_contains(strtolower($message), 'unique');
+    }
+
+    private function reuseInvoiceOnIdempotencyKeyConflict(int $userId, string $idempotencyKey): Invoice
+    {
+        $conflictInvoiceId = (int) (Invoice::query()
+            ->where('user_id', $userId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->value('id') ?? 0);
+
+        $conflictInvoice = $conflictInvoiceId > 0 ? $this->freshCheckoutInvoice($conflictInvoiceId) : null;
+        if ($conflictInvoice instanceof Invoice) {
+            $this->safeLog('warning', '[购买链路] 幂等键冲突后复用既有账单', [
+                'user_id' => $userId,
+                'invoice_id' => (int) $conflictInvoice->id,
+                'idempotency_key_hash' => substr(hash('sha256', $idempotencyKey), 0, 16),
+            ]);
+
+            return $conflictInvoice;
+        }
+
+        // 同键账单已作废（或查不到）：不能继续用这个键建单，给用户明确的重下单指引。
+        throw new BusinessException('该次下单已作废，请重新下单');
     }
 
     private function elapsedMilliseconds(float $startedAt): int
