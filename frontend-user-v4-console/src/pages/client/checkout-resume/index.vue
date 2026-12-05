@@ -15,7 +15,7 @@
           </div>
 
           <div class="checkout-actions">
-            <t-button v-if="status === 'error'" theme="primary" :loading="retrying" @click="resumeCheckout">
+            <t-button v-if="status === 'error'" theme="primary" @click="resumeCheckout">
               {{ $t('checkoutResume.recreate') }}
             </t-button>
             <t-button v-if="status === 'empty'" theme="primary" @click="openProducts">{{
@@ -55,7 +55,6 @@ const route = useRoute();
 const router = useRouter();
 
 const status = ref<ResumeStatus>('loading');
-const retrying = ref(false);
 const errorMessage = ref('');
 const pendingCheckout = ref<PendingWebsiteCheckout | null>(null);
 
