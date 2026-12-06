@@ -42,17 +42,33 @@ jobs:
           # PR 事件没有 before，用 PR 基线提交
           BASE="${BEFORE:-$PR_BASE}"
 
-          # 拿不到基线提交（新分支、异常事件、diff 失败）时保守全跑，
+          # 拿不到基线提交（新分支、异常事件）时保守全跑，
           # 宁可多跑一轮，也不能让真实代码改动被漏检
           if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
             echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          CHANGED="$(git diff --name-only "$BASE" "$AFTER" 2>/dev/null || true)"
-          if [[ -z "$CHANGED" ]]; then
+
+          # 强推会覆盖 before 指向的提交，checkout 里未必还有这个对象；
+          # 取不到基线时退回看当前提交自身的改动，避免误判为「无法判断」而全跑。
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            CHANGED="$(git diff --name-only "$BASE" "$AFTER" 2>/dev/null)"
+            DIFF_STATUS=$?
+          else
+            CHANGED="$(git show --pretty=format: --name-only "$AFTER" 2>/dev/null | sed '/^$/d')"
+            DIFF_STATUS=$?
+          fi
+          if [[ $DIFF_STATUS -ne 0 ]]; then
+            echo "取不到变更清单，保守执行完整 CI"
             echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "$CHANGED" ]]; then
+            echo "本次无文件变更，跳过所有检查"
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+            echo "code=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "本次变更文件："
