@@ -13,8 +13,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: 判断 CI 范围
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.decide.outputs.docs }}
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 判断变更范围
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          AFTER: ${{ github.sha }}
+        run: |
+          # 手动触发要跑全套：用于验证 CI 自身改动或主动回归
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # PR 事件没有 before，用 PR 基线提交
+          BASE="${BEFORE:-$PR_BASE}"
+
+          # 拿不到基线提交（新分支、异常事件、diff 失败）时保守全跑，
+          # 宁可多跑一轮，也不能让真实代码改动被漏检
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "$BASE" "$AFTER" 2>/dev/null || true)"
+          if [[ -z "$CHANGED" ]]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "本次变更文件："
+          echo "$CHANGED"
+
+          # 文档校验范围：只有文档本身改动才跑 docs job
+          DOC_PATTERN='^(docs/|docs-web/|site-web/|.*\.md$)'
+          if echo "$CHANGED" | grep -Eq "$DOC_PATTERN"; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # 只有全部文件都落在「无需 CI 校验」范围内才跳过重型 job；
+          # 只要混进一个代码/构建配置文件就执行完整 CI。
+          # 覆盖范围：文档目录、Markdown，以及不改变构建产物的根目录元数据
+          # （.gitignore / .gitattributes / .dockerignore / .editorconfig /
+          #  .coderabbit.yaml / .commitlintrc.json / edgeone.json / install.sh /
+          #  .husky/ / .github/ 下的非 workflow 文件）。
+          # workflow 自身的语法由 GitHub 解析时校验，改 CI 配置不需要跑业务测试。
+          NO_CI_PATTERN='^(docs/|docs-web/|site-web/|\.github/ISSUE_TEMPLATE/|\.husky/|.*\.md$|\.gitattributes$|\.gitignore$|\.dockerignore$|\.editorconfig$|\.coderabbit\.yaml$|\.commitlintrc\.json$|edgeone\.json$|install\.sh$|\.github/workflows/)'
+          if echo "$CHANGED" | grep -Evq "$NO_CI_PATTERN"; then
+            echo "检测到代码/构建配置变更，执行完整 CI"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "无需 CI 校验的变更，跳过后端/前端/E2E"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   backend:
     name: Backend (Laravel)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -79,6 +150,8 @@ jobs:
 
   backend-tests:
     name: Backend tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -183,6 +256,8 @@ jobs:
 
   frontend:
     name: Frontend (Vue 3)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -221,6 +296,8 @@ jobs:
 
   frontend-e2e:
     name: Frontend E2E (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # 三端各自一个 job，互不排队：admin 是最大的一套（138 个用例），单独跑约 1.5 分钟。
@@ -350,3 +427,21 @@ jobs:
           name: playwright-${{ matrix.app }}
           path: frontend-*/test-results
           if-no-files-found: ignore
+
+  docs:
+    name: Docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 校验脚本只依赖 node 内置模块与仓库内脚本，不需要装依赖；
+      # 纯文档改动因此几秒出结果，不占 runner 时长。
+      - name: Check docs
+        run: node backend/scripts/check_docs.mjs

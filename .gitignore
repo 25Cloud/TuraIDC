@@ -99,6 +99,9 @@ backend/storage/app/*-reconciliations/
 backend/storage/app/trace-id-backfills/
 backend/storage/framework/schema-*.sql
 backend/.env.bak*
+**/.env.bak*
+**/.env.bak.*
+**/.env.pre-purge.*
 
 # 历史归档（含旧迁移与遗留数据导入，勿发布）
 backend/database/_archive/
