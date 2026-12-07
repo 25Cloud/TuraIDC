@@ -1,6 +1,6 @@
 ---
 source: guide/configure/site-settings.md
-sourceHash: bac06ccc1dd0627c2d8cd522faaf0cf1775830945b986d8036ade0c207fffba0
+sourceHash: 3aa02e00d08f96e8d34aaf329c9babcd06d03e6fd9111cf82c5e9f4556814306
 generated: zh-hk
 ---
 
@@ -11,11 +11,11 @@ generated: zh-hk
 
 ## 1. 後台入口
 
-| 頁面                 | 路徑                              | 頁面權限    | 讀寫接口權限                             |
-| -------------------- | --------------------------------- | ----------- | ---------------------------------------- |
-| 站點設置（基礎信息） | 站點 → 站點信息    | `site.view` | 讀 `settings.view`，寫 `settings.manage` |
-| 通知總開關           | 同上頁面「通知總開關」分區        | `site.view` | 同上                                     |
-| 首頁 Banner          | 站點 → 首頁輪播 | `site.view` | 同上（首頁裝修走自己的接口）             |
+| 頁面                 | 路徑                       | 頁面權限    | 讀寫接口權限                             |
+| -------------------- | -------------------------- | ----------- | ---------------------------------------- |
+| 站點設置（基礎信息） | 站點 → 站點信息            | `site.view` | 讀 `settings.view`，寫 `settings.manage` |
+| 通知總開關           | 同上頁面「通知總開關」分區 | `site.view` | 同上                                     |
+| 首頁 Banner          | 站點 → 首頁輪播            | `site.view` | 同上（首頁裝修走自己的接口）             |
 
 站點設置頁面的可見性看 `site.view`，但表單讀的是 `GET /api/v2/admin/settings`、寫的是 `POST /api/v2/admin/settings`，這兩個接口分別要求 `settings.view` 與 `settings.manage`。只給了 `site.view` 的賬號能進頁面、點了保存會提示無權限——這不是頁面故障，是權限沒配全。系統裡定義了 `site.manage` 這個權限常量，但當前沒有任何路由使用它（未在代碼中確認它的用途）。
 

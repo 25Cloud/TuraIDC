@@ -1,6 +1,6 @@
 ---
 source: guide/configure/site-settings.md
-sourceHash: bac06ccc1dd0627c2d8cd522faaf0cf1775830945b986d8036ade0c207fffba0
+sourceHash: 3aa02e00d08f96e8d34aaf329c9babcd06d03e6fd9111cf82c5e9f4556814306
 translatedAt: 2026-10-26
 ---
 

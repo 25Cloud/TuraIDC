@@ -1,6 +1,6 @@
 ---
 source: guide/operate/notifications.md
-sourceHash: b4b330870a9b69ae4c1aaaa9b4d36402413d58409e0142d55019a2780536b7e6
+sourceHash: cbe093b8bd48f233b3d0970cdd898fc37277083494ea194e826fe31b37cfaa04
 translatedAt: 2026-10-26
 ---
 

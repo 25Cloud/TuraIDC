@@ -1,6 +1,6 @@
 ---
 source: guide/configure/mail-and-sms.md
-sourceHash: ed99857a6c87c79188bc26e0291ccf080f7466d2e1584a83866c96f59edc641f
+sourceHash: 5cc7dc7245a51dc8acc05ee36f8c1bc05b84fe75340e30e6dc6a754d541d8d6b
 translatedAt: 2026-10-26
 ---
 
