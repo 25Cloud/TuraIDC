@@ -2,14 +2,20 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 /**
- * 后台菜单分组回归：服务实例从「工单处理」移出，独立成「服务管理」。
+ * 后台侧栏菜单结构回归。
  *
- * 背景：`/admin/services` 长期挂在「工单处理 → 服务与工单」下——服务实例是开通、
- * 到期、续费与实例控制台的入口，跟工单是两件事；管理员找服务入口要先点进
- * 「工单处理」再在「服务与工单」里翻，菜单层级也和实际业务对不上。
+ * 这份菜单是 `store/modules/permission.ts` 的 `ADMIN_MENU_GROUPS` 驱动的（不在路由表里），
+ * 结构改动不会有类型错误提示，只能靠这里锁住。
  *
- * 这里锁定：服务实例归在「服务管理」分组里、工单分组只剩工单相关页面，
- * 旧的「服务与工单」子分组标题消失。
+ * 历史：`/admin/services` 曾长期挂在「工单与支持」式的杂分组下，先独立成「服务管理」分组，
+ * 但那样仍是「实例管理 → 实例」的两层；侧栏里还散着 6 个只有 1 个页面的子分组。
+ * 现在顶层直接是业务对象（商品 / 实例 / 用户 / 财务 / 工单 / 营销 / 站点 / 集成与自动化 /
+ * 系统设置 / 日志中心 / 数据看板），只有单个页面的域顶层直接作叶子。
+ *
+ * 这里锁定三件容易退化的事：
+ *  1. 实例是顶层叶子，点一次就到，不再套一层分组；
+ *  2. 任何二级分组都不许只剩 1 个子节点（单子分组 = 白多一次点击）；
+ *  3. 顶层分组各自有图标，且命名不再混「管理 / 配置 / 处理」后缀。
  */
 
 async function seedAdminSession(page: Page) {
@@ -28,6 +34,7 @@ async function mockAdminApi(page: Page) {
     if (pathname.endsWith('/auth/info')) {
       return reply({
         admin: { id: 1, username: 'menu-check', nickname: 'menu-check', permissions: ['*'] },
+        features: { auto_refund: true },
       });
     }
 
@@ -35,7 +42,44 @@ async function mockAdminApi(page: Page) {
   });
 }
 
-test('服务实例独立成服务管理分组，不再挂在工单处理下', async ({ page }, testInfo) => {
+interface MenuNode {
+  path: string;
+  title: string;
+  isSubmenu: boolean;
+  children: MenuNode[];
+}
+
+/** 直接从侧栏 DOM 读层级结构（TDesign 把 li 包在 div 里，需要穿透一层）。 */
+async function readSidebarTree(page: Page): Promise<MenuNode[]> {
+  return page.evaluate(() => {
+    const nav = document.querySelector('nav');
+    const rootUl = nav?.querySelector('ul.t-menu');
+    if (!rootUl) return [];
+
+    const listItems = (ul: Element): Element[] =>
+      Array.from(ul.children).flatMap((el) =>
+        el.tagName === 'LI' ? [el] : Array.from(el.children).filter((c) => c.tagName === 'LI'),
+      );
+
+    const readItem = (li: Element): MenuNode => {
+      const isSubmenu = li.classList.contains('t-submenu');
+      const titleRow = isSubmenu ? li.querySelector(':scope > .t-menu__item') : li;
+      const content = titleRow?.querySelector('.t-menu__content');
+      const title = (content ? content.textContent : titleRow?.textContent || '').trim();
+      const childUl = li.querySelector(':scope > ul');
+      return {
+        path: li.getAttribute('name') || '',
+        title,
+        isSubmenu,
+        children: childUl ? listItems(childUl).map(readItem) : [],
+      };
+    };
+
+    return listItems(rootUl).map(readItem);
+  });
+}
+
+test('实例是顶层菜单项，点一次就到实例列表', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', '桌面端侧边栏常驻，才适合断言菜单分组关系');
 
   await seedAdminSession(page);
@@ -45,38 +89,122 @@ test('服务实例独立成服务管理分组，不再挂在工单处理下', as
   const sidebar = page.getByRole('navigation');
   await expect(sidebar).toBeVisible({ timeout: 15000 });
 
-  // 分组标题：新的独立分组存在，旧的「服务与工单」标题已移除
-  await expect(sidebar.getByText('实例管理', { exact: true })).toBeVisible();
-  await expect(sidebar.getByText('服务与工单', { exact: true })).toHaveCount(0);
+  // 1) 顶层就有「实例」，且它自己就是指向 /admin/services 的叶子
+  const instanceLeaf = sidebar.locator('li.t-menu__item[name="/admin/services"]');
+  await expect(instanceLeaf).toHaveCount(1);
+  await expect(instanceLeaf.getByText('实例', { exact: true })).toHaveCount(1);
 
-  // 菜单节点本身就是分组路径，用 name 精确定位，避免折叠状态下文本串组
-  const serviceGroup = sidebar.locator('li.t-submenu[name="/admin/menu/service-management"]');
-  const ticketGroup = sidebar.locator('li.t-submenu[name="/admin/menu/ticket-processing"]');
-  await expect(serviceGroup).toHaveCount(1);
-  await expect(ticketGroup).toHaveCount(1);
+  // 2) 旧的「实例管理」两层结构不再存在：既没有这个分组，也没有这个分组路径
+  await expect(sidebar.getByText('实例管理', { exact: true })).toHaveCount(0);
+  await expect(sidebar.locator('li.t-submenu[name="/admin/menu/service-management"]')).toHaveCount(0);
 
-  // 服务实例挂在服务管理分组下；工单分组（含其「工单管理」子分组）里没有服务实例
-  await expect(serviceGroup.getByText('实例', { exact: true })).toHaveCount(1);
-  await expect(ticketGroup.getByText('实例', { exact: true })).toHaveCount(0);
-  await expect(ticketGroup.getByText('工单管理', { exact: true })).toHaveCount(1);
-
-  // 两个分组都是侧边栏一级分组：父节点同为菜单根容器，且同级还有其它一级分组
-  const parents = await page.evaluate(() => {
-    const service = document.querySelector('li.t-submenu[name="/admin/menu/service-management"]');
+  // 3) 实例是顶层节点：父容器就是菜单根，与「工单」同级
+  const placement = await page.evaluate(() => {
+    const instance = document.querySelector('li[name="/admin/services"]');
     const ticket = document.querySelector('li.t-submenu[name="/admin/menu/ticket-processing"]');
-    if (!service || !ticket) return null;
+    if (!instance || !ticket) return null;
 
+    const instanceHost = instance.parentElement?.tagName === 'DIV' ? instance.parentElement : instance;
+    const ticketHost = ticket.parentElement?.tagName === 'DIV' ? ticket.parentElement : ticket;
     return {
-      sameParent: service.parentElement === ticket.parentElement,
-      siblingGroups: service.parentElement?.querySelectorAll(':scope > li.t-submenu').length || 0,
+      sameParent: instanceHost.parentElement === ticketHost.parentElement,
+      topLevelItems: instanceHost.parentElement?.querySelectorAll(':scope > div > li, :scope > li').length || 0,
     };
   });
-  expect(parents).not.toBeNull();
-  expect(parents!.sameParent).toBe(true);
-  expect(parents!.siblingGroups).toBeGreaterThanOrEqual(5);
+  expect(placement).not.toBeNull();
+  expect(placement!.sameParent).toBe(true);
+  expect(placement!.topLevelItems).toBeGreaterThanOrEqual(8);
 
   await page.screenshot({
-    path: `${process.env.TEMP || '.'}\\turaidc-admin-menu-service-group.png`,
+    path: `${process.env.TEMP || '.'}\\turaidc-admin-menu-instance-top-level.png`,
     fullPage: true,
   });
+});
+
+test('侧栏不存在只有 1 个叶子的二级分组', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '桌面端侧边栏常驻，才适合断言菜单分组关系');
+
+  await seedAdminSession(page);
+  await mockAdminApi(page);
+  await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+
+  const sidebar = page.getByRole('navigation');
+  await expect(sidebar).toBeVisible({ timeout: 15000 });
+
+  const tree = await readSidebarTree(page);
+  expect(tree.length).toBeGreaterThanOrEqual(8);
+
+  // 收集所有二级及以下分组的子节点数；1 个子节点的分组等于让管理员多点一次。
+  const singleChildGroups: string[] = [];
+  const walk = (nodes: MenuNode[], depth: number) => {
+    for (const node of nodes) {
+      if (!node.isSubmenu) continue;
+      if (depth >= 1 && node.children.length === 1) {
+        singleChildGroups.push(`${node.title}(${node.path})`);
+      }
+      walk(node.children, depth + 1);
+    }
+  };
+  walk(tree, 0);
+  expect(singleChildGroups, `这些二级分组只剩 1 个子节点，应提升到上一层或改为顶层叶子`).toEqual([]);
+});
+
+test('顶层分组各有图标，命名统一为业务对象裸名词', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '桌面端侧边栏常驻，才适合断言菜单分组关系');
+
+  await seedAdminSession(page);
+  await mockAdminApi(page);
+  await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+
+  const sidebar = page.getByRole('navigation');
+  await expect(sidebar).toBeVisible({ timeout: 15000 });
+
+  // 顶层文本顺序（只取顶层，不含子项）
+  const topTitles = await page.evaluate(() => {
+    const nav = document.querySelector('nav');
+    const rootUl = nav?.querySelector('ul.t-menu');
+    if (!rootUl) return [];
+    return Array.from(rootUl.children)
+      .flatMap((el) => (el.tagName === 'LI' ? [el] : Array.from(el.children).filter((c) => c.tagName === 'LI')))
+      .map((li) => {
+        const isSubmenu = li.classList.contains('t-submenu');
+        const titleRow = isSubmenu ? li.querySelector(':scope > .t-menu__item') : li;
+        const content = titleRow?.querySelector('.t-menu__content');
+        return (content ? content.textContent : titleRow?.textContent || '').trim();
+      });
+  });
+
+  expect(topTitles).toEqual([
+    '数据看板',
+    '商品',
+    '实例',
+    '用户',
+    '财务',
+    '工单',
+    '营销',
+    '站点',
+    '集成与自动化',
+    '系统设置',
+    '日志中心',
+  ]);
+
+  // 顶层不再混「管理 / 配置 / 处理」后缀
+  for (const title of topTitles) {
+    expect(title, `顶层「${title}」还带着混用的后缀`).not.toMatch(/(管理|配置|处理)$/);
+  }
+
+  // 每个顶层分组都有图标（svg.t-icon），实例虽然在顶层但没有子项也必须带图标
+  const iconCount = await page.evaluate(() => {
+    const nav = document.querySelector('nav');
+    const rootUl = nav?.querySelector('ul.t-menu');
+    if (!rootUl) return { tops: 0, withIcon: 0 };
+    const topLis = Array.from(rootUl.children).flatMap((el) =>
+      el.tagName === 'LI' ? [el] : Array.from(el.children).filter((c) => c.tagName === 'LI'),
+    );
+    return {
+      tops: topLis.length,
+      withIcon: topLis.filter((li) => li.querySelector(':scope > .t-icon, :scope > .t-menu__item > .t-icon')).length,
+    };
+  });
+  expect(iconCount.withIcon, '每个顶层分组都要有图标').toBe(iconCount.tops);
 });

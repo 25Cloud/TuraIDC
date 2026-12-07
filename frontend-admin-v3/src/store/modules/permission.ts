@@ -4,6 +4,7 @@ import {
   ArticleIcon,
   ChatIcon,
   DashboardIcon,
+  ExtensionIcon,
   FileIcon,
   GiftIcon,
   HistoryIcon,
@@ -23,6 +24,8 @@ import { store } from '@/store';
 interface MenuRouteConfig {
   path: string;
   title?: LocalizedTitle;
+  /** 菜单项图标。只有顶层节点会渲染图标（见 MenuContent.vue 的 shouldShowIcon）。 */
+  icon?: ReturnType<typeof shallowRef>;
   orderNo?: number;
   showWhenHidden?: boolean;
 }
@@ -44,99 +47,97 @@ interface MenuGroupConfig {
   children: MenuNodeConfig[];
 }
 
-const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
+/**
+ * 管理端侧栏菜单：顶层是业务对象，叶子是页面。
+ *
+ * 三条规则（动菜单先看这三条，别只看某一组）：
+ *
+ * 1. 顶层用业务对象命名，且顶层一律裸名词：商品 / 实例 / 用户 / 财务 / 工单 / 营销 / 站点。
+ *    运营类域沿用既有习惯名：数据看板、集成与自动化、系统设置、日志中心。
+ *    顶层不再混用「管理 / 配置 / 处理」后缀——同一个侧栏里三种后缀并存，是「看着乱」
+ *    的主要来源。中文术语沿用本系统既有说法（商品 / 实例 / 工单 / 财务 / 营销 / 站点 /
+ *    系统 / 日志），不生造词。
+ * 2. 叶子少的域直接平铺，不套二级分组；叶子多到一屏扫不过来才按业务簇分一层。
+ *    当前分簇：财务 8、营销 7、站点 9、集成与自动化 9、日志中心 13；平铺：商品 5、
+ *    系统设置 4、用户 4、工单 3、数据看板 2。分簇的那几组，簇内每簇 2～4 项。
+ * 3. 任何分组都不许只剩 1 个子节点：单子分组只是多一次点击。只剩一个页面的域，
+ *    顶层直接作叶子（见「实例」，点一次就到）。
+ *
+ * 二级分组标题同样只用名词短语：订单 / 账单与充值 / 自助退款 / 优惠券 / 推广 /
+ * 内容 / 通知与接口 / 插件 / 日志查询 / 保留与归档，不加「管理」「配置」。
+ *
+ * `/admin/menu/...` 只是菜单节点的 key，不是真实路由；真实路由仍在 router/modules/admin，
+ * 历史链接与权限码不受菜单层级影响。
+ */
+const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
   {
     path: '/admin/menu/data-dashboard',
     title: { zh_CN: '数据看板', en_US: 'Dashboard' },
     icon: shallowRef(DashboardIcon),
     orderNo: 0,
     children: [
+      // 登录落地页就是仪表盘。放第一位，权限由 dashboard.view 把关。
       {
-        path: '/admin/menu/data-dashboard/business-overview',
-        title: { zh_CN: '经营概览', en_US: 'Overview' },
-        children: [
-          // 登录落地页就是仪表盘，但侧栏此前没有入口：没有 finance.report 权限的管理员
-          // 整组被权限过滤掉、只能靠顶栏小房子回首页。放第一位，权限由 dashboard.view 把关。
-          {
-            path: '/admin/dashboard',
-            title: { zh_CN: '仪表盘', en_US: 'Dashboard' },
-          },
-          {
-            path: '/admin/finance/new-customers',
-            title: { zh_CN: '新客户日报', en_US: 'New Customers' },
-            showWhenHidden: true,
-          },
-        ],
+        path: '/admin/dashboard',
+        title: { zh_CN: '仪表盘', en_US: 'Dashboard' },
+      },
+      {
+        path: '/admin/finance/new-customers',
+        title: { zh_CN: '新客户日报', en_US: 'New Customers' },
+        showWhenHidden: true,
       },
     ],
   },
   {
+    // 原「商品管理」只是把 4 个主数据页包了一层，「上游供应」只有供应商一个页面：
+    // 两者一起平铺成 5 个叶子，全部两次点击可达。
     path: '/admin/menu/product-config',
-    title: { zh_CN: '商品配置', en_US: 'Catalog' },
+    title: { zh_CN: '商品', en_US: 'Catalog' },
     icon: shallowRef(ShopIcon),
     orderNo: 10,
     children: [
-      {
-        path: '/admin/menu/product-config/product-management',
-        title: { zh_CN: '商品管理', en_US: 'Products' },
-        children: ['/admin/products', '/admin/products/traffic-packages', '/admin/specs', '/admin/cpu-models'],
-      },
-      {
-        path: '/admin/menu/product-config/upstream-supply',
-        title: { zh_CN: '上游供应', en_US: 'Upstream' },
-        children: ['/admin/products/suppliers'],
-      },
+      '/admin/products',
+      '/admin/products/traffic-packages',
+      '/admin/specs',
+      '/admin/cpu-models',
+      '/admin/products/suppliers',
     ],
   },
   {
-    path: '/admin/menu/user-management',
-    title: { zh_CN: '用户管理', en_US: 'Users' },
-    icon: shallowRef(UserCircleIcon),
-    orderNo: 20,
-    children: [
-      {
-        path: '/admin/menu/user-management/customer-management',
-        title: { zh_CN: '客户管理', en_US: 'Customers' },
-        children: ['/admin/users', '/admin/users/verification'],
-      },
-      {
-        path: '/admin/menu/user-management/member-benefits',
-        title: { zh_CN: '会员权益', en_US: 'Membership' },
-        children: ['/admin/member-levels'],
-      },
-    ],
-  },
-  {
-    // 实例是独立业务（开通、到期、续费、控制台），长期挂在「工单处理」下
-    // 让管理员找不到入口，也让工单分组越挂越杂；单独成组，图标沿用服务器语义。
-    path: '/admin/menu/service-management',
-    title: { zh_CN: '实例管理', en_US: 'Instance Management' },
+    // 实例是独立业务（开通、到期、续费、控制台），且只有一个页面：
+    // 顶层直接作叶子，点一次就到，不再「实例管理 → 实例」多绕一层。
+    path: '/admin/services',
+    title: { zh_CN: '实例', en_US: 'Instances' },
     icon: shallowRef(ServerIcon),
-    orderNo: 30,
-    children: [{ path: '/admin/services', title: { zh_CN: '实例', en_US: 'Instances' } }],
+    orderNo: 20,
   },
   {
-    path: '/admin/menu/ticket-processing',
-    title: { zh_CN: '工单处理', en_US: 'Support' },
-    icon: shallowRef(ChatIcon),
-    orderNo: 35,
+    // 「客户管理」「会员权益」两个子分组一起平铺：会员等级本来只有 1 个页面。
+    path: '/admin/menu/user-management',
+    title: { zh_CN: '用户', en_US: 'Users' },
+    icon: shallowRef(UserCircleIcon),
+    orderNo: 30,
     children: [
+      '/admin/users',
+      '/admin/users/verification',
+      // 实名费用设置（免费次数 / 重试费）是独立页面，但页内还没有切到它的 tab：
+      // 菜单里给入口，否则这项功能只能手输地址。等页面加上 tab 后再删掉这一项。
       {
-        path: '/admin/menu/ticket-processing/tickets',
-        title: { zh_CN: '工单管理', en_US: 'Tickets' },
-        children: ['/admin/tickets', '/admin/ticket-delivery-rules', '/admin/ticket-pre-reply-settings'],
+        path: '/admin/users/verification/manage',
+        title: { zh_CN: '实名设置', en_US: 'Verification Setup' },
       },
+      '/admin/member-levels',
     ],
   },
   {
     path: '/admin/menu/finance',
-    title: { zh_CN: '财务管理', en_US: 'Finance' },
+    title: { zh_CN: '财务', en_US: 'Finance' },
     icon: shallowRef(FileIcon),
     orderNo: 40,
     children: [
       {
         path: '/admin/menu/finance/order-management',
-        title: { zh_CN: '订单管理', en_US: 'Orders' },
+        title: { zh_CN: '订单', en_US: 'Orders' },
         children: [
           '/admin/finance/orders',
           '/admin/finance/orders/normal',
@@ -146,7 +147,7 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
       },
       {
         path: '/admin/menu/finance/accounting-management',
-        title: { zh_CN: '账务管理', en_US: 'Billing' },
+        title: { zh_CN: '账单与充值', en_US: 'Billing' },
         children: [
           '/admin/finance/invoices',
           { path: '/admin/finance/recharges', title: { zh_CN: '充值记录', en_US: 'Recharges' } },
@@ -173,10 +174,18 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
     ],
   },
   {
-    path: '/admin/menu/marketing-promotion',
-    title: { zh_CN: '营销推广', en_US: 'Marketing' },
-    icon: shallowRef(GiftIcon),
+    // 「工单管理」子分组也是纯包装：工单列表、传递设置、预回复设置直接平铺。
+    path: '/admin/menu/ticket-processing',
+    title: { zh_CN: '工单', en_US: 'Support' },
+    icon: shallowRef(ChatIcon),
     orderNo: 50,
+    children: ['/admin/tickets', '/admin/ticket-delivery-rules', '/admin/ticket-pre-reply-settings'],
+  },
+  {
+    path: '/admin/menu/marketing-promotion',
+    title: { zh_CN: '营销', en_US: 'Marketing' },
+    icon: shallowRef(GiftIcon),
+    orderNo: 60,
     children: [
       {
         path: '/admin/menu/marketing-promotion/coupons',
@@ -184,13 +193,8 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
         children: ['/admin/coupons', '/admin/coupon-campaigns'],
       },
       {
-        path: '/admin/menu/marketing-promotion/agent-discounts',
-        title: { zh_CN: '代理折扣', en_US: 'Discounts' },
-        children: ['/admin/agent-discounts'],
-      },
-      {
         path: '/admin/menu/marketing-promotion/referral-management',
-        title: { zh_CN: '推广管理', en_US: 'Referral' },
+        title: { zh_CN: '推广', en_US: 'Referral' },
         children: [
           '/admin/referral',
           '/admin/referral/rewards',
@@ -198,26 +202,23 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
           '/admin/referral-settings',
         ],
       },
+      // 代理折扣只有一个页面：提成策略单独一项，不再套「代理折扣」子分组。
+      { path: '/admin/agent-discounts', title: { zh_CN: '代理折扣', en_US: 'Discounts' } },
     ],
   },
   {
     path: '/admin/menu/site-content',
-    title: { zh_CN: '站点内容', en_US: 'Site Content' },
+    title: { zh_CN: '站点', en_US: 'Site' },
     icon: shallowRef(ArticleIcon),
-    orderNo: 60,
+    orderNo: 70,
     children: [
-      {
-        path: '/admin/menu/site-content/site-config',
-        title: { zh_CN: '站点配置', en_US: 'Site Config' },
-        children: [
-          { path: '/admin/site-info', title: { zh_CN: '站点信息', en_US: 'Site Settings' } },
-          { path: '/admin/site-hero', title: { zh_CN: '首页轮播', en_US: 'Home Carousel' } },
-          { path: '/admin/product-display', title: { zh_CN: '商品展示', en_US: 'Display' } },
-        ],
-      },
+      // 「站点配置」子分组拆掉：站点信息 / 首页轮播 / 商品展示都是站点自身的外观与信息。
+      { path: '/admin/site-info', title: { zh_CN: '站点信息', en_US: 'Site Info' } },
+      { path: '/admin/site-hero', title: { zh_CN: '首页轮播', en_US: 'Site Hero' } },
+      { path: '/admin/product-display', title: { zh_CN: '商品展示', en_US: 'Display' } },
       {
         path: '/admin/menu/site-content/content-management',
-        title: { zh_CN: '内容管理', en_US: 'Articles' },
+        title: { zh_CN: '内容', en_US: 'Content' },
         children: ['/admin/content/notices', '/admin/content/help', '/admin/content/media-library'],
       },
       {
@@ -228,14 +229,18 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
     ],
   },
   {
-    path: '/admin/menu/system-settings',
-    title: { zh_CN: '系统设置', en_US: 'Settings' },
-    icon: shallowRef(ToolsIcon),
-    orderNo: 70,
+    // 从「系统设置」拆出来：集成插件、自动化、开放接口都是「跟外部系统对接 + 让它自动跑」，
+    // 与「系统设置」（员工、角色、数据库、缓存）不是一类事情；拆开后系统设置的叶子
+    // 从 13 个降到 4 个，「系统设置 + 日志中心」原本集中了 26 个叶子（占侧栏四成），
+    // 现在分散到 4 个顶层组，单组最多 13 个。
+    path: '/admin/menu/integration-automation',
+    title: { zh_CN: '集成与自动化', en_US: 'Integrations' },
+    icon: shallowRef(ExtensionIcon),
+    orderNo: 80,
     children: [
       {
-        path: '/admin/menu/system-settings/integration-plugins',
-        title: { zh_CN: '集成插件', en_US: 'Plugins' },
+        path: '/admin/menu/integration-automation/plugins',
+        title: { zh_CN: '插件', en_US: 'Plugins' },
         children: [
           '/admin/integration-plugins/captcha',
           '/admin/integration-plugins/verification',
@@ -246,36 +251,33 @@ const ADMIN_MENU_GROUPS: MenuGroupConfig[] = [
           '/admin/integration-plugins/addons',
         ],
       },
-      {
-        path: '/admin/menu/system-settings/automation',
-        title: { zh_CN: '自动化', en_US: 'Automation' },
-        children: ['/admin/automation'],
-      },
-      {
-        path: '/admin/menu/system-settings/open-api',
-        title: { zh_CN: '开放接口', en_US: 'Open API' },
-        children: ['/admin/open-api'],
-      },
-      {
-        path: '/admin/menu/system-settings/permissions',
-        title: { zh_CN: '权限管理', en_US: 'Permissions' },
-        children: ['/admin/system/staff', '/admin/system/roles'],
-      },
-      {
-        path: '/admin/menu/system-settings/database',
-        title: { zh_CN: '数据库与缓存', en_US: 'Database & Cache' },
-        children: ['/admin/system/database', '/admin/system/redis'],
-      },
+      // 自动化、开放接口都只有一个页面：单子分组拆成直挂叶子。
+      { path: '/admin/automation', title: { zh_CN: '自动化策略', en_US: 'Automation' } },
+      { path: '/admin/open-api', title: { zh_CN: '开放接口', en_US: 'Open API' } },
+    ],
+  },
+  {
+    path: '/admin/menu/system-settings',
+    title: { zh_CN: '系统设置', en_US: 'Settings' },
+    icon: shallowRef(ToolsIcon),
+    orderNo: 90,
+    children: [
+      // 「权限管理」「数据库与缓存」两个子分组各只有 2 个页面：平铺后 4 项全部两次点击可达。
+      '/admin/system/staff',
+      '/admin/system/roles',
+      '/admin/system/database',
+      '/admin/system/redis',
     ],
   },
   {
     path: '/admin/menu/log-center',
     title: { zh_CN: '日志中心', en_US: 'Logs' },
     icon: shallowRef(HistoryIcon),
-    orderNo: 80,
+    orderNo: 100,
     children: [
       {
-        // 12 个叶子平铺太杂：查询类留在「日志查询」，保留与归档归到「保留与归档」。
+        // 11 个日志类型仍是独立路由（页面靠 route.query.tab / meta.logTab 切面板，
+        // 页内没有 tab 条）。等页面加上 tab 条后再收成一个叶子，这轮不制造不可达入口。
         path: '/admin/menu/log-center/log-search',
         title: { zh_CN: '日志查询', en_US: 'Log Search' },
         children: [
@@ -358,9 +360,10 @@ function buildGroupedMenuRouters(routes: RouteRecordRaw[], permissions: string[]
 
     const children = Array.isArray(route.children) ? route.children : [];
     const routeMap = buildAdminRouteMap(children);
-    return ADMIN_MENU_GROUPS.map((group, index) =>
-      buildMenuGroup(group, routeMap, permissions, index, features),
-    ).filter((group): group is RouteRecordRaw => Boolean(group?.children?.length));
+    // 顶层既可以是分组，也可以是直接指向页面的叶子（例如「实例」）。
+    return ADMIN_MENU_GROUPS.map((node, index) => buildMenuNode(node, routeMap, permissions, index, features)).filter(
+      (node): node is RouteRecordRaw => Boolean(node),
+    );
   });
 }
 
@@ -445,6 +448,7 @@ function applyMenuRouteOverrides(route: RouteRecordRaw, config: MenuRouteConfig,
     meta: {
       ...route.meta,
       ...(config.title ? { title: config.title } : {}),
+      ...(config.icon ? { icon: config.icon } : {}),
       ...(config.showWhenHidden ? { hidden: false } : {}),
       orderNo: config.orderNo ?? siblingIndex,
     },

@@ -3853,35 +3853,41 @@ test.describe('frontend-admin-v3 shell smoke', () => {
 
     for (const category of [
       '数据看板',
-      '商品配置',
-      '用户管理',
-      '实例管理',
-      '工单处理',
-      '财务管理',
-      '营销推广',
-      '站点内容',
+      '商品',
+      '实例',
+      '用户',
+      '财务',
+      '工单',
+      '营销',
+      '站点',
+      '集成与自动化',
       '系统设置',
       '日志中心',
     ]) {
       await expect(menuText(category)).toBeVisible();
     }
 
-    await menuText('商品配置').click();
-    await expect(menuText('商品管理')).toBeVisible();
-    await expect(menuText('上游供应')).toBeVisible();
+    // 实例是顶层叶子：侧栏里就是一条可直接点的菜单项，不再套「实例管理」分组
+    await expect(sidebar.locator('li[name="/admin/services"]')).toHaveCount(1);
+    await expect(menuText('实例管理')).toHaveCount(0);
 
-    // 实例是独立业务分组，入口直接指向实例列表
-    await menuText('实例管理').click();
-    await expect(menuText('实例')).toBeVisible();
+    // 商品分组平铺：商品目录与供应商都是它的直接子项
+    await menuText('商品').click();
+    await expect(menuText('商品目录')).toBeVisible();
+    await expect(menuText('供应商')).toBeVisible();
 
-    await menuText('财务管理').click();
-    await expect(menuText('订单管理')).toBeVisible();
-    await expect(menuText('账务管理')).toBeVisible();
+    await menuText('财务').click();
+    await expect(menuText('订单')).toBeVisible();
+    await expect(menuText('账单与充值')).toBeVisible();
+
+    await menuText('集成与自动化').click();
+    await expect(menuText('插件')).toBeVisible();
+    await expect(menuText('自动化策略')).toBeVisible();
+    await expect(menuText('开放接口')).toBeVisible();
 
     await menuText('系统设置').click();
-    await expect(menuText('集成插件')).toBeVisible();
-    await expect(menuText('自动化')).toBeVisible();
-    await expect(menuText('权限管理')).toBeVisible();
+    await expect(menuText('员工管理')).toBeVisible();
+    await expect(menuText('角色权限')).toBeVisible();
 
     await expect(sidebar.getByText('User Detail', { exact: true })).toHaveCount(0);
     await expect(sidebar.getByText('Orders Redirect', { exact: true })).toHaveCount(0);
@@ -3931,7 +3937,9 @@ test.describe('frontend-admin-v3 shell smoke', () => {
 
     await page.goto('/admin/users', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/admin\/users/);
-    await expect(page.getByText('用户管理').first()).toBeVisible();
+    // 侧栏顶层分组已改名为「用户」（原「用户管理」），这里断言的是当前页在侧栏被点亮：
+    // 顶层组「用户」+ 叶子「用户列表」都处于 active 态。
+    await expect(page.locator('nav .t-menu__item.t-is-active').getByText('用户列表', { exact: true })).toBeVisible();
     await expect(visibleAccount(page, '2908990438@qq.com')).toBeVisible();
 
     await page.getByPlaceholder('搜索用户ID/邮箱/手机号/昵称/真实姓名/QQ/身份证').fill('filtered');
@@ -6218,9 +6226,11 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await userDetailTab(page, '实例').click();
     // 实例 tab 的行内跳转要等列表渲染完再点，否则会点空
     const manageInstanceButton = page.locator('button', { hasText: '管理实例' }).last();
-    await expect(manageInstanceButton).toBeVisible({ timeout: 15000 });
-    await manageInstanceButton.scrollIntoViewIfNeeded();
-    await manageInstanceButton.click();
+    // 实例列表是异步渲染的，.last() 解析出的那个节点可能在 scrollIntoViewIfNeeded()
+    // 与 click() 之间被列表重渲染换掉（Element is not attached to the DOM）。
+    // click() 自己会滚动到可视区并按定位器重新解析、失败重试，所以不要先单独
+    // scrollIntoViewIfNeeded——那一步不重试，反而成为唯一的竞态点。
+    await manageInstanceButton.click({ timeout: 20000 });
     await expect(page).toHaveURL(/\/admin\/services\/11/, { timeout: 15000 });
     await expect(page.getByText('实例详情')).toBeVisible({ timeout: 15000 });
   });

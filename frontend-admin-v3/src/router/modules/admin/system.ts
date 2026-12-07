@@ -11,6 +11,9 @@ function resolveIntegrationPluginDomain(value: unknown): (typeof integrationPlug
 
 export const systemRoutes: RouteRecordRaw[] = [
   {
+    // 与 /admin/logs/system 同组件、同 logTab、同权限的等价别名，没有独立内容：
+    // 不设菜单入口（设了就是两个一模一样的菜单项），并标 hidden 让
+    // resolveAdminHomePath 不把它当成「无 dashboard.view 角色的落地页」。
     path: 'logs',
     name: 'AdminLogs',
     component: () => import('@/pages/logs/index.vue'),
@@ -23,6 +26,7 @@ export const systemRoutes: RouteRecordRaw[] = [
       permission: 'log.list',
       keepAlive: false,
       logTab: 'system',
+      hidden: true,
     },
   },
   {
@@ -290,9 +294,20 @@ export const systemRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    // 纯重定向别名（-> /admin/integration-plugins/payment），为了历史链接不 404 而保留。
+    // 菜单入口是「集成与自动化 → 插件 → 支付渠道」，这里不该再出现第二个同名项。
     path: 'payment',
     name: 'AdminPayment',
     redirect: '/admin/integration-plugins/payment',
+    meta: {
+      title: {
+        zh_CN: '支付渠道',
+        zh_TW: '支付渠道',
+        en_US: 'Payment',
+      },
+      permission: 'integration_plugin.view',
+      hidden: true,
+    },
   },
   {
     path: 'integration-plugins',
