@@ -1,6 +1,6 @@
 ---
 source: guide/configure/payment.md
-sourceHash: 3b0c439419d1679fceca7447ef7958d8f45d313145eddaf45a0924855e957069
+sourceHash: 5760256295927fd74f68ede05014cc109f7c44ff3614aab7f948084f29cf5737
 generated: zh-tw
 ---
 
@@ -13,9 +13,9 @@ generated: zh-tw
 
 | 頁面         | 路徑                           | 許可權                                                                                                             |
 | ------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 支付渠道     | 整合與自動化 → 外掛 → 支付渠道 | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試下單 `integration_plugin.test` |
-| 訂單管理     | 財務 → 訂單 → 全部訂單         | 訂單相關許可權                                                                                                     |
-| 支付閘道器日誌 | 日誌中心 → 日誌查詢 → 閘道器日誌 | `log.list`                                                                                                       |
+| 支付渠道     | 整合與自動化 → 外掛（頁籤：支付渠道） | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試下單 `integration_plugin.test` |
+| 訂單管理     | 財務 → 訂單（頁籤：全部訂單）         | 訂單相關許可權                                                                                                     |
+| 支付閘道器日誌 | 日誌中心 → 日誌查詢（頁籤：閘道器日誌） | `log.list`                                                                                                       |
 
 外掛列表頁會掃描 `backend/plugins/gateways/` 下的目錄，本地新增外掛檔案後點「掃描外掛」才會出現，再點「安裝」→「啟用」。測試類介面（含「建立 0.01 元測試訂單」）限流 10 次/分鐘。
 

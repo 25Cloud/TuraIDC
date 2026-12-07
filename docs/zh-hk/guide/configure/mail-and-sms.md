@@ -1,6 +1,6 @@
 ---
 source: guide/configure/mail-and-sms.md
-sourceHash: 5cc7dc7245a51dc8acc05ee36f8c1bc05b84fe75340e30e6dc6a754d541d8d6b
+sourceHash: ee1ec1870a2e04d48b904b34f94a764246291e5b9ea32190a4cff723c18167a2
 generated: zh-hk
 ---
 
@@ -13,12 +13,12 @@ generated: zh-hk
 
 | 頁面                 | 路徑                                      | 權限                                                                                                             |
 | -------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 郵件發送（插件列表） | 集成與自動化 → 插件 → 郵件發送            | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試發送 `integration_plugin.test` |
-| 短信發送（插件列表） | 集成與自動化 → 插件 → 短信發送            | 同上                                                                                                             |
+| 郵件發送（插件列表） | 集成與自動化 → 插件（頁籤：郵件發送）            | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試發送 `integration_plugin.test` |
+| 短信發送（插件列表） | 集成與自動化 → 插件（頁籤：短信發送）            | 同上                                                                                                             |
 | 通知總開關           | 站點 → 站點信息 → 通知總開關              | 頁面 `site.view`，寫入 `settings.manage`                                                                         |
-| 郵件模板             | 站點 → 通知與接口 → 郵件模板              | `settings.view` / `settings.manage`                                                                              |
-| 短信模板             | 站點 → 通知與接口 → 短信模板              | 同上                                                                                                             |
-| 郵件日誌 / 短信日誌  | 日誌中心 → 日誌查詢 → 郵件日誌 / 短信日誌 | `log.list`                                                                                                       |
+| 郵件模板             | 站點 → 通知與接口（頁籤：郵件模板）              | `settings.view` / `settings.manage`                                                                              |
+| 短信模板             | 站點 → 通知與接口（頁籤：短信模板）              | 同上                                                                                                             |
+| 郵件日誌 / 短信日誌  | 日誌中心 → 日誌查詢（頁籤：郵件日誌 / 短信日誌） | `log.list`                                                                                                       |
 
 插件列表頁會掃描 `backend/plugins/{domain}/` 下的目錄，本地新增插件文件後點「掃描插件」才會出現。安裝與啟用是兩步：點「安裝」寫入記錄，再點「啟用」激活運行時。
 

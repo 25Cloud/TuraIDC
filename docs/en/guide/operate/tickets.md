@@ -1,6 +1,6 @@
 ---
 source: guide/operate/tickets.md
-sourceHash: 75aa58131fccb72f5e17fa03901a2a57813dd6da73abad3d9a03906d053b9d8d
+sourceHash: a127374a995f10dec35a9c1ae7786b43ea1cae21824186827bddce561862c6b5
 translatedAt: 2026-10-26
 ---
 

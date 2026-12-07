@@ -1,6 +1,6 @@
 ---
 source: guide/configure/upstream.md
-sourceHash: 768b4e829f838e2d5036c2df4f4d69d6499e101de369fc94772dd7eed164d84c
+sourceHash: 23461e3629b10b286c38059300d25446d6810ee1871ee192b8bd26faf1bf462c
 translatedAt: 2026-10-26
 ---
 
