@@ -1,6 +1,6 @@
 ---
 source: guide/configure/upstream.md
-sourceHash: a705dce4ce699183db83da57b1c2982584beb9dd6a9aaac113a768efafb0b4d1
+sourceHash: 768b4e829f838e2d5036c2df4f4d69d6499e101de369fc94772dd7eed164d84c
 generated: zh-hk
 ---
 
@@ -14,10 +14,10 @@ generated: zh-hk
 | 頁面          | 路徑                                | 權限                                                                                                  |
 | ------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 上游提供商    | 產品配置 → 上游供應 → 上游提供商    | `supplier.list` / `supplier.detail`                                                                   |
-| 上游開通插件  | 系統設置 → 集成插件 → 上游開通      | 列表 `integration_plugin.view`；安裝/啟停 `integration_plugin.manage`；測試 `integration_plugin.test` |
+| 上游開通插件  | 集成與自動化 → 插件 → 上游開通      | 列表 `integration_plugin.view`；安裝/啟停 `integration_plugin.manage`；測試 `integration_plugin.test` |
 | 商品管理      | 產品配置 → 商品管理 → 商品管理      | `product.list` / `product.manage`                                                                     |
 | 服務實例      | 服務管理 → 服務實例                 | 服務相關權限                                                                                          |
-| 上傳/清理日誌 | 日誌中心 → 日誌管理 → 上傳/清理日誌 | `log.list`                                                                                            |
+| 上傳/清理日誌 | 日誌中心 → 日誌查詢 → 上傳/清理日誌 | `log.list`                                                                                            |
 
 `supplier.manage` 才能新增/修改/刪除供應商，`supplier.sync` 才能跑同步任務與批量對接，`supplier.secret_reveal` 才能明文查看已保存的憑據（10 次/分鐘限流並寫操作日誌）。
 

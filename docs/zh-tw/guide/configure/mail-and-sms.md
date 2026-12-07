@@ -1,6 +1,6 @@
 ---
 source: guide/configure/mail-and-sms.md
-sourceHash: 3a7289514f46861374b343f0735a36fa09fa1d00204dca244e2ec19998548fad
+sourceHash: ed99857a6c87c79188bc26e0291ccf080f7466d2e1584a83866c96f59edc641f
 generated: zh-tw
 ---
 
@@ -13,12 +13,12 @@ generated: zh-tw
 
 | 頁面                 | 路徑                                        | 許可權                                                                                                             |
 | -------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 郵件傳送（外掛列表） | 系統設定 → 整合外掛 → 郵件傳送              | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試傳送 `integration_plugin.test` |
-| 簡訊傳送（外掛列表） | 系統設定 → 整合外掛 → 簡訊傳送              | 同上                                                                                                             |
-| 通知總開關           | 站點內容 → 站點配置 → 站點設定 → 通知總開關 | 頁面 `site.view`，寫入 `settings.manage`                                                                         |
-| 郵件模板             | 站點內容 → 通知與介面 → 郵件模板            | `settings.view` / `settings.manage`                                                                              |
-| 簡訊模板             | 站點內容 → 通知與介面 → 簡訊模板            | 同上                                                                                                             |
-| 郵件日誌 / 簡訊日誌  | 日誌中心 → 日誌管理 → 郵件日誌 / 簡訊日誌   | `log.list`                                                                                                       |
+| 郵件傳送（外掛列表） | 整合與自動化 → 外掛 → 郵件傳送              | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試傳送 `integration_plugin.test` |
+| 簡訊傳送（外掛列表） | 整合與自動化 → 外掛 → 簡訊傳送              | 同上                                                                                                             |
+| 通知總開關           | 站點 → 站點資訊 → 通知總開關 | 頁面 `site.view`，寫入 `settings.manage`                                                                         |
+| 郵件模板             | 站點 → 通知與介面 → 郵件模板            | `settings.view` / `settings.manage`                                                                              |
+| 簡訊模板             | 站點 → 通知與介面 → 簡訊模板            | 同上                                                                                                             |
+| 郵件日誌 / 簡訊日誌  | 日誌中心 → 日誌查詢 → 郵件日誌 / 簡訊日誌   | `log.list`                                                                                                       |
 
 外掛列表頁會掃描 `backend/plugins/{domain}/` 下的目錄，本地新增外掛檔案後點「掃描外掛」才會出現。安裝與啟用是兩步：點「安裝」寫入記錄，再點「啟用」啟用執行時。
 

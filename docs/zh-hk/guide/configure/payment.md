@@ -1,6 +1,6 @@
 ---
 source: guide/configure/payment.md
-sourceHash: 980cc9898f8ce4c4f95cf77013bfe42609dd7f0dd4f82bd36a96d1c9b4ee0f59
+sourceHash: 1727b8d62cac9ab97a570093e64999927649b9e79882918217e4a45c475e64e8
 generated: zh-hk
 ---
 
@@ -13,9 +13,9 @@ generated: zh-hk
 
 | 頁面           | 路徑                                    | 權限                                  |
 | -------------- | --------------------------------------- | ------------------------------------- |
-| 支付渠道       | 系統設置 → 集成插件 → 支付渠道          | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試下單 `integration_plugin.test` |
-| 訂單管理       | 財務管理 → 訂單管理 → 訂單              | 訂單相關權限                          |
-| 支付網關日誌   | 日誌中心 → 日誌管理 → 網關日誌          | `log.list`                            |
+| 支付渠道       | 集成與自動化 → 插件 → 支付渠道          | 列表 `integration_plugin.view`；安裝/改配置/啟停 `integration_plugin.manage`；測試下單 `integration_plugin.test` |
+| 訂單管理       | 財務 → 訂單 → 全部訂單              | 訂單相關權限                          |
+| 支付網關日誌   | 日誌中心 → 日誌查詢 → 網關日誌          | `log.list`                            |
 
 插件列表頁會掃描 `backend/plugins/gateways/` 下的目錄，本地新增插件文件後點「掃描插件」才會出現，再點「安裝」→「啟用」。測試類接口（含「創建 0.01 元測試訂單」）限流 10 次/分鐘。
 

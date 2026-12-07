@@ -1,6 +1,6 @@
 ---
 source: guide/operate/notifications.md
-sourceHash: 9f681bb6570c9817316cfd218c4128a99f475a7c1f32809e87f0f74f2c759331
+sourceHash: b4b330870a9b69ae4c1aaaa9b4d36402413d58409e0142d55019a2780536b7e6
 translatedAt: 2026-10-26
 ---
 
@@ -13,8 +13,8 @@ This document is written for site operators and operations leads who run a suppo
 | Channel         | Storage and delivery                                                                                     | Master switch location                                                | Default |
 | --------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------- |
 | In-site message | Written to the `user_notifications` table; the user reads it in the console                              | No global switch; governed by the user's own notification preferences | On      |
-| Email           | Sent synchronously or enqueued through the email driver (integration plugin), recorded in `message_logs` | "Enable Email Notifications" under "Site Content → Site Settings"     | Off     |
-| SMS             | Sent through the SMS driver (integration plugin), recorded in `message_logs`                             | "Enable SMS Notifications" under "Site Content → Site Settings"       | Off     |
+| Email           | Sent synchronously or enqueued through the email driver (integration plugin), recorded in `message_logs` | "Enable Email Notifications" under "Site → Site Settings"             | Off     |
+| SMS             | Sent through the SMS driver (integration plugin), recorded in `message_logs`                             | "Enable SMS Notifications" under "Site → Site Settings"               | Off     |
 
 The stored names of the two master switches are `notification.email_enabled` and `notification.sms_enabled`; they count as enabled only when the value is `1`, `true`, or `on`. They only block "the system sending on its own initiative", not two bypasses:
 
@@ -45,7 +45,7 @@ Operations notes:
 
 ## 3. Email Templates and Variables
 
-The template entry point is "Site Content → Notifications and APIs → Email Templates", with the permission code `settings.view`; clicking a single template opens the "Email Template Detail" page, and the same page also serves SMS templates. A template is not a pure settings item but a row in the `notification_templates` table, unique by `channel` (`email` / `sms`) + `code` (the number).
+The template entry point is "Site → Notifications and APIs → Email Templates", with the permission code `settings.view`; clicking a single template opens the "Email Template Detail" page, and the same page also serves SMS templates. A template is not a pure settings item but a row in the `notification_templates` table, unique by `channel` (`email` / `sms`) + `code` (the number).
 
 The system ships 31 email templates (codes `100001` to `100031`); their default subjects and HTML bodies are all provided by `EmailNotificationTemplateDefaults`, and the command `php artisan app:seed-email-templates` restores the defaults idempotently. Fields and their scope:
 

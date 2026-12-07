@@ -1,6 +1,6 @@
 ---
 source: guide/configure/site-settings.md
-sourceHash: dbdf01357291a7d631cc069199f0c60b7d90b86652d4d2d392c837b471436536
+sourceHash: bac06ccc1dd0627c2d8cd522faaf0cf1775830945b986d8036ade0c207fffba0
 generated: zh-tw
 ---
 
@@ -13,9 +13,9 @@ generated: zh-tw
 
 | 頁面                 | 路徑                              | 頁面許可權    | 讀寫介面許可權                             |
 | -------------------- | --------------------------------- | ----------- | ---------------------------------------- |
-| 站點設定（基礎資訊） | 站點內容 → 站點配置 → 站點設定    | `site.view` | 讀 `settings.view`，寫 `settings.manage` |
+| 站點設定（基礎資訊） | 站點 → 站點資訊    | `site.view` | 讀 `settings.view`，寫 `settings.manage` |
 | 通知總開關           | 同上頁面「通知總開關」分割槽        | `site.view` | 同上                                     |
-| 首頁 Banner          | 站點內容 → 站點配置 → 首頁 Banner | `site.view` | 同上（首頁裝修走自己的介面）             |
+| 首頁 Banner          | 站點 → 首頁輪播 | `site.view` | 同上（首頁裝修走自己的介面）             |
 
 站點設定頁面的可見性看 `site.view`，但表單讀的是 `GET /api/v2/admin/settings`、寫的是 `POST /api/v2/admin/settings`，這兩個介面分別要求 `settings.view` 與 `settings.manage`。只給了 `site.view` 的賬號能進頁面、點了儲存會提示無許可權——這不是頁面故障，是許可權沒配全。系統裡定義了 `site.manage` 這個許可權常量，但當前沒有任何路由使用它（未在程式碼中確認它的用途）。
 

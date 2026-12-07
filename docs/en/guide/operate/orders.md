@@ -1,6 +1,6 @@
 ---
 source: guide/operate/orders.md
-sourceHash: c441c85312f751fd97a0f85089d519518c46f23552ffe38b6c0026958a2c7c55
+sourceHash: ae99e29b25a4a4d68f2d8c9dcb5f71975fb54bcd0502bb43191631f002be9646
 translatedAt: 2026-10-26
 ---
 
@@ -96,11 +96,11 @@ After a failure the service status returns to `0` (provisioning) and the order s
 
 **There are two manual re-run entry points — do not mix them up**:
 
-| Entry point                    | Location                                                                                                                                                                                                                                 | Behavior                                                                                                                              |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Resubmit upstream provisioning | Admin panel → User Management → User Detail → Service Instance Management → Service Detail → the "Manual Provision" button (the button is available only when the service is at `0` provisioning **and** `provision_error` is not empty) | Calls `retryFailedProvision()` and walks the upstream cart again: clear the cart → add the product → checkout → fetch the instance ID |
-| Link upstream instance         | The dialog at the same entry point (titled "Manual Provision / Link Upstream"), where you fill in the "Upstream Instance ID"                                                                                                             | Binds an existing upstream instance to the local service without ordering from upstream again                                         |
-| Command-line re-run            | Run `php artisan provision:retry-failed` on the server                                                                                                                                                                                   | **dry-run** by default, scanning and printing only; add `--execute` to actually retry; `--limit=50`, `--max-retries=3`                |
+| Entry point                    | Location                                                                                                                                                                                                                       | Behavior                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Resubmit upstream provisioning | Admin panel → Users → User Detail → Service Instance Management → Service Detail → the "Manual Provision" button (the button is available only when the service is at `0` provisioning **and** `provision_error` is not empty) | Calls `retryFailedProvision()` and walks the upstream cart again: clear the cart → add the product → checkout → fetch the instance ID |
+| Link upstream instance         | The dialog at the same entry point (titled "Manual Provision / Link Upstream"), where you fill in the "Upstream Instance ID"                                                                                                   | Binds an existing upstream instance to the local service without ordering from upstream again                                         |
+| Command-line re-run            | Run `php artisan provision:retry-failed` on the server                                                                                                                                                                         | **dry-run** by default, scanning and printing only; add `--execute` to actually retry; `--limit=50`, `--max-retries=3`                |
 
 The command-line re-run treats an order as an "orphan" only when three conditions hold at once: the service is at `0` provisioning, the order is at `2` provisioning, and `provision_data.provision_error` is not empty. Records that reached the `retry_count` limit (3 by default) are skipped with a note that manual intervention is required. On failure it accumulates `provision_data.retry_count` and writes `last_retry_at` and `last_retry_error`.
 
