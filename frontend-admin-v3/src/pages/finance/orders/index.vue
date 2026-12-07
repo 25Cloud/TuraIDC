@@ -1,5 +1,10 @@
 <template>
   <div class="finance-orders-page">
+    <!-- 页内 tab 条：侧栏「财务 → 订单」只留一个入口（全部订单），4 种口径在页内切换。 -->
+    <t-tabs :value="activeTab" class="order-tabs" @change="handleTabChange">
+      <t-tab-panel v-for="item in ORDER_TAB_OPTIONS" :key="item.value" :value="item.value" :label="item.label" />
+    </t-tabs>
+
     <t-card :bordered="false">
       <div class="order-filter">
         <t-input
@@ -233,6 +238,20 @@ const activeTab = ref<FinanceOrderMode>(resolveTabFromRoute());
 
 function syncTabFromRoute() {
   activeTab.value = resolveTabFromRoute();
+}
+
+/**
+ * 切口径：只写 `?tab=`，path 不动。
+ *
+ * 侧栏「订单」只指向 /admin/finance/orders，保持 path 不变这一项才一直是高亮态；
+ * URL 依旧可分享、可回退，历史 path（/normal、/renewals、/upgrades）也仍然可达
+ * （靠 meta.orderTab 解析）。列表重载由下面的 activeTab watcher 负责。
+ */
+function handleTabChange(value: unknown) {
+  const nextTab = normalizeMode(value);
+  if (!nextTab || nextTab === activeTab.value) return;
+
+  void router.replace({ query: { ...route.query, tab: nextTab } });
 }
 
 onMounted(syncTabFromRoute);

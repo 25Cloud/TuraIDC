@@ -19,6 +19,7 @@ import type { RouteRecordRaw } from 'vue-router';
 import { hasPermissionInList } from '@/constants/permissions';
 import type { LocalizedTitle } from '@/locales';
 import router, { homepageRouterList } from '@/router';
+import { registerMenuAliases } from '@/router/menuAlias';
 import { store } from '@/store';
 
 interface MenuRouteConfig {
@@ -28,8 +29,17 @@ interface MenuRouteConfig {
   icon?: ReturnType<typeof shallowRef>;
   orderNo?: number;
   showWhenHidden?: boolean;
+  /**
+   * 该入口「代表」的其它真实路由。
+   *
+   * 页内 tab 化以后，一组同页面板在侧栏只剩一个入口，但其它面板的 URL 仍是合法深链
+   * （书签直接打开 /admin/logs/api 之类）。把这些路径列进来，侧栏访问到旧链接时
+   * 仍然高亮这个入口，而不是整条侧栏一个都不亮。
+   *
+   * 注意：不要把其它菜单入口的路径写进来——两个入口同时高亮比不高亮更糟。
+   */
+  altPaths?: string[];
 }
-
 type MenuNodeConfig = string | MenuRouteConfig | MenuGroupConfig;
 
 interface MenuGroupConfig {
@@ -58,8 +68,11 @@ interface MenuGroupConfig {
  *    的主要来源。中文术语沿用本系统既有说法（商品 / 实例 / 工单 / 财务 / 营销 / 站点 /
  *    系统 / 日志），不生造词。
  * 2. 叶子少的域直接平铺，不套二级分组；叶子多到一屏扫不过来才按业务簇分一层。
- *    当前分簇：财务 8、营销 7、站点 9、集成与自动化 9、日志中心 13；平铺：商品 5、
- *    系统设置 4、用户 4、工单 3、数据看板 2。分簇的那几组，簇内每簇 2～4 项。
+ *    同一页面的多个面板**不再是多个叶子**：页内有了 tab 条以后，侧栏只留 1 个入口，
+ *    其余面板的 URL 作为深链保留（书签不 404），但不占侧栏位置。
+ *    当前：商品 5、系统设置 4、用户 4、工单 3、数据看板 2；财务 5（订单 1 + 账单与充值 2
+ *    + 自助退款 2）、营销 5（优惠券 2 + 推广 2 + 代理折扣）、站点 6、集成与自动化 3、
+ *    日志中心 3（日志查询 1 + 保留与归档 2）。
  * 3. 任何分组都不许只剩 1 个子节点：单子分组只是多一次点击。只剩一个页面的域，
  *    顶层直接作叶子（见「实例」，点一次就到）。
  *
@@ -136,14 +149,12 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
     orderNo: 40,
     children: [
       {
-        path: '/admin/menu/finance/order-management',
+        // 4 种订单口径已是页内 tab 条：侧栏只留 1 个入口，
+        // /normal、/renewals、/upgrades 仍是合法深链（页内靠 meta.orderTab 解析并高亮）。
+        // 不再套「订单」子分组——子分组只有 1 个子节点等于白多一次点击。
+        path: '/admin/finance/orders',
         title: { zh_CN: '订单', en_US: 'Orders' },
-        children: [
-          '/admin/finance/orders',
-          '/admin/finance/orders/normal',
-          '/admin/finance/orders/renewals',
-          '/admin/finance/orders/upgrades',
-        ],
+        altPaths: ['/admin/finance/orders/normal', '/admin/finance/orders/renewals', '/admin/finance/orders/upgrades'],
       },
       {
         path: '/admin/menu/finance/accounting-management',
@@ -193,12 +204,16 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
         children: ['/admin/coupons', '/admin/coupon-campaigns'],
       },
       {
+        // 推广 3 个面板（概览 / 奖励记录 / 提现审核）已是页内 tab 条：侧栏只留 1 个入口。
+        // /rewards 与 /withdrawals 仍是合法深链；/referral-settings 是另一个页面（设置中心），
+        // 不属于本页 tab，故仍单独一项，分组因此没退化成一个子节点。
         path: '/admin/menu/marketing-promotion/referral-management',
         title: { zh_CN: '推广', en_US: 'Referral' },
         children: [
-          '/admin/referral',
-          '/admin/referral/rewards',
-          '/admin/referral/withdrawals',
+          {
+            path: '/admin/referral',
+            altPaths: ['/admin/referral/rewards', '/admin/referral/withdrawals'],
+          },
           '/admin/referral-settings',
         ],
       },
@@ -222,9 +237,12 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
         children: ['/admin/content/notices', '/admin/content/help', '/admin/content/media-library'],
       },
       {
-        path: '/admin/menu/site-content/notifications-api',
+        // 邮件模板 / 短信模板 / API 目录已是页内 tab 条：侧栏只留 1 个入口，
+        // 另两个路径仍是合法深链（页内靠 ?panel= / ?tab= 解析并高亮）。
+        // 子分组拆掉：「通知与接口」现在只有 1 个入口，再包一层等于白多一次点击。
+        path: '/admin/notifications',
         title: { zh_CN: '通知与接口', en_US: 'Notifications' },
-        children: ['/admin/notifications', '/admin/notifications/sms-templates', '/admin/notifications/api-directory'],
+        altPaths: ['/admin/notifications/sms-templates', '/admin/notifications/api-directory'],
       },
     ],
   },
@@ -239,10 +257,12 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
     orderNo: 80,
     children: [
       {
-        path: '/admin/menu/integration-automation/plugins',
+        // 7 个插件域已是页内 tab 条：侧栏只留 1 个入口（人机验证），
+        // 其余 6 个路径仍是合法深链（页内靠 ?domain= / meta.pluginDomain 解析并高亮）。
+        // 子分组拆掉：收口后「插件」只有一个入口，再包一层等于白多一次点击。
+        path: '/admin/integration-plugins/captcha',
         title: { zh_CN: '插件', en_US: 'Plugins' },
-        children: [
-          '/admin/integration-plugins/captcha',
+        altPaths: [
           '/admin/integration-plugins/verification',
           '/admin/integration-plugins/payment',
           '/admin/integration-plugins/mail',
@@ -276,12 +296,12 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
     orderNo: 100,
     children: [
       {
-        // 11 个日志类型仍是独立路由（页面靠 route.query.tab / meta.logTab 切面板，
-        // 页内没有 tab 条）。等页面加上 tab 条后再收成一个叶子，这轮不制造不可达入口。
-        path: '/admin/menu/log-center/log-search',
+        // 11 个日志面板已是页内 tab 条（10 种日志 + 定时任务）：侧栏只留 1 个「日志查询」入口。
+        // 其余 10 个路径仍是合法深链（页内靠 route.query.tab / meta.logTab 解析并高亮），
+        // 只是不再占侧栏位置。子分组拆掉：收口后只剩 1 个入口，再包一层等于白多一次点击。
+        path: '/admin/logs/system',
         title: { zh_CN: '日志查询', en_US: 'Log Search' },
-        children: [
-          '/admin/logs/system',
+        altPaths: [
           '/admin/logs/runtime',
           '/admin/logs/admin-logins',
           '/admin/logs/api',
@@ -322,6 +342,9 @@ export const usePermissionStore = defineStore('permission', {
         permissions,
         features,
       );
+      // 被收进页内 tab 条的旧路径 → 侧栏保留入口，供 getActive() 换算高亮项。
+      // 只登记真正出现在侧栏里的菜单项：没权限而没建出来的入口不该被高亮。
+      registerMenuAliases(collectMenuAliases(this.routers));
       // 在菜单只展示动态路由和首页
       // this.routers = [...homepageRouterList, ...accessedRouters];
       // 在菜单只展示动态路由
@@ -450,6 +473,7 @@ function applyMenuRouteOverrides(route: RouteRecordRaw, config: MenuRouteConfig,
       ...(config.title ? { title: config.title } : {}),
       ...(config.icon ? { icon: config.icon } : {}),
       ...(config.showWhenHidden ? { hidden: false } : {}),
+      ...(config.altPaths?.length ? { altPaths: [...config.altPaths] } : {}),
       orderNo: config.orderNo ?? siblingIndex,
     },
   };
@@ -480,4 +504,36 @@ function canAccessMenuRoute(route: RouteRecordRaw, permissions: string[]) {
   if (typeof permission !== 'string' || permission === '') return true;
 
   return hasPermissionInList(permissions, permission);
+}
+
+/**
+ * 从已建好的菜单树里收集「入口 → 别名路径」。
+ *
+ * 只收真正进了侧栏的菜单项（构建失败的、没权限的不会出现在树里），
+ * 所以别名表不会把高亮指向一个看不见的入口。
+ *
+ * 入参用结构类型而不是 RouteRecordRaw[]：pinia 的 state 解包后类型与 RouteRecordRaw
+ * 不完全一致，这里只关心 path / meta.altPaths / children 三个字段。
+ */
+function collectMenuAliases(routes: ReadonlyArray<MenuTreeLike>): Array<{ path: string; altPaths: string[] }> {
+  const pairs: Array<{ path: string; altPaths: string[] }> = [];
+
+  const walk = (list: ReadonlyArray<MenuTreeLike>) => {
+    for (const route of list) {
+      const altPaths = (route.meta as { altPaths?: string[] } | undefined)?.altPaths;
+      if (Array.isArray(altPaths) && altPaths.length > 0) {
+        pairs.push({ path: String(route.path), altPaths });
+      }
+      if (Array.isArray(route.children) && route.children.length > 0) walk(route.children as MenuTreeLike[]);
+    }
+  };
+  walk(routes);
+
+  return pairs;
+}
+
+interface MenuTreeLike {
+  path: string | symbol;
+  meta?: unknown;
+  children?: unknown;
 }

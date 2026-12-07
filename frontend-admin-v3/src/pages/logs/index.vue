@@ -1,5 +1,11 @@
 <template>
   <div class="logs-page">
+    <!-- 页内 tab 条：侧栏「日志中心 → 日志查询」只有这一个入口，11 种日志在页内切换。
+         日志清理属于「保留与归档」，不是本组 tab，故不在此条里出现。 -->
+    <t-tabs v-if="isLogSearchTab(activeTab)" :value="activeTab" class="logs-tabs" @change="handleTabChange">
+      <t-tab-panel v-for="tab in visibleLogSearchTabs" :key="tab" :value="tab" :label="logTabLabel(tab)" />
+    </t-tabs>
+
     <template v-if="isLogTab(activeTab)">
       <t-card :bordered="false">
         <div class="log-filter-grid" :class="`log-filter-grid--${activeTab}`">
@@ -791,7 +797,14 @@ const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const isMobile = useMediaQuery('(max-width: 768px)');
-const validTabs: LogsTab[] = [
+/**
+ * 页内 tab 条的页签顺序 = 侧栏「日志查询」原有的 11 个入口
+ * （10 种日志 + 定时任务），收口后侧栏只留「日志查询」一个入口，页内切这 11 项。
+ *
+ * 日志清理不在此列：它和日志归档一起归「保留与归档」，仍是独立侧栏入口。
+ * `/admin/logs/cleanup` 与 `?tab=cleanup` 因此保留为可达路由，只是页内不出现 tab 条。
+ */
+const LOG_SEARCH_TABS = [
   'system',
   'runtime',
   'admin-logins',
@@ -803,8 +816,31 @@ const validTabs: LogsTab[] = [
   'upstream',
   'upstream-uploads',
   'schedules',
-  'cleanup',
-];
+] as const satisfies readonly LogsTab[];
+const validTabs: LogsTab[] = [...LOG_SEARCH_TABS, 'cleanup'];
+
+type LogSearchTab = (typeof LOG_SEARCH_TABS)[number];
+
+/** tab 标签文案统一取 logs.tab.*，与侧栏原入口名一致，不用另造一套说法。 */
+const LOG_TAB_LABEL_KEY: Record<LogSearchTab, string> = {
+  system: 'logs.tab.system',
+  runtime: 'logs.tab.runtime',
+  'admin-logins': 'logs.tab.adminLogin',
+  api: 'logs.tab.api',
+  sms: 'logs.tab.sms',
+  email: 'logs.tab.email',
+  tasks: 'logs.tab.task',
+  gateway: 'logs.tab.gateway',
+  upstream: 'logs.tab.ticketPush',
+  'upstream-uploads': 'logs.tab.upload',
+  schedules: 'logs.tab.schedules',
+};
+
+/** 定时任务是唯一需要单独权限码的页签（schedule.view），没权限的人看不到它。 */
+const LOG_TAB_PERMISSION: Partial<Record<LogSearchTab, string>> = {
+  schedules: AdminPermissions.SCHEDULE_VIEW,
+};
+
 const activeTab = ref<LogsTab>(resolveRouteTab());
 const logLoading = ref(false);
 /** 主列表加载失败原因；调度、清理等其它面板的加载失败各走自己的提示 */
@@ -1374,6 +1410,42 @@ function isLogTab(value: LogsTab): value is LogTab {
     'upstream',
     'upstream-uploads',
   ].includes(value);
+}
+
+/** 当前页签是否属于「日志查询」这条 tab 条（cleanup 不属于，它是「保留与归档」）。 */
+function isLogSearchTab(value: LogsTab): value is LogSearchTab {
+  return (LOG_SEARCH_TABS as readonly LogsTab[]).includes(value);
+}
+
+/**
+ * tab 条里实际可见的页签：定时任务要 schedule.view 权限，
+ * 没权限的人不该看到一个点进去只有「缺少权限」提示的页签。
+ */
+const visibleLogSearchTabs = computed<LogSearchTab[]>(() =>
+  LOG_SEARCH_TABS.filter((tab) => {
+    const permission = LOG_TAB_PERMISSION[tab];
+    return !permission || hasPermission(permission);
+  }),
+);
+
+function logTabLabel(tab: LogSearchTab) {
+  return t(LOG_TAB_LABEL_KEY[tab]);
+}
+
+/**
+ * 切页签：只改 `?tab=`，不改 path。
+ *
+ * 三条理由：
+ *  1. 侧栏「日志查询」只指向第一个入口（/admin/logs/system），保持 path 不变，
+ *     侧栏高亮才会一直停在这一项上；
+ *  2. URL 仍可分享、可回退（?tab=api 打开就是 API 日志，与历史行为一致）；
+ *  3. 历史收藏的 /admin/logs/api 等 path 仍原样可达，由 meta.logTab 解析。
+ */
+function handleTabChange(value: unknown) {
+  const tab = resolveTabValue(value);
+  if (!tab || tab === activeTab.value) return;
+
+  void router.replace({ query: { ...route.query, tab } });
 }
 
 function showFilter(name: string) {

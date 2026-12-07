@@ -1194,7 +1194,9 @@
             "ticketPush": "Ticket push logs",
             "ticketPushDesc": "View ticket submissions, reply pushes, skips, and failure reasons.",
             "upload": "Upload and cleanup logs",
-            "uploadDesc": "Records upstream attachment uploads, credential checks, rate limit and allowlist rejections, and cleanup of unused files."
+            "uploadDesc": "Records upstream attachment uploads, credential checks, rate limit and allowlist rejections, and cleanup of unused files.",
+            "schedules": "Scheduled tasks",
+            "cleanup": "Log cleanup"
         },
         "forward": {
             "pending": "Waiting to send",
@@ -5079,7 +5081,8 @@
         "templateDisabled": "Template disabled",
         "saveTemplateStatusFailed": "Failed to save the template status",
         "viewDetails": "View details",
-        "collapseDetails": "Collapse"
+        "collapseDetails": "Collapse",
+        "tabApiDirectory": "API directory"
     },
     "referral": {
         "index": {
@@ -5117,7 +5120,10 @@
             "withdrawalSearchPlaceholder": "Search user / email / account / remark",
             "actionApprove": "Approve",
             "actionReject": "Reject",
-            "alreadyProcessed": "Processed"
+            "alreadyProcessed": "Processed",
+            "tabOverview": "Overview",
+            "tabRewards": "Reward records",
+            "tabWithdrawals": "Withdrawals"
         },
         "ungraded": "Ungraded",
         "defaultRate": "Default rate",

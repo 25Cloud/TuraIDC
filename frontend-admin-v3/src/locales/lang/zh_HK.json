@@ -1194,7 +1194,9 @@
             "ticketPush": "工單推送日誌",
             "ticketPushDesc": "查看工單提交、回覆推送、跳過和失敗原因。",
             "upload": "上傳/清理日誌",
-            "uploadDesc": "上游附件上傳成功、憑證校驗、限流/白名單拒絕與未使用文件清理記錄。"
+            "uploadDesc": "上游附件上傳成功、憑證校驗、限流/白名單拒絕與未使用文件清理記錄。",
+            "schedules": "定時任務",
+            "cleanup": "日誌清理"
         },
         "forward": {
             "pending": "等待發送",
@@ -5079,7 +5081,8 @@
         "templateDisabled": "模板已停用",
         "saveTemplateStatusFailed": "保存模板狀態失敗",
         "viewDetails": "查看詳情",
-        "collapseDetails": "收起"
+        "collapseDetails": "收起",
+        "tabApiDirectory": "API 目錄"
     },
     "referral": {
         "index": {
@@ -5117,7 +5120,10 @@
             "withdrawalSearchPlaceholder": "搜尋用戶 / 電郵 / 賬號 / 備註",
             "actionApprove": "通過",
             "actionReject": "拒絕",
-            "alreadyProcessed": "已處理"
+            "alreadyProcessed": "已處理",
+            "tabOverview": "推廣概覽",
+            "tabRewards": "獎勵記錄",
+            "tabWithdrawals": "提現審核"
         },
         "ungraded": "未分級",
         "defaultRate": "默認比例",

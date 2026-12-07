@@ -1,5 +1,10 @@
 <template>
   <div class="referral-page">
+    <!-- 页内 tab 条：侧栏「营销 → 推广」只留一个入口（推广概览），3 个面板在页内切换。 -->
+    <t-tabs :value="activeTab" class="referral-tabs" @change="handleTabChange">
+      <t-tab-panel v-for="tab in validTabs" :key="tab" :value="tab" :label="tabLabel(tab)" />
+    </t-tabs>
+
     <template v-if="activeTab === 'overview'">
       <section class="referral-metrics">
         <t-card v-for="item in overviewMetrics" :key="item.label" :bordered="false">
@@ -362,14 +367,38 @@ type ThemeType = NonNullable<TagProps['theme']>;
 const route = useRoute();
 const router = useRouter();
 const validTabs: ReferralTab[] = ['overview', 'rewards', 'withdrawals'];
+/** tab 标签：与侧栏原入口名一致，文案进语言包，不写死中文。 */
+const TAB_LABEL_KEY: Record<ReferralTab, string> = {
+  overview: 'referral.index.tabOverview',
+  rewards: 'referral.index.tabRewards',
+  withdrawals: 'referral.index.tabWithdrawals',
+};
 const activeTab = ref<ReferralTab>(resolveRouteTab());
 
 function normalizeTab(value: unknown): ReferralTab | null {
   return validTabs.includes(value as ReferralTab) ? (value as ReferralTab) : null;
 }
 
+function tabLabel(tab: ReferralTab) {
+  return t(TAB_LABEL_KEY[tab]);
+}
+
 function resolveRouteTab(): ReferralTab {
   return normalizeTab(route.query.tab) || normalizeTab(route.meta.referralTab) || 'overview';
+}
+
+/**
+ * 切页签：只写 `?tab=`，path 不动。
+ *
+ * 侧栏「推广」只指向 /admin/referral，保持 path 不变这一项才一直是高亮态；
+ * URL 依旧可分享、可回退，历史 path（/rewards、/withdrawals）也仍然可达。
+ * 数据重载交给下面的 route watcher，避免两处各拉一次接口。
+ */
+function handleTabChange(value: unknown) {
+  const next = normalizeTab(value);
+  if (!next || next === activeTab.value) return;
+
+  void router.replace({ query: { ...route.query, tab: next } });
 }
 
 watch(
