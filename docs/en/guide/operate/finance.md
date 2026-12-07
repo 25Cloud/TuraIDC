@@ -1,6 +1,6 @@
 ---
 source: guide/operate/finance.md
-sourceHash: 3f04dc902fe8f8755abeddb704cc1125f14e1459c4587d142966d5db8ab04e0a
+sourceHash: 29603f501c075123b7bc3541420628787d342bea98f3a519139e1fcc88d8dd02
 translatedAt: 2026-10-26
 ---
 

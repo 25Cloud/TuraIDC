@@ -7,10 +7,10 @@
 | 页面          | 路径                                | 权限                                                                                                  |
 | ------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 上游提供商    | 产品配置 → 上游供应 → 上游提供商    | `supplier.list` / `supplier.detail`                                                                   |
-| 上游开通插件  | 系统设置 → 集成插件 → 上游开通      | 列表 `integration_plugin.view`；安装/启停 `integration_plugin.manage`；测试 `integration_plugin.test` |
+| 上游开通插件  | 集成与自动化 → 插件 → 上游开通      | 列表 `integration_plugin.view`；安装/启停 `integration_plugin.manage`；测试 `integration_plugin.test` |
 | 商品管理      | 产品配置 → 商品管理 → 商品管理      | `product.list` / `product.manage`                                                                     |
 | 服务实例      | 服务管理 → 服务实例                 | 服务相关权限                                                                                          |
-| 上传/清理日志 | 日志中心 → 日志管理 → 上传/清理日志 | `log.list`                                                                                            |
+| 上传/清理日志 | 日志中心 → 日志查询 → 上传/清理日志 | `log.list`                                                                                            |
 
 `supplier.manage` 才能新增/修改/删除供应商，`supplier.sync` 才能跑同步任务与批量对接，`supplier.secret_reveal` 才能明文查看已保存的凭据（10 次/分钟限流并写操作日志）。
 

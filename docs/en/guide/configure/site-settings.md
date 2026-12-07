@@ -1,6 +1,6 @@
 ---
 source: guide/configure/site-settings.md
-sourceHash: dbdf01357291a7d631cc069199f0c60b7d90b86652d4d2d392c837b471436536
+sourceHash: 3aa02e00d08f96e8d34aaf329c9babcd06d03e6fd9111cf82c5e9f4556814306
 translatedAt: 2026-10-26
 ---
 
@@ -12,9 +12,9 @@ The site name, logo, theme color, and other information visible on all three fro
 
 | Page                              | Path                                                    | Page permission | Read/write API permission                            |
 | --------------------------------- | ------------------------------------------------------- | --------------- | ---------------------------------------------------- |
-| Site settings (basic information) | Site content → Site configuration → Site settings       | `site.view`     | Read `settings.view`, write `settings.manage`        |
+| Site settings (basic information) | Site → Site info                                        | `site.view`     | Read `settings.view`, write `settings.manage`        |
 | Notification master switches      | "Notification master switches" section on the same page | `site.view`     | Same as above                                        |
-| Homepage Banner                   | Site content → Site configuration → Homepage Banner     | `site.view`     | Same as above (homepage decoration uses its own API) |
+| Homepage Banner                   | Site → Home carousel                                    | `site.view`     | Same as above (homepage decoration uses its own API) |
 
 Visibility of the site settings page is governed by `site.view`, but the form reads from `GET /api/v2/admin/settings` and writes to `POST /api/v2/admin/settings`, and these two APIs require `settings.view` and `settings.manage` respectively. An account granted only `site.view` can open the page, but clicking save shows a no-permission message — this is not a page fault, the permissions are simply incomplete. The permission constant `site.manage` is defined in the system, but no route currently uses it (its purpose has not been confirmed in the code).
 

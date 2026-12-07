@@ -3,7 +3,7 @@ status: current
 updated: 2026-11-03
 owner: integrations
 source: guide/configure/auto-refund.md
-sourceHash: 9dde0ce74d6b1b020ef210f381392947d243f87c34b470265a4839989b1b0ec4
+sourceHash: 6747356191ae20efdcbb9c7e991cdf76ccc4cd8dc3a2c8aecf3a664eeebe72ab
 translatedAt: 2026-11-03
 ---
 
