@@ -12,10 +12,15 @@ import { expect, test } from '@playwright/test';
  * 现在顶层直接是业务对象（商品 / 实例 / 用户 / 财务 / 工单 / 营销 / 站点 / 集成与自动化 /
  * 系统设置 / 日志中心 / 数据看板），只有单个页面的域顶层直接作叶子。
  *
- * 这里锁定三件容易退化的事：
+ * 第二阶段（本文件新增的第 4 条）：同一页面靠 query/meta 切面板的多入口收成 1 个侧栏入口，
+ * 页内改用一条 tab 条。日志 11 入口、插件 7 入口、订单 4 入口、推广 3 入口、通知 3 入口
+ * 都收敛为 1 个；被收起的路径仍是合法路由（书签不 404），只是不再占侧栏位置。
+ *
+ * 这里锁定四件容易退化的事：
  *  1. 实例是顶层叶子，点一次就到，不再套一层分组；
  *  2. 任何二级分组都不许只剩 1 个子节点（单子分组 = 白多一次点击）；
- *  3. 顶层分组各自有图标，且命名不再混「管理 / 配置 / 处理」后缀。
+ *  3. 顶层分组各自有图标，且命名不再混「管理 / 配置 / 处理」后缀；
+ *  4. 同一页面在侧栏只允许出现 1 个入口（页内 tab 化的成果不许被加回多入口）。
  */
 
 async function seedAdminSession(page: Page) {
@@ -207,4 +212,90 @@ test('顶层分组各有图标，命名统一为业务对象裸名词', async ({
     };
   });
   expect(iconCount.withIcon, '每个顶层分组都要有图标').toBe(iconCount.tops);
+});
+
+/**
+ * 页内 tab 化的验收：同一页面只允许 1 个侧栏入口。
+ *
+ * 背景：日志 11、插件 7、订单 4、推广 3、通知 3 这些「同一页面靠 query/meta 切面板」的入口
+ * 已经收成 1 个，页内用 tab 条切换。收口很容易被后续改动加回去（加一个侧栏项最简单），
+ * 所以这里按组锁死：保留项必须恰好 1 个，被收起的旧路径必须 0 个。
+ *
+ * 被收起的路径仍是合法路由（书签不 404），由 smoke.spec.ts 的直连用例覆盖。
+ */
+test('同一页面在侧栏只有一个入口', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '桌面端侧边栏常驻，才适合断言菜单分组关系');
+
+  await seedAdminSession(page);
+  await mockAdminApi(page);
+  await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+
+  const sidebar = page.getByRole('navigation');
+  await expect(sidebar).toBeVisible({ timeout: 15000 });
+
+  // 每组：kept 是侧栏保留的那一个入口，collapsed 是已被页内 tab 收起的旧路径。
+  const groups = [
+    {
+      name: '日志中心 → 日志查询',
+      kept: '/admin/logs/system',
+      collapsed: [
+        '/admin/logs/runtime',
+        '/admin/logs/admin-logins',
+        '/admin/logs/api',
+        '/admin/logs/sms',
+        '/admin/logs/email',
+        '/admin/logs/tasks',
+        '/admin/logs/gateway',
+        '/admin/logs/upstream',
+        '/admin/logs/upstream-uploads',
+        '/admin/logs/schedules',
+      ],
+    },
+    {
+      name: '集成与自动化 → 插件',
+      kept: '/admin/integration-plugins/captcha',
+      collapsed: [
+        '/admin/integration-plugins/verification',
+        '/admin/integration-plugins/payment',
+        '/admin/integration-plugins/mail',
+        '/admin/integration-plugins/sms',
+        '/admin/integration-plugins/upstream',
+        '/admin/integration-plugins/addons',
+      ],
+    },
+    {
+      name: '财务 → 订单',
+      kept: '/admin/finance/orders',
+      collapsed: ['/admin/finance/orders/normal', '/admin/finance/orders/renewals', '/admin/finance/orders/upgrades'],
+    },
+    {
+      name: '营销 → 推广',
+      kept: '/admin/referral',
+      collapsed: ['/admin/referral/rewards', '/admin/referral/withdrawals'],
+    },
+    {
+      name: '站点 → 通知与接口',
+      kept: '/admin/notifications',
+      collapsed: ['/admin/notifications/sms-templates', '/admin/notifications/api-directory'],
+    },
+  ];
+
+  for (const group of groups) {
+    await expect(
+      sidebar.locator(`li[name="${group.kept}"]`),
+      `${group.name}：保留入口 ${group.kept} 应恰好出现 1 次`,
+    ).toHaveCount(1);
+
+    for (const path of group.collapsed) {
+      await expect(sidebar.locator(`li[name="${path}"]`), `${group.name}：${path} 应已被页内 tab 收起`).toHaveCount(0);
+    }
+  }
+
+  // 全局兜底：侧栏里任何路径都不许出现两次（同页多入口的另一种形态）
+  const leafPaths = await page.evaluate(() => {
+    const nav = document.querySelector('nav');
+    return Array.from(nav?.querySelectorAll('li[name]') ?? []).map((li) => li.getAttribute('name') || '');
+  });
+  const duplicated = leafPaths.filter((path, index) => path && leafPaths.indexOf(path) !== index);
+  expect(duplicated, '侧栏里同一路径出现了多次，等于同一页面有多个入口').toEqual([]);
 });

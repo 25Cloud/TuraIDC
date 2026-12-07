@@ -1194,7 +1194,9 @@
             "ticketPush": "工单推送日志",
             "ticketPushDesc": "查看工单提交、回复推送、跳过和失败原因。",
             "upload": "上传/清理日志",
-            "uploadDesc": "上游附件上传成功、凭证校验、限流/白名单拒绝与未使用文件清理记录。"
+            "uploadDesc": "上游附件上传成功、凭证校验、限流/白名单拒绝与未使用文件清理记录。",
+            "schedules": "定时任务",
+            "cleanup": "日志清理"
         },
         "forward": {
             "pending": "等待发送",
@@ -5079,7 +5081,8 @@
         "templateDisabled": "模板已停用",
         "saveTemplateStatusFailed": "保存模板状态失败",
         "viewDetails": "查看详情",
-        "collapseDetails": "收起"
+        "collapseDetails": "收起",
+        "tabApiDirectory": "API 目录"
     },
     "referral": {
         "index": {
@@ -5117,7 +5120,10 @@
             "withdrawalSearchPlaceholder": "搜索用户 / 邮箱 / 账号 / 备注",
             "actionApprove": "通过",
             "actionReject": "拒绝",
-            "alreadyProcessed": "已处理"
+            "alreadyProcessed": "已处理",
+            "tabOverview": "推广概览",
+            "tabRewards": "奖励记录",
+            "tabWithdrawals": "提现审核"
         },
         "ungraded": "未分级",
         "defaultRate": "默认比例",

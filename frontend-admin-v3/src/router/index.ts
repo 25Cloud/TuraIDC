@@ -6,6 +6,8 @@ import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router
 import type { LocalizedTitle } from '@/locales';
 import { i18n, t } from '@/locales';
 
+import { resolveMenuActivePath } from './menuAlias';
+
 const env = import.meta.env.MODE || 'development';
 
 // 导入homepage相关固定路由
@@ -88,7 +90,9 @@ export const getActive = (maxLevel = 3): string => {
     return '';
   }
 
-  return route.path
+  // 被收进「页内 tab 条」的旧路径先换算成侧栏保留的那个入口，
+  // 否则直接打开 /admin/logs/api 这类深链时侧栏一项都不高亮。
+  return resolveMenuActivePath(route.path)
     .split('/')
     .filter((_item: string, index: number) => index <= maxLevel && index > 0)
     .map((item: string) => `/${item}`)

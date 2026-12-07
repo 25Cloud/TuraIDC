@@ -1,6 +1,12 @@
 .plugin-next-step-link { cursor: pointer; font-weight: 600; text-decoration: underline; }
 <template>
   <div class="integration-plugins-page">
+    <!-- 页内 tab 条：侧栏「集成与自动化 → 插件」只留一个入口（人机验证），
+         7 个插件域在页内切换。切换只写 ?domain=，path 不动，侧栏高亮才稳定。 -->
+    <t-tabs :value="activeDomain" class="plugins-tabs" @change="handleDomainChange">
+      <t-tab-panel v-for="item in domainTabs" :key="item.value" :value="item.value" :label="item.label" />
+    </t-tabs>
+
     <!-- 上游面板的两个系统开关：与插件配置表单共用同一套字段结构，
          说明独占一行并限宽，不再被拉成整屏一条 1100px 的长句 -->
     <t-card v-if="activeDomain === 'upstream'" :bordered="false" class="upstream-panel-settings-card">
@@ -880,6 +886,20 @@ function normalizeDomain(value: unknown): IntegrationPluginDomain | null {
 
 function resolveRouteDomain(): IntegrationPluginDomain {
   return normalizeDomain(route.query.domain) || normalizeDomain(route.meta.pluginDomain) || 'captcha';
+}
+
+/**
+ * 切插件域：只写 `?domain=`，path 不动。
+ *
+ * 侧栏「插件」只指向 /admin/integration-plugins/captcha，保持 path 不变这一项才一直是
+ * 高亮态；同时 `?domain=payment` 依旧可分享、可回退，历史 path（/…/mail 等）也仍可达。
+ * 真正的数据加载交给下面的 route watcher，不在两处各拉一次接口。
+ */
+function handleDomainChange(value: unknown) {
+  const nextDomain = normalizeDomain(value);
+  if (!nextDomain || nextDomain === activeDomain.value) return;
+
+  void router.replace({ query: { ...route.query, domain: nextDomain } });
 }
 
 watch(

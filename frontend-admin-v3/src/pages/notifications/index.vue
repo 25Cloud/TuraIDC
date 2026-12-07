@@ -1,5 +1,10 @@
 <template>
   <div class="notifications-page">
+    <!-- 页内 tab 条：侧栏「站点 → 通知与接口」只留一个入口（邮件模板），3 个面板在页内切换。 -->
+    <t-tabs :value="activeTab" class="notifications-tabs" @change="handleTabChange">
+      <t-tab-panel v-for="tab in NOTIFICATION_TABS" :key="tab" :value="tab" :label="tabLabel(tab)" />
+    </t-tabs>
+
     <template v-if="isTemplateTab">
       <t-card :bordered="false" :loading="templatesLoading">
         <div class="template-toolbar">
@@ -412,6 +417,14 @@ interface ApiCatalogMeta {
 
 const route = useRoute();
 const router = useRouter();
+/** tab 条顺序 = 侧栏「通知与接口」原有的 3 个入口。 */
+const NOTIFICATION_TABS: NotificationTab[] = ['email-templates', 'sms-templates', 'api-directory'];
+/** tab 标签文案进语言包：邮件 / 短信模板复用既有标题键，API 目录新加一个。 */
+const TAB_LABEL_KEY: Record<NotificationTab, string> = {
+  'email-templates': 'notifications.templateEmail',
+  'sms-templates': 'notifications.templateSms',
+  'api-directory': 'notifications.tabApiDirectory',
+};
 const templateAudience = ref<TemplateAudience>(normalizeTemplateAudience(route.query.tab) || 'user');
 const activeTab = ref<NotificationTab>(resolveRouteTab());
 const templatesLoading = ref(false);
@@ -575,14 +588,43 @@ const apiColumns: PrimaryTableCol<TableRowData>[] = [
 function normalizeTab(value: unknown): NotificationTab {
   const tab = Array.isArray(value) ? value[0] : value;
   if (tab === 'admin' || tab === 'user') return 'email-templates';
-  if (tab === 'api-directory' || tab === 'sms-templates') return tab;
+  if (tab === 'api-directory' || tab === 'sms-templates' || tab === 'email-templates') return tab;
   return 'email-templates';
 }
 
+/** 严格解析面板值：不是已知面板就返回 null，交给下一级回落。 */
+function parsePanel(value: unknown): NotificationTab | null {
+  const panel = Array.isArray(value) ? value[0] : value;
+  return NOTIFICATION_TABS.includes(panel as NotificationTab) ? (panel as NotificationTab) : null;
+}
+
+/**
+ * 当前面板：`?panel=` 优先。
+ *
+ * 本页的 `?tab=` 早已被模板受众占用（user / admin，模板详情页返回列表时会带上），
+ * 所以面板另用一个 query 键，两者互不覆盖；`?tab=api-directory` 这类老链接仍然认
+ * （老版本用 tab 切面板），只是不再由它写新值。
+ */
 function resolveRouteTab(): NotificationTab {
-  const tab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab;
-  if (tab === 'api-directory' || tab === 'sms-templates' || tab === 'admin' || tab === 'user') return normalizeTab(tab);
-  return normalizeTab(route.meta.notificationTab);
+  return parsePanel(route.query.panel) || parsePanel(route.query.tab) || normalizeTab(route.meta.notificationTab);
+}
+
+function tabLabel(tab: NotificationTab) {
+  return t(TAB_LABEL_KEY[tab]);
+}
+
+/**
+ * 切面板：只写 `?panel=`，path 不动。
+ *
+ * 侧栏「通知与接口」只指向 /admin/notifications，保持 path 不变这一项才一直是高亮态；
+ * 受众（?tab=user/admin）与其它 query 一并保留，分享与回退行为不变。
+ * 数据重载交给下面的 route watcher。
+ */
+function handleTabChange(value: unknown) {
+  const next = parsePanel(value);
+  if (!next || next === activeTab.value) return;
+
+  void router.replace({ query: { ...route.query, panel: next } });
 }
 
 function normalizeTemplateAudience(value: unknown): TemplateAudience | null {
@@ -804,7 +846,7 @@ function toRecord(value: unknown): Record<string, unknown> {
 }
 
 watch(
-  () => [route.path, route.query.tab, route.meta.notificationTab],
+  () => [route.path, route.query.tab, route.query.panel, route.meta.notificationTab],
   () => {
     const audience = normalizeTemplateAudience(route.query.tab);
     if (audience) templateAudience.value = audience;
