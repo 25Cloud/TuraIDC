@@ -1,6 +1,6 @@
 ---
 source: guide/configure/payment.md
-sourceHash: 3b0c439419d1679fceca7447ef7958d8f45d313145eddaf45a0924855e957069
+sourceHash: f5475ba4538d6b4c840c63b5b169c0f78d679bea76c78bb3f3c1ce70a5d85714
 translatedAt: 2026-10-26
 ---
 

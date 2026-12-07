@@ -1,6 +1,6 @@
 ---
 source: guide/operate/notifications.md
-sourceHash: cbe093b8bd48f233b3d0970cdd898fc37277083494ea194e826fe31b37cfaa04
+sourceHash: ba8f62c45f149ffbd3f37542eb83e275855922b7c0919f49d6500301c6cb31b1
 translatedAt: 2026-10-26
 ---
 
@@ -45,7 +45,7 @@ Operations notes:
 
 ## 3. Email Templates and Variables
 
-The template entry point is "Site → Notifications and APIs → Email Templates", with the permission code `settings.view`; clicking a single template opens the "Email Template Detail" page, and the same page also serves SMS templates. A template is not a pure settings item but a row in the `notification_templates` table, unique by `channel` (`email` / `sms`) + `code` (the number).
+The template entry point is "Site → Notifications and APIs (tab: Email Templates)", with the permission code `settings.view`; clicking a single template opens the "Email Template Detail" page, and the same page also serves SMS templates. A template is not a pure settings item but a row in the `notification_templates` table, unique by `channel` (`email` / `sms`) + `code` (the number).
 
 The system ships 31 email templates (codes `100001` to `100031`); their default subjects and HTML bodies are all provided by `EmailNotificationTemplateDefaults`, and the command `php artisan app:seed-email-templates` restores the defaults idempotently. Fields and their scope:
 
