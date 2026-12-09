@@ -388,20 +388,45 @@
   overflow-y: auto;
 }
 
+/**
+ * body 必须自身是 flex 容器：.type-manager 用 flex:1 撑满，前提是它的父级
+ * 有确定高度且参与 flex 布局。只写 max-height + overflow:hidden 时，
+ * 子元素高度不会被压缩，超出的部分直接被裁掉（一级分组列表显示不全的根因）。
+ */
 .type-manager-dialog .t-dialog__body {
-  max-height: min(78vh, 720px);
+  display: flex;
   overflow: hidden;
+  max-height: min(84vh, 820px);
+  flex-direction: column;
   padding-bottom: 0;
 }
 
+/**
+ * 一级分组管理对话框：上部编辑区固定高度，下部列表吃掉剩余空间并内部滚动。
+ *
+ * 之前的问题是 .type-manager 没有高度约束：列表的 max-height 是相对视口的
+ * min(44vh, 390px)，两个加起来超过对话框 body 的可视高度，而 body 又是
+ * overflow:hidden，结果最后几条分组被直接裁掉、也滚不到——表现为「分组列表
+ * 显示不完整」。这里把 type-manager 拉成满高、列表 flex:1 且 min-height:0，
+ * 让滚动发生在列表内部而不是被外层裁切。
+ */
 .type-manager {
   display: flex;
+  overflow: hidden;
   min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--td-comp-margin-m);
 }
 
+/**
+ * 编辑区不参与 flex 压缩（否则矮屏下表单会被压成半截），
+ * 但自身限高并可滚：矮屏时编辑区先滚，列表仍保留至少 3 行的可视高度。
+ */
 .type-manager-editor {
+  overflow-y: auto;
+  max-height: 46vh;
+  flex: 0 0 auto;
   border: 1px solid var(--td-component-border);
   border-radius: var(--td-radius-medium);
   padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-m);
@@ -477,6 +502,20 @@
   align-self: end;
 }
 
+/**
+ * URL 标识跨满整行：原来它落在左侧 220px 的窄列里，提示文字被挤成
+ * 五行竖条，把编辑区整体撑高，进而把下方分组列表压到只剩一行。
+ * 跨列后提示横排，编辑区显著变矮。
+ */
+.type-slug-form-item {
+  grid-column: 1 / -1;
+}
+
+/* 跨列后输入框没必要拉满整行，限个宽度更好读 */
+.type-slug-form-item .t-input__wrap {
+  max-width: 420px;
+}
+
 .type-form-actions .t-form__controls-content {
   display: flex;
   gap: 8px;
@@ -489,8 +528,8 @@
 
 .type-icon-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+  gap: 5px;
   width: 100%;
 }
 
@@ -499,7 +538,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: 48px;
+  height: 40px;
   border: 1px solid var(--td-component-border);
   border-radius: var(--td-radius-default, 4px);
   padding: 6px 4px;
@@ -519,16 +558,16 @@
 }
 
 .type-icon-option .t-icon {
-  width: 17px;
-  height: 17px;
-  font-size: 17px;
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
 }
 
 .type-icon-option span {
   overflow: hidden;
   max-width: 100%;
-  font-size: var(--td-font-size-size-1, 12px);
-  line-height: 18px;
+  font-size: 11px;
+  line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -568,6 +607,7 @@
   display: flex;
   overflow: hidden;
   min-height: 0;
+  flex: 1 1 auto;
   border: 1px solid var(--td-component-border);
   border-radius: var(--td-radius-medium);
   background: var(--td-bg-color-container);
@@ -608,7 +648,8 @@
 .type-manager-items {
   display: flex;
   overflow-y: auto;
-  max-height: min(44vh, 390px);
+  min-height: 0;
+  flex: 1 1 auto;
   padding: 8px;
   scrollbar-width: thin;
   flex-direction: column;
