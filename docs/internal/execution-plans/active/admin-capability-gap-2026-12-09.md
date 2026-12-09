@@ -1,0 +1,71 @@
+---
+status: active
+updated: 2026-12-09
+owner: frontend-admin-v3 + backend
+---
+
+# 管理端对照魔方财务的能力补齐
+
+## 背景
+
+以魔方财务 3.8.0 的后台菜单（`public/install/thinkcmf.sql` 里 `shd_auth_rule`，489 条权限、107 条菜单项）
+逐项对照本系统管理端（86 条路由 + `routes/v2-admin.php` 298 条路由）后，确认缺的不是"页面数量"，
+而是四类运营能力。其中一批属于**后端接口早已存在、只是前端没有入口**，投入产出比最高，本计划先做这批。
+
+非目标：不照搬魔方那套商业模式的配套功能（应用商店、客户关怀、合同管理、多币种）；
+不新增数据库表；不改已有接口契约。
+
+## 范围与验收
+
+### 第一批（本次）
+
+- [ ] 财务台账页：`/admin/finance/ledger`，列表 + 汇总 + 详情抽屉。
+      后端 `/v2/admin/finance/ledger`、`/summary`、`/{id}` 三个接口已存在（`FinanceLedgerController`），
+      此前只有客户端控制台的"我的余额流水"在用，管理端零入口。
+- [ ] 产品收入报表页：`/admin/finance/product-income`，原先是 `hidden` 的重定向壳指向 `/admin/services`，
+      后端 `/v2/admin/finance/product-income-summary` 已存在但无页面消费。
+- [ ] 侧栏挂载：财务 → 账单与充值 → 资金流水；财务 → 收入报表（产品收入）。
+- [ ] 权限沿用既有码：台账用 `invoice.list` / `invoice.detail`（与后端路由中间件一致），
+      报表用 `finance.report`。不新增权限码，避免动存量角色授权。
+- [ ] 四语言键齐备（zh_CN / zh_TW / zh_HK / en_US）。
+- [ ] `pnpm run build` 通过；新增 e2e 覆盖台账列表渲染与报表汇总。
+
+### 后续批次（不在本次）
+
+- 代客下单（添加订单）：需要新的写接口 + 价格计算，属于独立设计。
+- 黑名单、二次验证、信用额度：需要新表与新中间件，单独出计划。
+- 工单部门/类型/状态字典、优惠码（Voucher）、取消请求审批队列。
+
+## 实施步骤
+
+1. `src/api/admin/ledger.ts`：包装三个台账接口，导出 `ledgerApi`。
+2. `src/api/admin/finance.ts`：补 `productIncomeSummary`。
+3. `src/pages/finance/ledger/index.vue` + `index.less`：页内 tab（全部/账单/余额/充值/调账）、
+   关键字与方向筛选、汇总条、表格 + 移动端卡片、详情抽屉（来源链 / 状态时间线 / 审计日志）。
+4. 重写 `src/pages/finance/product-income/index.vue` + `index.less`：日期区间、三段汇总、按商品明细表。
+5. `src/router/modules/admin/finance.ts`：`finance/product-income` 改为真实页面；新增 `finance/ledger`。
+6. `src/store/modules/permission.ts`：财务分组补两个入口。
+7. 四个语言包补 `finance.ledger.*` 与 `finance.productIncome.*`。
+8. 新增 `tests/e2e/admin-finance-ledger.spec.ts`。
+
+## 风险与回滚
+
+- 风险：台账详情接口返回 `audit` 嵌套结构，字段缺失时前端必须降级为空列表而不是崩溃。
+  所有区块用 `Array.isArray()` 兜底。
+- 风险：台账列表按 `invoice.list` 授权，普通管理员默认有该权限，不会出现"菜单可见但接口 403"。
+- 回滚：纯前端新增页面，回滚只需还原 dist 与路由文件；无数据迁移。
+
+## 进度
+
+- [ ] 台账页
+- [ ] 产品收入页
+- [ ] 菜单与路由
+- [ ] 四语言
+- [ ] 构建与 e2e
+
+## 决策日志
+
+| 日期       | 决策                                               | 原因                                                                 |
+| ---------- | -------------------------------------------------- | -------------------------------------------------------------------- |
+| 2026-12-09 | 先做"后端已就绪、前端缺入口"的两项，不先做代客下单 | 台账与报表只缺展示层，无需新表新接口；代客下单要动价格计算，风险更高 |
+| 2026-12-09 | 台账沿用 `invoice.list` 权限，不新增权限码         | 后端路由已挂该中间件；新增码会让存量角色全部失效，需要迁移回填       |
