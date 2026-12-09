@@ -156,6 +156,9 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
         title: { zh_CN: '订单', en_US: 'Orders' },
         altPaths: ['/admin/finance/orders/normal', '/admin/finance/orders/renewals', '/admin/finance/orders/upgrades'],
       },
+      // 代客下单是写操作（替客户建单），单独一个入口；权限是 order.manage，
+      // 只有查看权限的角色看不到它（菜单按权限过滤，不会出现点进去 403 的死入口）。
+      { path: '/admin/orders/create', title: { zh_CN: '代客下单', en_US: 'Place Order' } },
       {
         path: '/admin/menu/finance/accounting-management',
         title: { zh_CN: '账单与充值', en_US: 'Billing' },

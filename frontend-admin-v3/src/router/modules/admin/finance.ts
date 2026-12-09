@@ -76,6 +76,19 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'orders/create',
+    name: 'AdminOrderCreate',
+    component: () => import('@/pages/orders/create/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '代客下单',
+        zh_TW: '代客下單',
+        en_US: 'Place Order',
+      },
+      permission: 'order.manage',
+    },
+  },
+  {
     path: 'finance/orders/:id',
     name: 'AdminFinanceOrderDetail',
     component: () => import('@/pages/finance/orders/detail/index.vue'),

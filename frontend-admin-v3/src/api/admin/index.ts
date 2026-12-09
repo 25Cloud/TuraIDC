@@ -9,6 +9,7 @@ import { annualRevenueApi, ledgerApi, productIncomeApi, revenueRankingApi } from
 import { logsApi } from './logs';
 import { memberLevelsApi } from './memberLevel';
 import { openApiApi } from './openApi';
+import { adminOrderApi } from './order';
 import { pluginsApi } from './plugins';
 import { referralApi } from './referral';
 import { schedulesApi, settingsApi } from './settings';
@@ -31,6 +32,9 @@ export const adminApi = {
 
   // Orders
   orders: orderApi,
+
+  // 代客下单（报价 + 建单）
+  adminOrders: adminOrderApi,
 
   // Finance Menu
   financeMenu: financeMenuApi,
