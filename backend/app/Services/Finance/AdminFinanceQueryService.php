@@ -242,17 +242,17 @@ class AdminFinanceQueryService
             ->selectRaw('COUNT(*) as invoice_count')
             ->groupByRaw("DATE_FORMAT(paid_at, '%Y-%m')")
             ->get()
-            ->keyBy('month');
+            ->mapWithKeys(fn ($row) => [(string) $row->getAttribute('month') => (array) $row->getAttributes()]);
 
         $list = [];
         for ($month = 1; $month <= 12; $month++) {
             $key = sprintf('%04d-%02d', $year, $month);
-            $row = $rows->get($key);
+            $row = $rows->get($key) ?? [];
             $list[] = [
                 'month' => $key,
-                'amount' => $this->money($row?->income_amount),
-                'quantity' => (int) ($row?->quantity_total ?? 0),
-                'invoice_count' => (int) ($row?->invoice_count ?? 0),
+                'amount' => $this->money($row['income_amount'] ?? 0),
+                'quantity' => (int) ($row['quantity_total'] ?? 0),
+                'invoice_count' => (int) ($row['invoice_count'] ?? 0),
             ];
         }
 
@@ -299,21 +299,23 @@ class AdminFinanceQueryService
             ->keyBy('id');
 
         $list = $rows->map(function ($row) use ($users, $privacy): array {
-            $user = $users->get((int) $row->user_id);
+            $attributes = (array) $row->getAttributes();
+            $userId = (int) ($attributes['user_id'] ?? 0);
+            $user = $users->get($userId);
 
             return [
-                'user_id' => (int) $row->user_id,
+                'user_id' => $userId,
                 'display_name' => $privacy->displayName(
-                    (string) ($user?->nickname ?? ''),
-                    (string) ($user?->email ?? ''),
-                    (string) ($user?->phone ?? ''),
+                    (string) $user->nickname,
+                    (string) $user->email,
+                    (string) $user->phone,
                     ''
                 ),
-                'email' => $privacy->email($user?->email),
-                'total_amount' => $this->money($row->income_amount),
-                'invoice_count' => (int) $row->invoice_count,
-                'last_paid_at' => $row->last_paid_at !== null
-                    ? CarbonImmutable::parse((string) $row->last_paid_at)->format('Y-m-d H:i:s')
+                'email' => $privacy->email($user->email),
+                'total_amount' => $this->money($attributes['income_amount'] ?? 0),
+                'invoice_count' => (int) ($attributes['invoice_count'] ?? 0),
+                'last_paid_at' => ! empty($attributes['last_paid_at'])
+                    ? CarbonImmutable::parse((string) $attributes['last_paid_at'])->format('Y-m-d H:i:s')
                     : null,
             ];
         })->values()->all();
@@ -326,14 +328,16 @@ class AdminFinanceQueryService
             ->selectRaw('COUNT(DISTINCT user_id) as customer_count')
             ->first();
 
+        $totalsAttributes = $totals !== null ? (array) $totals->getAttributes() : [];
+
         return [
             'start_date' => $start->format('Y-m-d'),
             'end_date' => $end->format('Y-m-d'),
             'list' => $list,
             'summary' => [
-                'total_amount' => $this->money($totals?->income_amount),
-                'total_invoices' => (int) ($totals?->invoice_count ?? 0),
-                'customer_count' => (int) ($totals?->customer_count ?? 0),
+                'total_amount' => $this->money($totalsAttributes['income_amount'] ?? 0),
+                'total_invoices' => (int) ($totalsAttributes['invoice_count'] ?? 0),
+                'customer_count' => (int) ($totalsAttributes['customer_count'] ?? 0),
             ],
         ];
     }
