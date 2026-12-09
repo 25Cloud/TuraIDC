@@ -83,6 +83,11 @@ final readonly class FakePaymentGateway implements PaymentGatewayInterface
         return '测试支付';
     }
 
+    public function supportsRefund(): bool
+    {
+        return true;
+    }
+
     public function isEnabled(): bool
     {
         return true;

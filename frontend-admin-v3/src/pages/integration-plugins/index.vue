@@ -96,6 +96,7 @@
             @enable="enablePlugin(plugin)"
             @health="healthCheck(plugin)"
             @logs="openRuntimeLogs(plugin)"
+            @channels="openChannels(plugin)"
             @delete="deletePlugin(plugin)"
           />
         </div>
@@ -137,6 +138,7 @@
             @enable="enablePlugin(row)"
             @health="healthCheck(row)"
             @logs="openRuntimeLogs(row)"
+            @channels="openChannels(row)"
             @delete="deletePlugin(row)"
           />
         </template>
@@ -382,6 +384,15 @@
         </template>
       </t-alert>
     </t-drawer>
+
+    <!-- 支付渠道实例：同一插件配多家上游（易支付本体 / GorixPay / 自建站） -->
+    <payment-channels-drawer
+      v-model:visible="channelsDrawer.visible"
+      :plugin-id="channelsDrawer.pluginId"
+      :schema="channelsDrawer.schema"
+      @close="channelsDrawer.visible = false"
+      @saved="loadPlugins"
+    />
 
     <t-dialog
       v-model:visible="testVisible"
@@ -670,6 +681,7 @@ import { t } from '@/locales';
 import { hasAdminPermission } from '@/utils/permission';
 import { errorMessage } from '@/utils/userMessage';
 
+import PaymentChannelsDrawer from './PaymentChannelsDrawer.vue';
 import PluginActions from './PluginActions.vue';
 
 defineOptions({ name: 'AdminIntegrationPlugins' });
@@ -1958,6 +1970,19 @@ function runtimeStatusTheme(plugin: IntegrationPluginRecord) {
   if (status === 'failed') return 'danger';
   if (status === 'success') return 'success';
   return 'default';
+}
+
+/** 支付渠道实例抽屉：同一插件多套上游配置 */
+const channelsDrawer = reactive({
+  visible: false,
+  pluginId: null as number | string | null,
+  schema: [] as IntegrationPluginConfigSchema[],
+});
+
+function openChannels(plugin: IntegrationPluginRecord) {
+  channelsDrawer.pluginId = plugin.id ?? null;
+  channelsDrawer.schema = plugin.config_schema ?? [];
+  channelsDrawer.visible = true;
 }
 
 function openRuntimeLogs(plugin: IntegrationPluginRecord) {

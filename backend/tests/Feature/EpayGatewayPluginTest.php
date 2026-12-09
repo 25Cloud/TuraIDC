@@ -296,9 +296,15 @@ class EpayGatewayPluginTest extends TestCase
                 ]);
             }
 
+            // V1 退款成功码是 0（与下单/查询的 1 相反），见 GorixPay
+            // internal/compat/epay/payment/api.go refund() 的 writeAPIReply。
             return Http::response([
-                'code' => 1,
+                'code' => 0,
                 'msg' => '退款成功',
+                'refund_no' => 'RF202607020001',
+                'trade_no' => 'EPAY202607020001',
+                'out_trade_no' => 'PAY202607020001',
+                'money' => '12.30',
             ]);
         });
 
@@ -321,6 +327,202 @@ class EpayGatewayPluginTest extends TestCase
         $this->assertSame('secret-key', $requests[0]['key'] ?? null);
         $this->assertSame('refund', $requests[1]['act'] ?? null);
         $this->assertSame('EPAY202607020001', $requests[1]['trade_no'] ?? null);
+    }
+
+    /**
+     * V2 退款走 pay/refund：RSA 签名 + timestamp + out_refund_no 幂等，
+     * 与 V1 的 api.php?act=refund 不是同一个接口。
+     */
+    public function test_epay_v2_refund_posts_to_pay_refund_with_rsa_signature(): void
+    {
+        $this->loadEpayPlugin();
+        $keys = $this->rsaKeyPair();
+        $requests = [];
+
+        Http::fake(function ($request) use (&$requests) {
+            $body = [];
+            parse_str($request->body(), $body);
+            $requests[] = ['url' => $request->url(), 'body' => $body];
+
+            return Http::response([
+                'code' => 0,
+                'msg' => '退款成功',
+                'refund_no' => 'R2026070200001',
+                'out_refund_no' => 'RF202607020001',
+                'trade_no' => 'EPAY202607020001',
+                'money' => '12.30',
+                'status' => '1',
+                'timestamp' => (string) time(),
+                'sign_type' => 'RSA',
+            ]);
+        });
+
+        $client = new EpayClient([
+            'enabled' => true,
+            'api_endpoint' => 'https://gorix.example.test',
+            'merchant_id' => 'merchant-10001',
+            'sign_type' => 'RSA',
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+            'payment_types' => ['alipay'],
+        ]);
+
+        $refund = $client->refund(new PaymentRefundRequest(
+            outTradeNo: 'PAY202607020001',
+            refundAmount: 12.3,
+            refundReason: '测试退款',
+            tradeNo: 'EPAY202607020001',
+            outRequestNo: 'RF202607020001',
+        ));
+
+        $this->assertCount(1, $requests);
+        // 走的是 V2 的 pay/refund，不是 V1 的 api.php
+        $this->assertStringContainsString('/api/pay/refund', $requests[0]['url']);
+        $this->assertSame('merchant-10001', $requests[0]['body']['pid'] ?? null);
+        $this->assertSame('12.30', $requests[0]['body']['money'] ?? null);
+        $this->assertSame('RF202607020001', $requests[0]['body']['out_refund_no'] ?? null);
+        $this->assertSame('RSA', $requests[0]['body']['sign_type'] ?? null);
+        $this->assertNotEmpty($requests[0]['body']['timestamp'] ?? '');
+        $this->assertNotEmpty($requests[0]['body']['sign'] ?? '');
+        // V2 不带 V1 的 key 字段
+        $this->assertArrayNotHasKey('key', $requests[0]['body']);
+
+        $this->assertSame('12.30', $refund['refund_fee']);
+        $this->assertSame('R2026070200001', $refund['refund_no']);
+    }
+
+    public function test_epay_v2_refund_keeps_idempotency_key_stable_across_retries(): void
+    {
+        $this->loadEpayPlugin();
+        $keys = $this->rsaKeyPair();
+        $requests = [];
+
+        Http::fake(function ($request) use (&$requests) {
+            $body = [];
+            parse_str($request->body(), $body);
+            $requests[] = $body;
+
+            return Http::response([
+                'code' => 0,
+                'msg' => '退款成功',
+                'refund_no' => 'R2026070200002',
+                'out_refund_no' => 'RF-STABLE',
+                'trade_no' => 'EPAY202607020001',
+                'money' => '5.00',
+                'status' => '1',
+            ]);
+        });
+
+        $client = new EpayClient([
+            'enabled' => true,
+            'api_endpoint' => 'https://gorix.example.test',
+            'merchant_id' => 'merchant-10001',
+            'sign_type' => 'RSA',
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+            'payment_types' => ['alipay'],
+        ]);
+
+        $request = new PaymentRefundRequest(
+            outTradeNo: 'PAY202607020001',
+            refundAmount: 5.0,
+            refundReason: '重试',
+            tradeNo: 'EPAY202607020001',
+            outRequestNo: 'RF-STABLE',
+        );
+
+        $client->refund($request);
+        $client->refund($request);
+
+        // 同一个 outRequestNo 必须原样复用，否则上游会当成两笔退款
+        $this->assertSame('RF-STABLE', $requests[0]['out_refund_no'] ?? null);
+        $this->assertSame('RF-STABLE', $requests[1]['out_refund_no'] ?? null);
+    }
+
+    public function test_epay_v2_refund_query_reports_status(): void
+    {
+        $this->loadEpayPlugin();
+        $keys = $this->rsaKeyPair();
+        $requests = [];
+
+        Http::fake(function ($request) use (&$requests) {
+            $body = [];
+            parse_str($request->body(), $body);
+            $requests[] = ['url' => $request->url(), 'body' => $body];
+
+            return Http::response([
+                'code' => 0,
+                'refund_no' => 'R2026070200001',
+                'out_refund_no' => 'RF202607020001',
+                'trade_no' => 'EPAY202607020001',
+                'out_trade_no' => 'PAY202607020001',
+                'money' => '12.30',
+                'status' => '1',
+            ]);
+        });
+
+        $client = new EpayClient([
+            'enabled' => true,
+            'api_endpoint' => 'https://gorix.example.test',
+            'merchant_id' => 'merchant-10001',
+            'sign_type' => 'RSA',
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+            'payment_types' => ['alipay'],
+        ]);
+
+        $result = $client->refundQuery('RF202607020001');
+
+        $this->assertStringContainsString('/api/pay/refundquery', $requests[0]['url']);
+        $this->assertSame('RF202607020001', $requests[0]['body']['out_refund_no'] ?? null);
+        $this->assertSame('R2026070200001', $result['refund_no']);
+        $this->assertSame('1', $result['status']);
+        $this->assertSame('12.30', $result['money']);
+    }
+
+    /**
+     * 商户填的是具体 php 文件地址时，V2 多级路径要降级成 ?s= 形式，
+     * 不能拼出 .../api.php/pay/refund 这种 404 地址。
+     */
+    public function test_epay_v2_endpoint_degrades_to_query_style_when_api_php_is_configured(): void
+    {
+        $this->loadEpayPlugin();
+        $keys = $this->rsaKeyPair();
+        $urls = [];
+
+        Http::fake(function ($request) use (&$urls) {
+            $urls[] = $request->url();
+
+            return Http::response([
+                'code' => 0,
+                'msg' => '退款成功',
+                'refund_no' => 'R1',
+                'out_refund_no' => 'RF1',
+                'trade_no' => 'T1',
+                'money' => '1.00',
+                'status' => '1',
+            ]);
+        });
+
+        $client = new EpayClient([
+            'enabled' => true,
+            'api_endpoint' => 'https://epay.example.test/api.php',
+            'merchant_id' => 'merchant-10001',
+            'sign_type' => 'RSA',
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+            'payment_types' => ['alipay'],
+        ]);
+
+        $client->refund(new PaymentRefundRequest(
+            outTradeNo: 'PAY1',
+            refundAmount: 1.0,
+            tradeNo: 'T1',
+            outRequestNo: 'RF1',
+        ));
+
+        $this->assertStringContainsString('api.php?s=pay/refund', $urls[0]);
+        $this->assertStringNotContainsString('api.php/pay/refund', $urls[0]);
     }
 
     public function test_epay_notify_verification_uses_md5_canonical_payload(): void

@@ -44,6 +44,9 @@
       >
         {{ $t('plugins.index.healthCheck') }}
       </t-button>
+      <t-button v-if="showChannels" variant="text" :size="size" @click="emit('channels')">
+        {{ $t('plugins.index.channels') }}
+      </t-button>
       <t-button v-if="plugin.id && plugin.is_enabled" variant="text" :size="size" @click="emit('logs')">
         {{ $t('plugins.index.logs') }}
       </t-button>
@@ -68,6 +71,8 @@
  * 本次补列表视图时若各写一份，启用/停用条件很快会分叉（已装的能停用、
  * 未装的不能启用之类）。这里只负责渲染与派发事件，业务动作留在页面里。
  */
+import { computed } from 'vue';
+
 import type { IntegrationPluginRecord } from '@/api/admin/plugins';
 
 const props = withDefaults(
@@ -90,8 +95,18 @@ const emit = defineEmits<{
   enable: [];
   health: [];
   logs: [];
+  channels: [];
   delete: [];
 }>();
+
+/** 支付域才有「渠道实例」概念（同一插件配多家上游），其它域不显示入口。 */
+const showChannels = computed(
+  () =>
+    props.canManage &&
+    props.plugin.domain === 'payment' &&
+    Boolean(props.plugin.id) &&
+    Boolean(props.plugin.is_installed),
+);
 
 /** 与父页面 actionKey 保持一致：domain:slug:action */
 function actionKey(action: string): string {

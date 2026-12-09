@@ -55,6 +55,10 @@ class EpayService
                 tradeNo: isset($payload['trade_no']) ? (string) $payload['trade_no'] : null,
                 outRequestNo: isset($payload['out_request_no']) ? (string) $payload['out_request_no'] : null,
             ))),
+            'payment.refund_query' => $this->success($action, $client->refundQuery(
+                outRefundNo: (string) ($payload['out_refund_no'] ?? ''),
+                refundNo: isset($payload['refund_no']) ? (string) $payload['refund_no'] : null,
+            )),
             'payment.verify_notify' => $this->success($action, [
                 'verified' => $client->verifyNotify($payload),
             ]),

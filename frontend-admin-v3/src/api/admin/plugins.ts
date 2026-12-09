@@ -180,6 +180,55 @@ function normalizeV2PluginRecord(
   };
 }
 
+/** 支付渠道实例：同一插件下的多套上游配置（易支付本体 / GorixPay / 自建站）。 */
+export interface PaymentChannelRecord {
+  channel_key: string;
+  name?: string;
+  status?: number;
+  priority?: number;
+  /** 是否来自「插件自身配置」的兜底投影（还没有任何渠道实例时为 true） */
+  is_default_config?: boolean;
+  config?: Record<string, unknown>;
+  /** 哪些密钥字段已配置（只给布尔，不回传明文） */
+  has_secret_values?: Record<string, boolean>;
+}
+
+export interface PaymentChannelListResponse {
+  list?: PaymentChannelRecord[];
+  default_channel?: string | null;
+}
+
+export const paymentChannelsApi = {
+  list: (pluginId: number | string) =>
+    request.get<PaymentChannelListResponse>({
+      url: `/v2/admin/integration-plugins/${pluginId}/channels`,
+    }),
+  save: (
+    pluginId: number | string,
+    data: {
+      channel_key: string;
+      name?: string;
+      status?: number;
+      priority?: number;
+      config?: Record<string, unknown>;
+      secrets?: Record<string, unknown>;
+    },
+  ) =>
+    request.post<{ channel?: PaymentChannelRecord }>({
+      url: `/v2/admin/integration-plugins/${pluginId}/channels`,
+      data,
+    }),
+  remove: (pluginId: number | string, channelKey: string) =>
+    request.delete({
+      url: `/v2/admin/integration-plugins/${pluginId}/channels/${encodeURIComponent(channelKey)}`,
+    }),
+  /** 把插件自身配置回填成一条默认渠道（存量部署平滑升级用） */
+  backfill: (pluginId: number | string) =>
+    request.post<{ channel?: PaymentChannelRecord }>({
+      url: `/v2/admin/integration-plugins/${pluginId}/channels/backfills`,
+    }),
+};
+
 export const pluginsApi = {
   list: (params?: { domain?: IntegrationPluginDomain | '' }) =>
     request.get<IntegrationPluginListResponse>({ url: '/v2/admin/integration-plugins', params }),

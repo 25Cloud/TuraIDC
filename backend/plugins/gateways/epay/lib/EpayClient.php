@@ -192,9 +192,34 @@ class EpayClient
     }
 
     /**
+     * 原路退款。按签名方式分派到 V1 或 V2 接口。
+     *
+     * V1（MD5）走 `api.php?act=refund`：无幂等键、只能「申请退款」不能查。
+     * V2（RSA）走 `pay/refund`：带 `out_refund_no` 幂等，且可用 `pay/refundquery` 回查。
+     *
+     * 两者不是同一个接口，协议上也各只有一种签名方式，所以按 sign_type 分派即可，
+     * 不需要额外的「接口版本」配置项。
+     *
      * @return array<string, mixed>
      */
     public function refund(PaymentRefundRequest $request): array
+    {
+        $refund = $this->signType === self::SIGN_TYPE_RSA
+            ? $this->refundV2($request)
+            : $this->refundV1($request);
+
+        return $refund['payload'];
+    }
+
+    /**
+     * V1 退款：`api.php?act=refund`。
+     *
+     * 成功码是 `code=0`（易支付 V1 约定：0 成功、1 失败），与下单接口的
+     * 「1 成功」正好相反——历史上这里按 `code!=='1'` 判断，把成功当成了失败。
+     *
+     * @return array{payload: array<string, mixed>, confirmed: bool}
+     */
+    private function refundV1(PaymentRefundRequest $request): array
     {
         $payload = [
             'act' => 'refund',
@@ -210,21 +235,182 @@ class EpayClient
 
         $result = $this->request('post', $this->endpoint('api.php'), $payload);
 
-        if ((string) ($result['code'] ?? '') !== '1') {
+        if (! $this->isRefundSuccessCode($result['code'] ?? null)) {
             $this->recordFailure('refund', (string) ($result['msg'] ?? '退款失败'), $request->outTradeNo, $payload, $result);
-            throw new BusinessException('易支付退款失败，请稍后重试');
+            throw new BusinessException('易支付退款失败：'.((string) ($result['msg'] ?? '') ?: '请稍后重试'));
         }
 
         $this->recordSuccess('refund', $request->outTradeNo, $payload, $result);
 
         return [
-            'trade_no' => (string) ($result['trade_no'] ?? $request->tradeNo ?? ''),
-            'out_trade_no' => $request->outTradeNo,
-            'refund_fee' => number_format($request->refundAmount, 2, '.', ''),
-            'fund_change' => '',
-            'gmt_refund_pay' => '',
+            'confirmed' => $this->v1RefundConfirmed($request->outTradeNo),
+            'payload' => [
+                'trade_no' => (string) ($result['trade_no'] ?? $request->tradeNo ?? ''),
+                'out_trade_no' => $request->outTradeNo,
+                'refund_fee' => number_format($request->refundAmount, 2, '.', ''),
+                'fund_change' => '',
+                'gmt_refund_pay' => '',
+                'raw' => $result,
+            ],
+        ];
+    }
+
+    /**
+     * V2 退款：`pay/refund`，带 `out_refund_no` 幂等、`timestamp` 防重放、平台响应验签。
+     *
+     * 注意响应验签失败不能当成「退款失败」——钱可能已经退了。这里只记日志并标记
+     * `verified=false`，由调用方通过 `refundquery` 对账，避免重复退款。
+     *
+     * @return array{payload: array<string, mixed>, confirmed: bool}
+     */
+    private function refundV2(PaymentRefundRequest $request): array
+    {
+        $payload = [
+            'pid' => $this->merchantId,
+            'money' => number_format($request->refundAmount, 2, '.', ''),
+            'timestamp' => (string) time(),
+            'sign_type' => self::SIGN_TYPE_RSA,
+        ];
+
+        if ($request->tradeNo !== null && trim($request->tradeNo) !== '') {
+            $payload['trade_no'] = trim($request->tradeNo);
+        } else {
+            $payload['out_trade_no'] = $request->outTradeNo;
+        }
+
+        // 幂等键：同一笔退款重试必须复用同一个 out_refund_no，否则平台会当成两笔。
+        $outRefundNo = trim((string) ($request->outRequestNo ?? ''));
+        if ($outRefundNo !== '') {
+            $payload['out_refund_no'] = mb_substr($outRefundNo, 0, 64);
+        }
+
+        $payload['sign'] = $this->sign($payload);
+
+        $result = $this->request('post', $this->endpoint('api/pay/refund'), $payload);
+
+        if (! $this->isRefundSuccessCode($result['code'] ?? null)) {
+            $this->recordFailure('refund', (string) ($result['msg'] ?? '退款失败'), $request->outTradeNo, $payload, $result);
+            throw new BusinessException('易支付退款失败：'.((string) ($result['msg'] ?? '') ?: '请稍后重试'));
+        }
+
+        $verified = $this->verifyV2Response($result);
+        if (! $verified) {
+            Log::warning('[易支付] V2 退款响应验签失败，退款结果待对账', SensitiveDataSanitizer::sanitize([
+                'out_trade_no' => $request->outTradeNo,
+                'out_refund_no' => $outRefundNo,
+                'response' => $result,
+            ]));
+        }
+
+        $this->recordSuccess('refund', $request->outTradeNo, $payload, $result);
+
+        $status = trim((string) ($result['status'] ?? ''));
+
+        return [
+            // V2 的 status 语义由平台定义：成功受理即认为已发起，钱到账与否交给 refundquery。
+            'confirmed' => $verified && in_array($status, ['1', '2', 'success', 'SUCCESS'], true),
+            'payload' => [
+                'trade_no' => (string) ($result['trade_no'] ?? $request->tradeNo ?? ''),
+                'out_trade_no' => $request->outTradeNo,
+                'refund_fee' => number_format($request->refundAmount, 2, '.', ''),
+                'refund_no' => (string) ($result['refund_no'] ?? ''),
+                'out_request_no' => $outRefundNo,
+                'fund_change' => '',
+                'gmt_refund_pay' => '',
+                'verified' => $verified,
+                'raw' => $result,
+            ],
+        ];
+    }
+
+    /**
+     * V2 退款状态回查：`pay/refundquery`。
+     *
+     * @return array<string, mixed>
+     */
+    public function refundQuery(string $outRefundNo, ?string $refundNo = null): array
+    {
+        $payload = [
+            'pid' => $this->merchantId,
+            'timestamp' => (string) time(),
+            'sign_type' => self::SIGN_TYPE_RSA,
+        ];
+
+        if ($refundNo !== null && trim($refundNo) !== '') {
+            $payload['refund_no'] = trim($refundNo);
+        } else {
+            $payload['out_refund_no'] = $outRefundNo;
+        }
+
+        $payload['sign'] = $this->sign($payload);
+
+        $result = $this->request('post', $this->endpoint('api/pay/refundquery'), $payload);
+
+        if (! $this->isRefundSuccessCode($result['code'] ?? null)) {
+            $this->recordFailure('refund_query', (string) ($result['msg'] ?? '退款查询失败'), $outRefundNo, $payload, $result);
+            throw new BusinessException('易支付退款查询失败，请稍后重试');
+        }
+
+        return [
+            'refund_no' => (string) ($result['refund_no'] ?? ''),
+            'out_refund_no' => (string) ($result['out_refund_no'] ?? $outRefundNo),
+            'trade_no' => (string) ($result['trade_no'] ?? ''),
+            'out_trade_no' => (string) ($result['out_trade_no'] ?? ''),
+            'money' => number_format((float) ($result['money'] ?? 0), 2, '.', ''),
+            'status' => (string) ($result['status'] ?? ''),
+            'verified' => $this->verifyV2Response($result),
             'raw' => $result,
         ];
+    }
+
+    /**
+     * V1 退款是否已确认到账。
+     *
+     * V1 退款接口只表示「受理」，不保证钱已退。若上游支持订单查询，则用查询结果里的
+     * 已退金额交叉验证；查询不可用时保守返回 false，由调用方按「已受理待确认」处理，
+     * 而不是谎称已到账。
+     */
+    private function v1RefundConfirmed(string $outTradeNo): bool
+    {
+        try {
+            $query = $this->query($outTradeNo);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        $raw = is_array($query['raw'] ?? null) ? $query['raw'] : [];
+        $refundMoney = (float) ($raw['refundmoney'] ?? $raw['refund_money'] ?? 0);
+
+        return $refundMoney > 0;
+    }
+
+    /**
+     * 退款类接口的成功码。易支付 V1 的 `act=refund` 与 V2 全部接口都以 `code=0` 表示成功，
+     * 与下单接口 `code=1` 不同，两者不能共用同一个判断。
+     */
+    private function isRefundSuccessCode(mixed $code): bool
+    {
+        return in_array((string) ($code ?? ''), ['0', '200'], true);
+    }
+
+    /**
+     * 校验 V2 响应签名。响应体是不带 `sign` 的 JSON 对象 + `sign`/`sign_type`/`timestamp`，
+     * 待签名串规则与请求一致。
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function verifyV2Response(array $payload): bool
+    {
+        if ($this->platformPublicKey === '') {
+            return false;
+        }
+
+        $sign = trim((string) ($payload['sign'] ?? ''));
+        if ($sign === '') {
+            return false;
+        }
+
+        return $this->verifyRsaSignature($payload, $sign);
     }
 
     /**
@@ -397,6 +583,16 @@ class EpayClient
     private function endpoint(string $path): string
     {
         if (preg_match('#/[^/]+\.php$#i', $this->apiBaseUrl) === 1) {
+            // V2 的 `/api/pay/refund` 与 `api.php?s=pay/refund` 等价。若商户填的是
+            // 具体 php 文件地址，多级路径要降级成 `?s=` 形式，否则会拼出
+            // `.../api.php/pay/refund` 这种 404 地址。
+            if (str_starts_with($path, 'api/') && substr_count($path, '/') >= 2) {
+                $method = substr($path, 4);
+                $base = preg_replace('#/[^/]+$#', '/api.php', $this->apiBaseUrl) ?: $this->apiBaseUrl;
+
+                return $base.'?s='.$method;
+            }
+
             return preg_replace('#/[^/]+$#', '/'.ltrim($path, '/'), $this->apiBaseUrl) ?: $this->apiBaseUrl;
         }
 

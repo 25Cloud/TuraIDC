@@ -454,6 +454,12 @@
       "review_by": "2026-12-09"
     },
     {
+      "path": "internal/execution-plans/active/epay-refund-and-multi-instance-2026-12-09.md",
+      "status": "active",
+      "summary": "易支付/GorixPay 原路退款 V1+V2 与支付渠道多实例改造：修 V1 成功码、补 V2 pay/refund、泛化网关分发、按 binding 支持多套上游配置。",
+      "review_by": "2027-03-09"
+    },
+    {
       "path": "internal/execution-plans/active/expert-review-remediation-2026-08-12.md",
       "status": "active",
       "summary": "专家团审查结论中的换绑安全、密码策略、履约锁、升级锁、共享状态常量、回调 URL 与文档索引修复。",
