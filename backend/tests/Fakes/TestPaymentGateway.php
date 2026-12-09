@@ -34,6 +34,11 @@ final class TestPaymentGateway implements PaymentGatewayInterface
         return (string) ($this->overrides['name'] ?? '支付宝当面付');
     }
 
+    public function supportsRefund(): bool
+    {
+        return (bool) ($this->overrides['supports_refund'] ?? true);
+    }
+
     public function isEnabled(): bool
     {
         $this->record('isEnabled');

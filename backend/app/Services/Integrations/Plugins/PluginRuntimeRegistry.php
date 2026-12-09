@@ -8,6 +8,7 @@ use App\Contracts\Integrations\Payments\PaymentGatewayInterface;
 use App\Exceptions\BusinessException;
 use App\Models\IntegrationPlugin;
 use App\Models\IntegrationPluginRuntimeLog;
+use App\Services\Integrations\Payments\PaymentChannelService;
 use App\Services\Integrations\Plugins\Adapters\PluginMailDriver;
 use App\Services\Integrations\Plugins\Adapters\PluginPaymentGateway;
 use App\Services\Integrations\Plugins\Adapters\PluginSmsDriver;
@@ -105,6 +106,36 @@ class PluginRuntimeRegistry
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
      */
+    /**
+     * 解析本次调用要用的插件配置。
+     *
+     * 支付域支持「同一插件多套上游配置」（见 PaymentChannelService）：调用方在
+     * context 里带 channel_key 时按该渠道取配置；不带则沿用插件自身配置，
+     * 与多实例改造前完全一致。
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    private function resolveRequestConfig(IntegrationPlugin $plugin, array $context): array
+    {
+        $channelKey = trim((string) ($context['channel_key'] ?? ''));
+
+        if ($channelKey !== '' && (string) $plugin->domain === PluginDomain::PAYMENT) {
+            try {
+                return app(PaymentChannelService::class)
+                    ->resolvedConfig($plugin, $channelKey);
+            } catch (\Throwable $exception) {
+                Log::warning('[插件] 渠道配置解析失败，回退插件默认配置', [
+                    'plugin_id' => (int) $plugin->id,
+                    'channel_key' => $channelKey,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $this->configRepository->resolvedConfig($plugin);
+    }
+
     private function executePlugin(IntegrationPlugin $plugin, string $resolvedAction, array $payload = [], array $context = []): array
     {
         $manifest = $this->scanner->requireManifest((string) $plugin->domain, (string) $plugin->slug);
@@ -117,7 +148,7 @@ class PluginRuntimeRegistry
             'key' => $manifest->key,
             'action' => $resolvedAction,
             'payload' => $payload,
-            'config' => $this->configRepository->resolvedConfig($plugin),
+            'config' => $this->resolveRequestConfig($plugin, $context),
             'context' => array_merge($context, ['trace_id' => $traceId]),
         ];
 

@@ -27,6 +27,14 @@ interface PaymentGatewayInterface
 
     public function refund(PaymentRefundRequest $request): PaymentRefundResult;
 
+    /**
+     * 该网关是否支持「原路退款」。
+     *
+     * 用于上游分发判断：后台点「原路退款」时先问网关有没有这个能力，
+     * 而不是在业务层维护一张硬编码网关名单——后者每接一个网关都要回来改一次分发逻辑。
+     */
+    public function supportsRefund(): bool;
+
     public function verifyNotify(array $payload): bool;
 
     /**

@@ -2341,9 +2341,13 @@ class PaymentService
 
         $result = match ($refundMethod) {
             'balance' => $this->refundOrderToBalance($order, $payload, $context, 'balance', '退回余额'),
-            'original' => match ($paymentGateway) {
-                PaymentGatewayCode::ALIPAY => $this->refundOrderByAlipay($order, $payload, $context),
-                'balance' => $this->refundOrderToBalance($order, $payload, $context, 'original', '原路退款'),
+            'original' => match (true) {
+                // 余额支付的「原路」就是退回余额（钱本来就在余额里）
+                $paymentGateway === PaymentGatewayCode::BALANCE => $this->refundOrderToBalance($order, $payload, $context, 'original', '原路退款'),
+                // 其余情况只要是「真正经网关收到的钱」就走网关原路退款。
+                // 这里不再硬编码支付宝：判定依据是该网关是否具备 refund 能力，
+                // 否则每接一个网关都要回来改一次这个 match。
+                $this->gatewaySupportsRefund($paymentGateway) => $this->refundOrderByGateway($paymentGateway, $order, $payload, $context),
                 default => throw new BusinessException('当前支付方式不支持原路退款'),
             },
             default => throw new BusinessException('不支持的退款方式'),
@@ -2357,19 +2361,25 @@ class PaymentService
     }
 
     /**
-     * 后台发起支付宝原路退款
+     * 后台发起「原路退款」（经支付网关退回原支付渠道）。
+     *
+     * 这里不针对某个具体网关：筛支付单、渠道名、文案都按传入的 $gateway 走。
+     * 各网关的退款协议差异由插件自己处理（例如易支付的 V1/V2 两套接口），
+     * 本方法只负责本地账务与状态流转，因此新增网关不需要改这里。
      */
-    public function refundOrderByAlipay(Order $order, array $payload = [], array $context = []): array
+    public function refundOrderByGateway(string $gateway, Order $order, array $payload = [], array $context = []): array
     {
+        $gateway = PaymentGatewayCode::normalize($gateway);
+        $gatewayLabel = PaymentGatewayCode::label($gateway);
         // 与「退回余额」路径共用账单级锁：两把不同的锁挡不住同一账单同时走
         // 原路退款与余额退款的叠加超额退款。
         $invoiceIdForKey = (int) (Invoice::query()->where('order_id', (int) $order->id)->orderByDesc('id')->value('id') ?? 0);
         $lockKey = $invoiceIdForKey > 0
             ? "lock:refund:invoice:{$invoiceIdForKey}"
-            : "lock:refund:alipay:order:{$order->id}";
+            : "lock:refund:{$gateway}:order:{$order->id}";
 
-        return $this->withLock($lockKey, 40, function () use ($order, $payload, $context) {
-            $snapshot = DB::transaction(function () use ($order, $payload) {
+        return $this->withLock($lockKey, 40, function () use ($gateway, $gatewayLabel, $order, $payload, $context) {
+            $snapshot = DB::transaction(function () use ($gateway, $gatewayLabel, $order, $payload) {
                 $lockedOrder = Order::query()
                     ->lockForUpdate()
                     ->with(['invoice.payments', 'service'])
@@ -2386,15 +2396,15 @@ class PaymentService
                     ];
                 }
 
-                throw_if((int) $invoice->status !== InvoiceStatus::PAID, new BusinessException('当前账单状态不支持支付宝退款'));
+                throw_if((int) $invoice->status !== InvoiceStatus::PAID, new BusinessException("当前账单状态不支持{$gatewayLabel}退款"));
                 throw_if(
                     ! in_array((int) $lockedOrder->status, [OrderStatus::PAID, OrderStatus::COMPLETED], true)
                     && ! ((int) $lockedOrder->status === OrderStatus::PROCESSING && ! $this->orderHasDeliveredService($lockedOrder)),
-                    new BusinessException('当前订单状态不支持支付宝退款')
+                    new BusinessException("当前订单状态不支持{$gatewayLabel}退款")
                 );
 
-                $payment = $this->resolveRefundableAlipayPayment($invoice);
-                throw_if(! $payment instanceof Payment, new BusinessException('未找到可退款的支付宝支付记录'));
+                $payment = $this->resolvePrimaryRefundablePayment($invoice, [$gateway]);
+                throw_if(! $payment instanceof Payment, new BusinessException("未找到可退款的{$gatewayLabel}支付记录"));
 
                 if ((int) $payment->status === PaymentStatus::REFUNDED) {
                     return [
@@ -2430,7 +2440,7 @@ class PaymentService
 
                 $refundReason = trim((string) ($payload['remark'] ?? ''));
                 if ($refundReason === '') {
-                    $refundReason = '后台发起支付宝原路退款';
+                    $refundReason = "后台发起{$gatewayLabel}原路退款";
                 }
 
                 return [
@@ -2441,7 +2451,7 @@ class PaymentService
                     'trade_no' => trim((string) ($payment->trade_no ?? '')),
                     'refund_amount' => $refundAmount,
                     'refund_reason' => $refundReason,
-                    'out_request_no' => $this->buildAlipayRefundRequestNo($payment),
+                    'out_request_no' => $this->buildGatewayRefundRequestNo($payment),
                 ];
             });
 
@@ -2449,7 +2459,8 @@ class PaymentService
                 return $snapshot;
             }
 
-            $refundResult = $this->refundAlipayPayment(
+            $refundResult = $this->refundGatewayPayment(
+                gateway: $gateway,
                 outTradeNo: (string) $snapshot['payment_no'],
                 refundAmount: (float) $snapshot['refund_amount'],
                 refundReason: (string) $snapshot['refund_reason'],
@@ -2457,7 +2468,7 @@ class PaymentService
                 outRequestNo: (string) $snapshot['out_request_no'],
             );
 
-            return DB::transaction(function () use ($snapshot, $refundResult, $context) {
+            return DB::transaction(function () use ($gateway, $gatewayLabel, $snapshot, $refundResult, $context) {
                 $lockedOrder = Order::query()
                     ->lockForUpdate()
                     ->with('invoice')
@@ -2471,7 +2482,7 @@ class PaymentService
                     // 此时网关侧退款已执行，throw 回滚前必须写日志留痕，否则账实不符且无对账线索。
                     $remainingRefundable = $this->remainingRefundableAmount($lockedOrder->invoice, $payment);
                     if ((float) $snapshot['refund_amount'] - $remainingRefundable > 0.00001) {
-                        Log::error('[支付宝退款] 网关退款已执行但账单剩余可退金额不足，本次落地已回滚，请人工对账', [
+                        Log::error("[{$gatewayLabel}退款] 网关退款已执行但账单剩余可退金额不足，本次落地已回滚，请人工对账", [
                             'order_id' => (int) $lockedOrder->id,
                             'invoice_id' => (int) $lockedOrder->invoice->id,
                             'payment_id' => (int) $payment->id,
@@ -2492,7 +2503,7 @@ class PaymentService
                         $this->markInvoiceRefunded(
                             $lockedOrder->invoice,
                             $refund,
-                            'alipay',
+                            $gateway,
                             (float) ($refund['refund_amount'] ?? $refund['refund_fee'] ?? 0),
                             $context
                         );
@@ -2538,7 +2549,7 @@ class PaymentService
                     $this->markInvoiceRefunded(
                         $lockedOrder->invoice,
                         $refundRecord,
-                        'alipay',
+                        $gateway,
                         (float) $snapshot['refund_amount'],
                         $context
                     );
@@ -2549,7 +2560,7 @@ class PaymentService
                 ])->save();
                 $this->restoreOrderProductStockIfNeeded($lockedOrder);
 
-                Log::info('[支付宝退款] 订单退款成功', [
+                Log::info("[{$gatewayLabel}退款] 订单退款成功", [
                     'order_id' => $lockedOrder->id,
                     'payment_id' => $payment->id,
                     'payment_no' => $payment->payment_no,
@@ -3588,15 +3599,10 @@ class PaymentService
         return ! empty($configSnapshot['auto_renew']);
     }
 
-    private function resolveRefundableAlipayPayment(Invoice $invoice): ?Payment
-    {
-        return $this->resolvePrimaryRefundablePayment($invoice, [PaymentGatewayCode::ALIPAY]);
-    }
-
     /**
      * 当前仅支持单次全额退款，使用固定退款单号保证后台重复点击时幂等。
      */
-    private function buildAlipayRefundRequestNo(Payment $payment): string
+    private function buildGatewayRefundRequestNo(Payment $payment): string
     {
         return 'RFD'.$payment->payment_no;
     }
@@ -3794,16 +3800,27 @@ class PaymentService
     }
 
     /**
-     * @deprecated 使用 refundGatewayPayment() 替代
+     * 该网关是否具备「原路退款」能力。
+     *
+     * 判定依据是网关实现是否声明了 refund capability，而不是维护一张硬编码名单——
+     * 后者每接一个网关都要回来改这个 match，漏改的表现是「明明是网关支付却提示不支持退款」。
      */
-    private function refundAlipayPayment(
-        string $outTradeNo,
-        float $refundAmount,
-        string $refundReason,
-        ?string $tradeNo,
-        string $outRequestNo,
-    ): array {
-        return $this->refundGatewayPayment(PaymentGatewayCode::ALIPAY, $outTradeNo, $refundAmount, $refundReason, $tradeNo, $outRequestNo);
+    private function gatewaySupportsRefund(string $gateway): bool
+    {
+        if ($gateway === '' || $gateway === PaymentGatewayCode::BALANCE) {
+            return false;
+        }
+
+        try {
+            return $this->gatewayOperations()->gateway($gateway)->supportsRefund();
+        } catch (Throwable $exception) {
+            Log::warning('[退款] 网关能力探测失败，按不支持原路退款处理', [
+                'gateway' => $gateway,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     private function resolvePrimaryRefundablePayment(Invoice $invoice, ?array $gateways = null): ?Payment

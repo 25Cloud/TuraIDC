@@ -4850,7 +4850,8 @@
             "statusUnknown": "Unknown",
             "runtimeStatus": "Last run: {status}",
             "nextStepSuppliers": "Upstream plugin saved. Next step: create a provider under Catalog → Suppliers and run batch connect.",
-            "nextStepGo": "Create provider now"
+            "nextStepGo": "Create provider now",
+            "channels": "Channels"
         },
         "smtp": {
             "account": "Account",
@@ -4929,6 +4930,43 @@
             "originCheckTitle": "Upstream panel same-origin check",
             "panelPreloadHint": "When enabled, all custom panels (Zhijian Mofang Finance-compatible tabs) load together on entering the console, so switching tabs needs no waiting; when disabled only the first panel loads and the rest load on switch, avoiding several panels competing for first-screen bandwidth.",
             "panelPreloadTitle": "Panel area first-screen preloading"
+        },
+        "channels": {
+            "title": "Payment channels",
+            "intro": "One plugin can hold several upstream accounts (e.g. Epay and GorixPay). Secrets are never echoed back.",
+            "count": "{count} channels",
+            "add": "Add channel",
+            "edit": "Edit channel",
+            "backfill": "Backfill from plugin config",
+            "defaultTag": "Default",
+            "fromPluginConfig": "Plugin config",
+            "disabledTag": "Disabled",
+            "channelKey": "Channel key",
+            "channelKeyHelp": "Unique identifier, cannot be changed later. Use readable names such as epay-main or gorix.",
+            "name": "Display name",
+            "namePlaceholder": "e.g. GorixPay main account",
+            "priority": "Priority",
+            "priorityHelp": "Lower number wins; the lowest becomes the default channel.",
+            "apiEndpoint": "Endpoint",
+            "merchantId": "Merchant ID",
+            "signType": "Sign type",
+            "secretsConfigured": "Secrets",
+            "notConfigured": "Not configured",
+            "secretSection": "Secrets",
+            "configSection": "Configuration",
+            "secretKeep": "Leave blank to keep current",
+            "secretKeepHelp": "Blank keeps the stored secret so editing basic fields does not wipe it.",
+            "deleteConfirm": "Delete channel “{name}”? Its secrets will be removed too.",
+            "empty": "No channels yet",
+            "channelKeyRequired": "Channel key is required",
+            "saved": "Channel saved",
+            "deleted": "Channel deleted",
+            "backfilled": "Plugin config backfilled as the default channel",
+            "loadFailed": "Failed to load channels",
+            "saveFailed": "Failed to save channel",
+            "deleteFailed": "Failed to delete channel",
+            "backfillFailed": "Backfill failed",
+            "save": "Save"
         }
     },
     "redis": {

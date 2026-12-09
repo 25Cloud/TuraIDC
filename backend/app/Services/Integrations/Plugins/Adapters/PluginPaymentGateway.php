@@ -20,6 +20,11 @@ final readonly class PluginPaymentGateway implements PaymentGatewayInterface
     public function __construct(
         private PluginRuntimeRegistry $runtime,
         private PluginManifest $manifest,
+        /**
+         * 支付渠道实例标识（同一插件多套上游配置时用）。为空表示用插件自身配置，
+         * 与多实例改造前行为一致。
+         */
+        private ?string $channelKey = null,
     ) {}
 
     public function key(): string
@@ -30,6 +35,12 @@ final readonly class PluginPaymentGateway implements PaymentGatewayInterface
     public function name(): string
     {
         return $this->manifest->name;
+    }
+
+    public function supportsRefund(): bool
+    {
+        // 以插件清单声明为准：没声明 refund 能力的网关，后台不该把它当成可原路退款。
+        return in_array('refund', $this->manifest->capabilities, true);
     }
 
     public function isEnabled(): bool
@@ -142,7 +153,11 @@ final readonly class PluginPaymentGateway implements PaymentGatewayInterface
      */
     private function executeData(string $action, array $payload): array
     {
-        $result = $this->runtime->execute($this->manifest->domain, $this->manifest->slug, $action, $payload);
+        $context = $this->channelKey !== null && trim($this->channelKey) !== ''
+            ? ['channel_key' => trim($this->channelKey)]
+            : [];
+
+        $result = $this->runtime->execute($this->manifest->domain, $this->manifest->slug, $action, $payload, $context);
 
         if (($result['success'] ?? true) === false) {
             throw new BusinessException((string) ($result['message'] ?? '支付插件执行失败'), 42200);

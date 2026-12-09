@@ -4850,7 +4850,8 @@
             "statusUnknown": "未知",
             "runtimeStatus": "最近运行 {status}",
             "nextStepSuppliers": "上游插件配置已保存。下一步：到「商品目录 → 供应商」新增供应商并批量对接。",
-            "nextStepGo": "去新增供应商"
+            "nextStepGo": "去新增供应商",
+            "channels": "支付渠道"
         },
         "smtp": {
             "account": "账号",
@@ -4929,6 +4930,43 @@
             "originCheckTitle": "上游面板同源检测",
             "panelPreloadHint": "开启后进入控制台就把所有自定义面板（智简魔方财务兼容 tab）一起加载好，切换 tab 无需等待；关闭后只加载第一个面板，其余切到时才加载，可避免多个面板同时加载占用首屏带宽。",
             "panelPreloadTitle": "面板区域首屏预热"
+        },
+        "channels": {
+            "title": "支付渠道",
+            "intro": "同一插件可以配多套上游（例如易支付本体与 GorixPay 各一套），下单时按渠道选用。密钥保存后不会明文回显。",
+            "count": "共 {count} 个渠道",
+            "add": "新增渠道",
+            "edit": "编辑渠道",
+            "backfill": "从插件配置回填",
+            "defaultTag": "默认",
+            "fromPluginConfig": "插件自身配置",
+            "disabledTag": "已停用",
+            "channelKey": "渠道标识",
+            "channelKeyHelp": "唯一标识，创建后不可修改。建议用 epay-main / gorix 这类可读名字。",
+            "name": "显示名称",
+            "namePlaceholder": "例如：GorixPay 主账号",
+            "priority": "优先级",
+            "priorityHelp": "数字小的优先，用作默认渠道。",
+            "apiEndpoint": "接口地址",
+            "merchantId": "商户 ID",
+            "signType": "签名方式",
+            "secretsConfigured": "已配置密钥",
+            "notConfigured": "未配置",
+            "secretSection": "密钥",
+            "configSection": "基本配置",
+            "secretKeep": "留空表示不修改",
+            "secretKeepHelp": "不填则沿用已保存的密钥，避免编辑基本字段时把密钥清空。",
+            "deleteConfirm": "确认删除渠道「{name}」？该渠道的密钥会一并删除。",
+            "empty": "还没有渠道实例",
+            "channelKeyRequired": "请填写渠道标识",
+            "saved": "渠道已保存",
+            "deleted": "渠道已删除",
+            "backfilled": "已把插件配置回填为默认渠道",
+            "loadFailed": "渠道列表加载失败",
+            "saveFailed": "渠道保存失败",
+            "deleteFailed": "渠道删除失败",
+            "backfillFailed": "回填失败",
+            "save": "保存"
         }
     },
     "redis": {

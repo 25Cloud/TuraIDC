@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\V2\MediaFileController;
 use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
 use App\Http\Controllers\Admin\V2\OrderController;
+use App\Http\Controllers\Admin\V2\PaymentChannelController;
 use App\Http\Controllers\Admin\V2\ProductController;
 use App\Http\Controllers\Admin\V2\ProductDescriptionController;
 use App\Http\Controllers\Admin\V2\ProductDescriptionSyncController;
@@ -429,6 +430,8 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::get('/integration-plugins', [IntegrationPluginController::class, 'index']);
         Route::get('/integration-plugins/{plugin}', [IntegrationPluginController::class, 'show']);
         Route::get('/integration-plugins/{plugin}/schema', [IntegrationPluginController::class, 'schema']);
+        // 渠道列表只读时不含密钥明文，与插件详情同权限即可
+        Route::get('/integration-plugins/{plugin}/channels', [PaymentChannelController::class, 'index']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_MANAGE])->group(function (): void {
@@ -437,6 +440,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::put('/integration-plugins/{plugin}/config', [IntegrationPluginController::class, 'updateConfig']);
         Route::patch('/integration-plugins/{plugin}/status', [IntegrationPluginController::class, 'updateStatus']);
         Route::delete('/integration-plugins/{plugin}', [IntegrationPluginController::class, 'destroy']);
+
+        // 支付渠道实例（同一插件多套上游配置）。写操作能改收款账户，必须 manage。
+        Route::post('/integration-plugins/{plugin}/channels', [PaymentChannelController::class, 'store']);
+        Route::post('/integration-plugins/{plugin}/channels/backfills', [PaymentChannelController::class, 'backfill']);
+        Route::delete('/integration-plugins/{plugin}/channels/{channel}', [PaymentChannelController::class, 'destroy']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_TEST])->group(function (): void {
