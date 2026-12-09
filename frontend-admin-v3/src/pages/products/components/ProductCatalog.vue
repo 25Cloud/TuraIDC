@@ -1299,7 +1299,7 @@
               <t-form-item :label="$t('products.catalog.productType')" name="product_type" required-mark>
                 <t-select v-model="typeForm.product_type" :options="businessProductTypeOptions" />
               </t-form-item>
-              <t-form-item :label="$t('products.catalog.productTypeSlug')" name="slug">
+              <t-form-item :label="$t('products.catalog.productTypeSlug')" name="slug" class="type-slug-form-item">
                 <t-input
                   v-model="typeForm.slug"
                   maxlength="60"
