@@ -2216,6 +2216,39 @@
             "quantityHint": "{count} invoices",
             "rangeRequired": "Please select a start and end date",
             "empty": "No paid invoices in the selected range"
+        },
+        "reports": {
+            "title": "Reports",
+            "productIncome": "Product Income",
+            "annualRevenue": "Annual Revenue",
+            "revenueRanking": "Revenue Ranking"
+        },
+        "annualRevenue": {
+            "month": "Month",
+            "amount": "Revenue",
+            "quantity": "Quantity",
+            "invoiceCount": "Invoices",
+            "totalAmount": "Annual revenue",
+            "totalInvoices": "Total invoices",
+            "totalQuantity": "Total quantity",
+            "loadFailed": "Failed to load annual revenue"
+        },
+        "revenueRanking": {
+            "startDate": "Start date",
+            "endDate": "End date",
+            "thisMonth": "This month",
+            "topN": "Top {n}",
+            "rank": "Rank",
+            "customer": "Customer",
+            "totalAmount": "Spent",
+            "invoiceCount": "Invoices",
+            "lastPaidAt": "Last paid",
+            "summaryTotal": "Total revenue",
+            "summaryInvoices": "Total invoices",
+            "summaryCustomers": "Paying customers",
+            "rangeRequired": "Please select a start and end date",
+            "empty": "No paid invoices in the selected range",
+            "loadFailed": "Failed to load revenue ranking"
         }
     },
     "admin": {

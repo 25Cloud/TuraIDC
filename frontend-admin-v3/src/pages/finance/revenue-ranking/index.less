@@ -1,0 +1,86 @@
+.finance-revenue-ranking-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ranking-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.ranking-filter .t-date-picker {
+  width: 160px;
+}
+
+.ranking-filter .filter-limit {
+  width: 140px;
+}
+
+.ranking-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ranking-summary .t-card {
+  min-width: 0;
+}
+
+.ranking-summary span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.ranking-summary strong {
+  display: block;
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-5, 18px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.stack-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stack-cell strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-cell span {
+  overflow: hidden;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width <= 768px) {
+  .ranking-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .ranking-filter .t-date-picker,
+  .ranking-filter .filter-limit {
+    width: 100%;
+  }
+}

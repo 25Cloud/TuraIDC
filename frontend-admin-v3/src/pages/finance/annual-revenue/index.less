@@ -1,0 +1,74 @@
+.finance-annual-revenue-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.annual-filter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.annual-filter .filter-year {
+  width: 160px;
+}
+
+.annual-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.annual-summary .t-card {
+  min-width: 0;
+}
+
+.annual-summary span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.annual-summary strong {
+  display: block;
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-5, 18px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annual-summary small {
+  display: block;
+  margin-top: 6px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.annual-chart {
+  width: 100%;
+  height: 280px;
+  margin-bottom: 12px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+@media (width <= 768px) {
+  .annual-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .annual-filter .filter-year {
+    width: 100%;
+  }
+
+  .annual-chart {
+    height: 220px;
+  }
+}

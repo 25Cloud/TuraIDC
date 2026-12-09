@@ -2216,6 +2216,39 @@
             "quantityHint": "共 {count} 笔",
             "rangeRequired": "请选择起始时间和终止时间",
             "empty": "所选区间内没有已支付账单"
+        },
+        "reports": {
+            "title": "经营报表",
+            "productIncome": "产品收入",
+            "annualRevenue": "年度收入",
+            "revenueRanking": "收入排名"
+        },
+        "annualRevenue": {
+            "month": "月份",
+            "amount": "收入",
+            "quantity": "数量",
+            "invoiceCount": "账单数",
+            "totalAmount": "全年收入",
+            "totalInvoices": "账单总数",
+            "totalQuantity": "销售数量",
+            "loadFailed": "加载年度收入失败"
+        },
+        "revenueRanking": {
+            "startDate": "开始日期",
+            "endDate": "结束日期",
+            "thisMonth": "本月",
+            "topN": "前 {n} 名",
+            "rank": "排名",
+            "customer": "客户",
+            "totalAmount": "消费金额",
+            "invoiceCount": "账单数",
+            "lastPaidAt": "最近支付",
+            "summaryTotal": "区间总收入",
+            "summaryInvoices": "账单总数",
+            "summaryCustomers": "付费客户数",
+            "rangeRequired": "请选择起始时间和终止时间",
+            "empty": "所选区间内没有已支付账单",
+            "loadFailed": "加载收入排名失败"
         }
     },
     "admin": {

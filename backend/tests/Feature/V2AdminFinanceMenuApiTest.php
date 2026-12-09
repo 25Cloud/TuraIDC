@@ -154,6 +154,74 @@ class V2AdminFinanceMenuApiTest extends TestCase
         $this->assertLessThan(100 * 1024, strlen((string) $response->getContent()));
     }
 
+    public function test_annual_revenue_summary_requires_finance_report_and_returns_twelve_months(): void
+    {
+        $fixture = $this->createFinanceFixture();
+
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::INVOICE_LIST]));
+
+        $this->getJson('/api/v2/admin/finance/annual-revenue-summary?year=2037')
+            ->assertForbidden()
+            ->assertJsonPath('code', 40300);
+
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::FINANCE_REPORT]));
+
+        $response = $this->getJson('/api/v2/admin/finance/annual-revenue-summary?year=2037')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.start_date', '2037-01-01')
+            ->assertJsonPath('data.end_date', '2037-12-31');
+
+        // 12 个月必须补齐，缺月也要有 0 值行，前端才能直接画满一年
+        $this->assertCount(12, $response->json('data.list'));
+        $this->assertSame('2037-01', $response->json('data.list.0.month'));
+        $this->assertSame('2037-12', $response->json('data.list.11.month'));
+
+        $this->assertSame($this->annualRevenueWhitelist(), array_keys($response->json('data')));
+        $this->assertSame($this->annualRevenueTotalsWhitelist(), array_keys($response->json('data.summary')));
+        $this->assertSame($this->annualRevenueItemWhitelist(), array_keys($response->json('data.list.0')));
+        $this->assertNoSensitiveKeys($response->json());
+
+        // 非法年份要被参数校验拦下，不能把全表扫一遍
+        $this->getJson('/api/v2/admin/finance/annual-revenue-summary?year=abc')
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 42200);
+    }
+
+    public function test_revenue_ranking_requires_finance_report_and_masks_user_identity(): void
+    {
+        $fixture = $this->createFinanceFixture();
+
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::INVOICE_LIST]));
+
+        $this->getJson('/api/v2/admin/finance/revenue-ranking?month=2037-06')
+            ->assertForbidden()
+            ->assertJsonPath('code', 40300);
+
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::FINANCE_REPORT]));
+
+        $response = $this->getJson('/api/v2/admin/finance/revenue-ranking?'.http_build_query([
+            'month' => '2037-06',
+            'limit' => 5,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('code', 0);
+
+        $this->assertSame($this->revenueRankingWhitelist(), array_keys($response->json('data')));
+        $this->assertSame($this->revenueRankingTotalsWhitelist(), array_keys($response->json('data.summary')));
+        $this->assertNoSensitiveKeys($response->json());
+
+        foreach ($response->json('data.list') as $item) {
+            $this->assertSame($this->revenueRankingItemWhitelist(), array_keys($item));
+            // 默认没有 privacy.view_raw 权限时，邮箱必须打码
+            $this->assertStringContainsString('***', (string) $item['email']);
+        }
+
+        $this->getJson('/api/v2/admin/finance/revenue-ranking?month=2037-13')
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 42200);
+    }
+
     /**
      * @return array{user: User, new_user: User, product: Product, service: Service, invoice: Invoice, payment: Payment, renewal: Order, upgrade: Order}
      */
@@ -424,6 +492,54 @@ class V2AdminFinanceMenuApiTest extends TestCase
             'upgrade_target_label',
             'upgrade_mode',
         ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function annualRevenueWhitelist(): array
+    {
+        return ['start_date', 'end_date', 'summary', 'list'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function annualRevenueTotalsWhitelist(): array
+    {
+        return ['total_amount', 'total_quantity', 'total_invoices'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function annualRevenueItemWhitelist(): array
+    {
+        return ['month', 'amount', 'quantity', 'invoice_count'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function revenueRankingWhitelist(): array
+    {
+        return ['start_date', 'end_date', 'summary', 'list'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function revenueRankingTotalsWhitelist(): array
+    {
+        return ['total_amount', 'total_invoices', 'customer_count'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function revenueRankingItemWhitelist(): array
+    {
+        return ['user_id', 'display_name', 'email', 'total_amount', 'invoice_count', 'last_paid_at'];
     }
 
     /**

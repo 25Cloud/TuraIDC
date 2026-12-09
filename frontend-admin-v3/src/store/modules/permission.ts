@@ -166,8 +166,13 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
           { path: '/admin/finance/ledger', title: { zh_CN: '资金流水', en_US: 'Ledger' } },
         ],
       },
-      // 经营报表：产品收入按商品拆分新购与续费，是财务分组里唯一的分析型页面。
-      { path: '/admin/finance/product-income', title: { zh_CN: '产品收入', en_US: 'Income' } },
+      // 经营报表三张：产品收入 / 年度收入 / 收入排名。页内是 tab 条，侧栏只留 1 个入口，
+      // 另外两个路径仍是合法深链（页内靠 meta.reportTab 解析并高亮）。
+      {
+        path: '/admin/finance/product-income',
+        title: { zh_CN: '经营报表', en_US: 'Reports' },
+        altPaths: ['/admin/finance/annual-revenue', '/admin/finance/revenue-ranking'],
+      },
       {
         // 自助退款台账：能力来自 addons/auto_refund 插件，页面托管在核心。
         // 整组带 requiresFeature——插件未启用/已卸载时这组消失（嵌套分组同样走

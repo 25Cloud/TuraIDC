@@ -1,6 +1,13 @@
 import { request } from '@/utils/request';
 
-import type { FinanceLedgerListParams, FinanceLedgerRecord, FinanceLedgerSummary, ProductIncomeSummary } from './types';
+import type {
+  AnnualRevenueSummary,
+  FinanceLedgerListParams,
+  FinanceLedgerRecord,
+  FinanceLedgerSummary,
+  ProductIncomeSummary,
+  RevenueRanking,
+} from './types';
 
 export const ledgerApi = {
   list: (params: FinanceLedgerListParams) =>
@@ -19,4 +26,14 @@ export const ledgerApi = {
 export const productIncomeApi = {
   summary: (params: { start_date: string; end_date: string }) =>
     request.get<ProductIncomeSummary>({ url: '/v2/admin/finance/product-income-summary', params }),
+};
+
+export const annualRevenueApi = {
+  summary: (params: { year?: number }) =>
+    request.get<AnnualRevenueSummary>({ url: '/v2/admin/finance/annual-revenue-summary', params }),
+};
+
+export const revenueRankingApi = {
+  list: (params: { month?: string; start_date?: string; end_date?: string; limit?: number }) =>
+    request.get<RevenueRanking>({ url: '/v2/admin/finance/revenue-ranking', params }),
 };

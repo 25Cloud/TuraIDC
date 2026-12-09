@@ -166,6 +166,46 @@ async function mockAdminApi(page: Page) {
 
     if (pathname.endsWith('/finance/product-income-summary')) return ok(PRODUCT_INCOME);
 
+    if (pathname.endsWith('/finance/annual-revenue-summary')) {
+      return ok({
+        start_date: '2026-01-01',
+        end_date: '2026-12-31',
+        summary: { total_amount: '42000.00', total_quantity: 100, total_invoices: 88 },
+        list: Array.from({ length: 12 }, (_, index) => ({
+          month: `2026-${String(index + 1).padStart(2, '0')}`,
+          amount: index === 11 ? '4200.00' : '0.00',
+          quantity: index === 11 ? 10 : 0,
+          invoice_count: index === 11 ? 8 : 0,
+        })),
+      });
+    }
+
+    if (pathname.endsWith('/finance/revenue-ranking')) {
+      return ok({
+        start_date: '2026-12-01',
+        end_date: '2026-12-31',
+        summary: { total_amount: '4200.00', total_invoices: 10, customer_count: 2 },
+        list: [
+          {
+            user_id: 7,
+            display_name: '买家甲',
+            email: 'b***@example.test',
+            total_amount: '3200.00',
+            invoice_count: 7,
+            last_paid_at: '2026-12-05 10:00:00',
+          },
+          {
+            user_id: 8,
+            display_name: '充值乙',
+            email: 'p***@example.test',
+            total_amount: '1000.00',
+            invoice_count: 3,
+            last_paid_at: '2026-12-03 09:00:00',
+          },
+        ],
+      });
+    }
+
     return ok({ list: [], total: 0, page: 1, page_size: 20 });
   });
 }
@@ -251,10 +291,29 @@ test.describe('财务台账与产品收入', () => {
     await expect(table).toContainText('4200.00');
   });
 
-  test('侧栏财务分组同时出现资金流水与产品收入入口', async ({ page }) => {
+  test('侧栏财务分组同时出现资金流水与经营报表入口', async ({ page }) => {
     await page.goto('/admin/dashboard');
     const nav = page.locator('nav');
     await expect(nav).toContainText('资金流水', { timeout: 20_000 });
-    await expect(nav).toContainText('产品收入');
+    await expect(nav).toContainText('经营报表');
+  });
+  test('经营报表三张在同一页内切换，URL 跟着变', async ({ page }) => {
+    await page.goto('/admin/finance/product-income');
+    await expect(page.locator('.finance-reports-page')).toBeVisible({ timeout: 20_000 });
+
+    const tabs = page.locator('.finance-reports-page .t-tabs__nav-item');
+    await expect(tabs).toHaveCount(3);
+
+    await tabs.nth(1).click();
+    await expect(page).toHaveURL(/\/admin\/finance\/annual-revenue/);
+    await expect(page.locator('.finance-annual-revenue-page')).toBeVisible();
+    await expect(page.locator('.annual-summary')).toContainText('42000.00');
+
+    await tabs.nth(2).click();
+    await expect(page).toHaveURL(/\/admin\/finance\/revenue-ranking/);
+    await expect(page.locator('.finance-revenue-ranking-page')).toBeVisible();
+    const rankingTable = page.locator('.finance-revenue-ranking-page .t-table');
+    await expect(rankingTable).toContainText('买家甲');
+    await expect(rankingTable).toContainText('3200.00');
   });
 });
