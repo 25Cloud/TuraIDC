@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\V2\AdminOrderController;
 use App\Http\Controllers\Admin\V2\AgentGroupController;
 use App\Http\Controllers\Admin\V2\AgentGroupDiscountController;
 use App\Http\Controllers\Admin\V2\AuthController;
@@ -68,6 +69,12 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
 
     Route::middleware(['permission:'.AdminPermissions::ORDER_DETAIL])->group(function (): void {
         Route::get('/orders/{order}', [OrderController::class, 'show']);
+    });
+
+    // 代客下单：报价与建单都要 order.manage，且带独立节流（报价会打上游库存接口）
+    Route::middleware(['permission:'.AdminPermissions::ORDER_MANAGE])->group(function (): void {
+        Route::post('/orders/quote', [AdminOrderController::class, 'quote'])->middleware('throttle:30,1,admin-order-quote');
+        Route::post('/orders', [AdminOrderController::class, 'store'])->middleware('throttle:10,1,admin-order-store');
     });
 
     Route::middleware(['permission:'.AdminPermissions::INVOICE_LIST])->group(function (): void {

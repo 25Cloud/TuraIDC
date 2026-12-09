@@ -36,9 +36,17 @@ owner: frontend-admin-v3 + backend
 - [x] 收入排名：`GET /v2/admin/finance/revenue-ranking?month=|start_date=&end_date=&limit=`，按客户聚合、邮箱默认打码。
 - [x] 三张报表收进 `/admin/finance/product-income` 的页内 tab（侧栏只留「经营报表」一个入口）。
 
+### 第三批（本次一并完成）
+
+- [x] 代客下单：`POST /v2/admin/orders/quote`（报价）与 `POST /v2/admin/orders`（建单）。
+      复用前台的「报价 → 报价令牌 → 带令牌建单」链路，因此会员/代理折扣、优惠券、
+      库存校验、幂等与下单通知全部沿用，不存在第二套算法。
+- [x] 页面 `/admin/orders/create` 三步：选客户 → 选商品并配置 → 确认下单；
+      支持「只生成账单」与「直接入账（线下已收款）」两种结算方式。
+- [x] 权限独立为 `order.manage`，只有列表/详情权限的角色看不到入口也调不动接口。
+
 ### 后续批次（不在本次）
 
-- 代客下单（添加订单）：需要新的写接口 + 价格计算，属于独立设计。
 - 黑名单、二次验证、信用额度：需要新表与新中间件，单独出计划。
 - 工单部门/类型/状态字典、优惠码（Voucher）、取消请求审批队列。
 

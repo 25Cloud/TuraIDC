@@ -1,0 +1,227 @@
+.admin-order-create-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.create-steps {
+  padding: 4px 0;
+}
+
+.create-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.create-filter .filter-keyword {
+  max-width: 360px;
+}
+
+.create-filter .filter-cycle {
+  width: 160px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.pagination-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.stack-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stack-cell strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-cell span {
+  overflow: hidden;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 选中行用左侧色条 + 浅底提示，避免只靠整行变色看不清 */
+:deep(.is-selected-row) {
+  background: var(--td-brand-color-light);
+  box-shadow: inset 3px 0 0 var(--td-brand-color);
+}
+
+:deep(.t-table tbody tr) {
+  cursor: pointer;
+}
+
+.selected-customer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--td-radius-medium, 6px);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.selected-customer span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.selected-customer strong {
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+}
+
+.config-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--td-border-level-1-color);
+}
+
+.config-section h4 {
+  margin: 0 0 16px;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-3, 14px);
+  font-weight: 600;
+}
+
+.config-form {
+  max-width: 640px;
+}
+
+.quote-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: var(--td-radius-medium, 6px);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.quote-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+}
+
+.quote-result > div {
+  display: flex;
+  min-width: 110px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quote-result span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.quote-result strong {
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+}
+
+.quote-result strong.is-discount {
+  color: var(--td-success-color);
+}
+
+.quote-result .is-total strong {
+  color: var(--td-brand-color);
+  font-size: var(--td-font-size-size-5, 18px);
+}
+
+.confirm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin-bottom: 24px;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--td-radius-large, 8px);
+  background: var(--td-component-stroke);
+}
+
+.confirm-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  background: var(--td-bg-color-container);
+}
+
+.confirm-grid span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.confirm-grid strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-grid strong.is-total {
+  color: var(--td-brand-color);
+  font-size: var(--td-font-size-size-5, 18px);
+}
+
+.confirm-form {
+  max-width: 640px;
+}
+
+.create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+@media (width <= 768px) {
+  .create-filter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .create-filter .filter-keyword,
+  .create-filter .filter-cycle {
+    width: 100%;
+    max-width: none;
+  }
+
+  .confirm-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quote-result {
+    gap: 14px;
+  }
+
+  .create-actions {
+    flex-direction: column-reverse;
+  }
+
+  .create-actions .t-button {
+    width: 100%;
+  }
+}
