@@ -131,17 +131,30 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
-    path: 'finance/product-income',
-    name: 'AdminFinanceProductIncomeRedirect',
-    redirect: '/admin/services',
+    path: 'finance/ledger',
+    name: 'AdminFinanceLedger',
+    component: () => import('@/pages/finance/ledger/index.vue'),
     meta: {
       title: {
-        zh_CN: '商品收入',
-        zh_TW: '商品收入',
-        en_US: 'Income',
+        zh_CN: '资金流水',
+        zh_TW: '資金流水',
+        en_US: 'Ledger',
+      },
+      permission: 'invoice.list',
+      keepAlive: false,
+    },
+  },
+  {
+    path: 'finance/product-income',
+    name: 'AdminFinanceProductIncome',
+    component: () => import('@/pages/finance/product-income/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '产品收入',
+        zh_TW: '產品收入',
+        en_US: 'Product Income',
       },
       permission: 'finance.report',
-      hidden: true,
     },
   },
   {

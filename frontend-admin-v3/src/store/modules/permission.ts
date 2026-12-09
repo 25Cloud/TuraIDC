@@ -162,8 +162,12 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
         children: [
           '/admin/finance/invoices',
           { path: '/admin/finance/recharges', title: { zh_CN: '充值记录', en_US: 'Recharges' } },
+          // 资金流水是"每一笔钱怎么动"的总账，与账单（应收）、充值（实收）是三件不同的事。
+          { path: '/admin/finance/ledger', title: { zh_CN: '资金流水', en_US: 'Ledger' } },
         ],
       },
+      // 经营报表：产品收入按商品拆分新购与续费，是财务分组里唯一的分析型页面。
+      { path: '/admin/finance/product-income', title: { zh_CN: '产品收入', en_US: 'Income' } },
       {
         // 自助退款台账：能力来自 addons/auto_refund 插件，页面托管在核心。
         // 整组带 requiresFeature——插件未启用/已卸载时这组消失（嵌套分组同样走

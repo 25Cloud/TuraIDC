@@ -5894,7 +5894,7 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     });
   });
 
-  test('redirects finance product income to services', async ({ page }) => {
+  test('opens finance product income report instead of redirecting to services', async ({ page }) => {
     await mockAdminInfo(page);
     await mockServices(page);
     await page.addInitScript(() => {
@@ -5903,8 +5903,9 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     });
 
     await page.goto('/admin/finance/product-income', { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(/\/admin\/services/);
-    await expect(page.getByText('SVC-20260606-001')).toBeVisible();
+    // 这个路径曾是指向 /admin/services 的 hidden 重定向壳；现在它是真实报表页。
+    await expect(page).toHaveURL(/\/admin\/finance\/product-income/);
+    await expect(page.locator('.finance-product-income-page')).toBeVisible();
   });
 
   test('opens instance specs and saves catalog bindings', async ({ page }) => {

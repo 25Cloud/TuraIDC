@@ -1,0 +1,230 @@
+.finance-ledger-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ledger-tabs {
+  margin-bottom: -4px;
+}
+
+/* 汇总条：四张卡等宽，窄屏折成两列 */
+.ledger-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ledger-summary .t-card {
+  min-width: 0;
+}
+
+.ledger-summary span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.ledger-summary strong {
+  display: block;
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-5, 18px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-summary strong.is-in {
+  color: var(--td-success-color);
+}
+
+.ledger-summary strong.is-out {
+  color: var(--td-error-color);
+}
+
+.ledger-filter {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 130px 170px 160px 160px;
+  gap: 12px;
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+
+.ledger-filter > * {
+  min-width: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.ledger-mobile-list {
+  min-height: 120px;
+}
+
+.ledger-mobile-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stack-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stack-cell strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-cell span {
+  overflow: hidden;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount-in {
+  color: var(--td-success-color);
+  font-weight: 600;
+}
+
+.amount-out {
+  color: var(--td-error-color);
+  font-weight: 600;
+}
+
+.pagination-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* 详情抽屉内部 */
+.ledger-detail-section h4 {
+  margin: 0 0 12px;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-3, 14px);
+  font-weight: 600;
+}
+
+.ledger-detail-section h4.is-spaced {
+  margin-top: 24px;
+}
+
+.ledger-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--td-radius-large, 8px);
+  background: var(--td-component-stroke);
+}
+
+.ledger-detail-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--td-bg-color-container);
+}
+
+.ledger-detail-grid > div.is-wide {
+  grid-column: 1 / -1;
+}
+
+.ledger-detail-grid span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.ledger-detail-grid strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-chain-node {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.ledger-chain-node span:first-child {
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+}
+
+.ledger-chain-node p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.ledger-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ledger-timeline-item strong {
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+}
+
+.ledger-timeline-item span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.ledger-timeline-item p {
+  margin: 0;
+  color: var(--td-text-color-secondary);
+  line-height: 1.6;
+}
+
+@media (width <= 1100px) {
+  .ledger-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 768px) {
+  .ledger-filter {
+    grid-template-columns: 1fr;
+  }
+
+  /* 四张汇总卡在手机上一列会把首屏全部吃光，改成两列两行 */
+  .ledger-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-summary strong {
+    font-size: var(--td-font-size-size-4, 16px);
+  }
+
+  .ledger-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}

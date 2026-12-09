@@ -388,6 +388,12 @@
       "review_by": "2026-09-20"
     },
     {
+      "path": "internal/execution-plans/active/admin-capability-gap-2026-12-09.md",
+      "status": "active",
+      "summary": "管理端对照魔方财务的能力补齐计划：先做后端已就绪、前端缺入口的财务台账与产品收入报表。",
+      "review_by": "2027-03-09"
+    },
+    {
       "path": "internal/execution-plans/active/admin-console-and-user-experience-batch-2026-10-15.md",
       "status": "active",
       "summary": "管理端与用户端体验整改：补齐可点击链接、登录验证码首屏、实例台预加载与遮罩、实例详情信息架构、上游跳转、语言自适应。",

@@ -5,6 +5,7 @@ import { couponCampaignsApi, couponsApi } from './coupon';
 import { dashboardApi } from './dashboard';
 import { databaseApi } from './database';
 import { financeMenuApi, invoiceApi, orderApi } from './finance';
+import { ledgerApi, productIncomeApi } from './ledger';
 import { logsApi } from './logs';
 import { memberLevelsApi } from './memberLevel';
 import { openApiApi } from './openApi';
@@ -33,6 +34,12 @@ export const adminApi = {
 
   // Finance Menu
   financeMenu: financeMenuApi,
+
+  // Finance Ledger（资金流水台账，管理端此前无入口）
+  ledger: ledgerApi,
+
+  // Product Income（产品收入报表）
+  productIncome: productIncomeApi,
 
   // Auto Refund（插件 addons/auto_refund，插件未启用时接口整体 404）
   autoRefund: autoRefundApi,
