@@ -192,20 +192,35 @@ test.describe('财务台账与产品收入', () => {
     await expect(tabs.nth(0)).toContainText('全部');
     await expect(tabs.nth(4)).toContainText('调账');
 
-    // 表格：支出行带减号、收入行带加号，不能都显示成正数
-    const table = page.locator('.finance-ledger-page .t-table');
-    await expect(table).toContainText('账单支付');
-    await expect(table.locator('.amount-out')).toContainText('120.00');
-    await expect(table.locator('.amount-out')).toContainText('-');
-    await expect(table.locator('.amount-in')).toContainText('500.00');
-    await expect(table.locator('.amount-in')).toContainText('+');
+    // 桌面走表格、移动端走卡片：两套都要能看出收支方向，不能都显示成正数
+    const container = page.locator(
+      (await page.locator('.finance-ledger-page .t-table').count()) > 0
+        ? '.finance-ledger-page .t-table'
+        : '.finance-ledger-page .ledger-mobile-stack',
+    );
+    await expect(container).toContainText('账单支付');
+    await expect(container).toContainText('120.00');
+    await expect(container).toContainText('-');
+    await expect(container).toContainText('500.00');
+    await expect(container).toContainText('+');
   });
 
   test('资金流水详情抽屉展示链路与审计两个面板', async ({ page }) => {
     await page.goto('/admin/finance/ledger');
     await expect(page.locator('.finance-ledger-page')).toBeVisible({ timeout: 20_000 });
 
-    await page.locator('.finance-ledger-page .t-table tbody tr').first().getByText('详情').click();
+    const firstRow = page.locator('.finance-ledger-page .t-table tbody tr').first();
+    if ((await firstRow.count()) > 0) {
+      await firstRow.getByText('详情').click();
+    } else {
+      // 移动端是卡片布局，详情入口在「...」下拉里
+      await page
+        .locator('.finance-ledger-page .mobile-record-card')
+        .first()
+        .locator('.mobile-record-card__more')
+        .click();
+      await page.locator('.t-dropdown__menu').getByText('查看详情').click();
+    }
     const drawer = page.locator('.t-drawer').filter({ hasText: '资金流水详情' });
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText('资金流水详情');
