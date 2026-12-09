@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Finance;
 
 use App\Constants\InvoiceStatus;
+use App\Constants\InvoiceType;
 use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\PaymentGatewayCode;
@@ -13,6 +14,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\User;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductFullPathResolver;
 use App\Support\AdminPrivacy;
@@ -218,6 +220,128 @@ class AdminFinanceQueryService
         ];
     }
 
+    /**
+     * 年度收入统计：近 N 年逐月收入，用于看同比 / 季节性。
+     *
+     * 口径与 productIncomeSummary 一致：只统计已支付账单，排除第三方网关已退款的账单，
+     * 且排除充值 / 扣款 / 推荐奖励这三类非销售账单（它们不是营业收入）。
+     *
+     * @return array{start_date: string, end_date: string, list: list<array{month: string, amount: string, quantity: int, invoice_count: int}>, summary: array{total_amount: string, total_quantity: int, total_invoices: int}}
+     */
+    public function annualRevenueSummary(int $year): array
+    {
+        $start = CarbonImmutable::createFromDate($year, 1, 1)->startOfDay();
+        $end = $start->endOfYear()->endOfDay();
+
+        $rows = $this->salesIncomeInvoices()
+            ->where('status', InvoiceStatus::PAID)
+            ->whereBetween('paid_at', [$start, $end])
+            ->selectRaw("DATE_FORMAT(paid_at, '%Y-%m') as month")
+            ->selectRaw('COALESCE(SUM(CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END), 0) as income_amount')
+            ->selectRaw('COALESCE(SUM(COALESCE(quantity, 1)), 0) as quantity_total')
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->groupByRaw("DATE_FORMAT(paid_at, '%Y-%m')")
+            ->get()
+            ->mapWithKeys(fn ($row) => [(string) $row->getAttribute('month') => (array) $row->getAttributes()]);
+
+        $list = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $key = sprintf('%04d-%02d', $year, $month);
+            $row = $rows->get($key) ?? [];
+            $list[] = [
+                'month' => $key,
+                'amount' => $this->money($row['income_amount'] ?? 0),
+                'quantity' => (int) ($row['quantity_total'] ?? 0),
+                'invoice_count' => (int) ($row['invoice_count'] ?? 0),
+            ];
+        }
+
+        return [
+            'start_date' => $start->format('Y-m-d'),
+            'end_date' => $end->format('Y-m-d'),
+            'list' => $list,
+            'summary' => [
+                'total_amount' => $this->money(array_sum(array_map(fn ($item) => (float) $item['amount'], $list))),
+                'total_quantity' => array_sum(array_column($list, 'quantity')),
+                'total_invoices' => array_sum(array_column($list, 'invoice_count')),
+            ],
+        ];
+    }
+
+    /**
+     * 收入排名：按客户汇总区间内的已支付金额，给销售/客服看「谁贡献了多少」。
+     *
+     * 只输出聚合数字与打码后的用户标识，不含订单明细，避免这张表变成个人信息导出入口。
+     *
+     * @return array{start_date: string, end_date: string, list: list<array{user_id: int, display_name: string, email: string, total_amount: string, invoice_count: int, last_paid_at: string|null}>, summary: array{total_amount: string, total_invoices: int, customer_count: int}}
+     */
+    public function revenueRanking(string $monthOrStartDate, ?string $endDate = null, int $limit = 20): array
+    {
+        [$start, $end] = $this->reportRange($monthOrStartDate, $endDate);
+        $privacy = AdminPrivacy::current();
+
+        $rows = $this->salesIncomeInvoices()
+            ->where('status', InvoiceStatus::PAID)
+            ->whereBetween('paid_at', [$start, $end])
+            ->whereNotNull('user_id')
+            ->selectRaw('user_id')
+            ->selectRaw('COALESCE(SUM(CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END), 0) as income_amount')
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->selectRaw('MAX(paid_at) as last_paid_at')
+            ->groupBy('user_id')
+            ->orderByDesc('income_amount')
+            ->limit(max($limit, 1))
+            ->get();
+
+        $users = User::query()
+            ->whereIn('id', $rows->pluck('user_id')->filter()->unique()->values())
+            ->get(['id', 'email', 'nickname', 'phone'])
+            ->keyBy('id');
+
+        $list = $rows->map(function ($row) use ($users, $privacy): array {
+            $attributes = (array) $row->getAttributes();
+            $userId = (int) ($attributes['user_id'] ?? 0);
+            $user = $users->get($userId);
+
+            return [
+                'user_id' => $userId,
+                'display_name' => $privacy->displayName(
+                    (string) $user->nickname,
+                    (string) $user->email,
+                    (string) $user->phone,
+                    ''
+                ),
+                'email' => $privacy->email($user->email),
+                'total_amount' => $this->money($attributes['income_amount'] ?? 0),
+                'invoice_count' => (int) ($attributes['invoice_count'] ?? 0),
+                'last_paid_at' => ! empty($attributes['last_paid_at'])
+                    ? CarbonImmutable::parse((string) $attributes['last_paid_at'])->format('Y-m-d H:i:s')
+                    : null,
+            ];
+        })->values()->all();
+
+        $totals = $this->salesIncomeInvoices()
+            ->where('status', InvoiceStatus::PAID)
+            ->whereBetween('paid_at', [$start, $end])
+            ->selectRaw('COALESCE(SUM(CASE WHEN paid_amount > 0 THEN paid_amount ELSE amount END), 0) as income_amount')
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->selectRaw('COUNT(DISTINCT user_id) as customer_count')
+            ->first();
+
+        $totalsAttributes = $totals !== null ? (array) $totals->getAttributes() : [];
+
+        return [
+            'start_date' => $start->format('Y-m-d'),
+            'end_date' => $end->format('Y-m-d'),
+            'list' => $list,
+            'summary' => [
+                'total_amount' => $this->money($totalsAttributes['income_amount'] ?? 0),
+                'total_invoices' => (int) ($totalsAttributes['invoice_count'] ?? 0),
+                'customer_count' => (int) ($totalsAttributes['customer_count'] ?? 0),
+            ],
+        ];
+    }
+
     public function paginateUpgradeOrders(array $filters, int $perPage = 20): LengthAwarePaginator
     {
         $query = Order::query()
@@ -272,6 +396,26 @@ class AdminFinanceQueryService
     /**
      * @return array{0: CarbonImmutable, 1: CarbonImmutable, 2: string|null}
      */
+    /**
+     * 销售口径的账单查询：排除充值 / 扣款 / 推荐奖励三类非营业收入。
+     *
+     * 与 DashboardService::salesIncomeInvoices 同一口径——两处各写一份是因为
+     * 后台报表服务与仪表盘服务分属不同聚合根，共用反而会把两个模块耦在一起；
+     * 口径若变更必须同时改两处（DashboardService 与本方法）。
+     *
+     * @return Builder<Invoice>
+     */
+    private function salesIncomeInvoices(): Builder
+    {
+        return Invoice::query()->where(function (Builder $query): void {
+            $query->whereNull('type')->orWhereNotIn('type', [
+                InvoiceType::RECHARGE,
+                InvoiceType::DEDUCTION,
+                InvoiceType::REFERRAL_CREDIT,
+            ]);
+        });
+    }
+
     private function reportRange(string $monthOrStartDate, ?string $endDate = null): array
     {
         if ($endDate !== null) {

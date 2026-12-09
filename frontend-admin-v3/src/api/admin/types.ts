@@ -1198,3 +1198,47 @@ export interface ProductIncomeSummary {
   list?: ProductIncomeSummaryRow[];
   [key: string]: unknown;
 }
+
+// ─── Annual Revenue ────────────────────────────────────────────────────────
+export interface AnnualRevenueMonthRow {
+  month: string;
+  amount?: number | string;
+  quantity?: number;
+  invoice_count?: number;
+  [key: string]: unknown;
+}
+
+export interface AnnualRevenueSummary {
+  start_date?: string;
+  end_date?: string;
+  summary?: {
+    total_amount?: number | string;
+    total_quantity?: number;
+    total_invoices?: number;
+  };
+  list?: AnnualRevenueMonthRow[];
+  [key: string]: unknown;
+}
+
+// ─── Revenue Ranking ───────────────────────────────────────────────────────
+export interface RevenueRankingRow {
+  user_id: number;
+  display_name?: string;
+  email?: string;
+  total_amount?: number | string;
+  invoice_count?: number;
+  last_paid_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface RevenueRanking {
+  start_date?: string;
+  end_date?: string;
+  summary?: {
+    total_amount?: number | string;
+    total_invoices?: number;
+    customer_count?: number;
+  };
+  list?: RevenueRankingRow[];
+  [key: string]: unknown;
+}

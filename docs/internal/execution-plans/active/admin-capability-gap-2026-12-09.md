@@ -22,13 +22,19 @@ owner: frontend-admin-v3 + backend
 - [ ] 财务台账页：`/admin/finance/ledger`，列表 + 汇总 + 详情抽屉。
       后端 `/v2/admin/finance/ledger`、`/summary`、`/{id}` 三个接口已存在（`FinanceLedgerController`），
       此前只有客户端控制台的"我的余额流水"在用，管理端零入口。
-- [ ] 产品收入报表页：`/admin/finance/product-income`，原先是 `hidden` 的重定向壳指向 `/admin/services`，
+- [x] 产品收入报表页：`/admin/finance/product-income`，原先是 `hidden` 的重定向壳指向 `/admin/services`，
       后端 `/v2/admin/finance/product-income-summary` 已存在但无页面消费。
-- [ ] 侧栏挂载：财务 → 账单与充值 → 资金流水；财务 → 收入报表（产品收入）。
+- [x] 侧栏挂载：财务 → 账单与充值 → 资金流水；财务 → 经营报表（产品收入 / 年度收入 / 收入排名三张页内 tab）。
 - [ ] 权限沿用既有码：台账用 `invoice.list` / `invoice.detail`（与后端路由中间件一致），
       报表用 `finance.report`。不新增权限码，避免动存量角色授权。
-- [ ] 四语言键齐备（zh_CN / zh_TW / zh_HK / en_US）。
-- [ ] `pnpm run build` 通过；新增 e2e 覆盖台账列表渲染与报表汇总。
+- [x] 四语言键齐备（zh_CN / zh_TW / zh_HK / en_US）。
+- [x] `pnpm run build` 通过；e2e 覆盖台账列表/汇总/详情与三张报表切换（桌面 + 移动 10 passed）。
+
+### 第二批（本次一并完成）
+
+- [x] 年度收入统计：`GET /v2/admin/finance/annual-revenue-summary?year=`，逐月补齐 12 行。
+- [x] 收入排名：`GET /v2/admin/finance/revenue-ranking?month=|start_date=&end_date=&limit=`，按客户聚合、邮箱默认打码。
+- [x] 三张报表收进 `/admin/finance/product-income` 的页内 tab（侧栏只留「经营报表」一个入口）。
 
 ### 后续批次（不在本次）
 
@@ -57,11 +63,13 @@ owner: frontend-admin-v3 + backend
 
 ## 进度
 
-- [ ] 台账页
-- [ ] 产品收入页
-- [ ] 菜单与路由
-- [ ] 四语言
-- [ ] 构建与 e2e
+- [x] 台账页
+- [x] 产品收入页
+- [x] 年度收入页（新后端接口 `/finance/annual-revenue-summary`）
+- [x] 收入排名页（新后端接口 `/finance/revenue-ranking`）
+- [x] 菜单与路由
+- [x] 四语言
+- [x] 构建与 e2e
 
 ## 决策日志
 

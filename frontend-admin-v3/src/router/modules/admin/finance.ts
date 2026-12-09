@@ -145,10 +145,41 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'finance/annual-revenue',
+    name: 'AdminFinanceAnnualRevenue',
+    component: () => import('@/pages/finance/reports/index.vue'),
+    meta: {
+      reportTab: 'annual-revenue',
+      title: {
+        zh_CN: '年度收入',
+        zh_TW: '年度收入',
+        en_US: 'Annual Revenue',
+      },
+      permission: 'finance.report',
+      keepAlive: false,
+    },
+  },
+  {
+    path: 'finance/revenue-ranking',
+    name: 'AdminFinanceRevenueRanking',
+    component: () => import('@/pages/finance/reports/index.vue'),
+    meta: {
+      reportTab: 'revenue-ranking',
+      title: {
+        zh_CN: '收入排名',
+        zh_TW: '收入排名',
+        en_US: 'Revenue Ranking',
+      },
+      permission: 'finance.report',
+      keepAlive: false,
+    },
+  },
+  {
     path: 'finance/product-income',
     name: 'AdminFinanceProductIncome',
-    component: () => import('@/pages/finance/product-income/index.vue'),
+    component: () => import('@/pages/finance/reports/index.vue'),
     meta: {
+      reportTab: 'product-income',
       title: {
         zh_CN: '产品收入',
         zh_TW: '產品收入',

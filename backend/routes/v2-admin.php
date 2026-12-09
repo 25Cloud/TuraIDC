@@ -92,6 +92,8 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::FINANCE_REPORT])->group(function (): void {
         Route::get('/finance/new-customer-daily-summary', [FinanceMenuController::class, 'newCustomerDailySummary']);
         Route::get('/finance/product-income-summary', [FinanceMenuController::class, 'productIncomeSummary']);
+        Route::get('/finance/annual-revenue-summary', [FinanceMenuController::class, 'annualRevenueSummary']);
+        Route::get('/finance/revenue-ranking', [FinanceMenuController::class, 'revenueRanking']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::USER_LIST])->group(function (): void {

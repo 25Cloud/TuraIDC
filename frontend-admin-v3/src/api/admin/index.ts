@@ -5,7 +5,7 @@ import { couponCampaignsApi, couponsApi } from './coupon';
 import { dashboardApi } from './dashboard';
 import { databaseApi } from './database';
 import { financeMenuApi, invoiceApi, orderApi } from './finance';
-import { ledgerApi, productIncomeApi } from './ledger';
+import { annualRevenueApi, ledgerApi, productIncomeApi, revenueRankingApi } from './ledger';
 import { logsApi } from './logs';
 import { memberLevelsApi } from './memberLevel';
 import { openApiApi } from './openApi';
@@ -40,6 +40,12 @@ export const adminApi = {
 
   // Product Income（产品收入报表）
   productIncome: productIncomeApi,
+
+  // Annual Revenue（年度收入统计）
+  annualRevenue: annualRevenueApi,
+
+  // Revenue Ranking（收入排名）
+  revenueRanking: revenueRankingApi,
 
   // Auto Refund（插件 addons/auto_refund，插件未启用时接口整体 404）
   autoRefund: autoRefundApi,
