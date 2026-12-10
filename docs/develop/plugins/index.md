@@ -15,8 +15,9 @@
 | 短信发送      | `sms`          | `backend/plugins/sms`           | `PluginSmsDriver` → `SmsDriver`                    |
 | 上游开通/控制 | `upstream`     | `backend/plugins/servers`       | `PluginUpstreamDriver` → `UpstreamDriver`          |
 | 功能扩展      | `addons`       | `backend/plugins/addons`        | 受控 addon action、调度任务和 hook                 |
+| 第三方登录    | `social`       | `backend/plugins/social`        | `RainbowClient` → `SocialAuthController` 调用链    |
 
-`domain` 是后台 API 和数据库里使用的领域名；物理目录沿用ZJMF 财务的 `gateways/certification/mail/sms/servers` 风格，并按当前插件体系扩展了 `captcha/addons`。插件入口类不直接实现平台契约，入口类提供 `execute(array $request): array`，平台通过 `PluginRuntimeRegistry` 和领域 adapter 转换为内部契约。
+`domain` 是后台 API 和数据库里使用的领域名；物理目录沿用ZJMF 财务的 `gateways/certification/mail/sms/servers` 风格，并按当前插件体系扩展了 `captcha/addons/social`。插件入口类不直接实现平台契约，入口类提供 `execute(array $request): array`，平台通过 `PluginRuntimeRegistry` 和领域 adapter 转换为内部契约。
 
 ## 2. 单插件结构
 
@@ -108,7 +109,7 @@ return [
 
 必填字段：
 
-- `info.domain`：必须是 `payment`、`verification`、`captcha`、`mail`、`sms`、`upstream`、`addons` 之一。
+- `info.domain`：必须是 `payment`、`verification`、`captcha`、`mail`、`sms`、`upstream`、`addons`、`social` 之一。
 - `info.slug`：必须和插件目录名一致。
 - `info.key`：业务注册 key，同领域内唯一。
 - `info.name`：后台展示名。

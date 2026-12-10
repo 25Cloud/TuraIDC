@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: 220f52fc5be7f5de54b86c4f34e7234ccbf47b8fa0e175cc320787446a7ac339
+sourceHash: e0843e6b81062be00dda04f45806be972bad5859eaa3752ca88314e3b5e47630
 translatedAt: 2026-10-26
 ---
 
