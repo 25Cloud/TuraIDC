@@ -4778,6 +4778,7 @@
             "categorySms": "SMS delivery",
             "categoryUpstream": "Upstream provisioning",
             "categoryAddons": "Add-ons",
+            "categorySocial": "Social Login",
             "noSettingsPermission": "Your account has no system settings permission",
             "noManagePermission": "Your account has no plugin management permission",
             "columnPlugin": "Plugin",

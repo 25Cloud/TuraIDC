@@ -1457,6 +1457,14 @@
     }
   },
   "clientAuth": {
+    "social": {
+      "title": "Sign in with a third-party account",
+      "divider": "Or sign in with a third-party account",
+      "loginWith": "Sign in with {provider}",
+      "startFailed": "Could not start third-party sign-in. Please try again later.",
+      "callbackFailed": "Third-party sign-in failed. Please try again.",
+      "notBound": "This third-party account is not linked to your site account yet. Please sign in with your password and link it in your profile."
+    },
     "register": {
       "agreePrefix": "I have read and agree to the",
       "termsName": "Terms of Service",

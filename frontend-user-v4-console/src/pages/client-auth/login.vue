@@ -152,6 +152,27 @@
         >{{ $t('auth.submitLogin') }}</t-button
       >
     </t-form>
+
+    <!-- 第三方登录：仅在后端配置了渠道时渲染，未启用时整块不出现 -->
+    <section v-if="socialProviders.length" class="social-login" :aria-label="$t('clientAuth.social.title')">
+      <div class="social-login__divider">
+        <span>{{ $t('clientAuth.social.divider') }}</span>
+      </div>
+      <div class="social-login__list">
+        <t-tooltip v-for="item in socialProviders" :key="item.channel" :content="item.label" placement="top">
+          <button
+            type="button"
+            class="social-login__button"
+            :aria-label="$t('clientAuth.social.loginWith', { provider: item.label })"
+            :disabled="socialLoadingChannel !== ''"
+            @click="handleSocialLogin(item)"
+          >
+            <t-loading v-if="socialLoadingChannel === item.channel" size="16px" />
+            <social-channel-icon v-else :channel="item.channel" :size="22" />
+          </button>
+        </t-tooltip>
+      </div>
+    </section>
   </auth-shell>
 </template>
 <script setup lang="ts">
@@ -161,9 +182,11 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import type { SocialProvider } from '@/api/auth';
 import { clientAuthApi } from '@/api/auth';
 import AuthShell from '@/components/auth/AuthShell.vue';
 import PasswordToggle from '@/components/auth/PasswordToggle.vue';
+import SocialChannelIcon from '@/components/auth/SocialChannelIcon.vue';
 import { useGeeTestCaptcha } from '@/composables/useGeeTestCaptcha';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
@@ -497,6 +520,101 @@ async function submitCodeForm() {
   await runCodeLogin();
 }
 
+// --- 第三方登录 ---
+
+const socialProviders = ref<SocialProvider[]>([]);
+const socialLoadingChannel = ref('');
+
+/**
+ * 取渠道列表。接口失败时静默降级为「不展示」：
+ * 第三方登录是附加入口，拿不到就不出现，不能因为它把密码登录也弄坏。
+ */
+async function loadSocialProviders() {
+  try {
+    const response = await clientAuthApi.socialProviders();
+    socialProviders.value = response.data?.providers ?? [];
+  } catch {
+    socialProviders.value = [];
+  }
+}
+
+/**
+ * 发起第三方登录：先向后端要跳转地址，再整页跳走。
+ *
+ * 回调地址用当前登录页的绝对地址（去掉已有 query），后端会把 state 拼进去，
+ * 第三方授权完成后浏览器回到本页，由 onMounted 处理回调结果。
+ */
+async function handleSocialLogin(item: SocialProvider) {
+  if (socialLoadingChannel.value) return;
+
+  socialLoadingChannel.value = item.channel;
+
+  try {
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+    const response = await clientAuthApi.socialRedirect(item.channel, redirectUri);
+    const url = response.data?.redirect_url ?? '';
+
+    if (!url) {
+      MessagePlugin.error(t('clientAuth.social.startFailed'));
+      socialLoadingChannel.value = '';
+      return;
+    }
+
+    window.location.href = url;
+  } catch (error) {
+    MessagePlugin.error(toUserMessage(error, t('clientAuth.social.startFailed')));
+    socialLoadingChannel.value = '';
+  }
+}
+
+/**
+ * 处理第三方授权回来的结果。
+ *
+ * 三种结局：
+ *  - 已绑定：后端直接签发 token，本页写入会话并跳转控制台；
+ *  - 未绑定 + 允许自动注册：跳注册页并带上 social 凭据，让用户补邮箱/手机号；
+ *  - 未绑定 + 不允许自动注册：提示先登录再绑定。
+ */
+async function handleSocialCallback(channel: string, code: string, state: string) {
+  socialLoadingChannel.value = channel;
+
+  try {
+    const response = await clientAuthApi.socialCallback(channel, { code, state });
+    const payload = response.data;
+
+    if (payload?.bound && payload.login_token) {
+      userStore.applySocialSession(payload.login_token, payload.user);
+      await router.replace('/client');
+      return;
+    }
+
+    // 未绑定：把凭据带到注册页，避免用户再授权一次
+    if (payload?.auto_register) {
+      await router.replace({
+        path: '/client/register',
+        query: {
+          social_channel: channel,
+          social_code: code,
+          social_state: state,
+        },
+      });
+      return;
+    }
+
+    MessagePlugin.warning(t('clientAuth.social.notBound'));
+  } catch (error) {
+    MessagePlugin.error(toUserMessage(error, t('clientAuth.social.callbackFailed')));
+  } finally {
+    socialLoadingChannel.value = '';
+    // 回调用过一次就作废，清掉地址栏参数，刷新不会重放
+    const query = { ...route.query };
+    delete query.code;
+    delete query.state;
+    delete query.type;
+    void router.replace({ path: route.path, query });
+  }
+}
+
 onMounted(() => {
   // 演示站：挂载后再写一次，确保表单真的是填好的（任何初始化逻辑都不会把它清空）
   if (DEMO_MODE) {
@@ -511,6 +629,17 @@ onMounted(() => {
   // inline 形态：页面加载即渲染验证组件，用户可提前完成挑战并保留已验证状态
   if (renderMode.value === 'inline') {
     void prepareCaptcha();
+  }
+
+  void loadSocialProviders();
+
+  // 第三方授权回跳：地址栏带 code + state
+  const callbackCode = typeof route.query.code === 'string' ? route.query.code : '';
+  const callbackState = typeof route.query.state === 'string' ? route.query.state : '';
+  const callbackType = typeof route.query.type === 'string' ? route.query.type : '';
+
+  if (callbackCode && callbackState && callbackType) {
+    void handleSocialCallback(callbackType, callbackCode, callbackState);
   }
 });
 
@@ -546,5 +675,66 @@ onBeforeUnmount(() => {
 
 .client-auth-submit {
   margin-top: 0.5rem;
+}
+
+/* ===== 第三方登录 ===== */
+.social-login {
+  margin-top: 1.25rem;
+}
+
+.social-login__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--td-text-color-placeholder);
+  font-size: 0.8125rem;
+
+  &::before,
+  &::after {
+    height: 1px;
+    background: var(--td-component-stroke);
+    content: '';
+    flex: 1 1 auto;
+  }
+}
+
+.social-login__list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.social-login__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--td-radius-default, 4px);
+  background: var(--td-bg-color-container);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.2s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--td-brand-color);
+    background: var(--td-bg-color-container-hover);
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
 }
 </style>

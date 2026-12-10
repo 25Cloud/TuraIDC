@@ -530,6 +530,10 @@ class DatabaseEngineeringService
             'user_coupons.user_id' => $candidate('users', 'RESTRICT', '优惠券归属用户必须存在'),
             'user_coupons.trace_id' => $snapshot('trace_id 是链路追踪标识，不是关系字段'),
             'user_notifications.user_id' => $candidate('users', 'CASCADE', '站内通知随用户删除清理'),
+            // 第三方登录绑定：user_id 是本地账号归属，属本地关系；social_uid 是外部平台标识，
+            // 不是本站关系，按快照声明。
+            'user_social_bindings.user_id' => $candidate('users', 'CASCADE', '绑定关系随用户删除清理'),
+            'user_social_bindings.social_uid' => $snapshot('第三方渠道内的用户标识，来自外部平台，不是本站关系字段'),
             // 同 products.product_discount_group_id：迁移漏了 ->constrained()，实际无外键约束。
             'users.agent_group_id' => $candidate('agent_groups', 'SET NULL', '用户保留，代理组删除后回到无代理组语义'),
             'users.referrer_user_id' => $candidate('users', 'SET NULL', '推荐人删除后保留用户账号'),

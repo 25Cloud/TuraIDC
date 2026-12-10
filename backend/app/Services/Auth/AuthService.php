@@ -206,28 +206,72 @@ class AuthService
 
         return [
             'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'email' => (string) ($user->email ?? ''),
-                'phone' => (string) ($user->phone ?? ''),
-                'nickname' => $user->nickname,
-                'display_name' => (string) ($user->display_name ?? ''),
-                'login_email_alert' => (int) $user->login_email_alert,
-                'login_notify' => (int) (($user->login_notify ?? null) ?? $user->login_email_alert),
-                'login_location_alert' => (int) ($user->login_location_alert ?? 1),
-                'password_change_alert' => (int) ($user->password_change_alert ?? 1),
-                'phone_change_alert' => (int) ($user->phone_change_alert ?? 1),
-                'email_change_alert' => (int) ($user->email_change_alert ?? 1),
-                'marketing_alert' => (int) ($user->marketing_alert ?? 0),
-                'cash_balance' => (string) $user->balance,
-                'credit_limit' => (string) $user->credit_limit,
-                'referral_frozen_balance' => (string) $user->referral_frozen_amount,
-                'referral_available_balance' => (string) $user->referral_available_amount,
-                'referral_pending_withdrawal_balance' => (string) $user->referral_withdrawing_amount,
-                'referral_withdrawn_balance' => (string) $user->referral_withdrawn_amount,
-                'last_login_at' => $loginAt->format('Y-m-d H:i:s'),
-                'last_login_ip' => $ip,
-            ],
+            'user' => $this->clientUserPayload($user, $ip, $loginAt->format('Y-m-d H:i:s')),
+        ];
+    }
+
+    /**
+     * 第三方登录通过后的签发。
+     *
+     * 与 clientLoginByCode 的尾部完全一致：都走 finishClientLoginAfterResponse
+     * （登录通知、异地提醒、last_login 落库）并返回同一形状的载荷。
+     * 抽出来是因为第三方登录已经完成了身份校验，不该再走密码或验证码路径。
+     *
+     * @return array{token: string, user: array<string, mixed>}
+     */
+    public function issueClientSession(User $user, string $ip, ?string $userAgent = null): array
+    {
+        if ((int) $user->status !== 1) {
+            throw new BusinessException('账号已被禁用', 40300, 403);
+        }
+
+        $loginAt = now();
+        $token = $user->createToken('client-token')->plainTextToken;
+
+        $this->finishClientLoginAfterResponse(
+            userId: (int) $user->id,
+            loginAt: $loginAt->format('Y-m-d H:i:s'),
+            ip: $ip,
+            email: trim((string) $user->email),
+            displayName: (string) $user->display_name,
+            userAgent: $userAgent,
+            loginNotifyEnabled: (bool) (($user->login_notify ?? null) ?? $user->login_email_alert),
+            loginLocationAlertEnabled: (bool) ($user->login_location_alert ?? true),
+            previousIp: trim((string) ($user->last_login_ip ?? '')),
+        );
+
+        return [
+            'token' => $token,
+            'user' => $this->clientUserPayload($user, $ip, $loginAt->format('Y-m-d H:i:s')),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function clientUserPayload(User $user, string $ip, string $loginAt): array
+    {
+        return [
+            'id' => $user->id,
+            'email' => (string) ($user->email ?? ''),
+            'phone' => (string) ($user->phone ?? ''),
+            'nickname' => $user->nickname,
+            'display_name' => (string) ($user->display_name ?? ''),
+            'login_email_alert' => (int) $user->login_email_alert,
+            'login_notify' => (int) (($user->login_notify ?? null) ?? $user->login_email_alert),
+            'login_location_alert' => (int) ($user->login_location_alert ?? 1),
+            'password_change_alert' => (int) ($user->password_change_alert ?? 1),
+            'phone_change_alert' => (int) ($user->phone_change_alert ?? 1),
+            'email_change_alert' => (int) ($user->email_change_alert ?? 1),
+            'marketing_alert' => (int) ($user->marketing_alert ?? 0),
+            'cash_balance' => (string) $user->balance,
+            'credit_limit' => (string) $user->credit_limit,
+            'referral_frozen_balance' => (string) $user->referral_frozen_amount,
+            'referral_available_balance' => (string) $user->referral_available_amount,
+            'referral_pending_withdrawal_balance' => (string) $user->referral_withdrawing_amount,
+            'referral_withdrawn_balance' => (string) $user->referral_withdrawn_amount,
+            'last_login_at' => $loginAt,
+            'last_login_ip' => $ip,
         ];
     }
 

@@ -520,6 +520,12 @@
       "review_by": "2026-12-24"
     },
     {
+      "path": "internal/execution-plans/active/social-login-and-gorixpay-notice-2026-12-10.md",
+      "status": "active",
+      "summary": "GorixPay 说明提示与彩虹聚合登录第三方登录插件：新增 social 插件域、绑定表与登录/绑定流程。",
+      "review_by": "2026-12-25"
+    },
+    {
       "path": "internal/execution-plans/active/ticket-pre-reply-2026-08-23.md",
       "status": "active",
       "summary": "工单预回复：用户建单后以配置管理员名义自动回复，管理端预回复设置页与独立权限。",

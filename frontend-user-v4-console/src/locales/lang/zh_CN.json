@@ -1457,6 +1457,14 @@
     }
   },
   "clientAuth": {
+    "social": {
+      "title": "第三方账号登录",
+      "divider": "或使用第三方账号登录",
+      "loginWith": "使用 {provider} 登录",
+      "startFailed": "无法发起第三方登录，请稍后重试",
+      "callbackFailed": "第三方登录失败，请重试",
+      "notBound": "该第三方账号尚未绑定本站账号，请先用密码登录后在个人中心绑定"
+    },
     "register": {
       "agreePrefix": "我已阅读并同意",
       "termsName": "《服务条款》",

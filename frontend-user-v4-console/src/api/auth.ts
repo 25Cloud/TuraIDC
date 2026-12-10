@@ -60,4 +60,49 @@ export const clientAuthApi = {
   sendEmailCode: (data: Record<string, unknown>) => request.post('/v2/client/auth/email-code', data),
   resetPassword: (data: Record<string, unknown>) => request.post('/v2/client/auth/reset-password', data),
   logout: () => request.post('/v2/client/auth/logout'),
+
+  // 第三方登录（彩虹聚合登录）
+  socialProviders: () =>
+    getEnvelope<{ providers: SocialProvider[]; auto_register: boolean }>('/v2/client/auth/social/providers', {
+      ...SILENT_ERROR_CONFIG,
+    }),
+  socialRedirect: (channel: string, redirectUri: string) =>
+    postEnvelope<{ redirect_url: string; state: string }>(`/v2/client/auth/social/${channel}/redirect`, {
+      redirect_uri: redirectUri,
+    }),
+  socialCallback: (channel: string, data: { code: string; state: string }) =>
+    postEnvelope<SocialCallbackResult>(`/v2/client/auth/social/${channel}/callback`, data),
+  socialBind: (channel: string, data: { code: string; state: string }) =>
+    postEnvelope<{ channel: string; nickname: string }>(`/v2/client/auth/social/${channel}/bind`, data),
+  socialUnbind: (channel: string) =>
+    request.delete(`/v2/client/auth/social/${channel}/binding`) as Promise<ApiEnvelope<null>>,
+  socialBindings: () => getEnvelope<{ bindings: SocialBinding[] }>('/v2/client/auth/social/bindings'),
 };
+
+/** 后端 providers 接口返回的单个渠道 */
+export interface SocialProvider {
+  provider: string;
+  channel: string;
+  label: string;
+}
+
+/** 后端 callback 接口的返回体 */
+export interface SocialCallbackResult {
+  bound: boolean;
+  auto_register: boolean;
+  channel: string;
+  nickname: string;
+  avatar: string;
+  social_uid: string;
+  login_token: string | null;
+  user?: ClientUserInfo;
+}
+
+/** 已绑定的一条记录 */
+export interface SocialBinding {
+  provider: string;
+  channel: string;
+  nickname: string;
+  avatar: string;
+  bound_at: string;
+}

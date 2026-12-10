@@ -23,6 +23,15 @@ final class PluginDomain
     public const ADDONS = 'addons';
 
     /**
+     * 第三方登录（社交账号）域。
+     *
+     * 与既有六类驱动的语义都不同：一次登录涉及「取跳转地址 → 回调换用户信息 →
+     * 与本地账号绑定或注册」，既不是支付也不是验证码，因此独立成域。
+     * 同一站点可以同时启用多个渠道（QQ / 微信 / 支付宝 …），所以不在单启用域里。
+     */
+    public const SOCIAL = 'social';
+
+    /**
      * @return array<int, string>
      */
     public static function values(): array
@@ -35,6 +44,7 @@ final class PluginDomain
             self::SMS,
             self::UPSTREAM,
             self::ADDONS,
+            self::SOCIAL,
         ];
     }
 
@@ -77,6 +87,7 @@ final class PluginDomain
             self::SMS => 'sms',
             self::UPSTREAM => 'servers',
             self::ADDONS => 'addons',
+            self::SOCIAL => 'social',
         };
     }
 }

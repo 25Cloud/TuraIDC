@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: 220f52fc5be7f5de54b86c4f34e7234ccbf47b8fa0e175cc320787446a7ac339
+sourceHash: e0843e6b81062be00dda04f45806be972bad5859eaa3752ca88314e3b5e47630
 generated: zh-hk
 ---
 
@@ -22,8 +22,9 @@ generated: zh-hk
 | 短信發送      | `sms`          | `backend/plugins/sms`           | `PluginSmsDriver` → `SmsDriver`                    |
 | 上游開通/控制 | `upstream`     | `backend/plugins/servers`       | `PluginUpstreamDriver` → `UpstreamDriver`          |
 | 功能擴展      | `addons`       | `backend/plugins/addons`        | 受控 addon action、調度任務和 hook                 |
+| 第三方登錄    | `social`       | `backend/plugins/social`        | `RainbowClient` → `SocialAuthController` 調用鏈    |
 
-`domain` 是後台 API 和數據庫裡使用的領域名；物理目錄沿用ZJMF 財務的 `gateways/certification/mail/sms/servers` 風格，並按當前插件體系擴展了 `captcha/addons`。插件入口類不直接實現平台契約，入口類提供 `execute(array $request): array`，平台通過 `PluginRuntimeRegistry` 和領域 adapter 轉換為內部契約。
+`domain` 是後台 API 和數據庫裡使用的領域名；物理目錄沿用ZJMF 財務的 `gateways/certification/mail/sms/servers` 風格，並按當前插件體系擴展了 `captcha/addons/social`。插件入口類不直接實現平台契約，入口類提供 `execute(array $request): array`，平台通過 `PluginRuntimeRegistry` 和領域 adapter 轉換為內部契約。
 
 ## 2. 單插件結構
 
@@ -115,7 +116,7 @@ return [
 
 必填字段：
 
-- `info.domain`：必須是 `payment`、`verification`、`captcha`、`mail`、`sms`、`upstream`、`addons` 之一。
+- `info.domain`：必須是 `payment`、`verification`、`captcha`、`mail`、`sms`、`upstream`、`addons`、`social` 之一。
 - `info.slug`：必須和插件目錄名一致。
 - `info.key`：業務註冊 key，同領域內唯一。
 - `info.name`：後台展示名。
