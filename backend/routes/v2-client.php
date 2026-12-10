@@ -19,6 +19,7 @@ use App\Http\Controllers\Client\V2\ReferralController;
 use App\Http\Controllers\Client\V2\ServiceConsoleAreaController;
 use App\Http\Controllers\Client\V2\ServiceConsoleController;
 use App\Http\Controllers\Client\V2\ServiceController;
+use App\Http\Controllers\Client\V2\SocialAuthController;
 use App\Http\Controllers\Client\V2\TicketController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
 use App\Http\Controllers\Client\V2\TicketWorkflowController;
@@ -53,6 +54,17 @@ Route::post('/services/{service}/console-area/actions', [ServiceConsoleAreaContr
 Route::post('/tickets/upstream/replies', [TicketUpstreamCallbackController::class, 'reply'])
     ->middleware(['throttle:60,1,ticket-upstream-callback', 'verify.ticket.upstream.callback']);
 
+// 第三方登录（彩虹聚合登录）：未认证入口。
+// providers 供登录页渲染按钮，redirect 取跳转地址，callback 换用户信息并签发会话。
+// 三者都必须限流：redirect 与 callback 会向聚合服务发请求，无限流可被脚本刷成放大攻击，
+// 也可能被用来批量试探 state 有效性。
+Route::get('/auth/social/providers', [SocialAuthController::class, 'providers'])
+    ->middleware('throttle:60,1,client-social-providers');
+Route::post('/auth/social/{channel}/redirect', [SocialAuthController::class, 'redirect'])
+    ->middleware('throttle:20,1,client-social-redirect');
+Route::post('/auth/social/{channel}/callback', [SocialAuthController::class, 'callback'])
+    ->middleware('throttle:20,1,client-social-callback');
+
 Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::get('/auth/info', [AuthController::class, 'info']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -64,6 +76,14 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::put('/auth/notification-preferences', [AuthController::class, 'updateNotificationPreferences']);
     Route::put('/auth/phone', [AuthController::class, 'updatePhone']);
     Route::put('/auth/email', [AuthController::class, 'updateEmail']);
+
+    // 第三方账号绑定：必须已登录，绑定意图写进一次性 state（含 user_id），
+    // 回调时核对 intent 与 user_id，避免把别人的第三方身份绑到自己账上。
+    Route::get('/auth/social/bindings', [SocialAuthController::class, 'bindings']);
+    Route::post('/auth/social/{channel}/bind', [SocialAuthController::class, 'bind'])
+        ->middleware('throttle:20,1,client-social-bind');
+    Route::delete('/auth/social/{channel}/binding', [SocialAuthController::class, 'unbind'])
+        ->middleware('throttle:20,1,client-social-unbind');
 
     Route::get('/api-keys', [ApiKeyController::class, 'index']);
     Route::post('/api-keys', [ApiKeyController::class, 'store'])->middleware('throttle:10,1,client-api-key-store');

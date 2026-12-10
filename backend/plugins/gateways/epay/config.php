@@ -10,16 +10,22 @@ return [
         'slug' => 'epay',
         'key' => 'epay',
         'name' => '易支付 / GorixPay',
-        'version' => '1.1.0',
+        'version' => '1.2.0',
         'entry' => EpayPlugin::class,
         'capabilities' => ['precreate', 'query', 'refund', 'notify_verify'],
     ],
     'config' => [
+        'epay_intro' => [
+            'title' => '什么是 GorixPay',
+            'type' => 'notice',
+            'theme' => 'info',
+            'content' => 'GorixPay 是用 Go 重写的彩虹易支付，协议与易支付完全兼容：把接口域名从原来的地址换掉即可，submit.php、mapi.php、api.php 的请求参数、返回字段、错误码与异步通知都不用改。它还补了 V2 接口（RSA-SHA256 双向签名、时间戳、防重放）与复式账本。项目主页：https://github.com/Wu-jiyan/GorixPay/ 。本插件对彩虹易支付与 GorixPay 通用，两者只有接口地址和密钥不同。',
+        ],
         'epay_notice' => [
             'title' => '配置说明',
             'type' => 'notice',
             'theme' => 'warning',
-            'content' => '本插件同时适配彩虹易支付与 GorixPay（两者协议一致，只有接口地址和密钥不同）。填写接口地址与商户 ID 后选择签名方式：MD5 走 V1 接口（含退款），RSA 走 V2 接口（RSA-SHA256 双向签名 + 时间戳，退款带幂等键）。密钥保存后不会明文回显。',
+            'content' => '填写接口地址与商户 ID 后选择签名方式：MD5 走 V1 接口（含退款），RSA 走 V2 接口（RSA-SHA256 双向签名 + 时间戳，退款带幂等键）。密钥保存后不会明文回显。',
         ],
         'enabled' => [
             'title' => '启用',
