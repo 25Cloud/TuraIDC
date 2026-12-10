@@ -9,6 +9,25 @@
 }
 
 /*
+ * 卡片视图的两个容器（代理组 / 商品折扣组）。
+ *
+ * 这一页原先只有表格，没有移动端卡片；卡片是按表格列新建的。
+ * 窄屏下列表本身就是唯一的展示形态，这里只给桌面卡片视图留出最小高度，
+ * 避免切换瞬间高度塌陷。
+ */
+.agent-group-card-list,
+.product-group-card-list {
+  min-height: 120px;
+}
+
+.agent-group-card-stack,
+.product-group-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/*
  * 窄屏横滚提示：这两张表（代理组 6 列 / 商品折扣组 7 列）没有卡片形态，
  * 移到 390 视口时表格被裁掉右侧几列，没有任何迹象告诉管理员「还能往右滑」。
  * 只加一条轻提示，不重做卡片化——这一页是配置页，横滚读表比卡片更快核对。
@@ -21,11 +40,11 @@
   text-align: center;
 }
 
-@media (width <= 768px) {
-  .table-scroll-hint {
-    display: block;
-  }
-}
+/*
+ * 横滑提示的显隐完全交给模板的 v-if（只有表格真正渲染时才出现）。
+ * 原先这里有一条 ≤768px { display: block }：那是「窄屏用表格」时期的产物，
+ * 窄屏改卡片后它会让提示在卡片视图里凭空冒出来，已删除。
+ */
 
 .stack-cell {
   display: flex;

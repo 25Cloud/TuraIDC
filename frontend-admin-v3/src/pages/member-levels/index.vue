@@ -12,7 +12,11 @@
         </t-space>
       </template>
 
-      <div v-if="!isMobile" class="table-scroll">
+      <div v-if="!isMobile" class="admin-list-toolbar">
+        <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+      </div>
+
+      <div v-if="!isMobile && !isCardView" class="table-scroll">
         <t-table row-key="id" :data="levels" :columns="columns" hover table-layout="fixed">
           <template #level="{ row }">
             <div class="stack-cell">
@@ -53,7 +57,11 @@
         </t-table>
       </div>
 
-      <div v-else class="mobile-list">
+      <div
+        v-if="isMobile || isCardView"
+        class="mobile-list"
+        :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+      >
         <article v-for="row in levels" :key="row.id" class="member-mobile-card">
           <div class="member-mobile-card__head">
             <div>
@@ -72,6 +80,10 @@
           </div>
           <dl>
             <div>
+              <dt>{{ $t('admin.memberLevels.codeLabel') }}</dt>
+              <dd>{{ fieldValue(row.code) }}</dd>
+            </div>
+            <div>
               <dt>{{ $t('admin.memberLevels.threshold') }}</dt>
               <dd>
                 {{ formatMoney(row.sales_amount_min) }} ~
@@ -85,6 +97,18 @@
                   {{ Number(row.status) === 1 ? $t('admin.memberLevels.enabled') : $t('admin.memberLevels.disabled') }}
                 </t-tag>
               </dd>
+            </div>
+            <div>
+              <dt>{{ $t('common.sort') }}</dt>
+              <dd>{{ fieldValue(row.sort_order) }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('admin.memberLevels.remark') }}</dt>
+              <dd>{{ fieldValue(row.remark) }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('admin.memberLevels.updatedAt') }}</dt>
+              <dd>{{ formatDateTime(row.updated_at) }}</dd>
             </div>
           </dl>
         </article>
@@ -144,6 +168,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
 
 import type { MemberLevelPayload, MemberLevelRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
 import { AdminPermissions } from '@/constants/permissions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
@@ -153,6 +179,8 @@ import { hasAdminPermission } from '@/utils/permission';
 import { errorMessage } from '@/utils/userMessage';
 
 defineOptions({ name: 'AdminMemberLevels' });
+
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-member-levels', 'list');
 
 interface MemberLevelForm {
   id: number | string | null;

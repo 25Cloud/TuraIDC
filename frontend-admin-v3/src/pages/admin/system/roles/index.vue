@@ -17,8 +17,12 @@
         </t-button>
       </div>
 
+      <div v-if="!isMobile" class="admin-list-toolbar">
+        <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+      </div>
+
       <t-table
-        v-if="!isMobile"
+        v-if="!isMobile && !isCardView"
         row-key="id"
         :data="roles"
         :columns="columns"
@@ -62,16 +66,21 @@
         </template>
       </t-table>
 
-      <div v-else class="roles-mobile-list">
+      <div v-if="isMobile || isCardView" class="roles-mobile-list">
         <t-loading :loading="loading" size="small">
-          <div v-if="roles.length" class="roles-mobile-stack">
+          <div
+            v-if="roles.length"
+            class="roles-mobile-stack"
+            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+          >
             <mobile-record-card
               v-for="row in roles"
               :key="row.id"
               :title="row.label || row.name || '-'"
               :subtitle="row.name"
-              :eyebrow="$t('roles.index.adminCount', { count: Number(row.admin_count || 0) })"
+              :eyebrow="roleCardEyebrow(row)"
               :rows="[
+                { label: 'ID', value: row.id },
                 { label: $t('roles.index.permissions'), value: permissionSummary(row) },
                 {
                   label: $t('roles.index.dangerous'),
@@ -213,6 +222,15 @@
   </div>
 </template>
 <script setup lang="ts">
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
+
+defineOptions({
+  name: 'AdminRoles',
+});
+
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-roles', 'list');
+
 import './index.less';
 
 import { AddIcon, SearchIcon } from 'tdesign-icons-vue-next';
@@ -235,10 +253,6 @@ import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { required } from '@/utils/formRules';
 import { errorMessage } from '@/utils/userMessage';
-
-defineOptions({
-  name: 'AdminRoles',
-});
 
 interface RoleForm {
   id: number | string | null;
@@ -568,6 +582,13 @@ function permissionSummary(row: RoleRecord) {
   const resolved = row.permissions || [];
   if (resolved.includes(AdminPermissions.ALL)) return t('roles.index.allPermissions');
   return t('roles.index.permissionCount', { count: resolved.length });
+}
+
+// 表格「角色」列对内置角色带「系统默认」标签；卡片没有标签位，
+// 并进标题上方那行，否则切到卡片后看不出哪些角色不可删改。
+function roleCardEyebrow(row: RoleRecord) {
+  const adminCount = t('roles.index.adminCount', { count: Number(row.admin_count || 0) });
+  return row.is_builtin ? `${t('roles.index.systemDefault')} · ${adminCount}` : adminCount;
 }
 
 // 角色名下方那行只在「角色标识 ≠ 显示名」时才渲染（后端 label 会回退成 name，

@@ -16,8 +16,13 @@
             </t-button>
           </template>
 
-          <p class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
-          <div class="table-scroll">
+          <div v-if="!isMobile" class="admin-list-toolbar">
+            <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+          </div>
+
+          <!-- 横滑提示只在表格真正可见时出现：窄屏改卡片后表格不再渲染，提示会变成误导 -->
+          <p v-if="!isMobile && !isCardView" class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
+          <div v-if="!isMobile && !isCardView" class="table-scroll">
             <t-table
               row-key="id"
               :data="agentGroups"
@@ -54,6 +59,30 @@
               </template>
             </t-table>
           </div>
+
+          <!-- 卡片视图：这一页原本没有卡片形态，按表格列新建。窄屏走卡片、桌面可切换，与全站一致 -->
+          <div v-if="isMobile || isCardView" class="agent-group-card-list">
+            <div
+              v-if="agentGroups.length"
+              class="agent-group-card-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <mobile-record-card
+                v-for="row in agentGroups"
+                :key="row.id"
+                :title="fieldValue(row.name)"
+                :subtitle="fieldValue(row.code)"
+                :status-label="
+                  Number(row.status) === 1 ? $t('agentDiscounts.index.enabled') : $t('agentDiscounts.index.disabled')
+                "
+                :status-theme="Number(row.status) === 1 ? 'success' : 'default'"
+                :rows="agentGroupCardRows(row)"
+                :action-options="agentGroupCardActions()"
+                @action="(value: unknown) => handleAgentGroupCardAction(value, row)"
+              />
+            </div>
+            <t-empty v-else />
+          </div>
         </t-card>
       </t-tab-panel>
 
@@ -72,8 +101,13 @@
             </t-button>
           </template>
 
-          <p class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
-          <div class="table-scroll">
+          <div v-if="!isMobile" class="admin-list-toolbar">
+            <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+          </div>
+
+          <!-- 同上：提示只在表格可见时渲染 -->
+          <p v-if="!isMobile && !isCardView" class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
+          <div v-if="!isMobile && !isCardView" class="table-scroll">
             <t-table
               row-key="id"
               :data="productGroups"
@@ -114,6 +148,32 @@
                 <span v-else>-</span>
               </template>
             </t-table>
+          </div>
+
+          <!-- 卡片视图：最低折扣率做主数值，成本占比/排序/备注/更新时间进明细行 -->
+          <div v-if="isMobile || isCardView" class="product-group-card-list">
+            <div
+              v-if="productGroups.length"
+              class="product-group-card-stack"
+              :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+            >
+              <mobile-record-card
+                v-for="row in productGroups"
+                :key="row.id"
+                :title="fieldValue(row.name)"
+                :subtitle="fieldValue(row.code)"
+                :highlight-label="$t('agentDiscounts.index.minRate')"
+                :highlight-value="formatPercent(row.min_discount_rate)"
+                :status-label="
+                  Number(row.status) === 1 ? $t('agentDiscounts.index.enabled') : $t('agentDiscounts.index.disabled')
+                "
+                :status-theme="Number(row.status) === 1 ? 'success' : 'default'"
+                :rows="productGroupCardRows(row)"
+                :action-options="productGroupCardActions()"
+                @action="(value: unknown) => handleProductGroupCardAction(value, row)"
+              />
+            </div>
+            <t-empty v-else />
           </div>
         </t-card>
       </t-tab-panel>
@@ -299,6 +359,15 @@ import type { FormInstanceFunctions, FormRule, PrimaryTableCol, TableRowData } f
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
 
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
+
+defineOptions({
+  name: 'AdminAgentDiscounts',
+});
+
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-agent-discounts', 'list');
+
 import type {
   AgentGroupDiscountMatrixRow,
   AgentGroupDiscountMatrixSavePayload,
@@ -309,15 +378,12 @@ import type {
 } from '@/api/admin';
 import { adminApi } from '@/api/admin';
 import { AdminPermissions } from '@/constants/permissions';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
 import { fieldValue, formatDateTime } from '@/utils/format';
 import { required } from '@/utils/formRules';
 import { hasAdminPermission } from '@/utils/permission';
 import { errorMessage } from '@/utils/userMessage';
-
-defineOptions({
-  name: 'AdminAgentDiscounts',
-});
 
 interface AgentGroupForm {
   id: number | string | null;
@@ -360,6 +426,7 @@ const agentGroupFormRef = ref<FormInstanceFunctions>();
 const productGroupFormRef = ref<FormInstanceFunctions>();
 
 const canManage = computed(() => hasAdminPermission(AdminPermissions.AGENT_DISCOUNT_MANAGE));
+const isMobile = useMediaQuery('(max-width: 768px)');
 
 const agentGroupForm = reactive<AgentGroupForm>(createAgentGroupForm());
 const productGroupForm = reactive<ProductGroupForm>(createProductGroupForm());
@@ -405,6 +472,58 @@ function createProductGroupForm(): ProductGroupForm {
 
 function formatPercent(value: unknown) {
   return `${Number(value || 0).toFixed(2)}%`;
+}
+
+// 代理组表格的列：排序、组名/标识、状态、备注、更新时间。
+// 卡片沿用同一批字段；全局折扣率虽不在表格列里，但它是这张表最关键的配置值，一并列出。
+// 留空表示「不启用全局折扣」，此时不能格式化成 0.00%（那会读成打零折）。
+function agentGroupCardRows(row: AgentGroupRecord) {
+  const rate = row.default_discount_rate;
+  const hasRate = rate !== null && rate !== undefined && rate !== '';
+  return [
+    { label: 'ID', value: fieldValue(row.id) },
+    { label: t('agentDiscounts.index.sortOrder'), value: fieldValue(row.sort_order) },
+    { label: t('agentDiscounts.index.globalDiscountRate'), value: hasRate ? formatPercent(rate) : '-' },
+    { label: t('agentDiscounts.index.remark'), value: fieldValue(row.remark) },
+    { label: t('agentDiscounts.index.updatedAt'), value: formatDateTime(row.updated_at) },
+  ];
+}
+
+function agentGroupCardActions() {
+  if (!canManage.value) return [];
+  return [
+    { content: t('agentDiscounts.index.edit'), value: 'edit' },
+    { content: t('agentDiscounts.index.delete'), value: 'delete', theme: 'error' as const },
+  ];
+}
+
+function handleAgentGroupCardAction(value: unknown, row: AgentGroupRecord) {
+  if (value === 'edit') openAgentGroupDialog(row);
+  else if (value === 'delete') removeAgentGroup(row);
+}
+
+// 商品折扣组表格的列：排序、组名/标识、最低折扣率、成本占比、状态、备注。
+// 最低折扣率作为卡片主数值，其余字段进明细行。
+function productGroupCardRows(row: ProductDiscountGroupRecord) {
+  return [
+    { label: 'ID', value: fieldValue(row.id) },
+    { label: t('agentDiscounts.index.costRatio'), value: formatPercent(row.cost_rate) },
+    { label: t('agentDiscounts.index.sortOrder'), value: fieldValue(row.sort_order) },
+    { label: t('agentDiscounts.index.remark'), value: fieldValue(row.remark) },
+  ];
+}
+
+function productGroupCardActions() {
+  if (!canManage.value) return [];
+  return [
+    { content: t('agentDiscounts.index.edit'), value: 'edit' },
+    { content: t('agentDiscounts.index.delete'), value: 'delete', theme: 'error' as const },
+  ];
+}
+
+function handleProductGroupCardAction(value: unknown, row: ProductDiscountGroupRecord) {
+  if (value === 'edit') openProductGroupDialog(row);
+  else if (value === 'delete') removeProductGroup(row);
 }
 
 function cellKey(productGroupId: number | string, agentGroupId: number | string) {

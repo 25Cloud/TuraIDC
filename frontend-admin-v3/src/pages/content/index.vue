@@ -52,7 +52,11 @@
       <template #title>{{ $t('content.index.listTitle', { title: pageTitle }) }}</template>
       <template #subtitle>{{ $t('content.index.totalCount', { count: total }) }}</template>
 
-      <div v-if="!isMobile" class="table-scroll">
+      <div v-if="!isMobile" class="admin-list-toolbar">
+        <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+      </div>
+
+      <div v-if="!isMobile && !isCardView" class="table-scroll">
         <t-table row-key="id" :data="articles" :columns="columns" hover table-layout="fixed">
           <template #id="{ row }">
             <button type="button" class="user-link" :disabled="!isEntityId(row.id)" @click="goEditArticle(row.id)">
@@ -114,7 +118,11 @@
         </t-table>
       </div>
 
-      <div v-else class="mobile-list">
+      <div
+        v-if="isMobile || isCardView"
+        class="mobile-list"
+        :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+      >
         <article v-for="row in articles" :key="row.id" class="content-mobile-card">
           <div class="content-mobile-card__head">
             <button class="content-mobile-card__title" type="button" @click="goEditArticle(row.id)">
@@ -262,6 +270,8 @@ import { useRoute, useRouter } from 'vue-router';
 
 import type { ContentArticleRecord, ContentCategoryPayload, ContentCategoryRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
 import { AdminPermissions, hasPermissionInList } from '@/constants/permissions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
@@ -330,6 +340,7 @@ const articleLabel = computed(() =>
   contentType.value === 'help' ? t('content.index.articleLabelHelp') : t('content.index.articleLabelNotice'),
 );
 const isMobile = useMediaQuery('(max-width: 768px)');
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-content', 'list');
 
 const columns: PrimaryTableCol<TableRowData>[] = [
   { colKey: 'id', title: 'ID', width: 80 },

@@ -39,8 +39,12 @@
         <span>{{ $t('admin.staff.pageInfo', { page, size: pageSize }) }}</span>
       </div>
 
+      <div v-if="!isMobile" class="admin-list-toolbar">
+        <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+      </div>
+
       <t-table
-        v-if="!isMobile"
+        v-if="!isMobile && !isCardView"
         row-key="id"
         :data="list"
         :columns="columns"
@@ -101,9 +105,13 @@
         </template>
       </t-table>
 
-      <div v-else class="staff-mobile-list">
+      <div v-if="isMobile || isCardView" class="staff-mobile-list">
         <t-loading :loading="loading" size="small">
-          <div v-if="list.length" class="staff-mobile-stack">
+          <div
+            v-if="list.length"
+            class="staff-mobile-stack"
+            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+          >
             <mobile-record-card
               v-for="row in list"
               :key="row.id"
@@ -113,6 +121,7 @@
               :status-label="Number(row.status) === 1 ? $t('admin.staff.enabled') : $t('admin.staff.disabled')"
               :status-theme="Number(row.status) === 1 ? 'success' : 'danger'"
               :rows="[
+                { label: 'ID', value: fieldValue(row.id) },
                 { label: $t('admin.staff.nicknameLabel'), value: fieldValue(row.nickname) },
                 {
                   label: $t('admin.staff.permissionLabel'),
@@ -202,6 +211,15 @@
   </div>
 </template>
 <script setup lang="ts">
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
+
+defineOptions({
+  name: 'AdminStaff',
+});
+
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-staff', 'list');
+
 import './index.less';
 
 import { SearchIcon, UserAddIcon } from 'tdesign-icons-vue-next';
@@ -218,10 +236,6 @@ import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { required } from '@/utils/formRules';
 import { errorMessage } from '@/utils/userMessage';
-
-defineOptions({
-  name: 'AdminStaff',
-});
 
 interface StaffForm {
   id: number | string | null;

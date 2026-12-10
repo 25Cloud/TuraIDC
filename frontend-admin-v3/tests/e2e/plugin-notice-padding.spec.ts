@@ -47,7 +47,7 @@ test.describe('插件配置提示条留白', () => {
       is_installed: true,
       is_enabled: false,
       status: 0,
-      capabilities: [],
+      capabilities: [] as string[],
       installed_at: '2026-09-13 22:23:10',
     };
 

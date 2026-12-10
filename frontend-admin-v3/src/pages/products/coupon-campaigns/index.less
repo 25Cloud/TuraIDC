@@ -82,9 +82,11 @@
   color: var(--td-warning-color) !important;
 }
 
-.campaign-mobile-list {
-  display: none;
-}
+/*
+ * 桌面卡片视图的显隐由模板的 v-if 决定（isMobile || isCardView），
+ * 这里不能再写 display:none —— 那会连卡片视图一起隐藏（实测点了切换仍是空白）。
+ * 原规则已删除，与其它列表页的写法保持一致。
+ */
 
 .campaign-mobile-stack {
   display: flex;
@@ -222,10 +224,6 @@
 
   .coupon-campaigns-page .table-scroll {
     display: none;
-  }
-
-  .campaign-mobile-list {
-    display: block;
   }
 
   .campaign-form-grid {

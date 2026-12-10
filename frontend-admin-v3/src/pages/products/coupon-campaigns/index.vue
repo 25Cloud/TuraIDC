@@ -26,7 +26,11 @@
         </t-button>
       </div>
 
-      <div v-if="!isMobile" class="table-scroll">
+      <div v-if="!isMobile" class="admin-list-toolbar">
+        <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+      </div>
+
+      <div v-if="!isMobile && !isCardView" class="table-scroll">
         <t-table row-key="id" :data="campaigns" :columns="columns" :loading="loading" hover table-layout="fixed">
           <template #campaign="{ row }">
             <div class="campaign-main">
@@ -162,9 +166,13 @@
         </t-table>
       </div>
 
-      <div v-else class="campaign-mobile-list">
+      <div v-if="isMobile || isCardView" class="campaign-mobile-list">
         <t-loading :loading="loading" size="small">
-          <div v-if="campaigns.length" class="campaign-mobile-stack">
+          <div
+            v-if="campaigns.length"
+            class="campaign-mobile-stack"
+            :style="isCardView && !isMobile ? ADMIN_CARD_GRID_STYLE : undefined"
+          >
             <mobile-record-card
               v-for="row in campaigns"
               :key="row.id"
@@ -371,8 +379,10 @@ import { computed, onMounted, reactive, ref } from 'vue';
 
 import type { CouponCampaignPayload, CouponCampaignRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import AdminViewModeSwitch from '@/components/admin-view-mode-switch/index.vue';
 import MobileRecordCard from '@/components/mobile-record-card/index.vue';
 import ProductBindingTreeSelect from '@/components/product-binding-tree-select/index.vue';
+import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminViewMode';
 import { AdminPermissions } from '@/constants/permissions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
@@ -425,6 +435,7 @@ const page = ref(1);
 const pageSize = ref(20);
 const rowActionState = reactive<Record<string, string>>({});
 const isMobile = useMediaQuery('(max-width: 768px)');
+const { mode: viewMode, isCard: isCardView, setMode: setViewMode } = useAdminViewMode('admin-coupon-campaigns', 'list');
 const canManage = computed(() => hasAdminPermission(AdminPermissions.COUPON_MANAGE));
 
 const filters = reactive({
