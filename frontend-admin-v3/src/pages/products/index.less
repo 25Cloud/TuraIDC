@@ -1988,6 +1988,7 @@
   color: var(--td-text-color-placeholder);
   font-size: var(--td-font-size-size-1, 12px);
   line-height: 20px;
+
   /* 标签列原先固定 64px，「最近更新时间」这类 6 字标签会被折成两行；
      改为按内容撑开并禁止折行，值列仍靠右对齐、超长省略。 */
   white-space: nowrap;
@@ -2468,12 +2469,33 @@ button.supplier-tree-node__content {
 
   /* Tablet: limit category panel height and hide secondary table columns */
   .category-panel {
+    display: flex;
     max-height: 340px;
+    flex-direction: column;
     overflow: hidden;
   }
 
-  .category-tree {
-    max-height: 240px;
+  /* 限高的同时必须把高度链交给分类树：只写 max-height + overflow:hidden 时，
+     树自身的 max-height 会被撑在卡片里，超出卡片的部分直接被裁掉且滚不到。
+     注意 TDesign 的 t-card 在 body 外面还套了一层 .t-loading__parent（display:block），
+     它会把 flex 链截断，必须一并转成 flex 列。 */
+  .category-panel .t-loading__parent,
+  .category-panel .t-card__body {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .category-panel .category-panel-head,
+  .category-panel .category-toolbar {
+    flex: 0 0 auto;
+  }
+
+  .category-panel .category-tree {
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 auto;
   }
 
   /* Hide less critical columns on tablet */
@@ -3034,9 +3056,14 @@ button.supplier-tree-node__content {
 
 /* Landscape phone: show type-strip and category-panel if space allows */
 @media (orientation: landscape) and (height <= 500px) and (width <= 1024px) {
-  .type-card,
-  .catalog-layout > .category-panel {
+  /* .category-panel 不能一起写 display:block：它会盖掉 ≤1024px 断点里建立的
+     flex 列，高度链断掉后分类树又会被裁掉。卡片本身保留 flex 列。 */
+  .type-card {
     display: block;
+  }
+
+  .catalog-layout > .category-panel {
+    display: flex;
   }
 
   .mobile-catalog-sidebar-entry {
@@ -3049,6 +3076,7 @@ button.supplier-tree-node__content {
 
   .category-panel {
     max-height: calc(100vh - 160px);
+    max-height: calc(100dvh - 160px);
   }
 }
 
@@ -3083,6 +3111,7 @@ button.supplier-tree-node__content {
 }
 
 /* ===== 商品卡片视图 ===== */
+
 /*
  * 卡片字段与列表式同源（同一批行数据、同一套格式化函数），
  * 卡片只做辨认与快速进入编辑，不重复表格里的批量操作。
