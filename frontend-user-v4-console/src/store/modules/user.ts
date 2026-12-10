@@ -110,6 +110,21 @@ export const useUserStore = defineStore('user', {
     async login(loginData: Record<string, unknown>) {
       return this.clientLogin(loginData);
     },
+    /**
+     * 第三方登录已绑定账号时，后端直接签发 token，这里按与密码登录一致的方式落地会话。
+     *
+     * 单独一个 action 而不是复用 clientLogin：那条路会再打一次 /login，
+     * 而第三方登录没有密码可提交。
+     */
+    applySocialSession(token: string, user: unknown) {
+      const normalizedToken = String(token || '');
+      if (normalizedToken) {
+        setClientToken(normalizedToken);
+        this.token = normalizedToken;
+      }
+      this.userInfo = normalizeUserInfo((user || {}) as Record<string, unknown>);
+      this.profileHydrated = true;
+    },
     async clientRegister(data: Record<string, unknown>) {
       const res = await clientAuthApi.register(data);
       const payload = res.data as ClientAuthSessionPayload | undefined;

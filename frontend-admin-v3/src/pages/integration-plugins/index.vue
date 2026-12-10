@@ -2,7 +2,7 @@
 <template>
   <div class="integration-plugins-page">
     <!-- 页内 tab 条：侧栏「集成与自动化 → 插件」只留一个入口（人机验证），
-         7 个插件域在页内切换。切换只写 ?domain=，path 不动，侧栏高亮才稳定。 -->
+         8 个插件域在页内切换。切换只写 ?domain=，path 不动，侧栏高亮才稳定。 -->
     <t-tabs :value="activeDomain" class="plugins-tabs" @change="handleDomainChange">
       <t-tab-panel v-for="item in domainTabs" :key="item.value" :value="item.value" :label="item.label" />
     </t-tabs>
@@ -715,6 +715,7 @@ const domainTabs: Array<{ value: IntegrationPluginDomain; label: string }> = [
   { value: 'sms', label: t('plugins.index.categorySms') },
   { value: 'upstream', label: t('plugins.index.categoryUpstream') },
   { value: 'addons', label: t('plugins.index.categoryAddons') },
+  { value: 'social', label: t('plugins.index.categorySocial') },
 ];
 
 const singleEnabledDomains = new Set<IntegrationPluginDomain>(['captcha', 'verification', 'mail', 'sms']);

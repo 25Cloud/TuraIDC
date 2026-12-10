@@ -1457,6 +1457,14 @@
     }
   },
   "clientAuth": {
+    "social": {
+      "title": "第三方帳號登入",
+      "divider": "或使用第三方帳號登入",
+      "loginWith": "使用 {provider} 登入",
+      "startFailed": "無法發起第三方登入，請稍後重試",
+      "callbackFailed": "第三方登入失敗，請重試",
+      "notBound": "該第三方帳號尚未綁定本站帳號，請先用密碼登入後在個人中心綁定"
+    },
     "register": {
       "agreePrefix": "我已閱讀並同意",
       "termsName": "《服務條款》",

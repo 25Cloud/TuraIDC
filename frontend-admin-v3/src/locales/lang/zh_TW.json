@@ -4778,6 +4778,7 @@
             "categorySms": "簡訊傳送",
             "categoryUpstream": "上游開通",
             "categoryAddons": "功能擴充套件",
+            "categorySocial": "第三方登入",
             "noSettingsPermission": "當前賬號無系統設定許可權",
             "noManagePermission": "當前賬號無外掛管理許可權",
             "columnPlugin": "外掛",

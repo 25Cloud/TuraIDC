@@ -1,6 +1,15 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-const integrationPluginDomains = ['captcha', 'verification', 'payment', 'mail', 'sms', 'upstream', 'addons'] as const;
+const integrationPluginDomains = [
+  'captcha',
+  'verification',
+  'payment',
+  'mail',
+  'sms',
+  'upstream',
+  'addons',
+  'social',
+] as const;
 
 function resolveIntegrationPluginDomain(value: unknown): (typeof integrationPluginDomains)[number] {
   const domain = Array.isArray(value) ? value[0] : value;
@@ -431,6 +440,24 @@ export const systemRoutes: RouteRecordRaw[] = [
       },
       permission: 'integration_plugin.view',
       pluginDomain: 'addons',
+      keepAliveName: 'AdminIntegrationPlugins',
+    },
+  },
+  {
+    // 第三方登录：与其它域同一个页面组件，靠 pluginDomain 决定初始 tab。
+    // 没有菜单入口（第三方登录属于站点级开关，不像支付/短信那样天天配），
+    // 但必须存在这条路由，否则 /admin/integration-plugins/social 会 404。
+    path: 'integration-plugins/social',
+    name: 'AdminSocialPlugins',
+    component: () => import('@/pages/integration-plugins/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '第三方登录',
+        zh_TW: '第三方登入',
+        en_US: 'Social Login',
+      },
+      permission: 'integration_plugin.view',
+      pluginDomain: 'social',
       keepAliveName: 'AdminIntegrationPlugins',
     },
   },
