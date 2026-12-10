@@ -391,20 +391,27 @@ test.describe('走查缺陷修复回归', () => {
     expect(contrast).toBeGreaterThanOrEqual(4.5);
   });
 
-  test('代理折扣：窄视口给出左右滑动提示，桌面端不出现', async ({ page }, testInfo) => {
+  test('代理折扣：窄视口用卡片而非横滑表格，横滑提示不出现', async ({ page }, testInfo) => {
     const narrow = testInfo.project.name !== 'desktop';
 
     await seedSession(page);
     await mockAdminApi(page);
     await page.goto('/admin/agent-discounts', { waitUntil: 'domcontentloaded' });
 
+    // 这条用例原本断言「窄屏给出左右滑动提示」——那是窄屏用表格时期的设计。
+    // 实测窄屏表格 920px 宽、容器 340px，6 列只能看到 3 列，折扣率/备注要横滑三屏才看得到，
+    // 与全站其它列表页「窄屏用卡片」不一致。已改为窄屏走卡片，因此断言随之改为：
+    // 窄屏不出现横滑提示、卡片区可见。
     const hint = page.locator('.table-scroll-hint').first();
+
     if (narrow) {
-      await expect(hint).toBeVisible({ timeout: 15000 });
-      await expect(hint).toHaveText('← 左右滑动查看更多 →');
+      await expect(hint).toBeHidden();
+      await expect(page.locator('.agent-group-card-list').first()).toBeVisible({ timeout: 15000 });
       return;
     }
 
+    // 桌面默认列表视图：有表格、无横滑提示
     await expect(hint).toBeHidden();
+    await expect(page.locator('.table-scroll').first()).toBeVisible();
   });
 });

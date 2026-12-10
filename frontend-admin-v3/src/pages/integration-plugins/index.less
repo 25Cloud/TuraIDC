@@ -223,8 +223,13 @@
   line-height: 1.4;
 }
 
-/* 表单第一个元素上方不画分隔线，否则紧贴抽屉顶部像多了一条边 */
-.plugin-config-form > :first-child {
+/*
+ * 表单第一个元素若是分节标题，上方不画分隔线，否则紧贴抽屉顶部像多了一条边。
+ *
+ * 必须排除 notice：提示条的内边距是 14px 上下对称，把 padding-top 归零会让
+ * 文字贴上边框、下边距仍留 14px，看起来「上紧下松」像是被裁掉一截。
+ */
+.plugin-config-form > :first-child:not(.t-alert) {
   margin-top: 0;
   padding-top: 0;
   border-top: none;

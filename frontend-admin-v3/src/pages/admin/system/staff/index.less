@@ -3,6 +3,20 @@
     border-radius: var(--td-radius-large, 8px);
   }
 
+  /*
+   * 卡片区：窄屏走单列堆叠，桌面卡片视图由行内 ADMIN_CARD_GRID_STYLE 覆盖成网格。
+   * 容器此前只在移动端出现且没有样式，切到桌面卡片视图需要自己撑开高度与间距。
+   */
+  .staff-mobile-list {
+    min-height: 120px;
+  }
+
+  .staff-mobile-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
   .staff-filter {
     display: grid;
     grid-template-columns: minmax(220px, 1.3fr) minmax(160px, 0.8fr) minmax(140px, 0.7fr) repeat(3, auto);
