@@ -364,7 +364,12 @@
 
 .api-category-list {
   display: flex;
-  max-height: calc(100vh - 360px);
+
+  /* 扣减的 360px 是头部 + 指标卡 + 筛选区的经验值，视口一矮就会算出负值
+     （max-height 按 0 处理），实测 1440x400 下只剩 40px、恰好一行都放不下。
+     用 max() 保底 200px，保证任何视口下分类按钮至少能露出几行。 */
+  max-height: max(200px, calc(100vh - 360px));
+  max-height: max(200px, calc(100dvh - 360px));
   flex-direction: column;
   gap: 8px;
   margin-top: 14px;

@@ -420,8 +420,12 @@
 }
 
 /**
- * 编辑区不参与 flex 压缩（否则矮屏下表单会被压成半截），
- * 但自身限高并可滚：矮屏时编辑区先滚，列表仍保留至少 3 行的可视高度。
+ * 编辑区在常规视口不参与 flex 压缩（否则表单会被压成半截），
+ * 但自身限高并可滚：矮屏时编辑区先滚，把高度让给列表。
+ *
+ * 46vh 在常规桌面/竖屏下够用；横屏手机（高 <= 500px，如 844x390）会吃掉
+ * 近一半的对话框可视高度，列表只剩十几像素、一行都看不到——那里由下方
+ * 的短屏媒体查询按可用高度重新分配。
  */
 .type-manager-editor {
   overflow-y: auto;
@@ -2102,7 +2106,9 @@
   // 上下双限：min 保证内容少时不塌陷，max 保证内容多时内部滚动而非撑高整页。
   // 56vh 是关键——弹窗内还要放头部、说明、表单、工具栏与底部按钮，
   // 面板本身必须让出这部分高度，否则「执行对接」按钮会被顶出视口。
-  min-height: 300px;
+  // min 也必须跟 max 联动：写死 300px 时，视口高 < 577px 会让 52vh 小于 300px，
+  // min-height 胜出、面板不再收缩，反而把底部按钮挤出视口。
+  min-height: min(300px, 52vh);
   max-height: min(52vh, 520px);
   border: 1px solid var(--td-component-border);
   border-radius: var(--td-radius-medium);
@@ -2626,7 +2632,9 @@ button.supplier-tree-node__content {
   }
 
   .type-manager-items {
-    max-height: 46vh;
+    /* 不设 max-height：列表已经是 flex:1 + min-height:0，高度由容器决定。
+       在这里再写 46vh 会在矮屏下与容器高度打架（46vh 可能远大于容器剩余高度，
+       内容溢出容器后盖住底部按钮）。padding 保留。 */
     padding: 8px;
   }
 
@@ -2634,7 +2642,11 @@ button.supplier-tree-node__content {
     grid-template-columns: 32px auto minmax(0, 1fr);
     align-items: stretch;
     gap: 10px;
-    min-height: 0;
+
+    /* 窄屏行内改为多行堆叠（序号+图标 / 标题 / 统计 / 操作），实测三行内容
+       合计约 146px。这里必须用 auto 让条目按内容撑开：写死 min-height:40px
+       会把容器锁在 40px、内容溢出 176px 并盖住相邻条目。 */
+    min-height: auto;
   }
 
   .type-manager-item__stats {
@@ -2942,6 +2954,66 @@ button.supplier-tree-node__content {
 .spec-highlight-field span {
   color: var(--td-text-color-secondary);
   font-size: var(--td-font-size-size-2, 13px);
+}
+
+/**
+ * 短屏（横屏手机，高 <= 500px）：一级分组弹窗改为整体滚动。
+ *
+ * 实测 740x360：对话框可视高度只有 260px，body 208px，而编辑区 94px +
+ * 列表头 67px + 底部操作条 53px = 214px，固定区就已经超预算——分区各自
+ * 滚动时列表只能分到 16px，一行都放不下（visibleRows=0），编辑按钮还会被
+ * 列表/编辑区/底部条轮流遮挡而点不动。
+ *
+ * 这种高度下再精细分高度没有意义。改为放弃分区滚动：让 `.type-manager`
+ * 自身成为滚动容器，各区块按内容自然排布，用户滚动即可依次看到编辑区、
+ * 列表与底部按钮——按钮不再互相遮挡，列表也总能滚到。
+ */
+@media (height <= 500px) {
+  .type-manager-dialog .t-dialog__body {
+    max-height: calc(100vh - 96px);
+    max-height: calc(100dvh - 96px);
+  }
+
+  .type-manager {
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+
+  /* 各区块回到自然高度，不再抢剩余空间 */
+  .type-manager-editor {
+    max-height: none;
+    flex: 0 0 auto;
+  }
+
+  /* 列表自身仍保留滚动：它的条目是 grid，外层取消 overflow 后会让
+     条目按内容反算成近 190px 高（正常约 40px），列表变得极长。 */
+  .type-manager-list {
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+
+  .type-manager-items {
+    overflow-y: auto;
+
+    /* 短屏给列表一个固定可视高度：整体滚动时它不再是 flex:1 的受益者，
+     需要自己的高度上限才能滚。3 行 ≈ 132px。 */
+    min-height: 0;
+    max-height: 132px;
+    flex: 0 0 auto;
+  }
+
+  /* 768 断点把列表头改成竖排（标题块 + 刷新按钮各占一行），实测高达 119px。
+     短屏宽度够（横屏 >= 700px），恢复横排省下约 50px。 */
+  .type-manager-list-head {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .type-manager-list-head > div {
+    flex-direction: column;
+  }
 }
 
 @media (width <= 480px) {
