@@ -114,10 +114,32 @@ owner: backend + frontend-user-v4-console + frontend-admin-v3
 - [x] 勘察：确认后端无任何 OAuth/Socialite 代码，第三方登录是全新能力。
 - [x] 勘察：确认插件域为白名单枚举，新增域需改 `PluginDomain`。
 - [x] 勘察：核对图标可用性（simple-icons CC0-1.0 + TDesign logo 集）。
-- [ ] 第一批 GorixPay 提示
-- [ ] 第二批 后端插件
-- [ ] 第三批 前端
-- [ ] 第四批 测试与文档
+- [x] 第一批 GorixPay 提示
+- [x] 第二批 后端插件
+- [x] 第三批 前端
+- [x] 第四批 测试与文档
+- [x] 已合并 PR #106，已部署生产（migrate + pnpm install + 两端构建）
+
+## 实现期间发现的三个非显然问题
+
+1. **PHPStan 看不到插件类**：插件命名空间不在 composer autoload 里，控制器直接
+   `use TuraIDC\Plugins\Social\Rainbow\RainbowPlugin` 会让 CI 静态分析报一片
+   unknown class。正解是新增 `SocialLoginProvider` 契约 + `SocialLoginPluginResolver`，
+   控制器只依赖接口、插件在运行时按 domain/slug 解析——与既有插件域做法一致。
+2. **`db:audit-foreign-keys` 要求所有 `*_id` 字段被分类**：新增
+   `user_social_bindings.user_id` 必须登记到
+   `DatabaseEngineeringService::logicalForeignKeyTargets()`，否则
+   `DatabaseEngineeringCommandTest` 会红。
+3. **Pint 与 commitlint 两道门**：Pint 只管 PHP 风格（CI 有独立 step），
+   commitlint 正文单行限 100 字符，中文描述容易超。
+
+## 部署注意
+
+- 需跑 `php artisan migrate`（新增 `user_social_bindings` 表，不改既有表）。
+- 生产需 `pnpm install --frozen-lockfile`（新增依赖 `simple-icons`），
+  否则 `vue-tsc` 报 `Cannot find module 'simple-icons'`。
+- 插件字段：`integration_plugins` 的必填项是 `plugin_key` 而非 `slug`，
+  测试里手动造登记行要带上它（或直接用 `PluginInstaller::install()`）。
 
 ## 决策日志
 
