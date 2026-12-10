@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\IntegrationPlugin;
 use App\Models\User;
 use App\Models\UserSocialBinding;
 use App\Services\Auth\SocialLoginService;
-use App\Services\Integrations\Plugins\PluginConfigRepository;
 use App\Services\Integrations\Plugins\PluginDomain;
 use App\Services\Integrations\Plugins\PluginFileLoader;
 use App\Services\Integrations\Plugins\PluginScanner;
-use App\Services\Integrations\Plugins\PluginInstaller;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
@@ -150,7 +148,7 @@ class SocialLoginTest extends TestCase
         // 模拟旧站迁移账号：密码是 `###+MD5` 一类非 bcrypt/argon2 格式。
         // 必须绕过 Eloquent 写库——User 的 password 有 hashed cast，走 save() 会被重新哈希成合法 bcrypt，
         // 那样这条用例就失去意义了。
-        \Illuminate\Support\Facades\DB::table('users')
+        DB::table('users')
             ->where('id', (int) $user->id)
             ->update(['password' => '###'.md5('legacy')]);
         $user->refresh();

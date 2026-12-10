@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Exceptions\BusinessException;
 use App\Models\IntegrationPlugin;
 use App\Models\IntegrationPluginConfig;
 use App\Services\Integrations\Plugins\PluginDomain;
 use App\Services\Integrations\Plugins\PluginFileLoader;
+use App\Services\Integrations\Plugins\PluginInstaller;
 use App\Services\Integrations\Plugins\PluginScanner;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
+use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
 
 /**
  * 彩虹聚合登录的协议解析。
@@ -25,8 +28,6 @@ class RainbowClientTest extends TestCase
 {
     /**
      * 插件类由插件机制在运行时装载，不能在属性声明里写类型（类加载期还不存在）。
-     *
-     * @var object
      */
     private object $client;
 
@@ -46,7 +47,7 @@ class RainbowClientTest extends TestCase
 
         $this->seedPluginConfig();
 
-        $this->client = app(\TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient::class);
+        $this->client = app(RainbowClient::class);
     }
 
     protected function tearDown(): void
@@ -130,7 +131,7 @@ class RainbowClientTest extends TestCase
         try {
             $this->client->fetchUser('qq', 'c');
             $this->fail('code=2 应当抛出「未完成授权」');
-        } catch (\App\Exceptions\BusinessException $exception) {
+        } catch (BusinessException $exception) {
             // 文案要能引导重试，而不是把未完成授权说成配置错误或失败
             $this->assertStringContainsString('还没有完成第三方授权', $exception->getMessage());
         }
@@ -221,7 +222,7 @@ class RainbowClientTest extends TestCase
             ->delete();
         IntegrationPlugin::query()->where('slug', 'rainbow')->delete();
 
-        $plugin = app(\App\Services\Integrations\Plugins\PluginInstaller::class)
+        $plugin = app(PluginInstaller::class)
             ->install(PluginDomain::SOCIAL, 'rainbow');
 
         // install() 默认是未启用，这里直接置为启用，省掉一次额外事务。
