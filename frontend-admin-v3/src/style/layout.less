@@ -64,8 +64,7 @@
 // TDesign 自己也给 .t-table__content 设了 overflow，普通声明会被压住（实测仍是 visible），
 // 这里必须 !important 才能让超宽表格真正横向滚动。
 .t-table--width-overflow .t-table__content {
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  overflow: auto hidden !important;
 }
 
 // 防止 .table-scroll 包装 TDesign 表格时产生双层横向滑动条

@@ -507,6 +507,7 @@ onMounted(() => {
 }
 
 /* 配置项排版走全局 .admin-field / .admin-field-grid，页面内不再套一层小卡片 */
+
 /* 保存操作条：与设置页同一形态，吸在视口底部右对齐 */
 .config-actions {
   position: sticky;

@@ -450,7 +450,7 @@ const policySnapshotText = computed(() => {
 /* 上游 msg / 退款原因 / 备注都是原文，保留换行，不做截断 */
 .auto-refund-pre {
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .auto-refund-json {

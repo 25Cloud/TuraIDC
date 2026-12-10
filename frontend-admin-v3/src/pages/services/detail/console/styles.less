@@ -38,6 +38,7 @@
   .console-header-card,
   .console-actions-card {
     background: var(--td-bg-color-container);
+
     /* 用卡片描边 token 而不是分割线 token：深色下 --td-border-color 与容器底色
        过近，卡片看起来像没有边框 */
     border: 0.0625rem solid var(--td-component-stroke);
@@ -1012,7 +1013,7 @@
     animation: area-spin 0.9s linear infinite;
   }
 
-  @media (max-width: 48rem) {
+  @media (width <= 48rem) {
     .vnc-frame-shell,
     .vnc-frame,
     .vnc-empty,
@@ -1192,7 +1193,7 @@
     }
   }
 
-  @media (max-width: 62rem) {
+  @media (width <= 62rem) {
     .console-overview-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -1269,7 +1270,7 @@
     }
   }
 
-  @media (max-width: 48rem) {
+  @media (width <= 48rem) {
     .console-title-line {
       h1 {
         font-size: 1rem;
