@@ -12,8 +12,8 @@
           margin: 0 0 18px;
           padding: 10px 14px;
           border-radius: 8px;
-          background: rgba(0, 82, 217, 0.08);
-          border: 1px solid rgba(0, 82, 217, 0.24);
+          background: rgb(0 82 217 / 8%);
+          border: 1px solid rgb(0 82 217 / 24%);
           font-size: 13px;
           line-height: 1.6;
         "

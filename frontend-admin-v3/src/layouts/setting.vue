@@ -280,6 +280,7 @@ watchEffect(() => {
   &:first-child {
     margin-top: 0;
   }
+
   text-align: left;
   font-family: 'PingFang SC', var(--td-font-family);
   font-style: normal;

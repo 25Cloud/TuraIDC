@@ -282,7 +282,7 @@ function moveRow(index: number, offset: number) {
 .product-description-preview-body {
   color: var(--td-text-color-primary);
   font-size: var(--td-font-size-size-2, 14px);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 
   :deep(ul) {
     margin: 0;
