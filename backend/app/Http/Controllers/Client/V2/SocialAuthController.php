@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Client\V2;
 
+use App\Contracts\Integrations\Social\SocialLoginProvider;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\SocialLoginPluginResolver;
 use App\Services\Auth\SocialLoginService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
-use TuraIDC\Plugins\Social\Rainbow\RainbowPlugin;
 
 /**
  * 第三方登录（彩虹聚合登录）。
@@ -23,11 +23,15 @@ use TuraIDC\Plugins\Social\Rainbow\RainbowPlugin;
  *   callback  → 校验 state、换用户信息、绑定或登录。
  *
  * 控制器只做参数整理与响应组装，账号语义全在 SocialLoginService。
+ *
+ * 依赖的是 SocialLoginProvider 接口而不是插件类：插件命名空间不在 composer autoload 里，
+ * 静态分析期不可见，直接引用会让 PHPStan 把整片调用判为 unknown class。
  */
 class SocialAuthController extends Controller
 {
     public function __construct(
         private SocialLoginService $socialLoginService,
+        private SocialLoginPluginResolver $pluginResolver,
         private AuthService $authService,
     ) {}
 
@@ -37,26 +41,28 @@ class SocialAuthController extends Controller
      * 未安装/未启用/未填凭据时返回空列表，前端整块不渲染——
      * 这样不会出现「按钮点下去只报配置错误」的体验。
      */
-    public function providers(RainbowPlugin $plugin): JsonResponse
+    public function providers(): JsonResponse
     {
-        if (! $this->pluginUsable($plugin)) {
+        $provider = $this->optionalProvider();
+
+        if (! $provider instanceof SocialLoginProvider || ! $provider->isEnabled()) {
             return $this->success(['providers' => [], 'auto_register' => false]);
         }
 
-        $channels = $plugin->enabledChannels();
-        $providers = [];
+        $labels = $provider->channelLabels();
+        $list = [];
 
-        foreach ($channels as $channel) {
-            $providers[] = [
-                'provider' => RainbowClient::PROVIDER,
+        foreach ($provider->enabledChannels() as $channel) {
+            $list[] = [
+                'provider' => $provider->key(),
                 'channel' => $channel,
-                'label' => RainbowClient::CHANNEL_LABELS[$channel] ?? $channel,
+                'label' => $labels[$channel] ?? $channel,
             ];
         }
 
         return $this->success([
-            'providers' => $providers,
-            'auto_register' => $this->autoRegisterEnabled($plugin),
+            'providers' => $list,
+            'auto_register' => $provider->autoRegisterEnabled(),
         ]);
     }
 
@@ -66,9 +72,9 @@ class SocialAuthController extends Controller
      * 之所以不在这里 302 而是把地址交给前端，是因为这是 XHR 接口，
      * 浏览器不会跟随 XHR 的 302 到跨域站点；由前端跳转可控且便于报错提示。
      */
-    public function redirect(Request $request, RainbowPlugin $plugin, string $channel): JsonResponse
+    public function redirect(Request $request, string $channel): JsonResponse
     {
-        $this->ensureUsable($plugin);
+        $provider = $this->requireProvider();
 
         $data = $request->validate([
             'redirect_uri' => ['required', 'string', 'max:512'],
@@ -76,12 +82,12 @@ class SocialAuthController extends Controller
 
         $channel = strtolower(trim($channel));
         $state = $this->socialLoginService->issueState(
-            RainbowClient::PROVIDER,
+            $provider->key(),
             $channel,
             ['intent' => 'login']
         );
 
-        $url = $plugin->authorizeUrl($channel, (string) $data['redirect_uri'], $state);
+        $url = $provider->authorizeUrl($channel, (string) $data['redirect_uri'], $state);
 
         return $this->success([
             'redirect_url' => $url,
@@ -97,9 +103,9 @@ class SocialAuthController extends Controller
      *  2. 只用「绑定表」判定账号，不按昵称/头像猜；
      *  3. 未绑定的第三方身份不自动登入任何既有账号——auto_register 关闭时直接拒绝。
      */
-    public function callback(Request $request, RainbowPlugin $plugin): JsonResponse
+    public function callback(Request $request): JsonResponse
     {
-        $this->ensureUsable($plugin);
+        $provider = $this->requireProvider();
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:512'],
@@ -108,17 +114,17 @@ class SocialAuthController extends Controller
 
         $context = $this->socialLoginService->consumeState((string) $data['state']);
 
-        if ($context['provider'] !== RainbowClient::PROVIDER) {
+        if ($context['provider'] !== $provider->key()) {
             throw new BusinessException('第三方登录请求与当前插件不匹配', 42200, 422);
         }
 
         $channel = $context['channel'];
 
         // 换用户信息：这一步才真正和聚合服务交互，失败会抛业务异常。
-        $profile = $plugin->fetchUser($channel, (string) $data['code']);
+        $profile = $provider->fetchUser($channel, (string) $data['code']);
 
         $user = $this->socialLoginService->findBoundUser(
-            RainbowClient::PROVIDER,
+            $provider->key(),
             $channel,
             $profile['social_uid']
         );
@@ -128,7 +134,7 @@ class SocialAuthController extends Controller
             // 交给前端走「补填邮箱/手机号注册」或「先登录再绑定」，由 auto_register 决定可行性。
             return $this->success([
                 'bound' => false,
-                'auto_register' => $this->autoRegisterEnabled($plugin),
+                'auto_register' => $provider->autoRegisterEnabled(),
                 'channel' => $channel,
                 'nickname' => $profile['nickname'],
                 'avatar' => $profile['avatar'],
@@ -146,7 +152,7 @@ class SocialAuthController extends Controller
 
         return $this->success([
             'bound' => true,
-            'auto_register' => $this->autoRegisterEnabled($plugin),
+            'auto_register' => $provider->autoRegisterEnabled(),
             'channel' => $channel,
             'nickname' => $profile['nickname'],
             'avatar' => $profile['avatar'],
@@ -159,15 +165,10 @@ class SocialAuthController extends Controller
     /**
      * 已登录用户：绑定当前第三方身份。
      */
-    public function bind(Request $request, RainbowPlugin $plugin, string $channel): JsonResponse
+    public function bind(Request $request): JsonResponse
     {
-        $this->ensureUsable($plugin);
-
-        $user = $request->user();
-
-        if (! $user instanceof User) {
-            throw new BusinessException('请先登录后再绑定', 40100, 401);
-        }
+        $provider = $this->requireProvider();
+        $user = $this->requireUser($request);
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:512'],
@@ -180,9 +181,9 @@ class SocialAuthController extends Controller
             throw new BusinessException('绑定请求校验失败，请重新发起', 42200, 422);
         }
 
-        $profile = $plugin->fetchUser($context['channel'], (string) $data['code']);
+        $profile = $provider->fetchUser($context['channel'], (string) $data['code']);
 
-        $binding = $this->socialLoginService->bind($user, RainbowClient::PROVIDER, $context['channel'], $profile);
+        $binding = $this->socialLoginService->bind($user, $provider->key(), $context['channel'], $profile);
 
         return $this->success([
             'channel' => (string) $binding->channel,
@@ -195,13 +196,14 @@ class SocialAuthController extends Controller
      */
     public function unbind(Request $request, string $channel): JsonResponse
     {
-        $user = $request->user();
+        $provider = $this->optionalProvider();
+        $user = $this->requireUser($request);
 
-        if (! $user instanceof User) {
-            throw new BusinessException('请先登录后操作', 40100, 401);
-        }
-
-        $this->socialLoginService->unbind($user, RainbowClient::PROVIDER, strtolower(trim($channel)));
+        $this->socialLoginService->unbind(
+            $user,
+            $provider instanceof SocialLoginProvider ? $provider->key() : SocialLoginPluginResolver::DEFAULT_PROVIDER,
+            strtolower(trim($channel))
+        );
 
         return $this->success(null, '已解绑');
     }
@@ -211,38 +213,52 @@ class SocialAuthController extends Controller
      */
     public function bindings(Request $request): JsonResponse
     {
+        $user = $this->requireUser($request);
+
+        return $this->success(['bindings' => $this->socialLoginService->bindingsFor($user)]);
+    }
+
+    /**
+     * 取插件实例；插件未安装时返回 null（供只读接口静默降级）。
+     */
+    private function optionalProvider(): ?SocialLoginProvider
+    {
+        try {
+            return $this->pluginResolver->resolve();
+        } catch (BusinessException) {
+            return null;
+        }
+    }
+
+    /**
+     * @throws BusinessException
+     */
+    private function requireProvider(): SocialLoginProvider
+    {
+        $provider = $this->optionalProvider();
+
+        if (! $provider instanceof SocialLoginProvider) {
+            throw new BusinessException('本功能尚未开放，请联系站点管理员', 42200, 422);
+        }
+
+        if (! $provider->isEnabled()) {
+            throw new BusinessException('本功能尚未开放，请联系站点管理员', 42200, 422);
+        }
+
+        return $provider;
+    }
+
+    /**
+     * @throws BusinessException
+     */
+    private function requireUser(Request $request): User
+    {
         $user = $request->user();
 
         if (! $user instanceof User) {
             throw new BusinessException('请先登录后操作', 40100, 401);
         }
 
-        return $this->success(['bindings' => $this->socialLoginService->bindingsFor($user)]);
-    }
-
-    /**
-     * 插件是否处于可用状态（已启用 + 渠道非空）。
-     */
-    private function pluginUsable(RainbowPlugin $plugin): bool
-    {
-        return $plugin->isEnabled();
-    }
-
-    /**
-     * @throws BusinessException
-     */
-    private function ensureUsable(RainbowPlugin $plugin): void
-    {
-        if (! $this->pluginUsable($plugin)) {
-            throw new BusinessException('本功能尚未开放，请联系站点管理员', 42200, 422);
-        }
-    }
-
-    /**
-     * 是否允许首次登录自动建号。关闭时未绑定的第三方身份只能走「先注册再绑定」。
-     */
-    private function autoRegisterEnabled(RainbowPlugin $plugin): bool
-    {
-        return ($plugin->config()['auto_register'] ?? false) === true;
+        return $user;
     }
 }

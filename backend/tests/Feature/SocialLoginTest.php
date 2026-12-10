@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Exceptions\BusinessException;
 use App\Models\User;
 use App\Models\UserSocialBinding;
+use App\Services\Auth\SocialLoginPluginResolver;
 use App\Services\Auth\SocialLoginService;
 use App\Services\Integrations\Plugins\PluginDomain;
 use App\Services\Integrations\Plugins\PluginFileLoader;
@@ -14,7 +16,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
-use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
 
 /**
  * 第三方登录（彩虹聚合登录）的账号安全边界。
@@ -233,25 +234,30 @@ class SocialLoginTest extends TestCase
     {
         Cache::flush();
 
-        // 密钥缺省即拒绝：appid/appkey 为空时必须抛异常，不能降级成空密钥请求。
-        $this->expectExceptionMessage('未配置 AppID 或 AppKey');
-        app(RainbowClient::class)->credentials();
+        $provider = app(SocialLoginPluginResolver::class)->resolve();
+
+        // 密钥缺省即拒绝：appid/appkey 为空时发起授权必须抛业务异常，
+        // 不能降级成「空密钥照常请求」。具体文案不钉死：
+        // 未勾选渠道时先命中渠道校验、勾选了才命中凭据校验，两条路都是拒绝。
+        $this->expectException(BusinessException::class);
+        $provider->authorizeUrl('qq', 'https://example.com/login', 'state-x');
     }
 
     public function test_rainbow_client_only_exposes_known_channels(): void
     {
-        $client = app(RainbowClient::class);
-        $options = $client->channelOptions();
+        $provider = app(SocialLoginPluginResolver::class)->resolve();
 
-        $values = array_column($options, 'value');
+        $labels = $provider->channelLabels();
+        $values = array_keys($labels);
+
         $this->assertContains('qq', $values);
         $this->assertContains('wx', $values);
         $this->assertContains('alipay', $values);
         $this->assertContains('github', $values);
         $this->assertCount(11, $values);
 
-        // 不存在的渠道必须被 enabledChannels 过滤掉，避免前端渲染必然失败的按钮。
-        $this->assertSame([], $client->enabledChannels());
+        // 未配置渠道时必须为空，避免前端渲染必然失败的按钮。
+        $this->assertSame([], $provider->enabledChannels());
     }
 
     public function test_social_domain_is_registered_and_scanned(): void

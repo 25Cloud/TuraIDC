@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Contracts\Integrations\Social\SocialLoginProvider;
 use App\Exceptions\BusinessException;
 use App\Models\IntegrationPlugin;
 use App\Models\IntegrationPluginConfig;
+use App\Services\Auth\SocialLoginPluginResolver;
 use App\Services\Integrations\Plugins\PluginDomain;
 use App\Services\Integrations\Plugins\PluginFileLoader;
 use App\Services\Integrations\Plugins\PluginInstaller;
@@ -14,7 +16,6 @@ use App\Services\Integrations\Plugins\PluginScanner;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
-use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
 
 /**
  * 彩虹聚合登录的协议解析。
@@ -27,9 +28,10 @@ use TuraIDC\Plugins\Social\Rainbow\Lib\RainbowClient;
 class RainbowClientTest extends TestCase
 {
     /**
-     * 插件类由插件机制在运行时装载，不能在属性声明里写类型（类加载期还不存在）。
+     * 走的接口而不是插件类：插件命名空间不在 composer autoload 里，
+     * 静态分析期不可见，写具体类会被判为 unloadable type。
      */
-    private object $client;
+    private SocialLoginProvider $client;
 
     protected function setUp(): void
     {
@@ -47,7 +49,7 @@ class RainbowClientTest extends TestCase
 
         $this->seedPluginConfig();
 
-        $this->client = app(RainbowClient::class);
+        $this->client = app(SocialLoginPluginResolver::class)->resolve();
     }
 
     protected function tearDown(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Social\Rainbow\Lib;
 
+use App\Contracts\Integrations\Social\SocialLoginProvider;
 use App\Exceptions\BusinessException;
 use App\Services\Integrations\Plugins\PluginConfigRepository;
 use App\Services\Integrations\Plugins\PluginDomain;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\Log;
  *
  * 本类只负责协议与错误映射，不做任何账号绑定判断——那是 SocialLoginService 的职责。
  */
-class RainbowClient
+class RainbowClient implements SocialLoginProvider
 {
     public const PROVIDER = 'rainbow';
 
@@ -110,6 +111,24 @@ class RainbowClient
         $config = $this->config();
 
         return ($config['enabled'] ?? false) === true && $this->enabledChannels() !== [];
+    }
+
+    /**
+     * 渠道值 -> 展示名。
+     *
+     * @return array<string, string>
+     */
+    public function channelLabels(): array
+    {
+        return self::CHANNEL_LABELS;
+    }
+
+    /**
+     * 是否允许首次登录自动建号。
+     */
+    public function autoRegisterEnabled(): bool
+    {
+        return ($this->config()['auto_register'] ?? false) === true;
     }
 
     /**
