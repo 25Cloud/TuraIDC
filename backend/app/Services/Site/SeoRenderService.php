@@ -235,6 +235,9 @@ class SeoRenderService
                     // 以下四项此前只下发给前端、没有进正文快照：
                     // 商品描述与价格表是页面独有内容的主体，同分类配置是天然内链。
                     'remark' => (string) ($product['remark'] ?? ''),
+                    // 商品描述 HTML 才是真正的独有正文来源：生产 765 个在售商品里
+                    // 758 个填了它（带宽/防御/线路/流量/优惠），此前完全没进快照。
+                    'description_html' => $this->productDescriptionHtml($productId),
                     'pricing_entries' => $product['pricing_entries'] ?? [],
                     'siblings' => $product['siblings'] ?? [],
                     'config_options' => $product['config_options'] ?? [],
@@ -819,6 +822,13 @@ HTML;
             $html .= '</section>';
         }
 
+        // 商品描述 HTML：页面上用户看到的主体内容，通常写带宽、防御、线路、流量与优惠。
+        // 已过 RichHtmlSanitizer（标签+属性+协议三层白名单），可以安全直出。
+        $descriptionHtml = (string) ($data['description_html'] ?? '');
+        if ($descriptionHtml !== '') {
+            $html .= '<section><h2>商品详情</h2>'.$descriptionHtml.'</section>';
+        }
+
         // 规格参数表：把页面卡片上能看到的结构化信息落成文字，爬虫才有内容可读
         $rows = array_values(array_filter([
             ['处理器', (string) ($data['cpu_display'] ?? '')],
@@ -953,6 +963,20 @@ HTML;
         }
 
         return '<nav aria-label="面包屑"><ol>'.implode('', $parts).'</ol></nav>';
+    }
+
+    /**
+     * 取商品描述 HTML 并消毒后返回。
+     *
+     * 不放进 `siteProductDetail()` 的返回体：那是客户端 API 契约，
+     * 为一个纯渲染用途加字段会把契约撑大。这里按主键取单列，
+     * 详情页整体有 300s 缓存，多这一次轻查询可以接受。
+     */
+    private function productDescriptionHtml(int $productId): string
+    {
+        $html = (string) (Product::query()->whereKey($productId)->value('description') ?? '');
+
+        return $html !== '' ? $this->sanitizeHtml($html) : '';
     }
 
     private function renderStaticBody(array $page): string

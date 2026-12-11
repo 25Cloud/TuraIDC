@@ -241,6 +241,8 @@ HTML);
             'product_group_id' => (int) $thirdGroup->id,
             'service_type_code' => ProductType::businessValueForFirstGroup($firstGroup, $firstGroup->product_type),
             'remark' => '适合中小型网站托管与业务系统部署，提供独立 IP 与快照备份。',
+            // 生产上 765 个在售商品里 758 个填了这个字段，是商品页最主要的独有正文
+            'description' => '<p><b>带宽：</b>20Mbps</p><p><b>单IP防御：</b>200G 保底</p>',
             'pricing' => ['monthly' => '88.00'],
             'setup_fee' => '0.00',
             'config_options' => [],
@@ -268,6 +270,10 @@ HTML);
             $this->assertStringContainsString('<table>', $html);
             // 商品自带描述进正文
             $this->assertStringContainsString('适合中小型网站托管与业务系统部署', $html);
+            // 商品描述 HTML 进正文（消毒后仍保留内容文本）
+            $this->assertStringContainsString('商品详情', $html);
+            $this->assertStringContainsString('20Mbps', $html);
+            $this->assertStringContainsString('200G 保底', $html);
             // 常见问题提供长尾查询通常命中的段落
             $this->assertStringContainsString('常见问题', $html);
             $this->assertSame(1, substr_count($html, '<h1>'));
