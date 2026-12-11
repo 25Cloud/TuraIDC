@@ -42,9 +42,15 @@ final class AutoRefundPlugin implements AutoRefundUpstreamSync
         return $this->status->handle($action === '' ? 'auto_refund.status' : $action);
     }
 
+    /**
+     * 数据表就绪 **且** 上游通道配置齐全才算可复查。
+     *
+     * 只查表会让「装了插件但没配 api_key」的站点每轮定时任务都白跑一次：
+     * 复查唯一的数据来源就是上游 query，没配置就没有任何可做的事。
+     */
     public function syncable(): bool
     {
-        return $this->service->tableReady();
+        return $this->service->tableReady() && $this->service->upstreamBridgeReady();
     }
 
     /**

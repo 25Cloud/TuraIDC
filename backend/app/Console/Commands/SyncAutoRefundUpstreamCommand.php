@@ -44,7 +44,7 @@ class SyncAutoRefundUpstreamCommand extends Command
         }
 
         if (! $sync->syncable()) {
-            $this->warn('自助退款数据表未就绪，跳过。');
+            $this->warn('自助退款未启用，或上游 api.php / api_key 未配置，跳过（无数据来源可用）。');
 
             return self::SUCCESS;
         }
