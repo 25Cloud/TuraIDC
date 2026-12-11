@@ -412,6 +412,11 @@
       "review_by": "2026-11-25"
     },
     {
+      "path": "internal/execution-plans/active/auto-refund-original-and-upstream-sync-2026-12-11.md",
+      "status": "completed",
+      "summary": "自助退款插件补齐原路退款（默认原路优先、网关不支持回退余额）与上游可见性复查（hostid 消失推断，只标记不动钱）；含「上游无状态接口」的硬约束说明。"
+    },
+    {
       "path": "internal/execution-plans/active/auto-refund-plugin-2026-11-01.md",
       "status": "active",
       "summary": "自助退款插件：控制台自助申请、上游 query/submit/cancel 串联、本地台账与管理端结算，兼容智简魔方财务 AutoRefund 接口契约。",

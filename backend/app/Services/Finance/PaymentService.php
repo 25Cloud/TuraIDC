@@ -3805,6 +3805,18 @@ class PaymentService
     }
 
     /**
+     * 该订单能否走「原路退款」。
+     *
+     * 给外部（例如自助退款插件）判断用的公开入口：主网关探测那段逻辑要处理
+     * 「纯余额支付」「已结清后重复支付被转入余额」等边界，复制出去必然走偏，
+     * 所以只暴露结论、不暴露实现。
+     */
+    public function supportsOriginalRefundForOrder(Order $order): bool
+    {
+        return $this->gatewaySupportsRefund($this->detectPrimaryPaymentGateway($order));
+    }
+
+    /**
      * 该网关是否具备「原路退款」能力。
      *
      * 判定依据是网关实现是否声明了 refund capability，而不是维护一张硬编码名单——

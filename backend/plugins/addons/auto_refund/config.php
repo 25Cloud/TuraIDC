@@ -131,6 +131,19 @@ return [
             'required' => false,
             'description' => '开启后，「插件间对接」类型提交前先调 query 确认该机器在上游可见，避免提交必然失败的申请。',
         ],
+        'settle_refund_method' => [
+            'title' => '结算退款方式',
+            'type' => 'select',
+            'value' => 'auto',
+            'required' => false,
+            'options' => [
+                'auto' => '原路优先（网关不支持时退回余额）',
+                'original' => '强制原路退款（网关不支持则拒绝结算）',
+                'balance' => '固定退回余额',
+            ],
+            'description' => '决定结算时钱退到哪里。原路退款需要支付网关具备退款能力（如支付宝），'
+                .'余额支付单的「原路」本身就是退回余额。选「强制原路」而网关不支持时，结算会直接报错而不是悄悄改退余额。',
+        ],
         'terminate_upstream_on_settle' => [
             'title' => '结算后销毁上游实例',
             'type' => 'switch',
