@@ -514,6 +514,11 @@
       "review_by": "2026-12-13"
     },
     {
+      "path": "internal/execution-plans/active/seo-content-snapshot-2026-12-11.md",
+      "status": "completed",
+      "summary": "官网 SEO 正文快照加厚与结构精简：商品页正文 112→1631 字节，剥离首屏骨架；含生产实测与不做 SSR 迁移的决策依据。"
+    },
+    {
       "path": "internal/execution-plans/active/site-web-landing-2026-10-24.md",
       "status": "active",
       "summary": "项目官网首页落地：site-web 骨架、九段内容、产物自检与 EdgeOne Pages 上线。",
