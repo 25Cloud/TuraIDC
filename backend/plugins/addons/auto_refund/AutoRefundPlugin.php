@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Addons\AutoRefund;
 
+use App\Contracts\Addons\AutoRefundUpstreamSync;
 use TuraIDC\Plugins\Addons\AutoRefund\Logic\AutoRefundStatus;
+use TuraIDC\Plugins\Addons\AutoRefund\Services\AutoRefundService;
 
 /**
  * 自助退款插件入口。
@@ -17,11 +19,16 @@ use TuraIDC\Plugins\Addons\AutoRefund\Logic\AutoRefundStatus;
  * 那里有 `execute()` 拿不到的登录态、权限与请求上下文。
  * 尤其注意：`execute()` 里**绝不发上游请求**——它会在插件扫描、启用、
  * 后台列表等时机被调用，一次网络请求就足以把整个后台拖慢。
+ *
+ * 另外实现 `AutoRefundUpstreamSync`：核心的定时命令需要「复查上游可见性」这项能力，
+ * 而核心不能直接依赖插件类（插件类不在 composer autoload 内，静态期不可见），
+ * 只能通过契约拿到。这里只做委托，逻辑仍在 AutoRefundService。
  */
-final class AutoRefundPlugin
+final class AutoRefundPlugin implements AutoRefundUpstreamSync
 {
     public function __construct(
         private readonly AutoRefundStatus $status,
+        private readonly AutoRefundService $service,
     ) {}
 
     /**
@@ -33,5 +40,18 @@ final class AutoRefundPlugin
         $action = trim((string) ($request['action'] ?? 'auto_refund.status'));
 
         return $this->status->handle($action === '' ? 'auto_refund.status' : $action);
+    }
+
+    public function syncable(): bool
+    {
+        return $this->service->tableReady();
+    }
+
+    /**
+     * @return array{checked: int, present: int, absent: int, skipped: int, applied: bool, message: string, absent_applications: array<int, array<string, mixed>>}
+     */
+    public function recheckUpstreamPresence(int $olderThanMinutes, int $limit, bool $apply): array
+    {
+        return $this->service->recheckUpstreamPresence($olderThanMinutes, $limit, $apply);
     }
 }

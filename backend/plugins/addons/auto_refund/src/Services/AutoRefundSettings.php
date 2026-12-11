@@ -125,6 +125,23 @@ final class AutoRefundSettings
     }
 
     /**
+     * 结算退款方式：`auto`（原路优先，网关不支持退回余额）/ `original`（强制原路）/ `balance`（固定余额）。
+     *
+     * 默认 `auto` 而不是 `original`：强制原路会让没有退款能力的网关在结算时抛错，
+     * 把已经在用的站点搞挂；`auto` 既能让支持原路的网关真正退到原渠道，又不会劣化行为。
+     */
+    public function settleRefundMethod(): string
+    {
+        $method = $this->stringValue('settle_refund_method');
+
+        if (in_array($method, ['auto', 'original', 'balance'], true)) {
+            return $method;
+        }
+
+        return 'auto';
+    }
+
+    /**
      * 工单通道协议：`zjfm`（默认，智简魔方真上游）或 `tura`（上游也是 TuraIDC）。
      */
     public function ticketProtocol(): string

@@ -92,6 +92,7 @@ class PluginBoundaryTest extends TestCase
             'console_notice',
             'settle_remark',
             'upstream_precheck',
+            'settle_refund_method',
             'terminate_upstream_on_settle',
             'ticket_protocol',
             'ticket_hostname',
@@ -118,6 +119,15 @@ class PluginBoundaryTest extends TestCase
         $this->assertSame('textarea', $fields['ticket_content_template']['type']);
         $this->assertSame('switch', $fields['upstream_precheck']['type']);
         $this->assertTrue((bool) ($fields['upstream_precheck']['value'] ?? false));
+
+        // 结算退款方式：默认必须是 auto（原路优先、网关不支持退回余额）。
+        // 若这里被改成 original，没有退款能力的网关会在结算时抛错，把已有站点搞挂。
+        $this->assertSame('select', $fields['settle_refund_method']['type']);
+        $this->assertSame('auto', $fields['settle_refund_method']['value']);
+        $this->assertSame(
+            ['auto', 'original', 'balance'],
+            array_keys((array) $fields['settle_refund_method']['options']),
+        );
 
         // 商品策略是逐商品的配置，全局 schema 里不该再有 policy_mode / auto_settle 之类的旧口径
         foreach (['policy_mode', 'policy_days', 'require_first_only', 'min_amount', 'auto_settle'] as $removed) {
