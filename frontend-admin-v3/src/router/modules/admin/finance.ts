@@ -158,6 +158,20 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'finance/payment-reconciliation',
+    name: 'AdminFinancePaymentReconciliation',
+    component: () => import('@/pages/finance/payment-reconciliation/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '渠道对账',
+        zh_TW: '渠道對帳',
+        en_US: 'Payment Reconciliation',
+      },
+      permission: 'invoice.list',
+      keepAlive: false,
+    },
+  },
+  {
     path: 'finance/annual-revenue',
     name: 'AdminFinanceAnnualRevenue',
     component: () => import('@/pages/finance/reports/index.vue'),

@@ -909,6 +909,7 @@ class PaymentService
                     'callback_raw' => $callbackRaw,
                     'paid_at' => now(),
                     'trace_id' => $traceId,
+                    ...$this->callbackFeeColumns($callbackRaw, $lockedPayment),
                 ])->save();
                 $this->syncProjection($lockedPayment);
 
@@ -1756,6 +1757,7 @@ class PaymentService
                         'callback_raw' => $params,
                         'paid_at' => now(),
                         'trace_id' => (string) ($params['trace_id'] ?? $lockedPayment->trace_id),
+                        ...$this->callbackFeeColumns($params, $lockedPayment),
                     ])->save();
                     $this->syncProjection($lockedPayment);
 
@@ -2029,6 +2031,7 @@ class PaymentService
                         'callback_raw' => $params,
                         'paid_at' => now(),
                         'trace_id' => (string) ($params['trace_id'] ?? $lockedPayment->trace_id),
+                        ...$this->callbackFeeColumns($params, $lockedPayment),
                     ])->save();
                     $this->syncProjection($lockedPayment);
 
@@ -2286,6 +2289,7 @@ class PaymentService
                         'callback_raw' => $queryPayload,
                         'paid_at' => now(),
                         'trace_id' => (string) ($queryPayload['trace_id'] ?? $lockedPayment->trace_id),
+                        ...$this->callbackFeeColumns($queryPayload, $lockedPayment),
                     ])->save();
                     $this->syncProjection($lockedPayment);
 
@@ -3502,6 +3506,7 @@ class PaymentService
             'callback_raw' => $callbackRaw,
             'paid_at' => now(),
             'trace_id' => $traceId !== '' ? $traceId : $payment->trace_id,
+            ...$this->callbackFeeColumns($callbackRaw, $payment),
         ])->save();
         $this->syncProjection($payment);
     }
@@ -4301,6 +4306,73 @@ class PaymentService
         }
 
         return $payment->fresh(['callbacks']) ?? $payment;
+    }
+
+    /**
+     * 从回调/查单载荷里解析渠道手续费。
+     *
+     * 为什么重要：`payments.amount` 是订单应收，渠道实际扣完手续费后的到账金额
+     * 往往更少。此前没有手续费字段，于是既算不出净收入，也无法解释
+     * 「应收 ≠ 渠道结算」的差额——对账时会被误判为金额不符。
+     *
+     * 解析不到就返回空数组，绝不按费率反推：推算值会污染净利润口径，
+     * 宁可留 NULL 让报表标注覆盖率。
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, string>
+     */
+    private function callbackFeeColumns(array $payload, Payment $payment): array
+    {
+        $fee = $this->extractAmountByKeys($payload, [
+            'fee', 'poundage', 'channel_fee', 'settle_fee', 'service_fee', '手续费', '商家手续费', '渠道手续费',
+        ]);
+
+        if ($fee === null) {
+            return [];
+        }
+
+        $settled = $this->extractAmountByKeys($payload, [
+            'settle_amount', 'settled_amount', 'net_amount', 'net_money', '到账金额', '结算金额', '实际到账',
+        ]);
+
+        return [
+            'fee_amount' => number_format($fee, 2, '.', ''),
+            'settled_amount' => number_format(
+                $settled ?? round((float) $payment->amount - $fee, 2),
+                2,
+                '.',
+                ''
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<int, string>  $keys
+     */
+    private function extractAmountByKeys(array $payload, array $keys): ?float
+    {
+        foreach ($keys as $key) {
+            if (! array_key_exists($key, $payload)) {
+                continue;
+            }
+
+            $raw = $payload[$key];
+
+            if (! is_scalar($raw)) {
+                continue;
+            }
+
+            $value = str_replace([',', '¥', '￥', ' ', '元'], '', trim((string) $raw));
+
+            if ($value === '' || ! is_numeric($value)) {
+                continue;
+            }
+
+            return round((float) $value, 2);
+        }
+
+        return null;
     }
 
     private function recordPaymentCallback(
