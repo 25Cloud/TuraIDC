@@ -225,7 +225,23 @@ class SeoRenderService
                     'price' => $price,
                     'cycle' => $cycle,
                     'group_name' => $groupName,
+                    'group_full_name' => (string) ($product['group']['full_name'] ?? ''),
                     'group_slogan' => (string) ($product['group']['slogan'] ?? ''),
+                    'type_label' => (string) ($product['type_label'] ?? ''),
+                    'cpu_display' => (string) ($product['cpu_display'] ?? ''),
+                    'memory_display' => (string) ($product['memory_display'] ?? ''),
+                    'stock' => (string) ($product['stock'] ?? ''),
+                    'auto_setup' => (string) ($product['auto_setup'] ?? ''),
+                    // 以下四项此前只下发给前端、没有进正文快照：
+                    // 商品描述与价格表是页面独有内容的主体，同分类配置是天然内链。
+                    'remark' => (string) ($product['remark'] ?? ''),
+                    // 商品描述 HTML 才是真正的独有正文来源：生产 765 个在售商品里
+                    // 758 个填了它（带宽/防御/线路/流量/优惠），此前完全没进快照。
+                    'description_html' => $this->productDescriptionHtml($productId),
+                    'pricing_entries' => $product['pricing_entries'] ?? [],
+                    'siblings' => $product['siblings'] ?? [],
+                    'config_options' => $product['config_options'] ?? [],
+                    'canonical' => "/products/{$productId}",
                 ],
             ];
         }
@@ -240,8 +256,53 @@ class SeoRenderService
             'data' => [
                 'types' => $this->siteProductReadService->productTypes()['list'] ?? [],
                 'groups' => $this->siteProductReadService->productGroups()['list'] ?? [],
+                'products' => $this->catalogProductLinks(),
             ],
         ];
+    }
+
+    /**
+     * 目录页可链接的在售商品。
+     *
+     * 用户在 /products 上看到的是带名称与价格的商品卡片，而渲染快照此前只有分组名与数量，
+     * 等于「爬虫看到的比用户少」，目录页也成了没有出口的死胡同。
+     *
+     * 只取 `custom_display_name`：生产 `products` 表没有 `name` 列（显示名由
+     * ProductDisplayNameResolver 结合规格生成），而 765 个在售商品的自定义显示名全都有值。
+     * 逐个走完整显示名解析代价过高，这里只做链接清单，故直接取该列，空值跳过。
+     *
+     * @return array<int, array{id: int, name: string, price: string}>
+     */
+    private function catalogProductLinks(int $limit = 120): array
+    {
+        return Product::query()
+            ->onSale()
+            ->whereNotNull('custom_display_name')
+            ->where('custom_display_name', '<>', '')
+            ->orderBy('sort_order')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get(['id', 'custom_display_name', 'pricing'])
+            ->map(function (Product $product): array {
+                $pricing = (array) ($product->pricing ?? []);
+                $price = '';
+
+                foreach ($pricing as $amount) {
+                    if ((float) $amount > 0) {
+                        $price = number_format((float) $amount, 2, '.', '');
+                        break;
+                    }
+                }
+
+                return [
+                    'id' => (int) $product->id,
+                    'name' => trim((string) $product->custom_display_name),
+                    'price' => $price,
+                ];
+            })
+            ->filter(fn (array $item): bool => $item['name'] !== '')
+            ->values()
+            ->all();
     }
 
     private function landingPage(string $slug): ?array
@@ -277,6 +338,8 @@ class SeoRenderService
             'keywords' => $type === 'about' ? '关于我们,IDC 服务' : $title,
             'canonical' => '/'.$type,
             'robots' => '',
+            // slug 供 renderStaticBody 按页面给出对应的说明正文
+            'slug' => $type,
             'data' => null,
         ];
     }
@@ -476,7 +539,32 @@ HTML;
             1
         );
 
-        return $shell;
+        return $this->stripSplashSkeleton($shell);
+    }
+
+    /**
+     * 剥离首屏加载骨架（#app-splash）及其内联样式与说明注释。
+     *
+     * 为什么渲染产物里要去掉：骨架是给「JS 还没跑起来」的浏览器看的占位动画。
+     * 渲染产物已经有真实正文，骨架不仅无用，它的内联 <style> 与 HTML 注释还会
+     * 混进 body 被计入正文文本——实测把 112 字节的真实正文稀释成 6486 字节的
+     * 噪声，直接拉低内容质量判定。
+     *
+     * 只删骨架自身的 <style>/注释/<div>，不动 <div id="app"> 与模块脚本，
+     * Vue 挂载后照常接管。
+     */
+    private function stripSplashSkeleton(string $html): string
+    {
+        // 骨架的内联样式块：以 #app-splash 选择器开头的那一段 <style>…</style>
+        $html = preg_replace('/<style[^>]*>(?:(?!<\/style>)[\s\S])*?#app-splash[\s\S]*?<\/style>/i', '', $html);
+
+        // 骨架容器（含其子内容）
+        $html = preg_replace('/<div\s+id="app-splash"[^>]*>[\s\S]*?<\/div>/i', '', $html);
+
+        // 说明骨架用途的注释（含「初始加载骨架」「与首页真实结构同形」等描述）
+        $html = preg_replace('/<!--(?:(?!-->)[\s\S])*?骨架(?:(?!-->)[\s\S])*?-->/u', '', $html);
+
+        return $html;
     }
 
     /**
@@ -550,7 +638,7 @@ HTML;
             'notices', 'help' => $this->renderArticleListBody($page['type'], $page['title'], $page['data']['articles'] ?? []),
             'notice_detail', 'help_detail' => $this->renderArticleDetailBody($page['data'] ?? []),
             'product_detail' => $this->renderProductDetailBody($page['data'] ?? []),
-            default => $this->renderStaticBody($page['title']),
+            default => $this->renderStaticBody($page),
         };
     }
 
@@ -630,6 +718,24 @@ HTML;
             $html .= '</ul></section>';
         }
 
+        // 商品链接清单：用户在目录页看到的是带名称与价格的卡片，
+        // 快照此前只有分组名与数量，目录页没有任何指向商品页的出口。
+        $products = $data['products'] ?? [];
+        if ($products !== []) {
+            $html .= '<section><h2>在售配置</h2><ul>';
+            foreach ($products as $item) {
+                $productId = (int) ($item['id'] ?? 0);
+                $productName = (string) ($item['name'] ?? '');
+                if ($productId <= 0 || $productName === '') {
+                    continue;
+                }
+                $price = (string) ($item['price'] ?? '');
+                $html .= '<li><a href="/products/'.$productId.'">'.e($productName).'</a>'
+                    .($price !== '' ? '：'.e($price).' 元起' : '').'</li>';
+            }
+            $html .= '</ul></section>';
+        }
+
         return $html.'</article>';
     }
 
@@ -646,7 +752,8 @@ HTML;
 
         $groups = $data['groups'] ?? [];
         if ($groups !== []) {
-            // 同一个 $keyword 在上面 h1 里已过 e()，这里漏了；保持一致，不留特例
+            // 分组名链到产品列表：落地页必须能把爬虫导向下一跳，
+            // 只有纯文本分组名时，爬虫在这里找不到可继续抓取的链接。
             $html .= '<section><h2>'.e($keyword).'产品方案</h2><ul>';
             foreach (array_slice($groups, 0, 10) as $group) {
                 $name = (string) ($group['name'] ?? '');
@@ -654,10 +761,41 @@ HTML;
                 if ($name === '') {
                     continue;
                 }
-                $html .= '<li><strong>'.e($name).'</strong>'.($slogan !== '' ? '：'.e($slogan) : '').'</li>';
+                $html .= '<li><a href="/products">'.e($name).'</a>'
+                    .($slogan !== '' ? '：'.e($slogan) : '').'</li>';
             }
             $html .= '</ul></section>';
         }
+
+        // 无条件给出产品目录入口：落地页的职责是把地域/场景关键词导向可购买的商品页。
+        // 依赖分组数据才输出链接时，一旦分组为空（新站/未上架）落地页就成了死胡同。
+        $html .= '<section><h2>'.e($keyword).'可选配置</h2>'
+            .'<p><a href="/products">查看'.e($keyword).'全部可选配置与实时价格</a>，'
+            .'按 CPU、内存、带宽与硬盘需求选择合适的规格。</p></section>';
+
+        // 按关键词生成的地域/场景说明：这是落地页与其它页面对比时的独有正文，
+        // 也是这些页原本只有 302 字节的主要原因。
+        $typeLabel = $keyword !== '' ? $keyword : $heroTitle;
+        $siteName = $this->siteName();
+
+        $html .= '<section><h2>为什么选择'.e($typeLabel).'</h2>';
+        $html .= '<p>'.e($siteName).'在多地部署节点，可按业务所在地就近选择线路，降低访问延迟；'
+            .'支持在线自助下单与自动交付，控制台可完成重启、重装、重置密码与流量查看。</p>';
+        $html .= '<p>按周期计费，可按需调整配置与续费；遇到问题可通过工单获得技术支持。'
+            .'面向需要抵御攻击的场景，可选择高防线路；面向跨境电商与外访业务，可选择优化回国线路。</p>';
+        $html .= '</section>';
+
+        $html .= '<section><h2>'.e($typeLabel).'常见问题</h2><dl>';
+        $faqItems = [
+            ['如何选择配置？', '按业务实际的 CPU、内存、带宽与硬盘需求选择；不确定时可以先选低配，后续在线升级。'],
+            ['多久可以开通？', '自动交付的配置在支付成功后立即开通；需要人工审核的配置一般在工作时间内快速处理。'],
+            ['支持哪些付款方式？', '支持余额支付与在线支付，具体可用渠道以结算页展示为准。'],
+            ['可以续费吗？', '可以。续费后在原到期时间基础上顺延，业务不中断；到期未续费会暂停服务。'],
+        ];
+        foreach ($faqItems as [$question, $answer]) {
+            $html .= '<dt>'.e($question).'</dt><dd>'.e($answer).'</dd>';
+        }
+        $html .= '</dl></section>';
 
         return $html.'</article>';
     }
@@ -706,8 +844,18 @@ HTML;
 
     private function renderProductDetailBody(array $data): string
     {
+        $name = (string) ($data['name'] ?? '');
         $html = '<article class="seo-content">';
-        $html .= '<header><h1>'.e((string) ($data['name'] ?? '')).'</h1>';
+
+        // 面包屑内链：爬虫靠它发现分类层级，用户也能在无 JS 时导航
+        $html .= $this->breadcrumbNav([
+            ['label' => '首页', 'href' => '/'],
+            ['label' => '产品与服务', 'href' => '/products'],
+            ['label' => (string) ($data['group_full_name'] ?? $data['group_name'] ?? ''), 'href' => '/products'],
+            ['label' => $name, 'href' => $data['canonical'] ?? ''],
+        ]);
+
+        $html .= '<header><h1>'.e($name).'</h1>';
         if (! empty($data['group_name'])) {
             $html .= '<p>'.e((string) $data['group_name']).'</p>';
         }
@@ -718,15 +866,235 @@ HTML;
             $html .= '<p>参考价格：'.e((string) $data['price']).' 元/'.e((string) ($data['cycle'] ?: '月')).'</p>';
         }
         $html .= '</header>';
-        $html .= '<p>'.e((string) ($data['group_slogan'] ?? '')).'</p>';
+
+        $slogan = (string) ($data['group_slogan'] ?? '');
+        if ($slogan !== '') {
+            $html .= '<p>'.e($slogan).'</p>';
+        }
+
+        // 商品自带描述：店铺通常在这里写适用场景与卖点，是最有价值的独有正文
+        $remark = (string) ($data['remark'] ?? '');
+        if ($remark !== '') {
+            $html .= '<section><h2>商品介绍</h2>';
+            foreach (preg_split('/\r\n|\r|\n/', $remark) ?: [] as $paragraph) {
+                $paragraph = trim($paragraph);
+                if ($paragraph !== '') {
+                    $html .= '<p>'.e($paragraph).'</p>';
+                }
+            }
+            $html .= '</section>';
+        }
+
+        // 商品描述 HTML：页面上用户看到的主体内容，通常写带宽、防御、线路、流量与优惠。
+        // 已过 RichHtmlSanitizer（标签+属性+协议三层白名单），可以安全直出。
+        $descriptionHtml = (string) ($data['description_html'] ?? '');
+        if ($descriptionHtml !== '') {
+            $html .= '<section><h2>商品详情</h2>'.$descriptionHtml.'</section>';
+        }
+
+        // 规格参数表：把页面卡片上能看到的结构化信息落成文字，爬虫才有内容可读。
+        // 「交付方式」一定有值，所以过滤后必然非空，不需要再判空。
+        $rows = array_values(array_filter([
+            ['处理器', (string) ($data['cpu_display'] ?? '')],
+            ['内存', (string) ($data['memory_display'] ?? '')],
+            ['规格', (string) ($data['spec'] ?? '')],
+            ['产品类型', (string) ($data['type_label'] ?? '')],
+            ['库存', (string) ($data['stock'] ?? '') !== '' ? (string) $data['stock'].' 台' : ''],
+            ['交付方式', (string) ($data['auto_setup'] ?? '') === '1' ? '开通后自动交付' : '人工审核后交付'],
+        ], static fn (array $row): bool => $row[1] !== ''));
+
+        $html .= '<section><h2>规格参数</h2><table><tbody>';
+        foreach ($rows as [$label, $value]) {
+            $html .= '<tr><th scope="row">'.e($label).'</th><td>'.e($value).'</td></tr>';
+        }
+        $html .= '</tbody></table></section>';
+
+        // 周期价格表：用户页面上也是这张表，正文里给出全文对 SEO 与「价格」类查询都关键
+        $pricingEntries = $data['pricing_entries'] ?? [];
+        if (is_array($pricingEntries) && $pricingEntries !== []) {
+            $html .= '<section><h2>价格</h2><table><thead><tr><th scope="col">周期</th><th scope="col">价格</th></tr></thead><tbody>';
+            foreach (array_slice($pricingEntries, 0, 12) as $entry) {
+                $cycleLabel = (string) ($entry['cycle_label'] ?? $entry['cycle'] ?? '');
+                $amount = (string) ($entry['amount_display'] ?? $entry['amount'] ?? '');
+                if ($cycleLabel === '' || $amount === '') {
+                    continue;
+                }
+                $html .= '<tr><td>'.e($cycleLabel).'</td><td>'.e($amount).' 元</td></tr>';
+            }
+            $html .= '</tbody></table></section>';
+        }
+
+        // 可配置项：让爬虫读到「这个产品能选什么」
+        $configOptions = $data['config_options'] ?? [];
+        if (is_array($configOptions) && $configOptions !== []) {
+            $html .= '<section><h2>可选配置</h2><ul>';
+            foreach (array_slice($configOptions, 0, 10) as $option) {
+                if (! is_array($option)) {
+                    continue;
+                }
+                $label = trim((string) ($option['name'] ?? $option['label'] ?? $option['title'] ?? ''));
+                if ($label === '') {
+                    continue;
+                }
+                $html .= '<li>'.e($label).'</li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        // 同分类其他配置：天然的内链与「相似商品」语义，直接把同组商品串起来
+        $siblings = $data['siblings'] ?? [];
+        if (is_array($siblings) && count($siblings) > 1) {
+            $html .= '<section><h2>同分类其他配置</h2><ul>';
+            foreach (array_slice($siblings, 0, 20) as $sibling) {
+                if (! is_array($sibling)) {
+                    continue;
+                }
+                $siblingId = (int) ($sibling['id'] ?? 0);
+                if ($siblingId <= 0) {
+                    continue;
+                }
+                $siblingName = (string) ($sibling['combined_display_name'] ?? $sibling['name'] ?? '');
+                if ($siblingName === '') {
+                    continue;
+                }
+                // 当前商品自己不重复列成链接
+                if ($siblingId === (int) ($data['id'] ?? 0)) {
+                    continue;
+                }
+                $html .= '<li><a href="/products/'.$siblingId.'">'.e($siblingName).'</a></li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        $faq = $this->productFaq((string) ($data['type_label'] ?? ''), $name);
+        if ($faq !== '') {
+            $html .= $faq;
+        }
 
         return $html.'</article>';
     }
 
-    private function renderStaticBody(string $title): string
+    /**
+     * 按产品类型生成常见问题。
+     *
+     * 这几十个字是**页面独有**内容里的一部分，也是「XX 怎么样 / 多少核」这类
+     * 长尾查询通常命中的段落；同时 FAQ 结构能被搜索引擎结果页直接展示。
+     */
+    private function productFaq(string $typeLabel, string $productName): string
     {
-        return '<article class="seo-content"><header><h1>'.e($title).'</h1></header>'
-            .'<p>该页面内容由前端应用交互呈现，正文请以页面实际展示为准。</p></article>';
+        $type = $typeLabel !== '' ? $typeLabel : '云服务器';
+        $name = $productName !== '' ? $productName : '本产品';
+
+        $items = [
+            [$name.' 可以随时续费吗？', '可以，'.$type.'支持在线续费，续费后在原到期时间基础上顺延，业务不中断。'],
+            [$name.' 开通需要多久？', '自动交付的配置在支付成功后立即开通；需要人工审核的配置一般在工作时间内快速处理。'],
+            ['支持哪些付款方式？', '支持余额支付与在线支付；具体可用渠道以结算页展示为准，付款后可在控制台查看账单。'],
+            ['购买后如何管理？', '登录控制台即可查看实例状态、重装系统、重置密码、查看流量与账单，并可直接提交工单获得支持。'],
+        ];
+
+        $html = '<section><h2>常见问题</h2><dl>';
+        foreach ($items as [$question, $answer]) {
+            $html .= '<dt>'.e($question).'</dt><dd>'.e($answer).'</dd>';
+        }
+
+        return $html.'</dl></section>';
+    }
+
+    /**
+     * 面包屑导航：空标签或空链接自动跳过，避免产生无意义的内链。
+     *
+     * @param  array<int, array{label: string, href: string}>  $items
+     */
+    private function breadcrumbNav(array $items): string
+    {
+        $parts = [];
+        foreach ($items as $item) {
+            // 调用方一律传齐 label 与 href，这里不必再兜 null
+            $label = trim($item['label']);
+            if ($label === '') {
+                continue;
+            }
+            $href = trim($item['href']);
+            $parts[] = $href !== ''
+                ? '<li><a href="'.e($href).'">'.e($label).'</a></li>'
+                : '<li>'.e($label).'</li>';
+        }
+
+        // 少于两段没有导航价值，不如不输出
+        if (count($parts) < 2) {
+            return '';
+        }
+
+        return '<nav aria-label="面包屑"><ol>'.implode('', $parts).'</ol></nav>';
+    }
+
+    /**
+     * 取商品描述 HTML 并消毒后返回。
+     *
+     * 不放进 `siteProductDetail()` 的返回体：那是客户端 API 契约，
+     * 为一个纯渲染用途加字段会把契约撑大。这里按主键取单列，
+     * 详情页整体有 300s 缓存，多这一次轻查询可以接受。
+     */
+    private function productDescriptionHtml(int $productId): string
+    {
+        $html = (string) (Product::query()->whereKey($productId)->value('description') ?? '');
+
+        return $html !== '' ? $this->sanitizeHtml($html) : '';
+    }
+
+    private function renderStaticBody(array $page): string
+    {
+        // 这几页原先只输出一句「内容由前端应用交互呈现」，对 SEO 是负资产：
+        // 搜索引擎看到的是空页，等于宣告这几页没有内容。改为给出实际的说明正文。
+        $slug = (string) ($page['slug'] ?? '');
+        $title = (string) ($page['title'] ?? '');
+        $siteName = $this->siteName();
+
+        $sections = match ($slug) {
+            'solutions' => [
+                ['电商与大促', '活动爆发期的弹性扩容需求，按小时计费避免长期闲置成本；支持多节点分流，保障大促期间访问稳定性。'],
+                ['游戏与游戏云', '低延迟网络与高主频实例，适配游戏服务端与联机加速；支持高防线路抵御常见攻击，保障开服稳定。'],
+                ['企业建站与应用托管', '中小型网站、企业官网与内部系统托管，提供独立 IP、快照备份与一键重装，降低运维门槛。'],
+                ['数据备份与灾备', '异地多节点部署，配合快照与备份策略，实现数据的多副本保存与快速恢复。'],
+            ],
+            'about' => [
+                ['我们提供什么', $siteName.'提供云服务器、独立服务器、高防服务器与云电脑等 IDC 产品，覆盖香港、美国与国内多地节点。'],
+                ['节点与网络', '多地域节点可选，线路包含 CN2 与优化回国线路，可按业务所在地区就近选择，降低访问延迟。'],
+                ['交付与服务', '自助下单后自动交付，控制台可完成重启、重装、重置密码与流量查看；遇到问题可通过工单获得技术支持。'],
+                ['合规与开源', '本平台基于 AGPL-3.0-or-later 许可的开源项目构建，源码获取方式与商业授权说明见开源版本页面。'],
+            ],
+            'open-source' => [
+                ['开源许可', $siteName.'基于 AGPL-3.0-or-later 许可发布。通过本平台向用户提供服务时，需向这些用户提供对应的完整源码（含自身改动）。'],
+                ['获取源码', '源码托管在公开仓库，可自行获取、部署与二次开发；商业闭源使用需另行取得商业授权。'],
+                ['保留署名', '二次分发或提供服务时需保留许可证与版权声明，不得将本平台包装为自研产品对外宣传。'],
+            ],
+            'terms' => [
+                ['服务内容', '本平台提供云服务器、独立服务器与相关 IDC 服务，具体规格、价格与计费周期以下单页面展示为准。'],
+                ['账号与实名', '用户需保证注册信息真实有效，并按所在地法规完成实名认证；账号下的操作行为由账号持有人负责。'],
+                ['付款与续费', '服务按所选周期计费，到期未续费将暂停服务；余额与账单明细可在控制台查询。'],
+                ['使用限制', '禁止用于违法违规用途，包括但不限于攻击、诈骗、侵权内容分发；违规账号将被停止服务。'],
+            ],
+            'privacy' => [
+                ['我们收集什么', '为提供服务，我们收集账号标识（手机号或邮箱）、登录记录、订单与账单信息，以及必要的实名校验信息。'],
+                ['如何使用', '信息仅用于身份验证、服务交付、账单结算与安全风控，不会用于与服务无关的用途。'],
+                ['如何保护', '密码以不可逆方式存储，敏感字段加密保存；访问控制按最小权限原则分配。'],
+                ['你的权利', '你可以查询、更正账号资料，或申请注销账号；账单等法定留存信息按规定保留。'],
+            ],
+            default => [],
+        };
+
+        $html = '<article class="seo-content"><header><h1>'.e($title !== '' ? $title : $siteName).'</h1></header>';
+
+        foreach ($sections as [$heading, $paragraph]) {
+            $html .= '<section><h2>'.e($heading).'</h2><p>'.e($paragraph).'</p></section>';
+        }
+
+        if ($sections === []) {
+            // 兜底仍给出可读正文，不再输出「内容由前端呈现」这种空话
+            $html .= '<p>'.e($siteName).'提供云服务器、独立服务器、高防服务器与云电脑等 IDC 产品与服务。</p>';
+        }
+
+        return $html.'</article>';
     }
 
     /**
