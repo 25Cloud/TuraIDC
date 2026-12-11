@@ -116,3 +116,22 @@ meta 与结构化数据再规范也压不上排名。
   Google Search Console 与百度站长平台，观察「已提交 vs 已收录」的缺口。
   这一步无法从服务器侧验证，需要站长账号数据。
 - 商品描述质量取决于后台是否填写：当前 758/765 有值，剩下 7 个商品的正文会偏薄。
+
+## 后续修复（2026-12-11，sitemap 可信度）
+
+排查 sitemap 时发现两个与正文质量无关、但会削弱抓取效果的问题，已修：
+
+**1. lastmod 造假。** 首页与 `/products` 的 lastmod 直接写 `now()`，等于每天宣称
+「今天更新过」。Google 对不可信的 lastmod 会整体忽略该字段——连带废掉 765 个
+商品页真实的 `updated_at`，是负收益。
+
+改为取真实来源：`/products` 用库内所有在售商品 `updated_at` 的最大值；首页再并入
+已发布公告/帮助的 `last_published_at`。**没有来源日期就不输出 lastmod**（宁可没有，不要假的）。
+静态页（about/terms/privacy/solutions）本来就没有 lastmod，保持不变。
+
+**2. 商品变动对 sitemap 不可见。** 缓存键只含内容发布版本，商品上下架/改价只 bump
+商品目录版本，因此 sitemap 要等满 300s TTL。已把目录版本并入缓存键，与 `render()`
+的页面缓存同一口径。
+
+顺带修了 `test_sitemap_contains_on_sale_product_detail_pages` 遗留的商品未清理问题：
+它会抬高后续用例里的目录 lastmod，造成断言被污染。

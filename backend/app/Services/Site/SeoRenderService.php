@@ -13,6 +13,8 @@ use App\Support\ContentPublishedCacheVersion;
 use App\Support\RichHtmlSanitizer;
 use App\Support\Seo\SeoLandingPages;
 use App\Support\SiteConfigPayload;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -121,8 +123,13 @@ class SeoRenderService
     {
         $contentVersion = ContentPublishedCacheVersion::current();
 
+        // 缓存键必须并入商品目录版本：商品上架/下架/改价只 bump 目录版本、不 bump 内容版本，
+        // 此前 sitemap 要等满 300s TTL 才反映，与后台看到的商品列表短暂不一致。
+        // 页面渲染（render()）早已这么做，这里补齐同一口径。
+        $catalogVersion = app(SiteCatalogCacheInvalidator::class)->currentVersion();
+
         $xml = Cache::remember(
-            'seo:sitemap:v'.$contentVersion,
+            'seo:sitemap:v'.$contentVersion.':c'.$catalogVersion,
             now()->addSeconds((int) config('idc.seo.cache_ttl', 300)),
             fn (): string => $this->buildSitemapXml()
         );
@@ -1223,8 +1230,22 @@ HTML;
         $now = now()->toDateString();
         $urls = [];
 
-        $urls[] = ['loc' => $siteUrl.'/', 'lastmod' => $now, 'changefreq' => 'daily', 'priority' => '1.0'];
-        $urls[] = ['loc' => $siteUrl.'/products', 'lastmod' => $now, 'changefreq' => 'weekly', 'priority' => '0.9'];
+        // 商品目录与已发布内容的最新变更日期。
+        //
+        // 首页与 /products 的 lastmod 曾经直接写 now()，等于每天宣称「今天更新过」。
+        // Google 一旦判定 lastmod 不可信，会忽略整站该字段——连带废掉 765 个商品页
+        // 真实的 updated_at。宁可没有 lastmod，也不要假的。
+        $catalogLastmod = $this->onSaleProducts()->max(
+            static fn (Product $product): string => (string) optional($product->updated_at)?->toDateString()
+        );
+        $contentLastmod = $this->publishedArticleLastmod();
+
+        $catalogLastmod = is_string($catalogLastmod) && $catalogLastmod !== '' ? $catalogLastmod : null;
+
+        $homeLastmod = $this->latestDate([$catalogLastmod, $contentLastmod]);
+
+        $urls[] = $this->sitemapEntry($siteUrl.'/', 'daily', '1.0', $homeLastmod);
+        $urls[] = $this->sitemapEntry($siteUrl.'/products', 'weekly', '0.9', $catalogLastmod);
         $urls[] = ['loc' => $siteUrl.'/solutions', 'changefreq' => 'monthly', 'priority' => '0.7'];
         $urls[] = ['loc' => $siteUrl.'/about', 'changefreq' => 'monthly', 'priority' => '0.6'];
         $urls[] = ['loc' => $siteUrl.'/terms', 'changefreq' => 'yearly', 'priority' => '0.3'];
@@ -1242,10 +1263,7 @@ HTML;
 
         // 商品详情页才是 IDC 这类站点的真正获客落地页：只列 /products 浏览页等于
         // 把最值钱的长尾词全部排除在索引之外，因此按在售状态逐个列出。
-        $products = Product::query()
-            ->onSale()
-            ->get(['id', 'updated_at'])
-            ->sortByDesc('id');
+        $products = $this->onSaleProducts();
         foreach ($products as $product) {
             $urls[] = [
                 'loc' => $siteUrl.'/products/'.(int) $product->id,
@@ -1279,6 +1297,77 @@ HTML;
         }
 
         return $xml.'</urlset>';
+    }
+
+    /**
+     * 组装一条 sitemap 记录；lastmod 为 null 时**不输出**该字段。
+     *
+     * @return array<string, string>
+     */
+    private function sitemapEntry(string $loc, string $changefreq, string $priority, ?string $lastmod): array
+    {
+        $entry = ['loc' => $loc, 'changefreq' => $changefreq, 'priority' => $priority];
+
+        if ($lastmod !== null && $lastmod !== '') {
+            $entry['lastmod'] = $lastmod;
+        }
+
+        return $entry;
+    }
+
+    /**
+     * 在售商品（id + 更新时间），按 id 倒序。sitemap 里被调用两次，抽出来避免重复条件。
+     *
+     * @return Collection<int, Product>
+     */
+    private function onSaleProducts()
+    {
+        return Product::query()
+            ->onSale()
+            ->get(['id', 'updated_at'])
+            ->sortByDesc('id')
+            ->values();
+    }
+
+    /**
+     * 已发布公告/帮助的最后更新时间（取 last_published_at 与 updated_at 中较新的）。
+     *
+     * 这两类内容已经进入首页展示，改动会改变首页内容，所以是首页 lastmod 的合法来源之一。
+     */
+    private function publishedArticleLastmod(): ?string
+    {
+        $latest = ContentArticle::query()
+            ->whereIn('content_type', [ContentArticle::TYPE_NOTICE, ContentArticle::TYPE_HELP])
+            ->where('status', ContentArticle::STATUS_PUBLISHED)
+            ->selectRaw('MAX(COALESCE(last_published_at, publish_at, updated_at)) as latest_at')
+            ->value('latest_at');
+
+        if ($latest === null || $latest === '') {
+            return null;
+        }
+
+        return Carbon::parse((string) $latest)->toDateString();
+    }
+
+    /**
+     * 取一组日期里最新的一个；全为空返回 null。
+     *
+     * @param  array<int, string|null>  $dates
+     */
+    private function latestDate(array $dates): ?string
+    {
+        $candidates = array_values(array_filter(
+            $dates,
+            static fn (?string $date): bool => $date !== null && $date !== ''
+        ));
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        rsort($candidates);
+
+        return $candidates[0];
     }
 
     /**
