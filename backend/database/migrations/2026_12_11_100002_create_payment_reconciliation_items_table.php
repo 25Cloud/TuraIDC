@@ -47,6 +47,13 @@ return new class extends Migration
             $table->index(['reconciliation_id', 'mismatch_type'], 'payment_reconciliation_items_batch_type_index');
             $table->index('payment_no', 'payment_reconciliation_items_payment_no_index');
             $table->index('resolved_at', 'payment_reconciliation_items_resolved_at_index');
+
+            // 明细属于批次：批次删掉时明细一并清理，不留孤儿行。
+            // 复合索引已以 reconciliation_id 打头，可满足外键所需的索引。
+            $table->foreign('reconciliation_id')
+                ->references('id')
+                ->on('payment_reconciliations')
+                ->cascadeOnDelete();
         });
     }
 
