@@ -10,6 +10,8 @@ use App\Models\Product;
 use App\Models\SecondProductGroup;
 use App\Models\ThirdProductGroup;
 use App\Services\Site\SeoRenderService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 /**
@@ -91,10 +93,111 @@ HTML);
             'auto_setup' => 0,
         ]);
 
-        $xml = $this->app->make(SeoRenderService::class)->sitemap();
+        try {
+            Cache::flush();
+            $xml = $this->app->make(SeoRenderService::class)->sitemap();
 
-        // 商品详情页必须进 sitemap：它才是 IDC 真正的获客落地页
-        $this->assertStringContainsString('/products/'.(int) $product->id, $xml);
+            // 商品详情页必须进 sitemap：它才是 IDC 真正的获客落地页
+            $this->assertStringContainsString('/products/'.(int) $product->id, $xml);
+        } finally {
+            // 必须清理：留下的在售商品会抬高后续用例里的目录 lastmod
+            Product::query()->whereKey($product->id)->forceDelete();
+            Cache::flush();
+        }
+    }
+
+    /**
+     * sitemap 的 lastmod 必须来自真实数据，不能写死「今天」。
+     *
+     * 首页与 /products 曾经直接输出 now()，每天都宣称更新过。Google 一旦判定
+     * lastmod 不可信会忽略整站该字段，连带废掉 765 个商品页真实的 updated_at。
+     */
+    public function test_sitemap_lastmod_is_not_faked_as_today(): void
+    {
+        // 造一个更新于过去的商品；此时首页/products 的 lastmod 不应等于今天
+        $past = now()->subDays(30)->startOfDay();
+        $product = Product::query()->create([
+            'name' => 'SEO Sitemap Lastmod Product',
+            'product_type' => 'vps',
+            'pricing' => ['monthly' => '30.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => 1,
+            'status' => 1,
+            'sort_order' => 0,
+            'provision_module' => null,
+            'auto_setup' => 0,
+        ]);
+        Product::query()->whereKey($product->id)->update(['updated_at' => $past]);
+
+        try {
+            Cache::flush();
+            $xml = $this->app->make(SeoRenderService::class)->sitemap();
+
+            // 真实上限：库里所有在售商品 updated_at 的最大日期（测试库里可能有其它用例留下的商品，
+            // 所以断言「等于真实上限」而不是「不等于今天」）
+            $expected = Product::query()
+                ->onSale()
+                ->max('updated_at');
+
+            $expectedDate = $expected !== null ? Carbon::parse((string) $expected)->toDateString() : null;
+
+            $this->assertSame($expectedDate, $this->sitemapLastmodOf($xml, '/products'));
+
+            // 首页还可能被已发布内容影响，所以只要不超过真实上限即可
+            $homeLastmod = $this->sitemapLastmodOf($xml, '/');
+            if ($homeLastmod !== null && $expectedDate !== null) {
+                $this->assertLessThanOrEqual($expectedDate, $homeLastmod);
+            }
+
+            // 商品详情页的 lastmod 必须等于它的真实 updated_at
+            $this->assertSame(
+                $past->toDateString(),
+                $this->sitemapLastmodOf($xml, '/products/'.(int) $product->id)
+            );
+        } finally {
+            Product::query()->whereKey($product->id)->forceDelete();
+            Cache::flush();
+        }
+    }
+
+    public function test_sitemap_omits_lastmod_when_no_source_date(): void
+    {
+        // 清空所有在售商品与内容后，首页/products 不应输出伪造的 lastmod
+        $backup = Product::query()->onSale()->get(['id', 'status']);
+        Product::query()->whereIn('id', $backup->pluck('id')->all())->update(['status' => 0]);
+
+        try {
+            Cache::flush();
+            $xml = $this->app->make(SeoRenderService::class)->sitemap();
+
+            $this->assertNull($this->sitemapLastmodOf($xml, '/'));
+            $this->assertNull($this->sitemapLastmodOf($xml, '/products'));
+            // 站点地图本身仍然完整可用
+            $this->assertStringContainsString('<urlset', $xml);
+            $this->assertStringContainsString('/about', $xml);
+        } finally {
+            Product::query()->whereIn('id', $backup->pluck('id')->all())->update(['status' => 1]);
+            Cache::flush();
+        }
+    }
+
+    /** 取 sitemap 中某个 path 的 lastmod（没有该字段返回 null） */
+    private function sitemapLastmodOf(string $xml, string $path): ?string
+    {
+        $siteUrl = rtrim((string) config('idc.seo.site_url', ''), '/');
+        $candidates = array_filter([$siteUrl.$path, $path]);
+
+        foreach ($candidates as $loc) {
+            $pattern = '#<loc>'.preg_quote(e($loc), '#').'</loc>\s*<lastmod>([^<]+)</lastmod>#u';
+
+            if (preg_match($pattern, $xml, $matches) === 1) {
+                return $matches[1];
+            }
+        }
+
+        return null;
     }
 
     public function test_open_source_page_is_rendered_and_indexable(): void
