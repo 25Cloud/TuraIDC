@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\ProductType;
+use App\Models\FirstProductGroup;
 use App\Models\Product;
+use App\Models\SecondProductGroup;
+use App\Models\ThirdProductGroup;
 use App\Services\Site\SeoRenderService;
 use Tests\TestCase;
 
 /**
  * 官网 SEO 渲染回归测试。
  *
- * 锁三件事：
+ * 锁四件事：
  *  1. shell 里的默认 meta（robots/description/twitter 卡片）在动态渲染时被剥掉，
  *     只保留服务端注入的 head——裸壳 noindex 只对未被渲染的路径生效；
  *  2. 渲染页补齐社交卡片 meta（og:site_name / twitter 系列）；
- *  3. 未登记路径返回品牌 404 壳（noindex + HTTP 404 状态码）。
+ *  3. 未登记路径返回品牌 404 壳（noindex + HTTP 404 状态码）；
+ *  4. 正文快照足够厚、且不含首屏骨架噪声（见下方 thin content 说明）。
  */
 class SeoRenderServiceTest extends TestCase
 {
@@ -111,5 +116,181 @@ HTML);
         $this->assertSame(404, $rendered['status']);
         $this->assertStringContainsString('noindex', $rendered['html']);
         $this->assertStringContainsString('页面不存在', $rendered['html']);
+    }
+
+    /**
+     * 静态页必须给出真实正文。
+     *
+     * 2026-12-11 生产实测发现这几页只输出一句「该页面内容由前端应用交互呈现」，
+     * 对搜索引擎等于宣告本页没有内容，是负资产。
+     */
+    public function test_static_page_has_real_body_instead_of_placeholder(): void
+    {
+        $service = $this->app->make(SeoRenderService::class);
+
+        foreach (['about', 'terms', 'privacy', 'solutions', 'open-source'] as $path) {
+            $rendered = $service->render($path);
+            $this->assertSame(200, $rendered['status'], $path.' 应可渲染');
+
+            $html = $rendered['html'];
+            $text = $this->visibleText($html);
+
+            $this->assertStringNotContainsString('内容由前端应用交互呈现', $html, $path.' 仍在用占位文案');
+            // 下限按「字节」计，与生产实测口径一致（旧值约 40 字）
+            $this->assertGreaterThan(400, strlen($text), $path.' 的正文不足 400 字节');
+            $this->assertGreaterThanOrEqual(2, substr_count($html, '<h2>'), $path.' 缺少 h2 分节');
+        }
+    }
+
+    public function test_landing_page_has_substantial_body_and_internal_links(): void
+    {
+        $service = $this->app->make(SeoRenderService::class);
+        $rendered = $service->render('cloud-server');
+
+        $this->assertSame(200, $rendered['status']);
+        $html = $rendered['html'];
+
+        // 旧值 302 字节；加厚后要求至少翻倍
+        $this->assertGreaterThan(600, strlen($this->visibleText($html)), '落地页正文不足 600 字节');
+        // 落地页要能把爬虫导向下一跳
+        $this->assertStringContainsString('href="/products"', $html);
+        // 独有说明段落与问答
+        $this->assertStringContainsString('为什么选择', $html);
+        $this->assertStringContainsString('常见问题', $html);
+        $this->assertStringContainsString('<dl>', $html);
+        // 整页只允许一个小标题
+        $this->assertSame(1, substr_count($html, '<h1>'));
+    }
+
+    /**
+     * 渲染产物不应再包含首屏骨架：它的内联 <style> 与说明注释会混进 body
+     * 被计入正文文本，把真实正文稀释成噪声。
+     */
+    public function test_rendered_page_strips_app_splash_skeleton(): void
+    {
+        $shellWithSplash = (string) tempnam(sys_get_temp_dir(), 'seo-shell-splash-');
+        file_put_contents($shellWithSplash, <<<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><title>默认标题</title></head>
+<body>
+<div id="app"></div>
+<!-- 初始加载骨架：JS 解析完成前展示，与首页真实结构同形 -->
+<style>
+#app-splash { position: fixed; inset: 0; z-index: 9999; }
+#app-splash .sk { background-color: #e1e8f2; }
+</style>
+<div id="app-splash"><div class="sk"></div></div>
+<script type="module" src="/assets/index.js"></script>
+</body>
+</html>
+HTML);
+
+        try {
+            config(['idc.seo.frontend_shell_url' => 'file://'.$shellWithSplash]);
+            $html = $this->app->make(SeoRenderService::class)->render('about')['html'];
+
+            $this->assertStringNotContainsString('#app-splash', $html, '骨架样式未剥离');
+            $this->assertStringNotContainsString('id="app-splash"', $html, '骨架容器未剥离');
+            $this->assertStringNotContainsString('初始加载骨架', $html, '骨架说明注释未剥离');
+
+            // 剥离骨架不能误伤真正的挂载点与脚本
+            $this->assertStringContainsString('<div id="app">', $html);
+            $this->assertStringContainsString('type="module"', $html);
+        } finally {
+            @unlink($shellWithSplash);
+        }
+    }
+
+    public function test_product_detail_page_body_is_not_thin(): void
+    {
+        // 商品必须挂在可见的三级分组下才走详情渲染，否则会退化成产品列表页
+        $firstGroup = FirstProductGroup::query()->create([
+            'code' => 'vps',
+            'product_type' => ProductType::normalizeBusinessValueFromMenuCode('vps'),
+            'name' => ProductType::labelOf('vps'),
+            'slug' => 'vps',
+            'description' => '',
+            'sort_order' => 0,
+            'is_visible' => 1,
+            'is_system' => 1,
+        ]);
+
+        $secondGroup = SecondProductGroup::query()->create([
+            'first_product_group_id' => (int) $firstGroup->id,
+            'name' => 'SEO 测试分类',
+            'slug' => 'seo-test-category',
+            'description' => '',
+            'banner_image' => null,
+            'sort_order' => 0,
+            'is_visible' => 1,
+        ]);
+
+        $thirdGroup = ThirdProductGroup::query()->create([
+            'second_product_group_id' => (int) $secondGroup->id,
+            'name' => 'SEO 测试子分类',
+            'slug' => 'seo-test-sub-category',
+            'description' => '',
+            'sort_order' => 0,
+            'is_visible' => 1,
+        ]);
+
+        $product = Product::query()->create([
+            'name' => 'SEO Product Detail Thick',
+            'product_type' => 'vps',
+            'product_group_id' => (int) $thirdGroup->id,
+            'service_type_code' => ProductType::businessValueForFirstGroup($firstGroup, $firstGroup->product_type),
+            'remark' => '适合中小型网站托管与业务系统部署，提供独立 IP 与快照备份。',
+            'pricing' => ['monthly' => '88.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => 5,
+            'status' => 1,
+            'sort_order' => 0,
+            'provision_module' => null,
+            'auto_setup' => 1,
+        ]);
+
+        try {
+            $rendered = $this->app->make(SeoRenderService::class)->render('products/'.(int) $product->id);
+            $this->assertSame(200, $rendered['status']);
+            $html = $rendered['html'];
+
+            // 必须真的渲染成详情页，而不是退化成产品列表页（列表页 H1 是「产品与服务」）
+            $this->assertStringNotContainsString('产品与服务</h1>', $html);
+            // 面包屑与价格是详情页才有的
+            $this->assertStringContainsString('参考价格：88.00', $html);
+            $this->assertStringContainsString('aria-label="面包屑"', $html);
+
+            // 规格参数表与价格表是页面上用户能看到的结构化信息，爬虫也要能读到
+            $this->assertStringContainsString('规格参数', $html);
+            $this->assertStringContainsString('<table>', $html);
+            // 商品自带描述进正文
+            $this->assertStringContainsString('适合中小型网站托管与业务系统部署', $html);
+            // 常见问题提供长尾查询通常命中的段落
+            $this->assertStringContainsString('常见问题', $html);
+            $this->assertSame(1, substr_count($html, '<h1>'));
+            // 旧值 112 字节；加厚后要求至少翻数倍
+            $this->assertGreaterThan(600, strlen($this->visibleText($html)), '商品页正文不足 600 字节');
+        } finally {
+            // 清理，避免污染其它用例的 sitemap 断言
+            $product->forceDelete();
+            $thirdGroup->delete();
+            $secondGroup->delete();
+            $firstGroup->delete();
+        }
+    }
+
+    /** 去掉标签、注释与脚本后统计可见正文（与生产实测口径一致） */
+    private function visibleText(string $html): string
+    {
+        $body = str_contains($html, '<body') ? explode('<body', $html, 2)[1] : $html;
+        $body = (string) preg_replace('#<script[\s\S]*?</script>#i', '', $body);
+        $body = (string) preg_replace('#<style[\s\S]*?</style>#i', '', $body);
+        $body = (string) preg_replace('#<!--[\s\S]*?-->#', '', $body);
+        $text = (string) preg_replace('#<[^>]+>#', ' ', $body);
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 }
