@@ -304,6 +304,40 @@ HTML);
         }
     }
 
+    /**
+     * 目录页此前只有分组名与数量、没有任何指向商品页的链接，用户在页面上看到的
+     * 商品卡片爬虫看不到，目录页也成了抓取死胡同。
+     */
+    public function test_products_page_links_to_on_sale_products(): void
+    {
+        $product = Product::query()->create([
+            'name' => 'SEO Catalog Link Product',
+            'custom_display_name' => '香港 CN2 测试配置',
+            'product_type' => 'vps',
+            'pricing' => ['monthly' => '66.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => 3,
+            'status' => 1,
+            'sort_order' => 0,
+            'provision_module' => null,
+            'auto_setup' => 0,
+        ]);
+
+        try {
+            $html = $this->app->make(SeoRenderService::class)->render('products')['html'];
+
+            $this->assertStringContainsString('在售配置', $html);
+            $this->assertStringContainsString('href="/products/'.(int) $product->id.'"', $html);
+            $this->assertStringContainsString('香港 CN2 测试配置', $html);
+            // 有价格时一并输出，用户看到的卡片信息与快照一致
+            $this->assertStringContainsString('66.00', $html);
+        } finally {
+            $product->forceDelete();
+        }
+    }
+
     /** 去掉标签、注释与脚本后统计可见正文（与生产实测口径一致） */
     private function visibleText(string $html): string
     {

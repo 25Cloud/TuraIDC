@@ -256,8 +256,53 @@ class SeoRenderService
             'data' => [
                 'types' => $this->siteProductReadService->productTypes()['list'] ?? [],
                 'groups' => $this->siteProductReadService->productGroups()['list'] ?? [],
+                'products' => $this->catalogProductLinks(),
             ],
         ];
+    }
+
+    /**
+     * 目录页可链接的在售商品。
+     *
+     * 用户在 /products 上看到的是带名称与价格的商品卡片，而渲染快照此前只有分组名与数量，
+     * 等于「爬虫看到的比用户少」，目录页也成了没有出口的死胡同。
+     *
+     * 只取 `custom_display_name`：生产 `products` 表没有 `name` 列（显示名由
+     * ProductDisplayNameResolver 结合规格生成），而 765 个在售商品的自定义显示名全都有值。
+     * 逐个走完整显示名解析代价过高，这里只做链接清单，故直接取该列，空值跳过。
+     *
+     * @return array<int, array{id: int, name: string, price: string}>
+     */
+    private function catalogProductLinks(int $limit = 120): array
+    {
+        return Product::query()
+            ->onSale()
+            ->whereNotNull('custom_display_name')
+            ->where('custom_display_name', '<>', '')
+            ->orderBy('sort_order')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get(['id', 'custom_display_name', 'pricing'])
+            ->map(function (Product $product): array {
+                $pricing = (array) ($product->pricing ?? []);
+                $price = '';
+
+                foreach ($pricing as $amount) {
+                    if ((float) $amount > 0) {
+                        $price = number_format((float) $amount, 2, '.', '');
+                        break;
+                    }
+                }
+
+                return [
+                    'id' => (int) $product->id,
+                    'name' => trim((string) $product->custom_display_name),
+                    'price' => $price,
+                ];
+            })
+            ->filter(fn (array $item): bool => $item['name'] !== '')
+            ->values()
+            ->all();
     }
 
     private function landingPage(string $slug): ?array
@@ -669,6 +714,24 @@ HTML;
                 }
                 $html .= '<li><strong>'.e($name).'</strong>'.($slogan !== '' ? '：'.e($slogan) : '')
                     .($count > 0 ? '（'.$count.' 款配置）' : '').'</li>';
+            }
+            $html .= '</ul></section>';
+        }
+
+        // 商品链接清单：用户在目录页看到的是带名称与价格的卡片，
+        // 快照此前只有分组名与数量，目录页没有任何指向商品页的出口。
+        $products = $data['products'] ?? [];
+        if ($products !== []) {
+            $html .= '<section><h2>在售配置</h2><ul>';
+            foreach ($products as $item) {
+                $productId = (int) ($item['id'] ?? 0);
+                $productName = (string) ($item['name'] ?? '');
+                if ($productId <= 0 || $productName === '') {
+                    continue;
+                }
+                $price = (string) ($item['price'] ?? '');
+                $html .= '<li><a href="/products/'.$productId.'">'.e($productName).'</a>'
+                    .($price !== '' ? '：'.e($price).' 元起' : '').'</li>';
             }
             $html .= '</ul></section>';
         }
