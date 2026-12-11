@@ -174,3 +174,178 @@ export const financeMenuApi = {
       params,
     }),
 };
+
+/*
+ * 支付渠道对账。
+ *
+ * 列表接口与其它 finance 接口一致：后端走 ApiResponseBuilder::pagination，
+ * 形状是 { list, total, page, page_size }，页面按 ledger 页既有方式消费。
+ */
+
+export interface PaymentReconciliationGatewayOption {
+  value: string;
+  label: string;
+}
+
+export interface PaymentReconciliationBatch {
+  id: number;
+  gateway_key: string;
+  period_start?: string;
+  period_end?: string;
+  source?: string;
+  file_name?: string | null;
+  format?: string;
+  channel_rows?: number;
+  local_rows?: number;
+  matched_rows?: number;
+  amount_mismatch_rows?: number;
+  channel_only_rows?: number;
+  local_only_rows?: number;
+  channel_total_amount?: string | number | null;
+  local_total_amount?: string | number | null;
+  diff_total_amount?: string | number | null;
+  status?: string;
+  operator?: string | null;
+  created_at?: string;
+  /** 仅批次详情接口返回 */
+  match_rate?: number;
+  gateway_label?: string;
+}
+
+export interface PaymentReconciliationItemRecord {
+  id: number;
+  mismatch_type: string;
+  mismatch_type_label?: string;
+  payment_no?: string | null;
+  trade_no?: string | null;
+  channel_amount?: string | number | null;
+  local_amount?: string | number | null;
+  diff_amount?: string | number | null;
+  paid_at?: string | null;
+  detail?: string | null;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+  resolve_note?: string | null;
+}
+
+export interface PaymentReconciliationBatchDetail {
+  batch: PaymentReconciliationBatch;
+  items: PaymentReconciliationItemRecord[];
+}
+
+export interface PaymentReconciliationListParams {
+  gateway_key?: string;
+  start_date?: string;
+  end_date?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface PaymentReconciliationImportSummary {
+  gateway_key?: string;
+  period_start?: string;
+  period_end?: string;
+  channel_rows?: number;
+  local_rows?: number;
+  matched_rows?: number;
+  amount_mismatch_rows?: number;
+  channel_only_rows?: number;
+  local_only_rows?: number;
+  duplicate_rows?: number;
+  channel_total_amount?: string | number;
+  local_total_amount?: string | number;
+  diff_total_amount?: string | number;
+  dry_run?: boolean;
+  skipped_rows?: number;
+  batch_id?: number | null;
+}
+
+export interface PaymentFeeSummaryRow {
+  gateway_key: string;
+  gateway_label?: string;
+  payment_count?: number;
+  gross_amount?: string | number;
+  fee_amount?: string | number;
+  net_amount?: string | number;
+  fee_coverage?: number;
+}
+
+export interface PaymentFeeSummary {
+  period_start?: string;
+  period_end?: string;
+  gateways?: PaymentFeeSummaryRow[];
+  totals?: {
+    payment_count?: number;
+    gross_amount?: string | number;
+    fee_amount?: string | number;
+    net_amount?: string | number;
+    fee_coverage?: number;
+  };
+}
+
+/** 与 ledger 页消费的分页形状一致：list / total / page / page_size */
+export interface PaymentReconciliationListResult {
+  list: PaymentReconciliationBatch[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export const paymentReconciliationApi = {
+  options: () =>
+    request.get<{ gateways?: PaymentReconciliationGatewayOption[] }>({
+      url: '/v2/admin/finance/reconciliation-options',
+    }),
+
+  list: async (params: PaymentReconciliationListParams): Promise<PaymentReconciliationListResult> => {
+    // 后端用 ApiResponseBuilder::pagination 包装，形状是 { list, total, page, page_size }，
+    // 与 ledger / invoices 等财务列表接口一致（不是 Laravel paginator 原生形状）
+    const payload = await request.get<Partial<PaymentReconciliationListResult>>({
+      url: '/v2/admin/finance/reconciliations',
+      params,
+    });
+
+    return {
+      list: Array.isArray(payload?.list) ? payload.list : [],
+      total: Number(payload?.total || 0),
+      page: Number(payload?.page || 1),
+      page_size: Number(payload?.page_size || 20),
+    };
+  },
+
+  detail: (id: number | string, params?: { mismatch_type?: string; resolved?: string }) =>
+    request.get<PaymentReconciliationBatchDetail>({
+      url: `/v2/admin/finance/reconciliations/${id}`,
+      params,
+    }),
+
+  /** 结算单内容由前端读成文本后以 content 提交，不走 multipart */
+  import: (data: {
+    gateway_key: string;
+    period_start: string;
+    period_end: string;
+    content: string;
+    dry_run?: boolean;
+  }) =>
+    request.post<PaymentReconciliationImportSummary>({
+      url: '/v2/admin/finance/reconciliations',
+      data,
+    }),
+
+  resolveItem: (id: number | string, note: string) =>
+    request.post<{
+      id: number;
+      resolved_at?: string | null;
+      resolved_by?: string | null;
+      resolve_note?: string | null;
+    }>({
+      url: `/v2/admin/finance/reconciliation-items/${id}/resolve`,
+      data: { note },
+    }),
+
+  feeSummary: (params: { start_date: string; end_date: string; gateway_key?: string }) =>
+    request.get<PaymentFeeSummary>({
+      url: '/v2/admin/finance/payment-fee-summary',
+      params,
+    }),
+};

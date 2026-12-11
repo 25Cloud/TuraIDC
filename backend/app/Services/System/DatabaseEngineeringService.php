@@ -478,6 +478,7 @@ class DatabaseEngineeringService
             'orders.user_coupon_id' => $candidate('user_coupons', 'SET NULL', '订单保留，用户优惠券删除后清空引用'),
             'orders.trace_id' => $snapshot('trace_id 是链路追踪标识，不是关系字段'),
             'payment_callbacks.trace_id' => $snapshot('trace_id 是链路追踪标识，不是关系字段'),
+            'payment_reconciliations.trace_id' => $snapshot('trace_id 是链路追踪标识，不是关系字段'),
             'payments.order_id' => $candidate('orders', 'SET NULL', '支付记录保留，内部订单删除后清空引用'),
             'payments.trace_id' => $snapshot('trace_id 是链路追踪标识，不是关系字段'),
             // 迁移里写的是 foreignId(...)->nullable()->nullOnDelete()，漏了 ->constrained()，

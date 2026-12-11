@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
 use App\Http\Controllers\Admin\V2\OrderController;
 use App\Http\Controllers\Admin\V2\PaymentChannelController;
+use App\Http\Controllers\Admin\V2\PaymentReconciliationController;
 use App\Http\Controllers\Admin\V2\ProductController;
 use App\Http\Controllers\Admin\V2\ProductDescriptionController;
 use App\Http\Controllers\Admin\V2\ProductDescriptionSyncController;
@@ -85,6 +86,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::get('/finance/recharges', [FinanceMenuController::class, 'recharges']);
         Route::get('/finance/renewal-orders', [FinanceMenuController::class, 'renewalOrders']);
         Route::get('/finance/upgrade-orders', [FinanceMenuController::class, 'upgradeOrders']);
+
+        // 渠道对账：读权限挂 invoice.list，导入与标记已处理挂 invoice.manage
+        Route::get('/finance/reconciliation-options', [PaymentReconciliationController::class, 'options']);
+        Route::get('/finance/reconciliations', [PaymentReconciliationController::class, 'index']);
+        Route::get('/finance/reconciliations/{id}', [PaymentReconciliationController::class, 'show'])->whereNumber('id');
     });
 
     Route::middleware(['permission:'.AdminPermissions::INVOICE_DETAIL])->group(function (): void {
@@ -95,6 +101,12 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::INVOICE_MANAGE])->group(function (): void {
         Route::post('/invoices/{invoice}/cancellations', [InvoiceController::class, 'cancel']);
         Route::post('/users/{user}/invoices/{invoice}/refunds', [UserController::class, 'refundInvoice']);
+
+        // 导入结算单会写对账批次；标记已处理等于确认差异结论，都要 manage
+        Route::post('/finance/reconciliations', [PaymentReconciliationController::class, 'import'])
+            ->middleware('throttle:10,1,admin-payment-reconcile-import');
+        Route::post('/finance/reconciliation-items/{id}/resolve', [PaymentReconciliationController::class, 'resolve'])
+            ->whereNumber('id');
     });
 
     Route::middleware(['permission:'.AdminPermissions::FINANCE_REPORT])->group(function (): void {
@@ -102,6 +114,9 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::get('/finance/product-income-summary', [FinanceMenuController::class, 'productIncomeSummary']);
         Route::get('/finance/annual-revenue-summary', [FinanceMenuController::class, 'annualRevenueSummary']);
         Route::get('/finance/revenue-ranking', [FinanceMenuController::class, 'revenueRanking']);
+
+        // 手续费与净收入：属财务分析口径，与收入报表同级
+        Route::get('/finance/payment-fee-summary', [PaymentReconciliationController::class, 'feeSummary']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::USER_LIST])->group(function (): void {

@@ -1,0 +1,280 @@
+.finance-reconciliation-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- D. 手续费与净收入 ---------- */
+
+.recon-fee-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.recon-fee-head h3 {
+  margin: 0;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-4, 16px);
+  font-weight: 600;
+}
+
+.recon-fee-filter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.recon-fee-filter .filter-start,
+.recon-fee-filter .filter-end {
+  width: 160px;
+}
+
+.recon-fee-alert {
+  margin-bottom: 16px;
+}
+
+.recon-fee-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.recon-fee-cards .t-card {
+  min-width: 0;
+}
+
+.recon-fee-cards span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.recon-fee-cards strong {
+  display: block;
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-size: var(--td-font-size-size-5, 18px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recon-fee-cards strong.is-in {
+  color: var(--td-success-color);
+}
+
+.recon-fee-cards strong.is-out {
+  color: var(--td-error-color);
+}
+
+.recon-fee-cards strong.is-warn {
+  color: var(--td-warning-color);
+}
+
+/* ---------- A. 批次列表 ---------- */
+
+.recon-filter {
+  display: grid;
+  grid-template-columns: 220px 160px 160px;
+  gap: 12px;
+  align-items: stretch;
+  margin-bottom: 12px;
+}
+
+.recon-filter > * {
+  min-width: 0;
+}
+
+.recon-toolbar {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.recon-mobile-list {
+  min-height: 120px;
+}
+
+.recon-mobile-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.is-danger {
+  color: var(--td-error-color);
+  font-weight: 600;
+}
+
+.is-ok {
+  color: var(--td-success-color);
+}
+
+.amount-diff {
+  color: var(--td-error-color);
+  font-weight: 600;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.stack-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stack-cell strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pagination-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* ---------- B. 导入对话框 ---------- */
+
+.recon-import-date {
+  width: 100%;
+}
+
+.recon-import-file {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.recon-import-file-name {
+  overflow: hidden;
+  color: var(--td-text-color-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recon-import-hint {
+  margin: 6px 0 0;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1.6;
+}
+
+.recon-import-dryrun {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.recon-import-result {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- C. 批次详情抽屉 ---------- */
+
+.recon-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--td-radius-large, 8px);
+  background: var(--td-component-stroke);
+}
+
+.recon-detail-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--td-bg-color-container);
+}
+
+.recon-detail-grid span {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  line-height: 1;
+}
+
+.recon-detail-grid strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recon-detail-grid strong.is-danger {
+  color: var(--td-error-color);
+}
+
+.recon-item-filter {
+  display: grid;
+  grid-template-columns: 220px 160px;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+@media (width <= 1100px) {
+  .recon-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recon-fee-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recon-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 768px) {
+  .recon-filter {
+    grid-template-columns: 1fr;
+  }
+
+  /* 五张汇总卡在手机上折成两列两行以上，避免吃光首屏 */
+  .recon-fee-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recon-fee-cards strong {
+    font-size: var(--td-font-size-size-4, 16px);
+  }
+
+  .recon-fee-filter {
+    flex-wrap: wrap;
+  }
+
+  .recon-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .recon-item-filter {
+    grid-template-columns: 1fr;
+  }
+}

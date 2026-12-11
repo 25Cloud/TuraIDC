@@ -38,6 +38,7 @@ class Payment extends Model
         'invoice_id', 'gateway',
         'plugin_id', 'gateway_key',
         'trade_no', 'amount', 'currency', 'status', 'callback_raw', 'paid_at',
+        'fee_amount', 'settled_amount',
         'trace_id',
     ];
 
@@ -45,6 +46,8 @@ class Payment extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'fee_amount' => 'decimal:2',
+            'settled_amount' => 'decimal:2',
             'callback_raw' => 'array',
             'paid_at' => 'datetime',
         ];
