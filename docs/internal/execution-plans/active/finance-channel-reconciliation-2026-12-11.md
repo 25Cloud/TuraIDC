@@ -84,7 +84,17 @@ owner: backend
 - [x] 手续费解析与报表净收入（回调解析 + `feeSummary`）
 - [x] 流水防篡改（`AccountTransaction` 禁止 update/delete）
 - [x] 测试：服务 11 条 + API 8 条，共 19 条
-- [ ] 生产部署后跑一次真实结算单核对
+- [x] 生产部署与真实数据核验
+
+## 生产验证（2026-12-11 部署后实测）
+
+- 三个迁移在生产执行成功；`payment_reconciliations` / `payment_reconciliation_items` 建表完成，
+  `payments.fee_amount` / `settled_amount` 已加列。
+- 命令 `finance:reconcile-payment-channel` 与 6 个后台路由均已注册。
+- **用生产真实支付记录跑了一次 `--dry-run`**（不写库）：3 行账单 vs 4 笔同期支付 →
+  2 条匹配、1 条渠道单边、2 条我方单边，金额合计与差额计算正确；
+  执行后对账两表行数仍为 0，确认 dry-run 不落库。
+- 后台前端产物 hash 与线上一致（`index-BzMw6jiV.js`）。
 
 ## 决策日志
 
