@@ -466,6 +466,11 @@
       "review_by": "2026-12-13"
     },
     {
+      "path": "internal/execution-plans/active/finance-channel-reconciliation-2026-12-11.md",
+      "status": "completed",
+      "summary": "支付渠道对账（导入渠道结算单与 payments 三向比对）、手续费与净收入、资金流水防篡改；含「不做复式记账/发票/多币种」的取舍依据。"
+    },
+    {
       "path": "internal/execution-plans/active/log-archive-reliability-refactor-2026-08-01.md",
       "status": "active",
       "summary": "日志写入、检索、归档、存储、运维与恢复实施计划。",
