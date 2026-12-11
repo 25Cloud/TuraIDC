@@ -829,7 +829,8 @@ HTML;
             $html .= '<section><h2>商品详情</h2>'.$descriptionHtml.'</section>';
         }
 
-        // 规格参数表：把页面卡片上能看到的结构化信息落成文字，爬虫才有内容可读
+        // 规格参数表：把页面卡片上能看到的结构化信息落成文字，爬虫才有内容可读。
+        // 「交付方式」一定有值，所以过滤后必然非空，不需要再判空。
         $rows = array_values(array_filter([
             ['处理器', (string) ($data['cpu_display'] ?? '')],
             ['内存', (string) ($data['memory_display'] ?? '')],
@@ -839,13 +840,11 @@ HTML;
             ['交付方式', (string) ($data['auto_setup'] ?? '') === '1' ? '开通后自动交付' : '人工审核后交付'],
         ], static fn (array $row): bool => $row[1] !== ''));
 
-        if ($rows !== []) {
-            $html .= '<section><h2>规格参数</h2><table><tbody>';
-            foreach ($rows as [$label, $value]) {
-                $html .= '<tr><th scope="row">'.e($label).'</th><td>'.e($value).'</td></tr>';
-            }
-            $html .= '</tbody></table></section>';
+        $html .= '<section><h2>规格参数</h2><table><tbody>';
+        foreach ($rows as [$label, $value]) {
+            $html .= '<tr><th scope="row">'.e($label).'</th><td>'.e($value).'</td></tr>';
         }
+        $html .= '</tbody></table></section>';
 
         // 周期价格表：用户页面上也是这张表，正文里给出全文对 SEO 与「价格」类查询都关键
         $pricingEntries = $data['pricing_entries'] ?? [];
@@ -947,11 +946,12 @@ HTML;
     {
         $parts = [];
         foreach ($items as $item) {
-            $label = trim((string) ($item['label'] ?? ''));
+            // 调用方一律传齐 label 与 href，这里不必再兜 null
+            $label = trim($item['label']);
             if ($label === '') {
                 continue;
             }
-            $href = trim((string) ($item['href'] ?? ''));
+            $href = trim($item['href']);
             $parts[] = $href !== ''
                 ? '<li><a href="'.e($href).'">'.e($label).'</a></li>'
                 : '<li>'.e($label).'</li>';

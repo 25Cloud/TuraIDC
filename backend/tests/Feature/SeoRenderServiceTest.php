@@ -204,22 +204,34 @@ HTML);
 
     public function test_product_detail_page_body_is_not_thin(): void
     {
-        // 商品必须挂在可见的三级分组下才走详情渲染，否则会退化成产品列表页
-        $firstGroup = FirstProductGroup::query()->create([
-            'code' => 'vps',
-            'product_type' => ProductType::normalizeBusinessValueFromMenuCode('vps'),
-            'name' => ProductType::labelOf('vps'),
-            'slug' => 'vps',
-            'description' => '',
-            'sort_order' => 0,
-            'is_visible' => 1,
-            'is_system' => 1,
-        ]);
+        // 商品必须挂在可见的三级分组下才走详情渲染，否则会退化成产品列表页。
+        // 一级分组的 code 必须在可见白名单内（vps/dedicated/hosting/domain/other），
+        // 而 CI 的库里可能已经存在 code=vps 的记录，所以先查后建，避免唯一键冲突。
+        $firstGroup = FirstProductGroup::query()->where('code', 'vps')->first();
+
+        $createdFirstGroup = false;
+
+        if ($firstGroup === null) {
+            $firstGroup = FirstProductGroup::query()->create([
+                'code' => 'vps',
+                'product_type' => ProductType::normalizeBusinessValueFromMenuCode('vps'),
+                'name' => ProductType::labelOf('vps'),
+                'slug' => 'vps',
+                'description' => '',
+                'sort_order' => 0,
+                'is_visible' => 1,
+                'is_system' => 1,
+            ]);
+            $createdFirstGroup = true;
+        }
+
+        // 二三级分组用随机后缀，避免与既有数据或上次中断残留的记录撞唯一键
+        $suffix = bin2hex(random_bytes(4));
 
         $secondGroup = SecondProductGroup::query()->create([
             'first_product_group_id' => (int) $firstGroup->id,
             'name' => 'SEO 测试分类',
-            'slug' => 'seo-test-category',
+            'slug' => 'seo-test-category-'.$suffix,
             'description' => '',
             'banner_image' => null,
             'sort_order' => 0,
@@ -229,7 +241,7 @@ HTML);
         $thirdGroup = ThirdProductGroup::query()->create([
             'second_product_group_id' => (int) $secondGroup->id,
             'name' => 'SEO 测试子分类',
-            'slug' => 'seo-test-sub-category',
+            'slug' => 'seo-test-sub-category-'.$suffix,
             'description' => '',
             'sort_order' => 0,
             'is_visible' => 1,
@@ -280,11 +292,15 @@ HTML);
             // 旧值 112 字节；加厚后要求至少翻数倍
             $this->assertGreaterThan(600, strlen($this->visibleText($html)), '商品页正文不足 600 字节');
         } finally {
-            // 清理，避免污染其它用例的 sitemap 断言
+            // 清理，避免污染其它用例的 sitemap 断言。
+            // 一级分组若是复用的既有记录则保留，只删本次自己建的。
             $product->forceDelete();
             $thirdGroup->delete();
             $secondGroup->delete();
-            $firstGroup->delete();
+
+            if ($createdFirstGroup) {
+                $firstGroup->delete();
+            }
         }
     }
 
