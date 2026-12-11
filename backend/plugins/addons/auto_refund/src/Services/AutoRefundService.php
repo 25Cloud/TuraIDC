@@ -88,6 +88,17 @@ final class AutoRefundService
     }
 
     /**
+     * 上游 `bridge` 通道（api.php + api_key）是否配置齐全。
+     *
+     * 供核心的定时复查判断「有没有可做的事」：复查唯一的数据来源就是上游 query，
+     * 没配置通道时跑一轮也只是白等一次超时。
+     */
+    public function upstreamBridgeReady(): bool
+    {
+        return $this->settings->bridgeReady();
+    }
+
+    /**
      * 退款中心是否「有意义地可用」。
      *
      * 不能只看「有没有出站通道」：商品策略可以是 `manual` / `auto`，这两类根本不出站，
