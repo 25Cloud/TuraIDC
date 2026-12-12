@@ -276,6 +276,16 @@ class ProductCatalogService
         return $this->syncService->bulkConnectSupplierProducts($supplier, $data);
     }
 
+    /**
+     * 按上游分组批量对接：每个上游分组自动建/找同名二级分组后再导入。
+     *
+     * @param  array<int, array{group_key:string, group_name:string, product_ids:array<int, int>}>  $groups
+     */
+    public function bulkConnectSupplierGroups(Supplier $supplier, array $data, array $groups): array
+    {
+        return $this->syncService->bulkConnectSupplierGroups($supplier, $data, $groups);
+    }
+
     // -------------------------------------------------------------------------
     // 前台商品目录
     // -------------------------------------------------------------------------

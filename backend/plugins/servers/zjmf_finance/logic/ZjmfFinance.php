@@ -203,10 +203,14 @@ class ZjmfFinance
     private function bulkConnectSupplierProducts(string $action, array $request, array $payload): array
     {
         $supplier = $this->supplierFromContext($request);
-        $result = app(ProductCatalogService::class)->bulkConnectSupplierProducts(
-            $supplier,
-            $this->validateBulkConnectPayload($payload)
-        );
+        $productCatalog = app(ProductCatalogService::class);
+        $validated = $this->validateBulkConnectPayload($payload);
+
+        // 分组模式：按上游分组各自建/找同名二级分组，对接前不必先手动建分类
+        $groups = $this->normalizeBulkConnectGroups($payload['groups'] ?? null);
+        $result = $groups !== []
+            ? $productCatalog->bulkConnectSupplierGroups($supplier, $validated, $groups)
+            : $productCatalog->bulkConnectSupplierProducts($supplier, $validated);
 
         return [
             'success' => true,
@@ -214,6 +218,43 @@ class ZjmfFinance
             'message' => '批量对接完成',
             'data' => $result,
         ];
+    }
+
+    /**
+     * @return array<int, array{group_key:string, group_name:string, product_ids:array<int,int>}>
+     */
+    private function normalizeBulkConnectGroups(mixed $groups): array
+    {
+        if (! is_array($groups)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($groups as $group) {
+            if (! is_array($group)) {
+                continue;
+            }
+
+            $name = trim((string) ($group['group_name'] ?? ''));
+            $productIds = collect($group['product_ids'] ?? [])
+                ->map(fn (mixed $id): int => (int) $id)
+                ->filter(fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($name === '' || $productIds === []) {
+                continue;
+            }
+
+            $normalized[] = [
+                'group_key' => trim((string) ($group['group_key'] ?? '')),
+                'group_name' => $name,
+                'product_ids' => $productIds,
+            ];
+        }
+
+        return $normalized;
     }
 
     /**

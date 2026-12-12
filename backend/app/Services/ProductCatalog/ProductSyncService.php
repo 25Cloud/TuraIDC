@@ -77,6 +77,7 @@ class ProductSyncService
         private readonly ?ProductDisplayNameResolver $productDisplayNameResolver = null,
         private ?UpstreamBindingWriter $upstreamBindingWriter = null,
         private ?PluginBindingResolver $bindingResolver = null,
+        private ?ProductStartingPriceResolver $startingPriceResolver = null,
     ) {
         $this->hierarchyService = $hierarchyService ?? app(ProductGroupHierarchyService::class);
     }
@@ -259,6 +260,76 @@ class ProductSyncService
 
         throw_if($supplierProductIds->isEmpty(), new BusinessException('请选择至少一个上游商品'));
 
+        return $this->bulkConnectInternal($supplier, $data, $firstGroupCode, $supplierProductIds->all());
+    }
+
+    /**
+     * 按上游分组批量对接：每个上游分组各自建/找一个目标二级分组，再把该组商品导进去。
+     *
+     * 与 bulkConnectSupplierProducts 的区别只在「目标分类」的解析方式：
+     * 旧模式是「所有商品都塞进用户手选的同一个分类」，新模式是「按上游分组名自动建分类」，
+     * 对接前不需要先去后台把分组一个个建好。
+     *
+     * @param  array<int, array{group_key:string, group_name:string, product_ids:array<int, int>}>  $groups
+     */
+    public function bulkConnectSupplierGroups(Supplier $supplier, array $data, array $groups): array
+    {
+        $firstGroupCode = trim((string) ($data['first_product_group_code'] ?? ''));
+        throw_if($firstGroupCode === '', new BusinessException('请选择所属一级分组'));
+
+        $normalizedGroups = collect($groups)
+            ->map(fn (array $group): array => [
+                'group_key' => trim((string) ($group['group_key'] ?? '')),
+                'group_name' => trim((string) ($group['group_name'] ?? '')),
+                'product_ids' => collect($group['product_ids'] ?? [])
+                    ->map(fn ($id): int => (int) $id)
+                    ->filter(fn (int $id): bool => $id > 0)
+                    ->unique()
+                    ->values()
+                    ->all(),
+            ])
+            ->filter(fn (array $group): bool => $group['group_name'] !== '' && $group['product_ids'] !== [])
+            ->values();
+
+        throw_if($normalizedGroups->isEmpty(), new BusinessException('请选择至少一个上游分组'));
+
+        // 多个分组之间可能有同一个商品（理论上不会，但上游数据不保证），去重后按分组顺序保留
+        $seen = [];
+        $groupsWithUniqueProducts = [];
+        foreach ($normalizedGroups as $group) {
+            $ids = array_values(array_filter($group['product_ids'], function (int $id) use (&$seen): bool {
+                if (isset($seen[$id])) {
+                    return false;
+                }
+                $seen[$id] = true;
+
+                return true;
+            }));
+
+            if ($ids !== []) {
+                $group['product_ids'] = $ids;
+                $groupsWithUniqueProducts[] = $group;
+            }
+        }
+
+        throw_if($groupsWithUniqueProducts === [], new BusinessException('选中的商品都已对接过'));
+
+        $result = $this->bulkConnectInternal($supplier, $data, $firstGroupCode, [], $groupsWithUniqueProducts);
+
+        return $result;
+    }
+
+    /**
+     * @param  list<int>  $supplierProductIds
+     * @param  list<array{group_key:string, group_name:string, product_ids:list<int>}>  $groupsByUpstream
+     */
+    private function bulkConnectInternal(
+        Supplier $supplier,
+        array $data,
+        string $firstGroupCode,
+        array $supplierProductIds,
+        array $groupsByUpstream = [],
+    ): array {
         $catalogCapability = $this->resolveCatalogCapability($supplier);
         $catalog = $catalogCapability->getProductCatalog($supplier);
         $catalogProducts = collect($catalog['products'] ?? [])
@@ -289,23 +360,43 @@ class ProductSyncService
             (int) ($data['first_product_group_id'] ?? 0)
         );
         $productType = ProductType::businessValueForFirstGroup($firstGroup, $firstGroupCode);
-        $targetSecondGroup = $this->resolveImportedSecondProductGroup(
-            $firstGroup,
-            (int) ($data['second_product_group_id'] ?? 0),
-            TextSanitizer::nullable((string) ($data['second_product_group_name'] ?? ''))
-        );
-        $targetThirdGroup = $this->resolveImportedThirdProductGroup(
-            $targetSecondGroup,
-            (int) ($data['third_product_group_id'] ?? 0),
-            TextSanitizer::nullable((string) ($data['third_product_group_name'] ?? ''))
-        ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类');
+
+        // 把「商品 → 目标分类」确定下来：
+        //   旧模式：所有商品共用一个用户手选的分类（含指定三级或默认三级）；
+        //   新模式：每个上游分组各自建/找一个二级分组（分组名即分类名），组内商品都进它下面的默认三级。
+        $targetsByProductId = [];
+        if ($groupsByUpstream === []) {
+            $targetSecondGroup = $this->resolveImportedSecondProductGroup(
+                $firstGroup,
+                (int) ($data['second_product_group_id'] ?? 0),
+                TextSanitizer::nullable((string) ($data['second_product_group_name'] ?? ''))
+            );
+            $targetThirdGroup = $this->resolveImportedThirdProductGroup(
+                $targetSecondGroup,
+                (int) ($data['third_product_group_id'] ?? 0),
+                TextSanitizer::nullable((string) ($data['third_product_group_name'] ?? ''))
+            ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类');
+
+            foreach ($supplierProductIds as $supplierProductId) {
+                $targetsByProductId[$supplierProductId] = [$targetSecondGroup, $targetThirdGroup];
+            }
+        } else {
+            foreach ($groupsByUpstream as $group) {
+                $secondGroup = $this->resolveOrCreateImportedSecondProductGroup($firstGroup, $group['group_name']);
+                $thirdGroup = $this->resolveOrCreateImportedThirdProductGroup($secondGroup, '默认分类');
+
+                foreach ($group['product_ids'] as $supplierProductId) {
+                    $targetsByProductId[(int) $supplierProductId] = [$secondGroup, $thirdGroup];
+                }
+            }
+        }
 
         $importedProducts = [];
         $skippedItems = [];
         $createdCount = 0;
         $updatedCount = 0;
 
-        foreach ($supplierProductIds as $supplierProductId) {
+        foreach ($targetsByProductId as $supplierProductId => [$targetSecondGroup, $targetThirdGroup]) {
             $supplierProduct = $catalogProducts->get($supplierProductId);
             if (! is_array($supplierProduct)) {
                 $skippedItems[] = $this->buildBulkConnectSkippedItem(
@@ -319,10 +410,29 @@ class ProductSyncService
 
             $pricing = $this->buildImportedPricing($supplierProduct);
             if ($pricing === []) {
+                // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里：
+                // 按「最低配置」的配置项月价之和回填，而不是当成无价商品跳过。
+                $minimumConfig = $this->resolveImportedMinConfigMonthly($supplier, $supplierProductId, $supplierProduct);
+                if ($minimumConfig > 0) {
+                    $pricing = $this->buildImportedPricingFromMonthlyAmount($minimumConfig);
+                }
+            }
+
+            if ($pricing === []) {
+                // 既没有基础价、也拿不到配置项价格，只能跳过；原因写清楚，前端会原样展示。
+                Log::warning('[商品批量对接] 跳过：上游未返回可导入售价', [
+                    'supplier_id' => (int) $supplier->id,
+                    'upstream_product_id' => $supplierProductId,
+                    'product_name' => (string) ($supplierProduct['name'] ?? ''),
+                    'product_price' => $supplierProduct['product_price'] ?? null,
+                    'monthly_price' => $supplierProduct['monthly_price'] ?? null,
+                    'billingcycle' => $supplierProduct['billingcycle'] ?? '',
+                ]);
+
                 $skippedItems[] = $this->buildBulkConnectSkippedItem(
                     $supplierProductId,
                     $supplierProduct,
-                    '上游商品缺少可导入价格'
+                    '上游未返回可导入售价，且配置项也没有价格（请在上游设置基础价或配置项价格后重试）'
                 );
 
                 continue;
@@ -2096,6 +2206,55 @@ class ProductSyncService
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * 弹性商品的「最低配置月价」：拉一次上游配置项，按每个可见分组的最低月价求和。
+     *
+     * 拉取失败或无配置项时返回 0.0——调用方据此决定是否跳过，不在这里抛异常，
+     * 否则一个商品的配置项接口抖动会打断整批对接。
+     */
+    private function resolveImportedMinConfigMonthly(
+        Supplier $supplier,
+        int $supplierProductId,
+        array $supplierProduct
+    ): float {
+        try {
+            $options = $this->resolveImportedConfigOptions($supplier, $supplierProduct, []);
+        } catch (\Throwable $exception) {
+            Log::warning('[商品批量对接] 拉取配置项失败，无法按最低配置定价', [
+                'supplier_id' => (int) $supplier->id,
+                'upstream_product_id' => $supplierProductId,
+                'product_name' => (string) ($supplierProduct['name'] ?? ''),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return 0.0;
+        }
+
+        return $this->startingPriceResolver()->resolveMinConfigMonthly($options);
+    }
+
+    /** 用一个月价金额生成与 buildImportedPricing 完全一致的周期价格矩阵 */
+    private function buildImportedPricingFromMonthlyAmount(float $monthlyAmount): array
+    {
+        if ($monthlyAmount <= 0) {
+            return [];
+        }
+
+        $monthlyBaseCents = (int) round($monthlyAmount * 100);
+        $pricing = [];
+
+        foreach (self::IMPORT_PRICING_MONTHS as $cycle => $months) {
+            $pricing[$cycle] = number_format($monthlyBaseCents * $months / 100, 2, '.', '');
+        }
+
+        return $pricing;
+    }
+
+    private function startingPriceResolver(): ProductStartingPriceResolver
+    {
+        return $this->startingPriceResolver ??= app(ProductStartingPriceResolver::class);
     }
 
     private function buildImportedPricing(array $supplierProduct): array
