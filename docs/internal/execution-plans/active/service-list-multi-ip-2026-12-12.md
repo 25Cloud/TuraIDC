@@ -63,7 +63,7 @@ owner: backend
 - [x] 四语言文案
 - [x] 前端 e2e 2 条
 - [x] lint / tsc / build / pint / phpstan / docs:check
-- [ ] 生产部署后确认多 IP 实例列表出现 `+9`
+- [x] 生产部署后确认多 IP 实例列表下发 `assigned_ips`（#3844 实测 9 条，控制台产物 `index-BofTdEtn.js` 已上线 `dash.25y.cn`）
 
 ## 决策日志
 
