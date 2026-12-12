@@ -293,13 +293,14 @@ class UserService
      */
     public function detail(User $user): array
     {
-        $user->loadMissing(array_values(array_filter([
-            'memberLevel',
-            'account',
-            'agentGroup',
-            // 客户组表是可插拔的折扣配置：安装前的极简环境里没有这张表，加载会直接炸
-            DatabaseSchema::hasTable('customer_groups') ? 'customerGroup' : null,
-        ])));
+        $relations = ['memberLevel', 'account', 'agentGroup'];
+
+        // 客户组表是可插拔的折扣配置：安装前的极简环境里没有这张表，加载会直接炸
+        if (DatabaseSchema::hasTable('customer_groups')) {
+            $relations[] = 'customerGroup';
+        }
+
+        $user->loadMissing($relations);
         $memberLevel = $user->memberLevel;
         $countStats = User::query()
             ->whereKey($user->id)

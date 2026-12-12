@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\DatabaseSchema;
 use App\Support\Money;
 use Illuminate\Support\Collection;
+use Throwable;
 
 /**
  * 用户层级折扣解析：代理组（特权层）优先，未命中时回退客户组（普惠层）。
@@ -263,7 +264,7 @@ class AgentDiscountService
 
         // 表不存在（安装前的极简 schema、某些单元测试的自建 schema）时静默降级为无折扣，
         // 绝不让一次目录渲染因为一张配置表缺失而 500。
-        if (! DatabaseSchema::hasTable('customer_groups')) {
+        if (! $this->customerGroupTableReady()) {
             return $result;
         }
 
@@ -351,6 +352,22 @@ class AgentDiscountService
         return $group && (int) $group->status === 1
             ? $group
             : $this->defaultCustomerGroup();
+    }
+
+    /**
+     * 客户组表是否存在。
+     *
+     * 纯单元环境（PHPUnit\Framework\TestCase，无容器无连接）里探表会抛
+     * BindingResolutionException，这里按「未安装该功能」处理——与没有客户组时
+     * 的解析结果完全一致，不改变那些用例的语义。
+     */
+    private function customerGroupTableReady(): bool
+    {
+        try {
+            return DatabaseSchema::hasTable('customer_groups');
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function defaultCustomerGroup(): mixed
