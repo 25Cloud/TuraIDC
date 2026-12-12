@@ -1,0 +1,98 @@
+/**
+ * 管理端下拉菜单（t-dropdown）的通用排版：文字不被省略号吃掉 + 看得出还能往下滚。
+ *
+ * 两个问题的根因都在 tdesign-vue-next 的默认值上，且都被写成行内样式，只能用 !important 覆盖：
+ *   1. `maxColumnWidth` 默认 100 → 渲染成条目上的 `style="max-width:100px;min-width:10px"`，
+ *      配合 `.t-dropdown__item-text` 的 `white-space:nowrap + text-overflow:ellipsis`，
+ *      任何超过 4 个汉字的条目都会变成「新增三级…」「同步上游…」。
+ *   2. `maxHeight` 默认 300 → 渲染成菜单上的 `style="max-height:300px"`，11 个条目 + 分隔线
+ *      实际 368px，于是菜单内部滚动；而滚动条用 `--td-scrollbar-color`（rgba(0,0,0,.1)）
+ *      再减掉 2px 透明边框，只剩 4px 宽、10% 透明度，等于没有提示。
+ *
+ * 具体 DOM 结构（实测）：
+ *   .t-popup__content.t-dropdown        ← 弹层白底、边框、圆角
+ *     .t-dropdown__menu[style=max-height] ← 真正的滚动容器
+ *       div > li.t-dropdown__item[style=max-width] > span.t-dropdown__item-text
+ *
+ * 本文件只作用于 .t-dropdown 系列类，不碰 t-select / t-menu 等其他弹层。
+ */
+
+:root {
+  /* 滚动条滑块：浅色主题下用 30% 黑才看得清（TDesign 默认只有 10%） */
+  --admin-dropdown-scrollbar-thumb: rgb(0 0 0 / 30%);
+  --admin-dropdown-scrollbar-thumb-hover: rgb(0 0 0 / 48%);
+
+  /* 上下「还有内容」的渐隐阴影 */
+  --admin-dropdown-scroll-shadow: rgb(0 0 0 / 16%);
+}
+
+:root[theme-mode='dark'] {
+  --admin-dropdown-scrollbar-thumb: rgb(255 255 255 / 32%);
+  --admin-dropdown-scrollbar-thumb-hover: rgb(255 255 255 / 52%);
+  --admin-dropdown-scroll-shadow: rgb(0 0 0 / 48%);
+}
+
+/* 条目宽度按内容自适应，最宽 380px（窄屏再收进视口内），超出靠换行而不是省略号。
+   max-width 是 TDesign 写的行内样式，必须 !important。 */
+.t-dropdown__menu .t-dropdown__item,
+.t-dropdown__submenu .t-dropdown__item {
+  max-width: min(380px, calc(100vw - 32px)) !important;
+}
+
+/* 文字不再强制单行；保留 flex:1，这样带子菜单箭头的条目箭头仍贴右边 */
+.t-dropdown__menu .t-dropdown__item-text,
+.t-dropdown__submenu .t-dropdown__item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* 菜单高度上限从 300px 抬到 min(70vh, 520px)：11 项的商品目录菜单（368px）直接完整展开，
+   更长的菜单才滚动。max-height 同样是 TDesign 写的行内样式。
+
+   同时挂上「还有内容」的提示背景：未滚到底时底部有一道渐隐阴影、滚离顶部时顶部有一道，
+   滚到端点各自消失——attachment 为 scroll 的两层是阴影，local 的两层是随内容移动的遮罩，
+   用它们把阴影在端点盖掉。 */
+.t-dropdown__menu,
+.t-dropdown__submenu {
+  max-height: min(70vh, 520px) !important;
+  overscroll-behavior: contain;
+  background:
+    linear-gradient(to bottom, var(--td-bg-color-container) 40%, transparent) top / 100% 16px no-repeat local,
+    linear-gradient(to top, var(--td-bg-color-container) 40%, transparent) bottom / 100% 16px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--admin-dropdown-scroll-shadow), transparent) top / 100% 10px
+      no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--admin-dropdown-scroll-shadow), transparent) bottom / 100% 10px
+      no-repeat scroll;
+}
+
+/* 滚动条常驻且看得见：加宽滑块、提高对比度（TDesign 默认 4px 宽、10% 黑） */
+.t-dropdown__menu::-webkit-scrollbar,
+.t-dropdown__submenu::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.t-dropdown__menu::-webkit-scrollbar-thumb,
+.t-dropdown__submenu::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-color: var(--admin-dropdown-scrollbar-thumb);
+  background-clip: content-box;
+}
+
+.t-dropdown__menu::-webkit-scrollbar-thumb:hover,
+.t-dropdown__submenu::-webkit-scrollbar-thumb:hover {
+  background-color: var(--admin-dropdown-scrollbar-thumb-hover);
+}
+
+/* 手机端：菜单不出屏幕，宽度留一点边距 */
+@media (width <= 768px) {
+  .t-dropdown__menu .t-dropdown__item,
+  .t-dropdown__submenu .t-dropdown__item {
+    max-width: calc(100vw - 48px) !important;
+  }
+}

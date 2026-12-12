@@ -2412,6 +2412,12 @@ button.supplier-tree-node__content {
   flex: 0 0 auto;
 }
 
+// 分组行的「全选本组」复选框：紧贴层级徽标，不参与文本截断
+.supplier-tree-group-checkbox {
+  flex: 0 0 auto;
+  margin-right: var(--td-comp-margin-s);
+}
+
 .supplier-tree-product {
   display: flex;
   overflow: hidden;
@@ -2466,6 +2472,37 @@ button.supplier-tree-node__content {
   padding: var(--td-comp-paddingTB-s) var(--td-comp-paddingLR-m);
   background: var(--td-success-color-light);
   color: var(--td-success-color);
+}
+
+.supplier-batch-result__summary {
+  font-weight: 600;
+}
+
+/* 跳过明细：运维要能一眼看出「没导入」的具体原因 */
+.supplier-batch-result__skipped {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--td-comp-margin-xs) 0 0;
+  padding-left: 0;
+  list-style: none;
+  color: var(--td-warning-color);
+  font-size: 12px;
+  line-height: 1.6;
+
+  em {
+    color: var(--td-text-color-placeholder);
+    font-style: normal;
+  }
+}
+
+.supplier-batch-result__skipped-name {
+  margin-right: var(--td-comp-margin-s);
+  font-weight: 600;
+}
+
+.supplier-batch-result__skipped-reason {
+  overflow-wrap: anywhere;
 }
 
 @media (width <= 1024px) {
@@ -3218,6 +3255,43 @@ button.supplier-tree-node__content {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+// 卡片视图的拖拽手柄：与表格视图 .product-drag 同语义（默认可感知、聚焦可见）
+.product-record-drag {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--td-text-color-placeholder);
+  font: inherit;
+  font-size: var(--td-font-size-size-3, 14px);
+  letter-spacing: 1px;
+  line-height: 1;
+  cursor: grab;
+  opacity: 0.55;
+  transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1);
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &.is-dragging {
+    opacity: 1;
+  }
+}
+
+// 拖拽经过时的落点提示：整张卡片高亮，比表格行的局部高亮更符合卡片心智
+.product-record-card.is-drop-target {
+  box-shadow: 0 0 0 2px var(--td-brand-color);
+  border-radius: var(--td-radius-default);
 }
 
 .product-record-title {
