@@ -106,7 +106,9 @@ class Setting extends Model
             ->all();
 
         foreach ($groups as $group) {
-            static::forgetGroupCache($group);
+            // self:: 而非 static::：forgetGroupCache 是 private，子类重写时 static:: 会解析到
+            // 子类作用域而不可见，PHPStan 也会按「不安全调用」报错。
+            self::forgetGroupCache($group);
         }
     }
 

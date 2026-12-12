@@ -270,34 +270,43 @@ class ProductSyncService
      * 旧模式是「所有商品都塞进用户手选的同一个分类」，新模式是「按上游分组名自动建分类」，
      * 对接前不需要先去后台把分组一个个建好。
      *
-     * @param  array<int, array{group_key:string, group_name:string, product_ids:array<int, int>}>  $groups
+     * @param  array<int, array<string, mixed>>  $groups  每个元素形如
+     *                                                    ['group_key' => string, 'group_name' => string, 'product_ids' => array<int, int>]，
+     *                                                    字段可能缺失（来自前端载荷），因此按 mixed 校验后再归一
      */
     public function bulkConnectSupplierGroups(Supplier $supplier, array $data, array $groups): array
     {
         $firstGroupCode = trim((string) ($data['first_product_group_code'] ?? ''));
         throw_if($firstGroupCode === '', new BusinessException('请选择所属一级分组'));
 
-        $normalizedGroups = collect($groups)
-            ->map(fn (array $group): array => [
-                'group_key' => trim((string) ($group['group_key'] ?? '')),
-                'group_name' => trim((string) ($group['group_name'] ?? '')),
-                'product_ids' => collect($group['product_ids'] ?? [])
-                    ->map(fn ($id): int => (int) $id)
-                    ->filter(fn (int $id): bool => $id > 0)
-                    ->unique()
-                    ->values()
-                    ->all(),
-            ])
-            ->filter(fn (array $group): bool => $group['group_name'] !== '' && $group['product_ids'] !== [])
-            ->values();
+        $normalizedGroups = [];
+        foreach ($groups as $group) {
+            $name = trim((string) ($group['group_name'] ?? ''));
+            $key = trim((string) ($group['group_key'] ?? ''));
+            $productIds = [];
+            foreach ((array) ($group['product_ids'] ?? []) as $rawId) {
+                $id = (int) $rawId;
+                if ($id > 0) {
+                    $productIds[$id] = $id;
+                }
+            }
 
-        throw_if($normalizedGroups->isEmpty(), new BusinessException('请选择至少一个上游分组'));
+            $uniqueIds = array_values($productIds);
+            if ($name === '' || $uniqueIds === []) {
+                continue;
+            }
+
+            $normalizedGroups[] = ['group_key' => $key, 'group_name' => $name, 'product_ids' => $uniqueIds];
+        }
+
+        throw_if($normalizedGroups === [], new BusinessException('请选择至少一个上游分组'));
 
         // 多个分组之间可能有同一个商品（理论上不会，但上游数据不保证），去重后按分组顺序保留
         $seen = [];
         $groupsWithUniqueProducts = [];
         foreach ($normalizedGroups as $group) {
-            $ids = array_values(array_filter($group['product_ids'], function (int $id) use (&$seen): bool {
+            $productIds = $group['product_ids'];
+            $ids = array_values(array_filter($productIds, function (int $id) use (&$seen): bool {
                 if (isset($seen[$id])) {
                     return false;
                 }
@@ -307,20 +316,21 @@ class ProductSyncService
             }));
 
             if ($ids !== []) {
-                $group['product_ids'] = $ids;
-                $groupsWithUniqueProducts[] = $group;
+                $groupsWithUniqueProducts[] = [
+                    'group_key' => (string) $group['group_key'],
+                    'group_name' => (string) $group['group_name'],
+                    'product_ids' => $ids,
+                ];
             }
         }
 
         throw_if($groupsWithUniqueProducts === [], new BusinessException('选中的商品都已对接过'));
 
-        $result = $this->bulkConnectInternal($supplier, $data, $firstGroupCode, [], $groupsWithUniqueProducts);
-
-        return $result;
+        return $this->bulkConnectInternal($supplier, $data, $firstGroupCode, [], $groupsWithUniqueProducts);
     }
 
     /**
-     * @param  list<int>  $supplierProductIds
+     * @param  array<int, int>  $supplierProductIds
      * @param  list<array{group_key:string, group_name:string, product_ids:list<int>}>  $groupsByUpstream
      */
     private function bulkConnectInternal(
@@ -342,14 +352,14 @@ class ProductSyncService
             $catalog['products'] = $catalogCapability->hydrateSelectedPricing(
                 $supplier,
                 $catalog['products'] ?? [],
-                $supplierProductIds->all(),
+                $supplierProductIds,
             );
             $catalogProducts = collect($catalog['products'] ?? [])
                 ->filter(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) > 0)
                 ->keyBy(fn (array $item) => (int) ($item['id'] ?? 0));
         }
 
-        $existingProducts = $this->findExistingProductsBySupplierUpstreamIds($supplier, $supplierProductIds->all());
+        $existingProducts = $this->findExistingProductsBySupplierUpstreamIds($supplier, $supplierProductIds);
 
         $defaultStatus = (int) ($data['default_status'] ?? 1) === 1 ? 1 : 0;
         $defaultAutoSetup = (int) ($data['default_auto_setup'] ?? 1) === 1 ? 1 : 0;
@@ -499,7 +509,7 @@ class ProductSyncService
         }
 
         return [
-            'selected_count' => $supplierProductIds->count(),
+            'selected_count' => count($supplierProductIds),
             'created_count' => $createdCount,
             'updated_count' => $updatedCount,
             'skipped_count' => count($skippedItems),
