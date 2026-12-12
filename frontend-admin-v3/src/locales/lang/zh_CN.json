@@ -3628,7 +3628,20 @@
             "updatedAt": "更新时间",
             "minRate": "最低折扣率",
             "costRatio": "成本占比",
-            "noManagePermission": "当前账号无代理折扣管理权限"
+            "noManagePermission": "当前账号无代理折扣管理权限",
+            "customerGroups": "客户组",
+            "customerGroupsSubtitle": "无代理组用户与未登录访客的普惠折扣层",
+            "addCustomerGroup": "新增客户组",
+            "editCustomerGroup": "编辑客户组",
+            "customerGroupsHint": "标记为「默认客户组」的组对所有未指派用户与未登录访客生效；代理用户仍按代理折扣优先。",
+            "customerGroupsEmpty": "还没有客户组。新增一个并设为默认后，普通用户与访客就能看到折扣价。",
+            "defaultGroup": "默认组",
+            "defaultGroupHelp": "设为默认后：未指派客户组的用户与未登录访客都按本组折扣。默认组是单选，保存后其他组自动取消。",
+            "namePlaceholderCustomer": "如：普通客户",
+            "codePlaceholderCustomer": "唯一标识，如 normal",
+            "customerDiscountMatrix": "客户折扣矩阵",
+            "customerMatrixSubtitle": "行为商品折扣组，列为客户组",
+            "customerMatrixHint": "客户矩阵折扣率同样不能低于商品折扣组的最低折扣率；空格表示该组在该商品组不打折。"
         },
         "messages": {
             "agentGroupUpdated": "代理组已更新",
@@ -3638,7 +3651,10 @@
             "productGroupCreated": "商品折扣组已创建",
             "productGroupDeleted": "商品折扣组已删除",
             "noDiscountToSave": "没有需要保存的折扣，请先填写折扣率",
-            "matrixSaved": "折扣矩阵已保存"
+            "matrixSaved": "折扣矩阵已保存",
+            "customerGroupCreated": "客户组创建成功",
+            "customerGroupUpdated": "客户组更新成功",
+            "customerGroupDeleted": "客户组删除成功"
         },
         "agentNameRequired": "请输入代理组名称",
         "agentCodeRequired": "请输入代理组标识",
@@ -3659,7 +3675,11 @@
         "deleteProductGroupConfirm": "确认删除折扣组“{name}”吗？组内仍有商品时将无法删除。",
         "deleteProductGroupFailed": "删除商品折扣组失败",
         "belowMinimum": "以下组合的折扣率低于所属折扣组的最低折扣率：{groups}",
-        "saveMatrixFailed": "保存折扣矩阵失败"
+        "saveMatrixFailed": "保存折扣矩阵失败",
+        "customerNameRequired": "请输入客户组名称",
+        "customerCodeRequired": "请输入客户组标识",
+        "deleteCustomerTitle": "删除客户组",
+        "deleteCustomerConfirm": "确定删除客户组「{name}」？组内用户将回到默认客户组。"
     },
     "productDisplay": {
         "title": "商品展示",
@@ -4590,7 +4610,10 @@
             "purchasePriceRequired": "请输入购买价格",
             "refundMethodRequired": "请选择退款方式",
             "refundReasonRequired": "请填写退款原因",
-            "loadInvoiceFailed": "加载账单详情失败"
+            "loadInvoiceFailed": "加载账单详情失败",
+            "customerGroup": "客户组",
+            "selectCustomerGroup": "选择客户组",
+            "followDefaultCustomerGroup": "跟随默认客户组"
         },
         "verification": {
             "paneList": "审核列表",

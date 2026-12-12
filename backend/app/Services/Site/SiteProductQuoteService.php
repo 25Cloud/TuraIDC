@@ -42,13 +42,21 @@ class SiteProductQuoteService
         $userId = (int) ($requestContext['user_id'] ?? 0);
         $normalizedConfig = $this->checkoutService->normalizeConfig($product, (array) ($validated['config'] ?? []));
         $quote = $this->checkoutService->quote($product, $billingCycle, $normalizedConfig, $quantity);
+
+        // 访客询价也应用客户组折扣（未登录 → 默认客户组）：
+        // 商品卡对访客展示的就是这个折扣价，询价数字必须与卡片一致，否则是虚假标价。
+        // 没配默认客户组时 apply() 返回原价，行为与从前完全相同。
+        $originalAmount = (float) ($quote['total_amount'] ?? 0);
+        $pricing = ($this->agentDiscountService ?? new AgentDiscountService)->apply($product, null, $originalAmount);
+        $subtotalAmount = (float) $pricing['discounted_amount'];
+
         $coupon = $userId > 0
             ? $this->couponService->previewOwnedCoupon(
                 isset($validated['user_coupon_id']) ? (int) $validated['user_coupon_id'] : null,
                 $userId,
                 $product,
                 $billingCycle,
-                (float) ($quote['total_amount'] ?? 0),
+                $subtotalAmount,
                 'new'
             )
             : null;
@@ -57,13 +65,23 @@ class SiteProductQuoteService
                 $userId,
                 $product,
                 $billingCycle,
-                (float) ($quote['total_amount'] ?? 0),
+                $subtotalAmount,
                 'new'
             )
             : [];
 
-        $subtotalAmount = (float) ($quote['total_amount'] ?? 0);
         $discountAmount = (float) ($coupon['discount_amount'] ?? 0);
+        $quote['original_total_amount'] = number_format($originalAmount, 2, '.', '');
+        $quote['discount_kind'] = (string) ($pricing['discount_kind'] ?? '');
+        $quote['agent_discount_rate'] = number_format((float) $pricing['discount_rate'], 2, '.', '');
+        $quote['agent_discount_amount'] = number_format((float) $pricing['discount_amount'], 2, '.', '');
+        $quote['agent_amount'] = number_format($subtotalAmount, 2, '.', '');
+        $quote['agent_group_id'] = $pricing['agent_group_id'];
+        $quote['agent_group_name'] = $pricing['agent_group_name'];
+        $quote['customer_group_id'] = $pricing['customer_group_id'] ?? null;
+        $quote['customer_group_name'] = $pricing['customer_group_name'] ?? null;
+        $quote['product_discount_group_id'] = $pricing['product_discount_group_id'];
+        $quote['cost_rate'] = number_format((float) $pricing['cost_rate'], 2, '.', '');
         $quote['subtotal_amount'] = number_format($subtotalAmount, 2, '.', '');
         $quote['discount_amount'] = number_format($discountAmount, 2, '.', '');
         $quote['total_amount'] = number_format(max($subtotalAmount - $discountAmount, 0), 2, '.', '');
@@ -108,12 +126,15 @@ class SiteProductQuoteService
             : null;
         $discountAmount = (float) ($coupon['discount_amount'] ?? 0);
         $quote['original_total_amount'] = number_format($originalAmount, 2, '.', '');
+        $quote['discount_kind'] = (string) ($pricing['discount_kind'] ?? '');
         $quote['agent_discount_rate'] = number_format((float) $pricing['discount_rate'], 2, '.', '');
         $quote['agent_discount_amount'] = number_format((float) $pricing['discount_amount'], 2, '.', '');
         $quote['agent_amount'] = number_format($agentAmount, 2, '.', '');
         $quote['cost_amount'] = number_format((float) $pricing['cost_amount'], 2, '.', '');
         $quote['agent_group_id'] = $pricing['agent_group_id'];
         $quote['agent_group_name'] = $pricing['agent_group_name'];
+        $quote['customer_group_id'] = $pricing['customer_group_id'] ?? null;
+        $quote['customer_group_name'] = $pricing['customer_group_name'] ?? null;
         $quote['product_discount_group_id'] = $pricing['product_discount_group_id'];
         $quote['cost_rate'] = number_format((float) $pricing['cost_rate'], 2, '.', '');
         $quote['subtotal_amount'] = number_format($agentAmount, 2, '.', '');

@@ -3628,7 +3628,20 @@
             "updatedAt": "Updated at",
             "minRate": "Min. discount rate",
             "costRatio": "Cost ratio",
-            "noManagePermission": "This account cannot manage agent discounts"
+            "noManagePermission": "This account cannot manage agent discounts",
+            "customerGroups": "Customer Groups",
+            "customerGroupsSubtitle": "Universal discount tier for non-agent users and anonymous visitors",
+            "addCustomerGroup": "Add Customer Group",
+            "editCustomerGroup": "Edit Customer Group",
+            "customerGroupsHint": "The group marked as default applies to all unassigned users and anonymous visitors; agent users still take precedence with agent discounts.",
+            "customerGroupsEmpty": "No customer groups yet. Create one and mark it as default so regular users and visitors can see discounted prices.",
+            "defaultGroup": "Default",
+            "defaultGroupHelp": "When set as default, unassigned users and anonymous visitors resolve discounts from this group. Only one default is allowed.",
+            "namePlaceholderCustomer": "e.g. Regular customers",
+            "codePlaceholderCustomer": "Unique code, e.g. normal",
+            "customerDiscountMatrix": "Customer Discount Matrix",
+            "customerMatrixSubtitle": "Rows are product discount groups, columns are customer groups",
+            "customerMatrixHint": "Customer matrix rates cannot go below the product discount group minimum; an empty cell means no discount."
         },
         "messages": {
             "agentGroupUpdated": "Agent group updated",
@@ -3638,7 +3651,10 @@
             "productGroupCreated": "Product discount group created",
             "productGroupDeleted": "Product discount group deleted",
             "noDiscountToSave": "Nothing to save. Enter a discount rate first",
-            "matrixSaved": "Discount matrix saved"
+            "matrixSaved": "Discount matrix saved",
+            "customerGroupCreated": "Customer group created",
+            "customerGroupUpdated": "Customer group updated",
+            "customerGroupDeleted": "Customer group deleted"
         },
         "agentNameRequired": "Enter the agent group name",
         "agentCodeRequired": "Enter the agent group code",
@@ -3659,7 +3675,11 @@
         "deleteProductGroupConfirm": "Delete discount group \"{name}\"? It cannot be deleted while it still has products.",
         "deleteProductGroupFailed": "Failed to delete the product discount group",
         "belowMinimum": "These combinations are below the minimum discount rate of their discount group: {groups}",
-        "saveMatrixFailed": "Failed to save the discount matrix"
+        "saveMatrixFailed": "Failed to save the discount matrix",
+        "customerNameRequired": "Customer group name is required",
+        "customerCodeRequired": "Customer group code is required",
+        "deleteCustomerTitle": "Delete customer group",
+        "deleteCustomerConfirm": "Delete customer group \"{name}\"? Its users will fall back to the default group."
     },
     "productDisplay": {
         "title": "Product Display",
@@ -4590,7 +4610,10 @@
             "purchasePriceRequired": "Enter the purchase price",
             "refundMethodRequired": "Select a refund method",
             "refundReasonRequired": "Enter the refund reason",
-            "loadInvoiceFailed": "Failed to load invoice details"
+            "loadInvoiceFailed": "Failed to load invoice details",
+            "customerGroup": "Customer group",
+            "selectCustomerGroup": "Select customer group",
+            "followDefaultCustomerGroup": "Follow default customer group"
         },
         "verification": {
             "paneList": "Review list",

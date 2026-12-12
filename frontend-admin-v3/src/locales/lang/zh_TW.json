@@ -3628,7 +3628,20 @@
             "updatedAt": "更新時間",
             "minRate": "最低折扣率",
             "costRatio": "成本佔比",
-            "noManagePermission": "當前賬號無代理折扣管理許可權"
+            "noManagePermission": "當前賬號無代理折扣管理許可權",
+            "customerGroups": "客戶組",
+            "customerGroupsSubtitle": "無代理組用戶與未登入訪客的普惠折扣層",
+            "addCustomerGroup": "新增客戶組",
+            "editCustomerGroup": "編輯客戶組",
+            "customerGroupsHint": "標記為「預設客戶組」的組對所有未指派用戶與未登入訪客生效；代理用戶仍按代理折扣優先。",
+            "customerGroupsEmpty": "還沒有客戶組。新增一個並設為預設後，普通用戶與訪客就能看到折扣價。",
+            "defaultGroup": "預設組",
+            "defaultGroupHelp": "設為預設後：未指派客戶組的用戶與未登入訪客都按本組折扣。預設組是單選，儲存後其他組自動取消。",
+            "namePlaceholderCustomer": "如：普通客戶",
+            "codePlaceholderCustomer": "唯一標識，如 normal",
+            "customerDiscountMatrix": "客戶折扣矩陣",
+            "customerMatrixSubtitle": "行為商品折扣組，列為客戶組",
+            "customerMatrixHint": "客戶矩陣折扣率同樣不能低於商品折扣組的最低折扣率；空格表示該組在該商品組不打折。"
         },
         "messages": {
             "agentGroupUpdated": "代理組已更新",
@@ -3638,7 +3651,10 @@
             "productGroupCreated": "商品折扣組已建立",
             "productGroupDeleted": "商品折扣組已刪除",
             "noDiscountToSave": "沒有需要儲存的折扣，請先填寫折扣率",
-            "matrixSaved": "折扣矩陣已儲存"
+            "matrixSaved": "折扣矩陣已儲存",
+            "customerGroupCreated": "客戶組創建成功",
+            "customerGroupUpdated": "客戶組更新成功",
+            "customerGroupDeleted": "客戶組刪除成功"
         },
         "agentNameRequired": "請輸入代理組名稱",
         "agentCodeRequired": "請輸入代理組標識",
@@ -3659,7 +3675,11 @@
         "deleteProductGroupConfirm": "確認刪除折扣組“{name}”嗎？組內仍有商品時將無法刪除。",
         "deleteProductGroupFailed": "刪除商品折扣組失敗",
         "belowMinimum": "以下組合的折扣率低於所屬折扣組的最低折扣率：{groups}",
-        "saveMatrixFailed": "保存摺扣矩陣失敗"
+        "saveMatrixFailed": "保存摺扣矩陣失敗",
+        "customerNameRequired": "請輸入客戶組名稱",
+        "customerCodeRequired": "請輸入客戶組標識",
+        "deleteCustomerTitle": "刪除客戶組",
+        "deleteCustomerConfirm": "確定刪除客戶組「{name}」？組內用戶將回到預設客戶組。"
     },
     "productDisplay": {
         "title": "商品展示",
@@ -4590,7 +4610,10 @@
             "purchasePriceRequired": "請輸入購買價格",
             "refundMethodRequired": "請選擇退款方式",
             "refundReasonRequired": "請填寫退款原因",
-            "loadInvoiceFailed": "載入賬單詳情失敗"
+            "loadInvoiceFailed": "載入賬單詳情失敗",
+            "customerGroup": "客戶組",
+            "selectCustomerGroup": "選擇客戶組",
+            "followDefaultCustomerGroup": "跟隨預設客戶組"
         },
         "verification": {
             "paneList": "審核列表",

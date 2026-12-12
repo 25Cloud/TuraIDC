@@ -114,6 +114,27 @@ export function useWebsiteProductCheckout({
   const agentGroupName = computed(() =>
     String(quoteResult.value?.agent_group_name || ""),
   );
+  // 折扣层级：代理折扣还是客户折扣（普惠层）。字段沿用 agent_* 载荷，
+  // kind 由后端区分，前端只负责标签文案——对访客显示「客户折扣」而不是「代理折扣」。
+  const discountKind = computed(() =>
+    String(quoteResult.value?.agent_discount_kind || ""),
+  );
+  const discountLabel = computed(() =>
+    discountKind.value === "customer"
+      ? t("product.list.customerDiscount", { name: agentGroupName.value })
+      : t("product.list.agentDiscount", { name: agentGroupName.value }),
+  );
+  const discountPercentLabel = computed(() =>
+    discountKind.value === "customer"
+      ? t("product.list.customerDiscountPercent", {
+          name: agentGroupName.value,
+          percent: agentDiscountPercent.value,
+        })
+      : t("product.list.agentDiscountPercent", {
+          name: agentGroupName.value,
+          percent: agentDiscountPercent.value,
+        }),
+  );
   const hasAgentDiscount = computed(() => {
     const quote = quoteResult.value;
     const rate = Number(quote?.agent_discount_rate);
@@ -789,6 +810,9 @@ export function useWebsiteProductCheckout({
     agentGroupName,
     hasAgentDiscount,
     agentDiscountPercent,
+    discountKind,
+    discountLabel,
+    discountPercentLabel,
     selectedCycleLabel,
     resolvedStock,
     stockClass,

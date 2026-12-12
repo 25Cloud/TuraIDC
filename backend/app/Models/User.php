@@ -27,7 +27,7 @@ class User extends Authenticatable
         'email', 'password', 'phone', 'status',
         'nickname', 'company', 'qq', 'admin_note',
         'referral_code', 'referrer_user_id', 'referred_at', 'member_level_id', 'total_sales_amount',
-        'agent_group_id',
+        'agent_group_id', 'customer_group_id',
         'api_open', 'api_username', 'api_password',
         'api_ip_allowlist', 'api_expires_at', 'api_last_used_at',
         'is_verified', 'real_name', 'id_card', 'verification_status', 'verification_message', 'verification_certify_id', 'verified_at',
@@ -59,6 +59,7 @@ class User extends Authenticatable
             'verification_status' => 'integer',
             'member_level_id' => 'integer',
             'agent_group_id' => 'integer',
+            'customer_group_id' => 'integer',
             'api_open' => 'boolean',
             'api_password' => 'hashed',
             'api_ip_allowlist' => 'array',
@@ -303,6 +304,16 @@ class User extends Authenticatable
     public function agentGroup(): BelongsTo
     {
         return $this->belongsTo(AgentGroup::class, 'agent_group_id');
+    }
+
+    /**
+     * 客户组：普通客户（无代理组）的折扣层级；未指派时由解析层落到默认客户组。
+     *
+     * @return BelongsTo<CustomerGroup, $this>
+     */
+    public function customerGroup(): BelongsTo
+    {
+        return $this->belongsTo(CustomerGroup::class, 'customer_group_id');
     }
 
     public function account(): HasOne

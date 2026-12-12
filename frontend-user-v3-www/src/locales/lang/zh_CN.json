@@ -191,7 +191,9 @@
             "costRowsCount": "共{count}项",
             "priceDiscounted": "折后价已优惠",
             "priceNoDiscount": "折后价无折扣",
-            "groupPath": "分组"
+            "groupPath": "分组",
+            "customerDiscount": "客户折扣（{name}）",
+            "customerDiscountPercent": "客户折扣（{name}）{percent}"
         },
         "cpuBadge": {
             "coreShort": "酷",

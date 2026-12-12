@@ -86,6 +86,67 @@
         </t-card>
       </t-tab-panel>
 
+      <!-- 客户组：无代理组用户与未登录访客的普惠折扣层 -->
+      <t-tab-panel value="customer-groups" :label="$t('agentDiscounts.index.customerGroups')">
+        <t-card :bordered="false" :loading="loadingCustomerGroups">
+          <template #title>{{ $t('agentDiscounts.index.customerGroups') }}</template>
+          <template #subtitle>{{ $t('agentDiscounts.index.customerGroupsSubtitle') }}</template>
+          <template #actions>
+            <t-button v-if="canManage" theme="primary" @click="openCustomerGroupDialog()">
+              <template #icon><add-icon /></template>
+              {{ $t('agentDiscounts.index.addCustomerGroup') }}
+            </t-button>
+          </template>
+
+          <p class="table-scroll-hint">{{ $t('agentDiscounts.index.customerGroupsHint') }}</p>
+          <p v-if="customerGroups.length" class="table-scroll-hint">{{ $t('common.scrollHint') }}</p>
+          <div v-if="customerGroups.length" class="table-scroll">
+            <t-table
+              row-key="id"
+              :data="customerGroups"
+              :columns="customerGroupColumns"
+              hover
+              table-layout="fixed"
+              :pagination="null"
+            >
+              <template #group="{ row }">
+                <div class="stack-cell">
+                  <strong>{{ fieldValue(row.name) }}</strong>
+                  <span>{{ fieldValue(row.code) }}</span>
+                </div>
+              </template>
+              <template #defaultGroup="{ row }">
+                <t-tag v-if="row.is_default" theme="primary" variant="light">{{
+                  $t('agentDiscounts.index.defaultGroup')
+                }}</t-tag>
+                <span v-else>-</span>
+              </template>
+              <template #status="{ row }">
+                <t-tag :theme="Number(row.status) === 1 ? 'success' : 'default'" variant="light">
+                  {{
+                    Number(row.status) === 1 ? $t('agentDiscounts.index.enabled') : $t('agentDiscounts.index.disabled')
+                  }}
+                </t-tag>
+              </template>
+              <template #remark="{ row }">{{ fieldValue(row.remark) }}</template>
+              <template #updatedAt="{ row }">{{ formatDateTime(row.updated_at) }}</template>
+              <template #actions="{ row }">
+                <t-space v-if="canManage" size="small">
+                  <t-button theme="primary" variant="text" @click="openCustomerGroupDialog(row)">{{
+                    $t('agentDiscounts.index.edit')
+                  }}</t-button>
+                  <t-button theme="danger" variant="text" @click="removeCustomerGroup(row)">{{
+                    $t('agentDiscounts.index.delete')
+                  }}</t-button>
+                </t-space>
+                <span v-else>-</span>
+              </template>
+            </t-table>
+          </div>
+          <div v-else class="agent-matrix__empty">{{ $t('agentDiscounts.index.customerGroupsEmpty') }}</div>
+        </t-card>
+      </t-tab-panel>
+
       <!-- 商品折扣组 -->
       <t-tab-panel value="product-groups" :label="$t('agentDiscounts.index.productDiscountGroups')">
         <t-card :bordered="false" :loading="loadingProductGroups">
@@ -230,6 +291,66 @@
           <div v-else class="agent-matrix__empty">{{ $t('agentDiscounts.index.matrixEmpty') }}</div>
         </t-card>
       </t-tab-panel>
+
+      <!-- 客户折扣矩阵：行同为商品折扣组，列为客户组 -->
+      <t-tab-panel value="customer-matrix" :label="$t('agentDiscounts.index.customerDiscountMatrix')">
+        <t-card :bordered="false" :loading="loadingCustomerMatrix">
+          <template #title>{{ $t('agentDiscounts.index.customerDiscountMatrix') }}</template>
+          <template #subtitle>{{ $t('agentDiscounts.index.customerMatrixSubtitle') }}</template>
+          <template #actions>
+            <t-space size="small">
+              <t-button variant="outline" @click="loadCustomerMatrix">{{ $t('agentDiscounts.index.reload') }}</t-button>
+              <t-button v-if="canManage" theme="primary" :loading="savingCustomerMatrix" @click="saveCustomerMatrix">{{
+                $t('agentDiscounts.index.saveMatrix')
+              }}</t-button>
+            </t-space>
+          </template>
+
+          <p class="agent-matrix__hint">{{ $t('agentDiscounts.index.customerMatrixHint') }}</p>
+
+          <p v-if="customerMatrixRows.length && customerGroups.length" class="table-scroll-hint">
+            {{ $t('common.scrollHint') }}
+          </p>
+          <div v-if="customerMatrixRows.length && customerGroups.length" class="agent-matrix">
+            <table>
+              <thead>
+                <tr>
+                  <th>{{ $t('agentDiscounts.index.productDiscountGroups') }}</th>
+                  <th v-for="group in customerGroups" :key="group.id">
+                    {{ fieldValue(group.name) }}
+                    <t-tag v-if="group.is_default" size="small" theme="primary" variant="light">{{
+                      $t('agentDiscounts.index.defaultGroup')
+                    }}</t-tag>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in customerMatrixRows" :key="row.id">
+                  <th>
+                    <div class="stack-cell">
+                      <strong>{{ fieldValue(row.name) }}</strong>
+                      <span>{{ $t('agentDiscounts.index.minimum') }} {{ formatPercent(row.min_discount_rate) }}</span>
+                    </div>
+                  </th>
+                  <td v-for="group in customerGroups" :key="`c-${row.id}-${group.id}`">
+                    <t-input-number
+                      v-model="customerMatrixModel[customerCellKey(row.id, group.id)]"
+                      theme="normal"
+                      :min="0"
+                      :max="100"
+                      :step="1"
+                      :decimal-places="2"
+                      :disabled="!canManage"
+                      :placeholder="$t('agentDiscounts.index.noDiscount')"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="agent-matrix__empty">{{ $t('agentDiscounts.index.matrixEmpty') }}</div>
+        </t-card>
+      </t-tab-panel>
     </t-tabs>
 
     <!-- 代理组表单 -->
@@ -285,6 +406,74 @@
           </t-form-item>
           <t-form-item class="agent-form-span" :label="$t('agentDiscounts.index.remark')" name="remark">
             <t-textarea v-model="agentGroupForm.remark" :autosize="{ minRows: 3, maxRows: 5 }" :maxlength="255" />
+          </t-form-item>
+        </div>
+      </t-form>
+    </t-dialog>
+
+    <!-- 客户组表单 -->
+    <t-dialog
+      v-model:visible="customerGroupDialogVisible"
+      :header="
+        customerGroupForm.id
+          ? $t('agentDiscounts.index.editCustomerGroup')
+          : $t('agentDiscounts.index.addCustomerGroup')
+      "
+      :confirm-btn="{ content: $t('agentDiscounts.index.save'), loading: savingCustomerGroup }"
+      width="560px"
+      @confirm="submitCustomerGroup"
+    >
+      <t-form ref="customerGroupFormRef" :data="customerGroupForm" :rules="customerGroupRules" label-width="110px">
+        <div class="agent-form-grid">
+          <t-form-item :label="$t('agentDiscounts.index.name')" name="name">
+            <t-input
+              v-model="customerGroupForm.name"
+              :maxlength="50"
+              :placeholder="$t('agentDiscounts.index.namePlaceholderCustomer')"
+            />
+          </t-form-item>
+          <t-form-item :label="$t('agentDiscounts.index.code')" name="code">
+            <t-input
+              v-model="customerGroupForm.code"
+              :maxlength="50"
+              :placeholder="$t('agentDiscounts.index.codePlaceholderCustomer')"
+            />
+          </t-form-item>
+          <t-form-item :label="$t('agentDiscounts.index.sortOrder')" name="sort_order">
+            <t-input-number v-model="customerGroupForm.sort_order" theme="normal" :min="0" />
+          </t-form-item>
+          <t-form-item :label="$t('agentDiscounts.index.status')" name="status">
+            <t-radio-group v-model="customerGroupForm.status">
+              <t-radio :value="1">{{ $t('agentDiscounts.index.enabled') }}</t-radio>
+              <t-radio :value="0">{{ $t('agentDiscounts.index.disabled') }}</t-radio>
+            </t-radio-group>
+          </t-form-item>
+          <t-form-item class="agent-form-span" :label="$t('agentDiscounts.index.defaultGroup')" name="is_default">
+            <t-switch v-model="customerGroupForm.is_default" />
+            <template #help>
+              <span>{{ $t('agentDiscounts.index.defaultGroupHelp') }}</span>
+            </template>
+          </t-form-item>
+          <t-form-item
+            class="agent-form-span"
+            :label="$t('agentDiscounts.index.globalDiscountRate')"
+            name="default_discount_rate"
+          >
+            <t-input-number
+              v-model="customerGroupForm.default_discount_rate"
+              theme="normal"
+              :min="0"
+              :max="100"
+              :decimal-places="2"
+              :step="1"
+              :placeholder="$t('agentDiscounts.index.globalRatePlaceholder')"
+            />
+            <template #help>
+              <span>{{ $t('agentDiscounts.index.globalRateHelp') }}</span>
+            </template>
+          </t-form-item>
+          <t-form-item class="agent-form-span" :label="$t('agentDiscounts.index.remark')" name="remark">
+            <t-textarea v-model="customerGroupForm.remark" :autosize="{ minRows: 3, maxRows: 5 }" :maxlength="255" />
           </t-form-item>
         </div>
       </t-form>
@@ -373,6 +562,10 @@ import type {
   AgentGroupDiscountMatrixSavePayload,
   AgentGroupPayload,
   AgentGroupRecord,
+  CustomerGroupDiscountMatrixRow,
+  CustomerGroupDiscountMatrixSavePayload,
+  CustomerGroupPayload,
+  CustomerGroupRecord,
   ProductDiscountGroupPayload,
   ProductDiscountGroupRecord,
 } from '@/api/admin';
@@ -406,30 +599,79 @@ interface ProductGroupForm {
   remark: string;
 }
 
+interface CustomerGroupForm {
+  id: number | string | null;
+  name: string;
+  code: string;
+  status: number;
+  is_default: boolean;
+  default_discount_rate: number | null;
+  sort_order: number;
+  remark: string;
+}
+
 const activeTab = ref('agent-groups');
 
 const loadingAgentGroups = ref(false);
 const loadingProductGroups = ref(false);
 const loadingMatrix = ref(false);
+const loadingCustomerGroups = ref(false);
+const loadingCustomerMatrix = ref(false);
 const savingAgentGroup = ref(false);
 const savingProductGroup = ref(false);
 const savingMatrix = ref(false);
+const savingCustomerGroup = ref(false);
+const savingCustomerMatrix = ref(false);
 
 const agentGroups = ref<AgentGroupRecord[]>([]);
 const productGroups = ref<ProductDiscountGroupRecord[]>([]);
 const matrixRows = ref<AgentGroupDiscountMatrixRow[]>([]);
 const matrixModel = reactive<Record<string, number | undefined>>({});
+const customerGroups = ref<CustomerGroupRecord[]>([]);
+const customerMatrixRows = ref<CustomerGroupDiscountMatrixRow[]>([]);
+const customerMatrixModel = reactive<Record<string, number | undefined>>({});
 
 const agentGroupDialogVisible = ref(false);
 const productGroupDialogVisible = ref(false);
+const customerGroupDialogVisible = ref(false);
 const agentGroupFormRef = ref<FormInstanceFunctions>();
 const productGroupFormRef = ref<FormInstanceFunctions>();
+const customerGroupFormRef = ref<FormInstanceFunctions>();
 
 const canManage = computed(() => hasAdminPermission(AdminPermissions.AGENT_DISCOUNT_MANAGE));
 const isMobile = useMediaQuery('(max-width: 768px)');
 
 const agentGroupForm = reactive<AgentGroupForm>(createAgentGroupForm());
 const productGroupForm = reactive<ProductGroupForm>(createProductGroupForm());
+const customerGroupForm = reactive<CustomerGroupForm>(createCustomerGroupForm());
+
+const customerGroupRules: Record<string, FormRule[]> = {
+  name: [required(t('agentDiscounts.customerNameRequired'))],
+  code: [required(t('agentDiscounts.customerCodeRequired'))],
+};
+
+const customerGroupColumns: PrimaryTableCol<TableRowData>[] = [
+  { colKey: 'sort_order', title: t('agentDiscounts.index.sortOrder'), width: 90 },
+  { colKey: 'group', title: t('agentDiscounts.index.customerGroups'), minWidth: 200 },
+  { colKey: 'defaultGroup', title: t('agentDiscounts.index.defaultGroup'), width: 110 },
+  { colKey: 'status', title: t('common.status'), width: 110 },
+  { colKey: 'remark', title: t('agentDiscounts.index.remark'), minWidth: 180 },
+  { colKey: 'updatedAt', title: t('agentDiscounts.index.updatedAt'), width: 170 },
+  { colKey: 'actions', title: t('common.action'), fixed: 'right', width: 130 },
+];
+
+function createCustomerGroupForm(): CustomerGroupForm {
+  return {
+    id: null,
+    name: '',
+    code: '',
+    status: 1,
+    is_default: false,
+    default_discount_rate: null,
+    sort_order: 0,
+    remark: '',
+  };
+}
 
 const agentGroupRules: Record<string, FormRule[]> = {
   name: [required(t('agentDiscounts.agentNameRequired'))],
@@ -528,6 +770,10 @@ function handleProductGroupCardAction(value: unknown, row: ProductDiscountGroupR
 
 function cellKey(productGroupId: number | string, agentGroupId: number | string) {
   return `${productGroupId}:${agentGroupId}`;
+}
+
+function customerCellKey(productGroupId: number | string, customerGroupId: number | string) {
+  return `${productGroupId}:${customerGroupId}`;
 }
 
 function assertManage() {
@@ -783,8 +1029,172 @@ async function saveMatrix() {
   }
 }
 
+// 客户组加载与矩阵：与代理层同一套「自增序号丢弃过期响应」模式，
+// 客户矩阵同样存在「保存后立刻重载」与「手动重载」交叠的可能。
+let customerMatrixLoadSeq = 0;
+
+async function loadCustomerGroups() {
+  loadingCustomerGroups.value = true;
+  try {
+    customerGroups.value = (await adminApi.agentDiscount.customerGroups.list()) || [];
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, t('agentDiscounts.loadAgentsFailed')));
+  } finally {
+    loadingCustomerGroups.value = false;
+  }
+}
+
+async function loadCustomerMatrix() {
+  const seq = ++customerMatrixLoadSeq;
+  loadingCustomerMatrix.value = true;
+  try {
+    const rows = (await adminApi.agentDiscount.customerMatrix.get()) || [];
+    if (seq !== customerMatrixLoadSeq) return;
+
+    customerMatrixRows.value = rows;
+    Object.keys(customerMatrixModel).forEach((key) => delete customerMatrixModel[key]);
+    rows.forEach((row) => {
+      (row.discounts || []).forEach((item) => {
+        const key = customerCellKey(row.id, item.customer_group_id);
+        customerMatrixModel[key] = item.discount_rate === null ? undefined : Number(item.discount_rate);
+      });
+    });
+  } catch (error) {
+    if (seq !== customerMatrixLoadSeq) return;
+    MessagePlugin.error(errorMessage(error, t('agentDiscounts.loadMatrixFailed')));
+  } finally {
+    if (seq === customerMatrixLoadSeq) {
+      loadingCustomerMatrix.value = false;
+    }
+  }
+}
+
+function openCustomerGroupDialog(row?: CustomerGroupRecord) {
+  if (!assertManage()) return;
+  Object.assign(customerGroupForm, createCustomerGroupForm());
+  if (row) {
+    Object.assign(customerGroupForm, {
+      id: row.id,
+      name: String(row.name || ''),
+      code: String(row.code || ''),
+      status: Number(row.status ?? 1),
+      is_default: Boolean(row.is_default),
+      default_discount_rate:
+        row.default_discount_rate === null ||
+        row.default_discount_rate === undefined ||
+        row.default_discount_rate === ''
+          ? null
+          : Number(row.default_discount_rate),
+      sort_order: Number(row.sort_order || 0),
+      remark: String(row.remark || ''),
+    });
+  }
+  customerGroupDialogVisible.value = true;
+}
+
+async function submitCustomerGroup() {
+  if (!assertManage()) return;
+  const valid = await customerGroupFormRef.value?.validate?.();
+  if (valid !== true) return;
+
+  const payload: CustomerGroupPayload = {
+    name: customerGroupForm.name.trim(),
+    code: customerGroupForm.code.trim(),
+    status: Number(customerGroupForm.status ?? 1),
+    is_default: Boolean(customerGroupForm.is_default),
+    default_discount_rate:
+      customerGroupForm.default_discount_rate === null || customerGroupForm.default_discount_rate === undefined
+        ? null
+        : Number(customerGroupForm.default_discount_rate),
+    sort_order: Number(customerGroupForm.sort_order || 0),
+    remark: customerGroupForm.remark.trim() || null,
+  };
+
+  savingCustomerGroup.value = true;
+  try {
+    if (customerGroupForm.id) {
+      await adminApi.agentDiscount.customerGroups.update(customerGroupForm.id, payload);
+      MessagePlugin.success(t('agentDiscounts.messages.customerGroupUpdated'));
+    } else {
+      await adminApi.agentDiscount.customerGroups.create(payload);
+      MessagePlugin.success(t('agentDiscounts.messages.customerGroupCreated'));
+    }
+    customerGroupDialogVisible.value = false;
+    await loadCustomerGroups();
+    await loadCustomerMatrix();
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, t('agentDiscounts.saveAgentFailed')));
+  } finally {
+    savingCustomerGroup.value = false;
+  }
+}
+
+function removeCustomerGroup(row: CustomerGroupRecord) {
+  if (!assertManage()) return;
+  const dialog = DialogPlugin.confirm({
+    header: t('agentDiscounts.deleteCustomerTitle'),
+    body: t('agentDiscounts.deleteCustomerConfirm', { name: fieldValue(row.name) }),
+    confirmBtn: { content: t('agentDiscounts.confirmDelete'), theme: 'danger' },
+    async onConfirm() {
+      try {
+        await adminApi.agentDiscount.customerGroups.delete(row.id);
+        MessagePlugin.success(t('agentDiscounts.messages.customerGroupDeleted'));
+        dialog.destroy();
+        await loadCustomerGroups();
+        await loadCustomerMatrix();
+      } catch (error) {
+        MessagePlugin.error(errorMessage(error, t('agentDiscounts.deleteAgentFailed')));
+      }
+    },
+  });
+}
+
+async function saveCustomerMatrix() {
+  if (!assertManage()) return;
+
+  // 与代理矩阵同口径：空格子不提交（后端 discount_rate 是 required），先按行的
+  // 最低折扣率拦一道，让报错能指出具体哪个格子，而不是后端笼统的一句拒绝。
+  const items: CustomerGroupDiscountMatrixSavePayload['items'] = [];
+  const belowMinimum: string[] = [];
+
+  customerMatrixRows.value.forEach((row) => {
+    const minimum = Number(row.min_discount_rate ?? 0);
+    customerGroups.value.forEach((group) => {
+      const value = customerMatrixModel[customerCellKey(row.id, group.id)];
+      if (value === undefined || value === null || Number.isNaN(Number(value))) return;
+
+      const rate = Number(value);
+      if (rate < minimum) {
+        belowMinimum.push(`${fieldValue(row.name)} × ${fieldValue(group.name)}`);
+      }
+      items.push({ customer_group_id: group.id, product_discount_group_id: row.id, discount_rate: rate });
+    });
+  });
+
+  if (belowMinimum.length) {
+    MessagePlugin.error(t('agentDiscounts.belowMinimum', { groups: belowMinimum.join('、') }));
+    return;
+  }
+
+  if (!items.length) {
+    MessagePlugin.warning(t('agentDiscounts.messages.noDiscountToSave'));
+    return;
+  }
+
+  savingCustomerMatrix.value = true;
+  try {
+    await adminApi.agentDiscount.customerMatrix.save({ items });
+    MessagePlugin.success(t('agentDiscounts.messages.matrixSaved'));
+    await loadCustomerMatrix();
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, t('agentDiscounts.saveMatrixFailed')));
+  } finally {
+    savingCustomerMatrix.value = false;
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([loadAgentGroups(), loadProductGroups()]);
-  await loadMatrix();
+  await Promise.all([loadAgentGroups(), loadProductGroups(), loadCustomerGroups()]);
+  await Promise.all([loadMatrix(), loadCustomerMatrix()]);
 });
 </script>
