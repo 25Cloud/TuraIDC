@@ -247,10 +247,155 @@ class ProductSyncService
         ];
     }
 
+    /**
+     * 归一前端传来的分组载荷。
+     *
+     * 载荷来自 HTTP，字段可能缺失或类型不保证，这里只保留「有名字且至少一个有效商品」的分组。
+     *
+     * @return list<array{group_name:string, product_ids:list<int>}>
+     */
+    private function normalizeBulkConnectGroups(mixed $groups): array
+    {
+        if (! is_array($groups)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($groups as $group) {
+            if (! is_array($group)) {
+                continue;
+            }
+
+            $name = trim((string) ($group['group_name'] ?? ''));
+            $ids = [];
+            foreach ((array) ($group['product_ids'] ?? []) as $rawId) {
+                $id = (int) $rawId;
+                if ($id > 0) {
+                    $ids[$id] = $id;
+                }
+            }
+
+            $productIds = array_values($ids);
+            if ($name === '' || $productIds === []) {
+                continue;
+            }
+
+            $normalized[] = ['group_name' => $name, 'product_ids' => $productIds];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * 按上游分组批量对接：每个分组各自建/找一个同名二级分类，组内商品进该分类下的默认三级。
+     *
+     * 复用单组导入的全部逻辑（定价、配置项、上游绑定、跳过原因），只是把「导入位置」
+     * 从「用户手选的一个分类」换成「按分组名逐个解析」，因此对接前不必先在后台建分类。
+     *
+     * @param  list<array{group_name:string, product_ids:list<int>}>  $groups
+     */
+    private function bulkConnectByGroups(Supplier $supplier, array $data, string $firstGroupCode, array $groups): array
+    {
+        $importedProducts = [];
+        $skippedItems = [];
+        $createdCount = 0;
+        $updatedCount = 0;
+        $selectedCount = 0;
+
+        // 同一个商品可能被勾在多个分组下（上游数据不保证互斥），只导入第一次出现的分组
+        $handledProductIds = [];
+
+        foreach ($groups as $group) {
+            $productIds = array_values(array_filter(
+                $group['product_ids'],
+                static function (int $id) use (&$handledProductIds): bool {
+                    if (isset($handledProductIds[$id])) {
+                        return false;
+                    }
+                    $handledProductIds[$id] = true;
+
+                    return true;
+                }
+            ));
+
+            if ($productIds === []) {
+                continue;
+            }
+
+            $selectedCount += count($productIds);
+
+            try {
+                $result = $this->bulkConnectSupplierProducts($supplier, array_merge($data, [
+                    'groups' => null,
+                    'product_ids' => $productIds,
+                    // 分组名即目标二级分类名；三级先留空，由内部走「默认分类」
+                    'second_product_group_id' => 0,
+                    'second_product_group_name' => $group['group_name'],
+                    'third_product_group_id' => 0,
+                    'third_product_group_name' => null,
+                ]));
+            } catch (\Throwable $exception) {
+                // 单个分组失败不该让整批停下：把该组商品记为跳过并写明原因
+                Log::warning('[商品批量对接] 分组导入失败', [
+                    'supplier_id' => (int) $supplier->id,
+                    'group_name' => $group['group_name'],
+                    'product_ids' => $productIds,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                foreach ($productIds as $productId) {
+                    $skippedItems[] = $this->buildBulkConnectSkippedItem(
+                        $productId,
+                        null,
+                        '分组「'.$group['group_name'].'」导入失败：'.$exception->getMessage()
+                    );
+                }
+
+                continue;
+            }
+
+            $createdCount += (int) ($result['created_count'] ?? 0);
+            $updatedCount += (int) ($result['updated_count'] ?? 0);
+
+            foreach ((array) ($result['imported_products'] ?? []) as $item) {
+                if (is_array($item)) {
+                    $importedProducts[] = $item;
+                }
+            }
+
+            foreach ((array) ($result['skipped_items'] ?? []) as $item) {
+                if (is_array($item)) {
+                    $skippedItems[] = $item;
+                }
+            }
+        }
+
+        if (($createdCount + $updatedCount) > 0) {
+            $this->forgetSiteCatalogCache();
+        }
+
+        return [
+            'selected_count' => $selectedCount,
+            'created_count' => $createdCount,
+            'updated_count' => $updatedCount,
+            'skipped_count' => count($skippedItems),
+            'imported_products' => $importedProducts,
+            'skipped_items' => $skippedItems,
+            'mode' => 'by_upstream_group',
+        ];
+    }
+
     public function bulkConnectSupplierProducts(Supplier $supplier, array $data): array
     {
         $firstGroupCode = trim((string) ($data['first_product_group_code'] ?? ''));
         throw_if($firstGroupCode === '', new BusinessException('请选择所属一级分组'));
+
+        // 分组模式：groups 非空时，每个上游分组各自建/找同名二级分类后再导入。
+        // 走同一个入口而不是另加公开方法，插件侧只认 request_action 一个动作。
+        $groups = $this->normalizeBulkConnectGroups($data['groups'] ?? null);
+        if ($groups !== []) {
+            return $this->bulkConnectByGroups($supplier, $data, $firstGroupCode, $groups);
+        }
 
         $supplierProductIds = collect($data['product_ids'] ?? [])
             ->map(fn ($id) => (int) $id)

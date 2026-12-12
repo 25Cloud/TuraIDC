@@ -191,7 +191,9 @@
             "costRowsCount": "{count} items",
             "priceDiscounted": "Discounted price applied",
             "priceNoDiscount": "No discount applied",
-            "groupPath": "Group"
+            "groupPath": "Group",
+            "customerDiscount": "Customer discount ({name})",
+            "customerDiscountPercent": "Customer discount ({name}) {percent}"
         },
         "cpuBadge": {
             "coreShort": "Core",

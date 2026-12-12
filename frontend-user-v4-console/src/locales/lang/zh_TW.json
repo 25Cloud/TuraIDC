@@ -1632,7 +1632,8 @@
       "noRenewCycle": "未獲取到可續費週期",
       "originalPrice": "原價",
       "title": "例項續費",
-      "totalDue": "本次應付"
+      "totalDue": "本次應付",
+      "customerDiscount": "客戶折扣"
     },
     "security": {
       "addRule": "新增規則",

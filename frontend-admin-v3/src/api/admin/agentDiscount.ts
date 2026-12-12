@@ -5,6 +5,10 @@ import type {
   AgentGroupDiscountMatrixSavePayload,
   AgentGroupPayload,
   AgentGroupRecord,
+  CustomerGroupDiscountMatrixRow,
+  CustomerGroupDiscountMatrixSavePayload,
+  CustomerGroupPayload,
+  CustomerGroupRecord,
   ProductDiscountGroupPayload,
   ProductDiscountGroupRecord,
 } from './types';
@@ -13,12 +17,20 @@ interface AgentGroupListResponse {
   list?: AgentGroupRecord[];
 }
 
+interface CustomerGroupListResponse {
+  list?: CustomerGroupRecord[];
+}
+
 interface ProductDiscountGroupListResponse {
   list?: ProductDiscountGroupRecord[];
 }
 
 interface MatrixResponse {
   rows?: AgentGroupDiscountMatrixRow[];
+}
+
+interface CustomerMatrixResponse {
+  rows?: CustomerGroupDiscountMatrixRow[];
 }
 
 export const agentGroupsApi = {
@@ -53,8 +65,30 @@ export const agentDiscountMatrixApi = {
     request.put<unknown>({ url: '/v2/admin/agent-group-discounts', data }),
 };
 
+export const customerGroupsApi = {
+  list: async () => {
+    const response = await request.get<CustomerGroupListResponse>({ url: '/v2/admin/customer-groups' });
+    return response.list || [];
+  },
+  create: (data: CustomerGroupPayload) => request.post<CustomerGroupRecord>({ url: '/v2/admin/customer-groups', data }),
+  update: (id: number | string, data: CustomerGroupPayload) =>
+    request.put<CustomerGroupRecord>({ url: `/v2/admin/customer-groups/${id}`, data }),
+  delete: (id: number | string) => request.delete({ url: `/v2/admin/customer-groups/${id}` }),
+};
+
+export const customerDiscountMatrixApi = {
+  get: async () => {
+    const response = await request.get<CustomerMatrixResponse>({ url: '/v2/admin/customer-group-discounts' });
+    return response.rows || [];
+  },
+  save: (data: CustomerGroupDiscountMatrixSavePayload) =>
+    request.put<unknown>({ url: '/v2/admin/customer-group-discounts', data }),
+};
+
 export const agentDiscountApi = {
   agentGroups: agentGroupsApi,
+  customerGroups: customerGroupsApi,
   productDiscountGroups: productDiscountGroupsApi,
   matrix: agentDiscountMatrixApi,
+  customerMatrix: customerDiscountMatrixApi,
 };

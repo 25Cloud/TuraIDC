@@ -5,12 +5,25 @@ declare(strict_types=1);
 namespace App\Services\Finance;
 
 use App\Exceptions\BusinessException;
+use App\Models\CustomerGroup;
 use App\Models\Product;
 use App\Models\ProductDiscountGroup;
 use App\Models\User;
+use App\Support\DatabaseSchema;
 use App\Support\Money;
 use Illuminate\Support\Collection;
+use Throwable;
 
+/**
+ * 用户层级折扣解析：代理组（特权层）优先，未命中时回退客户组（普惠层）。
+ *
+ * 服务名保留 AgentDiscountService 是历史原因——它是全部四处动钱调用点
+ * （结算、续费、询价、站点展示）的唯一入口，改名的代价远大于收益。
+ * 「客户组」是普惠层：没有代理组的用户、乃至未登录访客，
+ * 按被指派的客户组（未指派则按默认客户组）解析折扣。
+ *
+ * 两层互斥不叠加：代理用户永远走代理折扣，不拿客户折扣。
+ */
 class AgentDiscountService
 {
     /**
@@ -26,6 +39,26 @@ class AgentDiscountService
     private array $agentDiscountCache = [];
 
     /**
+     * 客户组缓存（按用户 ID；0 表示未登录访客，统一走默认客户组）。
+     *
+     * @var array<int, mixed>
+     */
+    private array $customerGroupCache = [];
+
+    /** 默认客户组（未指派用户与访客共用），单请求内只查一次 */
+    private mixed $defaultCustomerGroupCache;
+
+    /** 是否已查询过默认客户组（区分「没查过」与「查了但不存在」） */
+    private bool $defaultCustomerGroupLoaded = false;
+
+    /**
+     * 客户组矩阵缓存（按客户组 ID），与代理矩阵同构。
+     *
+     * @var array<int, mixed>
+     */
+    private array $customerDiscountsCache = [];
+
+    /**
      * 商品折扣组缓存（按商品 ID），同样用于消除逐卡查询。
      *
      * @var array<int, mixed>
@@ -38,49 +71,55 @@ class AgentDiscountService
         $group = $this->resolveProductDiscountGroup($product);
         $agentGroup = $this->resolveAgentGroup($user);
 
-        if (! $agentGroup || (int) $agentGroup->status !== 1) {
-            return $result;
-        }
+        if ($agentGroup && (int) $agentGroup->status === 1) {
+            $discount = null;
+            if ($group instanceof ProductDiscountGroup && (int) $group->status === 1) {
+                $discounts = $this->resolveAgentDiscounts($user, $agentGroup);
+                $discount = $discounts->firstWhere('product_discount_group_id', $group->getKey());
 
-        $discount = null;
-        if ($group instanceof ProductDiscountGroup && (int) $group->status === 1) {
-            $discounts = $this->resolveAgentDiscounts($user, $agentGroup);
-            $discount = $discounts->firstWhere('product_discount_group_id', $group->getKey());
+                if ($discount) {
+                    $rate = (float) $discount->discount_rate;
+                    $this->assertDiscountRate($rate, (float) $group->min_discount_rate);
 
-            if ($discount) {
-                $rate = (float) $discount->discount_rate;
-                $this->assertDiscountRate($rate, (float) $group->min_discount_rate);
+                    $result['discount_kind'] = 'agent';
+                    $result['agent_group_id'] = (int) $agentGroup->getKey();
+                    $result['agent_group_name'] = (string) $agentGroup->name;
+                    $result['product_discount_group_id'] = (int) $group->getKey();
+                    $result['discount_rate'] = Money::round($rate);
+                    $result['cost_rate'] = Money::round($group->cost_rate);
+                    $result['discount_source'] = 'matrix';
 
-                $result['agent_group_id'] = (int) $agentGroup->getKey();
-                $result['agent_group_name'] = (string) $agentGroup->name;
-                $result['product_discount_group_id'] = (int) $group->getKey();
-                $result['discount_rate'] = Money::round($rate);
-                $result['cost_rate'] = Money::round($group->cost_rate);
-                $result['discount_source'] = 'matrix';
+                    return $result;
+                }
+            }
 
+            // 矩阵未覆盖（商品未挂折扣组、折扣组停用或矩阵无记录）时回退代理组全局默认折扣率：
+            // 站点预期代理折扣全局生效，矩阵只承载「按商品组差异化」的例外配置。
+            // 未配置默认折扣率（null）则保持仅矩阵生效的既有行为。
+            $defaultRate = $agentGroup->default_discount_rate;
+            if ($defaultRate === null) {
+                // 代理组存在但没有任何可用折扣：保持代理语义（无折扣），
+                // 不回退客户层——代理是特权层，代理用户不该悄悄拿普惠折扣。
                 return $result;
             }
-        }
 
-        // 矩阵未覆盖（商品未挂折扣组、折扣组停用或矩阵无记录）时回退代理组全局默认折扣率：
-        // 站点预期代理折扣全局生效，矩阵只承载「按商品组差异化」的例外配置。
-        // 未配置默认折扣率（null）则保持仅矩阵生效的既有行为。
-        $defaultRate = $agentGroup->default_discount_rate;
-        if ($defaultRate === null) {
+            $rate = (float) $defaultRate;
+            $this->assertDiscountRate($rate);
+
+            $result['discount_kind'] = 'agent';
+            $result['agent_group_id'] = (int) $agentGroup->getKey();
+            $result['agent_group_name'] = (string) $agentGroup->name;
+            $result['product_discount_group_id'] = null;
+            $result['discount_rate'] = Money::round($rate);
+            $result['cost_rate'] = 0.0;
+            $result['discount_source'] = 'default';
+
             return $result;
         }
 
-        $rate = (float) $defaultRate;
-        $this->assertDiscountRate($rate);
-
-        $result['agent_group_id'] = (int) $agentGroup->getKey();
-        $result['agent_group_name'] = (string) $agentGroup->name;
-        $result['product_discount_group_id'] = null;
-        $result['discount_rate'] = Money::round($rate);
-        $result['cost_rate'] = 0.0;
-        $result['discount_source'] = 'default';
-
-        return $result;
+        // 没有代理组（或代理组停用）：回退客户组普惠层。
+        // 未登录访客与未指派客户组的用户都由默认客户组兜底。
+        return $this->resolveCustomerPricing($user, $group);
     }
 
     public function apply(Product $product, ?User $user, float $amount): array
@@ -194,8 +233,11 @@ class AgentDiscountService
     private function emptyPricing(): array
     {
         return [
+            'discount_kind' => null,
             'agent_group_id' => null,
             'agent_group_name' => null,
+            'customer_group_id' => null,
+            'customer_group_name' => null,
             'product_discount_group_id' => null,
             'discount_rate' => 100.0,
             'discount_amount' => 0.0,
@@ -205,5 +247,156 @@ class AgentDiscountService
             'cost_amount' => 0.0,
             'discount_source' => null,
         ];
+    }
+
+    /**
+     * 客户组普惠层解析：矩阵优先，未命中回退组全局默认折扣率。
+     *
+     * 与代理层的口径差异只有一处：矩阵折扣率同样受商品折扣组
+     * `min_discount_rate` 下限约束，`cost_rate` 成本地板在 apply() 里统一断言，
+     * 客户折后同样不允许低于成本——展示给访客的价格不能是亏本价。
+     *
+     * @return array<string, mixed>
+     */
+    private function resolveCustomerPricing(?User $user, mixed $productGroup): array
+    {
+        $result = $this->emptyPricing();
+
+        // 表不存在（安装前的极简 schema、某些单元测试的自建 schema）时静默降级为无折扣，
+        // 绝不让一次目录渲染因为一张配置表缺失而 500。
+        if (! $this->customerGroupTableReady()) {
+            return $result;
+        }
+
+        $customerGroup = $this->resolveCustomerGroup($user);
+
+        if (! $customerGroup || (int) $customerGroup->status !== 1) {
+            return $result;
+        }
+
+        if ($productGroup instanceof ProductDiscountGroup && (int) $productGroup->status === 1) {
+            $discounts = $this->resolveCustomerDiscounts($customerGroup);
+            $discount = $discounts->firstWhere('product_discount_group_id', $productGroup->getKey());
+
+            if ($discount) {
+                $rate = (float) $discount->discount_rate;
+                $this->assertDiscountRate($rate, (float) $productGroup->min_discount_rate);
+
+                $result['discount_kind'] = 'customer';
+                $result['customer_group_id'] = (int) $customerGroup->getKey();
+                $result['customer_group_name'] = (string) $customerGroup->name;
+                $result['product_discount_group_id'] = (int) $productGroup->getKey();
+                $result['discount_rate'] = Money::round($rate);
+                $result['cost_rate'] = Money::round($productGroup->cost_rate);
+                $result['discount_source'] = 'customer_matrix';
+
+                return $result;
+            }
+        }
+
+        // 组内用户（与访客）购买未命中矩阵的商品时的全局兜底；null 表示只按矩阵生效
+        $defaultRate = $customerGroup->default_discount_rate;
+        if ($defaultRate === null) {
+            return $result;
+        }
+
+        $rate = (float) $defaultRate;
+        $this->assertDiscountRate($rate);
+
+        $result['discount_kind'] = 'customer';
+        $result['customer_group_id'] = (int) $customerGroup->getKey();
+        $result['customer_group_name'] = (string) $customerGroup->name;
+        $result['product_discount_group_id'] = null;
+        $result['discount_rate'] = Money::round($rate);
+        $result['cost_rate'] = 0.0;
+        $result['discount_source'] = 'customer_default';
+
+        return $result;
+    }
+
+    /**
+     * 解析用户的客户组：指派且启用的组优先；未指派、组被停用或未登录访客
+     * 都落到默认客户组（is_default=1 且启用）。
+     *
+     * 「停用视为回到默认组」与代理层（停用即无折扣）不同：客户组是普惠层，
+     * 管理员下线某个客户组时期望组内用户回到默认折扣，而不是突然失去所有折扣。
+     *
+     * 未持久化的内存模型（无主键且未显式挂关系）视为无客户组，与代理层同口径——
+     * 否则纯单元环境（无数据库连接）里也会把查询打出去。
+     */
+    private function resolveCustomerGroup(?User $user): mixed
+    {
+        if (! $user) {
+            return $this->defaultCustomerGroup();
+        }
+
+        if ($user->relationLoaded('customerGroup')) {
+            $group = $user->customerGroup;
+
+            return $group && (int) $group->status === 1
+                ? $group
+                : $this->defaultCustomerGroup();
+        }
+
+        $userId = (int) $user->getKey();
+        if ($userId <= 0) {
+            return null;
+        }
+
+        if (! array_key_exists($userId, $this->customerGroupCache)) {
+            $this->customerGroupCache[$userId] = $user->customerGroup()->first();
+        }
+
+        $group = $this->customerGroupCache[$userId];
+
+        return $group && (int) $group->status === 1
+            ? $group
+            : $this->defaultCustomerGroup();
+    }
+
+    /**
+     * 客户组表是否存在。
+     *
+     * 纯单元环境（PHPUnit\Framework\TestCase，无容器无连接）里探表会抛
+     * BindingResolutionException，这里按「未安装该功能」处理——与没有客户组时
+     * 的解析结果完全一致，不改变那些用例的语义。
+     */
+    private function customerGroupTableReady(): bool
+    {
+        try {
+            return DatabaseSchema::hasTable('customer_groups');
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function defaultCustomerGroup(): mixed
+    {
+        if (! $this->defaultCustomerGroupLoaded) {
+            $this->defaultCustomerGroupLoaded = true;
+            $this->defaultCustomerGroupCache = CustomerGroup::query()
+                ->where('is_default', true)
+                ->where('status', 1)
+                ->orderBy('id')
+                ->first();
+        }
+
+        return $this->defaultCustomerGroupCache;
+    }
+
+    /**
+     * @return Collection<int, mixed>
+     */
+    private function resolveCustomerDiscounts(mixed $customerGroup): Collection
+    {
+        $groupId = (int) $customerGroup->getKey();
+
+        if (! array_key_exists($groupId, $this->customerDiscountsCache)) {
+            $this->customerDiscountsCache[$groupId] = $customerGroup->relationLoaded('discounts')
+                ? $customerGroup->discounts
+                : $customerGroup->discounts()->get();
+        }
+
+        return $this->customerDiscountsCache[$groupId];
     }
 }

@@ -301,7 +301,7 @@ trait HandlesApiConfigOptions
 
     public function resolveSupplierRootUrl(Supplier $supplier): string
     {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $supplier->upstreamBaseUrl();
         $parts = parse_url($baseUrl);
 
         if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {

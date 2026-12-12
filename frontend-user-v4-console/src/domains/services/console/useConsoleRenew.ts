@@ -39,6 +39,15 @@ export function useConsoleRenew(options: UseConsoleRenewOptions) {
 
   const renewAgentGroupName = computed(() => String(currentRenewCycle.value?.agent_group_name || ''));
 
+  // 客户组用户续费走的也是同一批 agent_* 字段，kind 由后端区分层级：
+  // 标签要显示「客户折扣」而不是误导性的「代理折扣」
+  const renewDiscountKind = computed(() => String(currentRenewCycle.value?.discount_kind || ''));
+  const renewDiscountLabel = computed(() =>
+    renewDiscountKind.value === 'customer'
+      ? t('serviceConsole.renewDialog.customerDiscount')
+      : t('serviceConsole.renewDialog.agentDiscount'),
+  );
+
   const renewHasAgentDiscount = computed(() => {
     const rate = renewAgentDiscountRate.value;
     return rate > 0 && rate < 100;
@@ -114,6 +123,8 @@ export function useConsoleRenew(options: UseConsoleRenewOptions) {
     renewOriginalAmount,
     renewAgentDiscountRate,
     renewAgentGroupName,
+    renewDiscountKind,
+    renewDiscountLabel,
     renewHasAgentDiscount,
     renewCoupons,
     openRenewDialog,

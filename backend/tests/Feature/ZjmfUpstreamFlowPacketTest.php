@@ -59,15 +59,42 @@ class ZjmfUpstreamFlowPacketTest extends TestCase
 
     private string $originalCatalog = '[]';
 
+    private string $originalEnabledSetting = '';
+
+    private bool $hadEnabledSetting = false;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->originalCatalog = (string) Setting::getValue('traffic_package_catalog', 'items', '[]');
+
+        // 本类只验证「目录里的档位能不能下发」，不该受全局开关的历史残留影响：
+        // 同进程里别的用例可能把 traffic_package_enabled 关掉且未还原，这里显式开启并记录原值。
+        $existing = DB::connection()
+            ->table('settings')
+            ->where('group_key', 'traffic_package')
+            ->where('item_key', 'traffic_package_enabled')
+            ->first();
+        $this->hadEnabledSetting = $existing !== null;
+        $this->originalEnabledSetting = $existing !== null ? (string) $existing->item_value : '';
+        Setting::setValue('traffic_package', 'traffic_package_enabled', '1');
     }
 
     protected function tearDown(): void
     {
+        // 先还原本类动过的设置，再清理数据行
+        if ($this->hadEnabledSetting) {
+            Setting::setValue('traffic_package', 'traffic_package_enabled', $this->originalEnabledSetting);
+        } else {
+            DB::connection()
+                ->table('settings')
+                ->where('group_key', 'traffic_package')
+                ->where('item_key', 'traffic_package_enabled')
+                ->delete();
+            Setting::forgetCachedGroup('traffic_package');
+        }
+
         Setting::setValue('traffic_package_catalog', 'items', $this->originalCatalog);
 
         if ($this->userIds !== []) {

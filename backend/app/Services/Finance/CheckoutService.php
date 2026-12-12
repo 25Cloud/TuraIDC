@@ -158,11 +158,15 @@ class CheckoutService
                     $amount = (float) $agentPricing['discounted_amount'];
                     $agentPricing['agent_amount'] = $amount;
                     $quote['original_total_amount'] = $this->formatAmount($originalAmount);
+                    $quote['discount_kind'] = (string) ($agentPricing['discount_kind'] ?? '');
                     $quote['agent_discount_rate'] = $this->formatAmount($agentPricing['discount_rate']);
                     $quote['agent_discount_amount'] = $this->formatAmount($agentPricing['discount_amount']);
                     $quote['agent_amount'] = $this->formatAmount($amount);
                     $quote['cost_amount'] = $this->formatAmount($agentPricing['cost_amount']);
                     $quote['agent_group_id'] = $agentPricing['agent_group_id'];
+                    $quote['agent_group_name'] = $agentPricing['agent_group_name'];
+                    $quote['customer_group_id'] = $agentPricing['customer_group_id'] ?? null;
+                    $quote['customer_group_name'] = $agentPricing['customer_group_name'] ?? null;
                     $quote['product_discount_group_id'] = $agentPricing['product_discount_group_id'];
                     $quote['cost_rate'] = $this->formatAmount($agentPricing['cost_rate']);
                     $configPricingSnapshot = $this->buildConfigPricingSnapshot($product, $billingCycle, $normalizedConfig, $quantity);

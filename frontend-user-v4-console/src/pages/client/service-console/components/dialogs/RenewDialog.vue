@@ -37,8 +37,7 @@
             >{{ $t('serviceConsole.renewDialog.originalPrice') }} ¥{{ renewOriginalAmount }}</span
           >
           <span class="renew-agent-label"
-            >{{ $t('serviceConsole.renewDialog.agentDiscount') }}（{{ renewAgentGroupName }}）{{
-              renewAgentDiscountRate / 10
+            >{{ renewDiscountLabel }}（{{ renewAgentGroupName }}）{{ renewAgentDiscountRate / 10
             }}{{ $t('serviceConsole.renewDialog.discountSuffix') }}</span
           >
         </div>
@@ -72,6 +71,7 @@ const {
   renewOriginalAmount,
   renewAgentDiscountRate,
   renewAgentGroupName,
+  renewDiscountLabel,
   renewHasAgentDiscount,
   renewCoupons,
   formatMoney,

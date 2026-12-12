@@ -10,6 +10,8 @@ use App\Http\Controllers\Admin\V2\CouponCampaignController;
 use App\Http\Controllers\Admin\V2\CouponController;
 use App\Http\Controllers\Admin\V2\CouponProductGroupController;
 use App\Http\Controllers\Admin\V2\CpuModelCatalogController;
+use App\Http\Controllers\Admin\V2\CustomerGroupController;
+use App\Http\Controllers\Admin\V2\CustomerGroupDiscountController;
 use App\Http\Controllers\Admin\V2\DashboardController;
 use App\Http\Controllers\Admin\V2\DatabaseStatusController;
 use App\Http\Controllers\Admin\V2\FinanceLedgerController;
@@ -427,18 +429,24 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
 
     Route::middleware(['permission:'.AdminPermissions::AGENT_DISCOUNT_LIST])->group(function (): void {
         Route::get('/agent-groups', [AgentGroupController::class, 'index']);
+        Route::get('/customer-groups', [CustomerGroupController::class, 'index']);
         Route::get('/product-discount-groups', [ProductDiscountGroupController::class, 'index']);
         Route::get('/agent-group-discounts', [AgentGroupDiscountController::class, 'index']);
+        Route::get('/customer-group-discounts', [CustomerGroupDiscountController::class, 'index']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::AGENT_DISCOUNT_MANAGE])->group(function (): void {
         Route::post('/agent-groups', [AgentGroupController::class, 'store']);
         Route::put('/agent-groups/{agentGroup}', [AgentGroupController::class, 'update']);
         Route::delete('/agent-groups/{agentGroup}', [AgentGroupController::class, 'destroy']);
+        Route::post('/customer-groups', [CustomerGroupController::class, 'store']);
+        Route::put('/customer-groups/{customerGroup}', [CustomerGroupController::class, 'update']);
+        Route::delete('/customer-groups/{customerGroup}', [CustomerGroupController::class, 'destroy']);
         Route::post('/product-discount-groups', [ProductDiscountGroupController::class, 'store']);
         Route::put('/product-discount-groups/{productDiscountGroup}', [ProductDiscountGroupController::class, 'update']);
         Route::delete('/product-discount-groups/{productDiscountGroup}', [ProductDiscountGroupController::class, 'destroy']);
         Route::put('/agent-group-discounts', [AgentGroupDiscountController::class, 'update']);
+        Route::put('/customer-group-discounts', [CustomerGroupDiscountController::class, 'update']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_VIEW])->group(function (): void {

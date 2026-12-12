@@ -40,6 +40,7 @@ class UpdateUserRequest extends AdminFormRequest
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'admin_note' => ['nullable', 'string', 'max:2000'],
             'agent_group_id' => ['nullable', 'integer', 'exists:agent_groups,id'],
+            'customer_group_id' => ['nullable', 'integer', 'exists:customer_groups,id'],
         ], $this->allPaginationRules());
     }
 
@@ -53,6 +54,7 @@ class UpdateUserRequest extends AdminFormRequest
             'credit_limit',
             'admin_note',
             'agent_group_id',
+            'customer_group_id',
         ]);
     }
 

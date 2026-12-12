@@ -203,10 +203,17 @@ class ZjmfFinance
     private function bulkConnectSupplierProducts(string $action, array $request, array $payload): array
     {
         $supplier = $this->supplierFromContext($request);
-        $result = app(ProductCatalogService::class)->bulkConnectSupplierProducts(
-            $supplier,
-            $this->validateBulkConnectPayload($payload)
-        );
+        $validated = $this->validateBulkConnectPayload($payload);
+
+        // 分组模式：payload 带 groups 时，由 service 按分组名自动建分类；
+        // 校验只要求一级分组，避免把「必须先选二级分类」的旧前置条件套到新模式上。
+        $groups = is_array($payload['groups'] ?? null) ? $payload['groups'] : null;
+        if ($groups !== null && $groups !== []) {
+            $validated['groups'] = $groups;
+            $validated['product_ids'] = [];
+        }
+
+        $result = app(ProductCatalogService::class)->bulkConnectSupplierProducts($supplier, $validated);
 
         return [
             'success' => true,
@@ -234,7 +241,9 @@ class ZjmfFinance
             ->values()
             ->all();
 
-        if ($productIds === []) {
+        // 分组模式下商品在 groups 里，顶层 product_ids 允许为空
+        $hasGroups = is_array($payload['groups'] ?? null) && $payload['groups'] !== [];
+        if ($productIds === [] && ! $hasGroups) {
             throw new BusinessException('请选择至少一个上游商品', 42200);
         }
 

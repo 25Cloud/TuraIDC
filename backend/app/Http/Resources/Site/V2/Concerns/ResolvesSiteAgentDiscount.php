@@ -14,7 +14,11 @@ use Illuminate\Support\Facades\Auth;
 trait ResolvesSiteAgentDiscount
 {
     /**
-     * 登录的代理用户按折扣矩阵计算商品主周期的代理价；未命中折扣时返回空折扣字段。
+     * 按用户层级折扣计算商品主周期的折后价：登录代理用户走代理折扣，
+     * 无代理组用户与未登录访客走客户组折扣（未配置客户组时返回空折扣字段）。
+     *
+     * 展示字段沿用 agent_* 前缀（前端门控字段），语义是「用户层级折扣」；
+     * agent_discount_kind 区分层级，前端据此显示「代理折扣」或「客户折扣」。
      *
      * @return array<string, mixed>
      */
@@ -24,9 +28,10 @@ trait ResolvesSiteAgentDiscount
         $pricing = app(AgentDiscountService::class)->resolveForProduct($user, $product);
         $rate = (float) ($pricing['discount_rate'] ?? 100);
 
-        if (! $user || $rate >= 100) {
+        if ($rate >= 100) {
             return [
                 'has_agent_discount' => false,
+                'agent_discount_kind' => '',
                 'agent_group_name' => '',
                 'agent_discount_rate' => '100.00',
                 'agent_discount_percent' => '',
@@ -35,12 +40,18 @@ trait ResolvesSiteAgentDiscount
             ];
         }
 
+        $kind = (string) ($pricing['discount_kind'] ?? 'agent');
+        $groupName = $kind === 'customer'
+            ? (string) ($pricing['customer_group_name'] ?? '')
+            : (string) ($pricing['agent_group_name'] ?? '');
+
         $original = (float) $primaryPrice;
         $discounted = Money::round(Money::multiply($original, Money::divide($rate, 100)));
 
         return [
             'has_agent_discount' => true,
-            'agent_group_name' => (string) ($pricing['agent_group_name'] ?? ''),
+            'agent_discount_kind' => $kind,
+            'agent_group_name' => $groupName,
             'agent_discount_rate' => number_format($rate, 2, '.', ''),
             'agent_discount_percent' => $this->siteAgentDiscountPercent($rate),
             'agent_primary_price' => number_format($discounted, 2, '.', ''),

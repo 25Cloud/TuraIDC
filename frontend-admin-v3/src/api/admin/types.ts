@@ -1088,6 +1088,51 @@ export interface AgentGroupDiscountMatrixSavePayload {
   }>;
 }
 
+/** 客户组：面向无代理组用户与未登录访客的普惠折扣层 */
+export interface CustomerGroupRecord {
+  id: number | string;
+  name?: string;
+  code?: string;
+  status?: number | string;
+  is_default?: boolean;
+  default_discount_rate?: number | string | null;
+  sort_order?: number | string;
+  remark?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface CustomerGroupPayload {
+  name: string;
+  code: string;
+  status?: number;
+  is_default?: boolean;
+  default_discount_rate?: number | null;
+  sort_order?: number;
+  remark?: string | null;
+}
+
+export interface CustomerGroupDiscountMatrixRow {
+  id: number | string;
+  name?: string;
+  code?: string;
+  min_discount_rate?: number | string;
+  discounts?: Array<{
+    customer_group_id: number | string;
+    discount_rate: number | string | null;
+  }>;
+  [key: string]: unknown;
+}
+
+export interface CustomerGroupDiscountMatrixSavePayload {
+  items: Array<{
+    customer_group_id: number | string;
+    product_discount_group_id: number | string;
+    discount_rate: number | null;
+  }>;
+}
+
 // ─── Finance Ledger ────────────────────────────────────────────────────────
 /** 资金流水列表筛选参数。`tab` 是页内页签口径，与后端 ListFinanceLedgerRequest 的枚举一致。 */
 export interface FinanceLedgerListParams extends PagedListParams {

@@ -537,6 +537,7 @@ class DatabaseEngineeringService
             'user_social_bindings.social_uid' => $snapshot('第三方渠道内的用户标识，来自外部平台，不是本站关系字段'),
             // 同 products.product_discount_group_id：迁移漏了 ->constrained()，实际无外键约束。
             'users.agent_group_id' => $candidate('agent_groups', 'SET NULL', '用户保留，代理组删除后回到无代理组语义'),
+            'users.customer_group_id' => $candidate('customer_groups', 'SET NULL', '用户保留，客户组删除后回到默认客户组语义'),
             'users.referrer_user_id' => $candidate('users', 'SET NULL', '推荐人删除后保留用户账号'),
             'users.member_level_id' => $candidate('member_levels', 'SET NULL', '会员等级删除后用户回到默认等级语义'),
             'users.verification_certify_id' => $snapshot('实名认证 certify_id 是外部平台标识'),

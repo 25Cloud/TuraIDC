@@ -527,7 +527,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
 
     public function parallelGet(Supplier $supplier, array $requests, ?string $jwt = null, array $headers = []): array
     {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $supplier->upstreamBaseUrl();
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -674,7 +674,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): string {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $supplier->upstreamBaseUrl();
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -773,7 +773,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): array {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $supplier->upstreamBaseUrl();
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -1179,9 +1179,12 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function resolveSupplierRootUrl(Supplier $supplier): string
     {
-        $parts = parse_url(trim((string) $supplier->api_url));
+        // 地址统一走 Supplier::upstreamBaseUrl()：新版 suppliers 表已无 api_url 列，
+        // 只读该属性会永远拿到空串，配置项/执行对接等拼 URL 的路径都会报「接口地址未配置」。
+        $rawUrl = $supplier->upstreamBaseUrl();
+        $parts = parse_url($rawUrl);
         if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
-            return rtrim(trim((string) $supplier->api_url), '/');
+            return rtrim($rawUrl, '/');
         }
 
         $rootUrl = $parts['scheme'].'://'.$parts['host'];

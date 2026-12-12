@@ -64,6 +64,7 @@ class CheckoutSecurityService
             'setup_fee' => $this->normalizeAmount($quotePayload['setup_fee'] ?? 0),
             'discount_amount' => $this->normalizeAmount($quotePayload['discount_amount'] ?? 0),
             'agent_group_id' => (int) ($quotePayload['agent_group_id'] ?? 0),
+            'customer_group_id' => (int) ($quotePayload['customer_group_id'] ?? 0),
             'product_discount_group_id' => (int) ($quotePayload['product_discount_group_id'] ?? 0),
             'agent_discount_rate' => $this->normalizeAmount($quotePayload['agent_discount_rate'] ?? 100),
             'cost_rate' => $this->normalizeAmount($quotePayload['cost_rate'] ?? 0),
@@ -129,7 +130,7 @@ class CheckoutSecurityService
             new BusinessException('报价已变更，请刷新页面后重试')
         );
 
-        foreach (['agent_group_id', 'product_discount_group_id'] as $key) {
+        foreach (['agent_group_id', 'customer_group_id', 'product_discount_group_id'] as $key) {
             if (array_key_exists($key, $pricing) && (int) ($payload[$key] ?? 0) !== (int) $pricing[$key]) {
                 throw new BusinessException('报价已变更，请刷新页面后重试');
             }

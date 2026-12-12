@@ -197,6 +197,8 @@ class V2AdminUserReadApiTest extends TestCase
             'member_level',
             // 代理分组归属（agent 折扣体系）
             'agent_group',
+            // 客户组归属（普惠折扣层）
+            'customer_group',
             'cash_balance',
             'credit_limit',
             'referral_frozen_balance',

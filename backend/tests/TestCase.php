@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Contracts\Integrations\Payments\PaymentGatewayInterface;
+use App\Models\Setting;
 use App\Services\Integrations\Payments\PaymentGatewayManager;
 use App\Services\Integrations\Payments\PaymentGatewayRegistry;
 use App\Services\Integrations\Plugins\PluginInstaller;
@@ -33,6 +34,15 @@ abstract class TestCase extends BaseTestCase
         // 切换连接，残留的探测结果会跨用例泄漏，表现为「单跑绿、全量红」。
         // 每个用例起点清空，语义回到「真实探测」。
         DatabaseSchema::resetCache();
+
+        // 设置整组也走 Cache::remember（TTL 600s）：同一进程里几百个用例共享缓存，
+        // 任一用例改过设置且没清缓存，后面的用例就会读到旧值（典型「单跑绿、整批红」）。
+        // 每个用例起点清一次，语义回到「真实读库」。
+        try {
+            Setting::forgetAllCachedGroups();
+        } catch (\Throwable) {
+            // 建库前（无 settings 表）忽略：此时也没有缓存可清
+        }
 
         // 应用已存在的后续测试也再次校验，防止测试中修改连接配置后继续执行。
         $this->guardAgainstProductionDatabaseForTests();

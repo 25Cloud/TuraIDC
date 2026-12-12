@@ -7981,12 +7981,6 @@ parameters:
 			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Supplier\:\:\$api_url\.$#'
-			identifier: property.notFound
-			count: 5
-			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Supplier\:\:\$api_username\.$#'
 			identifier: property.notFound
 			count: 2
