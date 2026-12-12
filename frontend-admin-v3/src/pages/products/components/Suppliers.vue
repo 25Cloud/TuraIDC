@@ -345,6 +345,17 @@
             </t-button>
           </div>
         </div>
+        <!-- 目标分类模式：旧行为是「所有商品塞进一个手选分类」；
+             分组模式只选一级分组，二级分类按上游分组名自动创建，对接前不必先建分类 -->
+        <div class="supplier-batch-mode">
+          <t-radio-group v-model="supplierBatchTargetMode" variant="default-filled" size="small">
+            <t-radio-button value="existing">{{ $t('products.suppliers.modeExistingGroup') }}</t-radio-button>
+            <t-radio-button value="by-upstream">{{ $t('products.suppliers.modeByUpstreamGroup') }}</t-radio-button>
+          </t-radio-group>
+          <span v-if="supplierBatchTargetMode === 'by-upstream'" class="supplier-batch-mode__hint">
+            {{ $t('products.suppliers.modeByUpstreamHint', { count: supplierBatchSelectedGroupCount }) }}
+          </span>
+        </div>
         <div class="supplier-batch-panel__search">
           <t-input
             v-model="supplierBatchLocalKeyword"
@@ -358,7 +369,10 @@
             {{ $t('products.suppliers.matchCount', { count: supplierBatchLocalMatchCount }) }}
           </span>
         </div>
-        <div class="supplier-tree supplier-tree--target">
+        <div
+          class="supplier-tree supplier-tree--target"
+          :class="{ 'is-mode-locked': supplierBatchTargetMode === 'by-upstream' }"
+        >
           <template v-if="supplierBatchConnectedRows.length">
             <div
               v-for="row in supplierBatchVisibleConnectedRows"
@@ -388,10 +402,10 @@
                   class="supplier-tree-node__content"
                   :class="{
                     'is-selected': row.groupKey && row.groupKey === supplierBatchTargetGroupKey,
-                    'is-selectable': row.selectable,
+                    'is-selectable': isSupplierBatchTargetRowSelectable(row),
                   }"
-                  :disabled="!row.selectable"
-                  @click="row.selectable && selectSupplierBatchTargetGroup(row.groupKey || '')"
+                  :disabled="!isSupplierBatchTargetRowSelectable(row)"
+                  @click="isSupplierBatchTargetRowSelectable(row) && selectSupplierBatchTargetGroup(row.groupKey || '')"
                 >
                   <span class="supplier-tree-level-badge">L{{ row.level + 1 }}</span>
                   <span class="supplier-tree-node__label">{{ row.label }}</span>
@@ -664,6 +678,8 @@ const supplierBatchCategories = ref<ProductCategoryRecord[]>([]);
 const supplierBatchCategoryTree = ref<ProductCategoryRecord[]>([]);
 const supplierBatchSelectedKeys = ref<Array<string | number>>([]);
 const supplierBatchTargetGroupKey = ref('');
+// 目标分类模式：existing = 导入到一个已有分类（旧行为）；by-upstream = 按上游分组自动建二级分类
+const supplierBatchTargetMode = ref<'existing' | 'by-upstream'>('existing');
 const supplierBatchResult = ref<Record<string, unknown> | null>(null);
 const supplierBatchRemoteExpandedKeys = ref<string[]>([]);
 const supplierBatchLocalExpandedKeys = ref<string[]>([]);
@@ -791,6 +807,29 @@ watch(supplierBatchLocalKeyword, () => {
     supplierBatchLocalFilteredRows.value,
   );
 });
+// 切到分组模式时，右栏只允许选一级分组：如果当前选中的是二级/三级，自动回落到所属一级，
+// 否则主按钮会因为「目标不可用」而无故禁用，看起来像功能坏了。
+watch(supplierBatchTargetMode, (mode) => {
+  if (mode !== 'by-upstream') return;
+
+  const currentKey = supplierBatchTargetGroupKey.value;
+  const currentRow = supplierBatchConnectedRows.value.find((row) => row.groupKey === currentKey);
+  if (currentRow && currentRow.level === 0) return;
+
+  const firstLevelOne = supplierBatchConnectedRows.value.find((row) => row.node_type === 'group' && row.level === 0);
+  supplierBatchTargetGroupKey.value = firstLevelOne?.groupKey || '';
+});
+
+// 数据晚于模式切换到位时（打开弹窗的首次加载），也要把分组模式的默认目标补成一级分组
+watch(supplierBatchConnectedRows, (rows) => {
+  if (supplierBatchTargetMode.value !== 'by-upstream') return;
+  const currentKey = supplierBatchTargetGroupKey.value;
+  const currentRow = rows.find((row) => row.groupKey === currentKey);
+  if (currentRow && currentRow.level === 0) return;
+
+  const firstLevelOne = rows.find((row) => row.node_type === 'group' && row.level === 0);
+  supplierBatchTargetGroupKey.value = firstLevelOne?.groupKey || '';
+});
 
 const supplierBatchRemoteMatchCount = computed(
   () => supplierBatchRemoteFilteredRows.value.filter((row) => row.node_type === 'product').length,
@@ -798,9 +837,53 @@ const supplierBatchRemoteMatchCount = computed(
 const supplierBatchLocalMatchCount = computed(
   () => supplierBatchLocalFilteredRows.value.filter((row) => row.node_type === 'product').length,
 );
-const supplierBatchTargetGroup = computed(() =>
-  findProductGroupByKey(supplierBatchCategories.value, supplierBatchTargetGroupKey.value),
+const supplierBatchTargetGroup = computed(() => {
+  // 先从完整分类树里找：分组模式的目标是一级分组，而 supplierBatchCategories
+  // 只保留「可作为导入落点」的分组（通常是末级），一级分组并不在里面。
+  const normalizedKey = String(supplierBatchTargetGroupKey.value || '');
+  if (!normalizedKey) return null;
+
+  const fromTree = findProductGroupByKey(flattenCategories(supplierBatchCategoryTree.value), normalizedKey);
+  if (fromTree) return fromTree;
+
+  return findProductGroupByKey(supplierBatchCategories.value, normalizedKey);
+});
+
+/**
+ * 左栏已勾选的商品，按「上游最下级分组」聚合，供分组模式提交。
+ *
+ * 上游树的层级是 L1→L2→商品；对接建分类时按最下级（魔方财务就是 L2）一对一建最直观，
+ * 所以这里只把商品挂到它所属的最下级分组，父分组不单独成组。
+ */
+const supplierBatchSelectedGroups = computed<Array<{ group_key: string; group_name: string; product_ids: number[] }>>(
+  () => {
+    const selectedKeySet = supplierBatchSelectedKeySet.value;
+    const rows = supplierBatchRemoteRows.value;
+    const rowByKey = new Map(rows.map((row) => [row.key, row]));
+    const groups = new Map<string, { group_key: string; group_name: string; product_ids: number[] }>();
+
+    rows.forEach((row) => {
+      if (row.node_type !== 'product' || row.product?.is_connected) return;
+      const productId = Number(row.productId || 0);
+      if (productId <= 0 || !selectedKeySet.has(productId)) return;
+
+      const groupKey = row.parentKey || '';
+      const groupRow = groupKey ? rowByKey.get(groupKey) : undefined;
+      if (!groupRow) return;
+
+      const existing = groups.get(groupKey);
+      if (existing) {
+        if (!existing.product_ids.includes(productId)) existing.product_ids.push(productId);
+      } else {
+        groups.set(groupKey, { group_key: groupKey, group_name: groupRow.label, product_ids: [productId] });
+      }
+    });
+
+    return Array.from(groups.values());
+  },
 );
+
+const supplierBatchSelectedGroupCount = computed(() => supplierBatchSelectedGroups.value.length);
 
 /** 后端 bulk_connect 回传的跳过明细（含原因），用于把「为什么没导入」直接摊在弹窗里 */
 const supplierBatchSkippedItems = computed<Array<Record<string, unknown>>>(() => {
@@ -1690,6 +1773,20 @@ function selectSupplierBatchTargetGroup(groupKey: string) {
 }
 
 /**
+ * 右栏某一行能不能作为「导入位置」被选中。
+ *
+ * 分组模式只需指定一级分组（二级分类由上游分组名自动创建），所以只放行 L1；
+ * 旧模式沿用原有规则（只有可作为落点的分组可点，通常是最末级）。
+ */
+function isSupplierBatchTargetRowSelectable(row: SupplierBatchTreeRow): boolean {
+  if (supplierBatchTargetMode.value === 'by-upstream') {
+    return row.node_type === 'group' && row.level === 0;
+  }
+
+  return Boolean(row.selectable);
+}
+
+/**
  * 每个分组的勾选态：全选 / 未选 / 部分选中。
  * 只统计「未对接」的商品——已对接的行是禁用的，不该参与全选判断。
  * 用 computed 一次算出全部组，避免模板里每行调用多次重算。
@@ -1772,6 +1869,11 @@ async function submitSupplierBatchConnect() {
     MessagePlugin.warning(t('products.suppliers.selectTargetCategory'));
     return;
   }
+  const byUpstreamGroup = supplierBatchTargetMode.value === 'by-upstream';
+  if (byUpstreamGroup && supplierBatchSelectedGroupCount.value === 0) {
+    MessagePlugin.warning(t('products.suppliers.selectRemoteGroupFirst'));
+    return;
+  }
   if (!supplierBatchSelectedKeys.value.length) {
     MessagePlugin.warning(t('products.suppliers.selectRemoteProduct'));
     return;
@@ -1782,7 +1884,10 @@ async function submitSupplierBatchConnect() {
     const response = await supplierApi.executeAction(supplierBatchSupplier.value.id, requestAction, {
       first_product_group_code: firstGroupCode,
       ...resolveSupplierBatchCategoryPayload(),
-      product_ids: selectedProductIdsFromKeys(supplierBatchSelectedKeys.value),
+      // 分组模式：只带一级分组 + 每组的商品，二级分类由后端按组名自动创建
+      ...(byUpstreamGroup
+        ? { groups: supplierBatchSelectedGroups.value, product_ids: [] }
+        : { product_ids: selectedProductIdsFromKeys(supplierBatchSelectedKeys.value) }),
       default_status: Number(supplierBatchForm.default_status || 0),
       default_auto_setup: Number(supplierBatchForm.default_auto_setup || 0),
       sync_config_options: Number(supplierBatchForm.sync_config_options || 0),
