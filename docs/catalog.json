@@ -614,6 +614,11 @@
       "summary": "本地 IDC 异构表数据映射迁移的审计、执行与验收记录。"
     },
     {
+      "path": "internal/execution-plans/completed/product-catalog-pricing-and-batch-connect-2026-12-12.md",
+      "status": "completed",
+      "summary": "商品目录价格口径统一（弹性商品最低配置价）、上游地址修复、按上游分组自动建分类、对接交互修复、CI 分片。"
+    },
+    {
       "path": "internal/execution-plans/completed/product-category-structure-fix-2026-08-01.md",
       "status": "completed",
       "summary": "商品三级分类实体表恢复、异常归属承接与香港 3 区商品迁移记录。",
