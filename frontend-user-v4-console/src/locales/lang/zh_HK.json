@@ -1321,7 +1321,10 @@
       "metricExpiring": "即將到期",
       "renewNow": "立即續費",
       "invoiceDetail": "賬單詳情",
-      "suspendReasonExpired": "服務已到期"
+      "suspendReasonExpired": "服務已到期",
+      "moreIpsHint": "查看全部 {count} 個 IP",
+      "ipPrimaryTag": "主 IP",
+      "close": "關閉"
     },
     "ticketDetail": {
       "adminRole": "管理員",

@@ -293,6 +293,16 @@
                       >
                         {{ item.upstream?.dedicated_ip || '--' }}
                       </button>
+                      <!-- 多 IP 实例：主 IP 之外还有地址时给出入口，避免用户以为只有这一个 -->
+                      <button
+                        v-if="resolveListIps(item).length > 1"
+                        type="button"
+                        class="service-ip-more"
+                        :title="$t('client.services.moreIpsHint', { count: resolveListIps(item).length })"
+                        @click="openIpDialog(item)"
+                      >
+                        +{{ resolveListIps(item).length - 1 }}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -398,15 +408,26 @@
                 >
                   {{ resolveListHostAccountText(row) }}
                 </t-button>
-                <t-button
-                  v-else
-                  variant="text"
-                  size="small"
-                  :disabled="!(row.upstream?.dedicated_ip && row.upstream.dedicated_ip !== '--')"
-                  @click="copyText(row.upstream?.dedicated_ip || '')"
-                >
-                  {{ row.upstream?.dedicated_ip || '--' }}
-                </t-button>
+                <span v-else class="service-table-ip">
+                  <t-button
+                    variant="text"
+                    size="small"
+                    :disabled="!(row.upstream?.dedicated_ip && row.upstream.dedicated_ip !== '--')"
+                    @click="copyText(row.upstream?.dedicated_ip || '')"
+                  >
+                    {{ row.upstream?.dedicated_ip || '--' }}
+                  </t-button>
+                  <t-button
+                    v-if="resolveListIps(row).length > 1"
+                    variant="text"
+                    size="small"
+                    theme="primary"
+                    :title="$t('client.services.moreIpsHint', { count: resolveListIps(row).length })"
+                    @click="openIpDialog(row)"
+                  >
+                    +{{ resolveListIps(row).length - 1 }}
+                  </t-button>
+                </span>
               </template>
               <template #operation="{ row }">
                 <t-space>
@@ -533,6 +554,37 @@
         }}</t-button>
       </template>
     </t-dialog>
+
+    <!-- 多 IP 实例的完整地址列表：卡片与表格默认只显示主 IP，其余在这里逐条可复制 -->
+    <t-dialog
+      v-model:visible="ipDialogVisible"
+      :header="ipDialogTitle"
+      width="min(24rem, calc(100vw - 2rem))"
+      destroy-on-close
+    >
+      <div class="ip-dialog-list">
+        <div v-for="(ip, index) in ipDialogItems" :key="ip" class="ip-dialog-item">
+          <strong>{{ ip }}</strong>
+          <t-tag v-if="index === 0" size="small" variant="light" theme="primary">{{
+            $t('client.services.ipPrimaryTag')
+          }}</t-tag>
+          <button
+            type="button"
+            class="ip-dialog-copy"
+            :aria-label="$t('serviceConsole.copyIp', { ip })"
+            @click="copyText(ip)"
+          >
+            {{ $t('client.services.copyTitle') }}
+          </button>
+        </div>
+      </div>
+      <template #footer>
+        <t-button v-if="ipDialogItems.length > 1" variant="outline" @click="copyIpList">{{
+          $t('serviceConsole.copyAll')
+        }}</t-button>
+        <t-button theme="primary" @click="ipDialogVisible = false">{{ $t('client.services.close') }}</t-button>
+      </template>
+    </t-dialog>
   </section>
 </template>
 <script setup lang="ts">
@@ -605,6 +657,50 @@ const {
 } = useServiceCenter();
 
 const failedServiceOsIconKeys = shallowRef(new Set<string>());
+
+/*
+ * 多 IP 展示。
+ *
+ * 列表接口的 upstream 只给 dedicated_ip + assigned_ips 两个字段，
+ * 卡片与表格默认只显示主 IP，多 IP 实例（常见于 IPv6 段、额外 IPv4）
+ * 其余的地址此前在列表里完全看不到。这里把两者合并成完整列表：
+ * 主 IP 排第一，去重，丢掉空值与占位符 '--'。
+ */
+const ipDialogVisible = shallowRef(false);
+const ipDialogItems = shallowRef<string[]>([]);
+const ipDialogTitle = shallowRef('');
+
+function resolveListIps(item: Record<string, any>): string[] {
+  const upstream = item?.upstream || {};
+  const candidates: unknown[] = [
+    upstream.dedicated_ip,
+    ...(Array.isArray(upstream.assigned_ips) ? upstream.assigned_ips : []),
+  ];
+  const result: string[] = [];
+
+  for (const candidate of candidates) {
+    const ip = String(candidate ?? '').trim();
+
+    if (ip === '' || ip === '--' || result.includes(ip)) {
+      continue;
+    }
+
+    result.push(ip);
+  }
+
+  return result;
+}
+
+function openIpDialog(item: Record<string, any>) {
+  ipDialogItems.value = resolveListIps(item);
+  ipDialogTitle.value = resolveServiceName(item) || t('client.services.publicIp');
+  ipDialogVisible.value = true;
+}
+
+function copyIpList() {
+  // 一行一个，方便直接贴进 ping / ssh 脚本
+  copyText(ipDialogItems.value.join('\n'));
+}
 
 function resolveServiceIconKey(item: Record<string, any>) {
   return `${item?.id || ''}:${resolveServiceOsText(item)}`;
@@ -1285,6 +1381,73 @@ function resolveBillingCycleValue(item: Record<string, any>) {
 /* CDN 摘要行：规格取不到时的兜底文案 */
 .service-spec-empty {
   color: var(--td-text-color-secondary);
+}
+
+/* 多 IP 入口：主 IP 右侧的 +N，点开看全部地址 */
+.service-ip-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.25rem;
+  margin-left: 0.25rem;
+  padding: 0 0.35rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--td-brand-color-light);
+  color: var(--td-brand-color);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--td-brand-color-light-hover, var(--td-brand-color-light));
+  }
+}
+
+/* 表格列里的主 IP + 多 IP 入口保持同一行 */
+.service-table-ip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.ip-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.ip-dialog-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--td-component-stroke);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  strong {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--td-font-family-mono, ui-monospace, SFMono-Regular, monospace);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ip-dialog-copy {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--td-brand-color);
+  font-size: 0.75rem;
+  cursor: pointer;
 }
 
 .service-table-traffic {
