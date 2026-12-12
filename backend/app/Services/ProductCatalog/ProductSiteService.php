@@ -38,7 +38,32 @@ class ProductSiteService
         private readonly InstanceSpecCatalogService $instanceSpecCatalogService,
         private readonly ?ProductDisplayNameResolver $productDisplayNameResolver = null,
         private ?PluginBindingResolver $bindingResolver = null,
+        private readonly ?ProductStartingPriceResolver $startingPriceResolver = null,
     ) {}
+
+    /**
+     * 起价解析：`pricing` 有正价就用它；全 0（弹性商品）时回落到「最低配置」的配置项月价之和。
+     *
+     * @param  array<string, mixed>  $pricing
+     * @return array{0: string, 1: string}
+     */
+    private function resolvePrimaryPrice(Product $product, array $pricing, string $primaryCycle, string $primaryPrice): array
+    {
+        foreach ($pricing as $cycle => $amount) {
+            if ((float) $amount > 0) {
+                return [(string) $cycle, number_format((float) $amount, 2, '.', '')];
+            }
+        }
+
+        $resolver = $this->startingPriceResolver ?? app(ProductStartingPriceResolver::class);
+        $starting = $resolver->resolve($product);
+
+        if ($starting['source'] === 'config_options') {
+            return [$starting['cycle'], $starting['amount']];
+        }
+
+        return [$primaryCycle, $primaryPrice];
+    }
 
     public function siteProductTypes(): array
     {
@@ -513,13 +538,7 @@ class ProductSiteService
         $cpuDisplay = trim((string) ($displayNamePayload['cpu_display'] ?? ''));
         $memoryDisplay = trim((string) ($displayNamePayload['memory_display'] ?? ''));
 
-        foreach ($pricing as $cycle => $amount) {
-            if ((float) $amount > 0) {
-                $primaryCycle = (string) $cycle;
-                $primaryPrice = number_format((float) $amount, 2, '.', '');
-                break;
-            }
-        }
+        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $pricing, $primaryCycle, $primaryPrice);
 
         return [
             'id' => (int) $product->id,
@@ -576,13 +595,7 @@ class ProductSiteService
         $groupSlogan = trim((string) ($effectiveGroup?->description ?? ''));
         $parentSlogan = trim((string) ($parentGroup?->description ?? ''));
 
-        foreach ($pricing as $cycle => $amount) {
-            if ((float) $amount > 0) {
-                $primaryCycle = (string) $cycle;
-                $primaryPrice = number_format((float) $amount, 2, '.', '');
-                break;
-            }
-        }
+        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $pricing, $primaryCycle, $primaryPrice);
 
         $siblings = Product::query()
             ->onSale()
