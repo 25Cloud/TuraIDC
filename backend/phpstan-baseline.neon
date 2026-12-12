@@ -7983,7 +7983,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\Supplier\:\:\$api_url\.$#'
 			identifier: property.notFound
-			count: 5
+			count: 1
 			path: app/Services/Upstream/Drivers/HostingPanelApi/HostingPanelApiTransport.php
 
 		-
