@@ -35,6 +35,7 @@ class StoreUserRequest extends AdminFormRequest
             'status' => ['nullable', 'in:0,1'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'agent_group_id' => ['nullable', 'integer', 'exists:agent_groups,id'],
+            'customer_group_id' => ['nullable', 'integer', 'exists:customer_groups,id'],
         ];
 
         $rules['phone'][0] = 'required';
@@ -52,6 +53,7 @@ class StoreUserRequest extends AdminFormRequest
             'status',
             'credit_limit',
             'agent_group_id',
+            'customer_group_id',
         ]);
     }
 }

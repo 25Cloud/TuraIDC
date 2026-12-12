@@ -13,6 +13,7 @@ use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Resources\Finance\FinanceLedgerResource;
 use App\Models\AgentGroup;
+use App\Models\CustomerGroup;
 use App\Models\Invoice;
 use App\Models\MessageLog;
 use App\Models\OperationLog;
@@ -35,6 +36,7 @@ use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
 use App\Services\User\Concerns\HandlesAdminUserServices;
 use App\Support\AccountIdentifier;
+use App\Support\DatabaseSchema;
 use App\Support\TextSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -154,7 +156,7 @@ class UserService
     public function update(User $user, array $data): User
     {
         $baseUpdateData = collect($data)->only([
-            'phone', 'status', 'nickname', 'company', 'qq', 'admin_note', 'agent_group_id',
+            'phone', 'status', 'nickname', 'company', 'qq', 'admin_note', 'agent_group_id', 'customer_group_id',
         ])->toArray();
 
         foreach (['nickname', 'company', 'qq'] as $field) {
@@ -180,6 +182,10 @@ class UserService
 
         if (array_key_exists('agent_group_id', $baseUpdateData)) {
             $baseUpdateData['agent_group_id'] = $this->resolveAgentGroupId($baseUpdateData['agent_group_id']);
+        }
+
+        if (array_key_exists('customer_group_id', $baseUpdateData)) {
+            $baseUpdateData['customer_group_id'] = $this->resolveCustomerGroupId($baseUpdateData['customer_group_id']);
         }
 
         $passwordChanged = ! empty($data['password']);
@@ -287,11 +293,14 @@ class UserService
      */
     public function detail(User $user): array
     {
-        $user->loadMissing([
-            'memberLevel',
-            'account',
-            'agentGroup',
-        ]);
+        $relations = ['memberLevel', 'account', 'agentGroup'];
+
+        // 客户组表是可插拔的折扣配置：安装前的极简环境里没有这张表，加载会直接炸
+        if (DatabaseSchema::hasTable('customer_groups')) {
+            $relations[] = 'customerGroup';
+        }
+
+        $user->loadMissing($relations);
         $memberLevel = $user->memberLevel;
         $countStats = User::query()
             ->whereKey($user->id)
@@ -838,6 +847,25 @@ class UserService
         );
 
         return $agentGroupId;
+    }
+
+    /**
+     * 校验并归一化客户组 ID，返回 null 表示清除指派（清除后回到默认客户组）。
+     */
+    private function resolveCustomerGroupId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $customerGroupId = (int) $value;
+        throw_unless(
+            $customerGroupId > 0 && Schema::hasTable('customer_groups')
+                && CustomerGroup::query()->whereKey($customerGroupId)->exists(),
+            new BusinessException('客户组不存在')
+        );
+
+        return $customerGroupId;
     }
 
     private function reloadUserReadRelations(User $user): User

@@ -260,6 +260,86 @@ class ProductSyncService
 
         throw_if($supplierProductIds->isEmpty(), new BusinessException('请选择至少一个上游商品'));
 
+        return $this->bulkConnectInternal($supplier, $data, $firstGroupCode, $supplierProductIds->all());
+    }
+
+    /**
+     * 按上游分组批量对接：每个上游分组各自建/找一个目标二级分组，再把该组商品导进去。
+     *
+     * 与 bulkConnectSupplierProducts 的区别只在「目标分类」的解析方式：
+     * 旧模式是「所有商品都塞进用户手选的同一个分类」，新模式是「按上游分组名自动建分类」，
+     * 对接前不需要先去后台把分组一个个建好。
+     *
+     * @param  array<int, array<string, mixed>>  $groups  每个元素形如
+     *                                                    ['group_key' => string, 'group_name' => string, 'product_ids' => array<int, int>]，
+     *                                                    字段可能缺失（来自前端载荷），因此按 mixed 校验后再归一
+     */
+    public function bulkConnectSupplierGroups(Supplier $supplier, array $data, array $groups): array
+    {
+        $firstGroupCode = trim((string) ($data['first_product_group_code'] ?? ''));
+        throw_if($firstGroupCode === '', new BusinessException('请选择所属一级分组'));
+
+        $normalizedGroups = [];
+        foreach ($groups as $group) {
+            $name = trim((string) ($group['group_name'] ?? ''));
+            $key = trim((string) ($group['group_key'] ?? ''));
+            $productIds = [];
+            foreach ((array) ($group['product_ids'] ?? []) as $rawId) {
+                $id = (int) $rawId;
+                if ($id > 0) {
+                    $productIds[$id] = $id;
+                }
+            }
+
+            $uniqueIds = array_values($productIds);
+            if ($name === '' || $uniqueIds === []) {
+                continue;
+            }
+
+            $normalizedGroups[] = ['group_key' => $key, 'group_name' => $name, 'product_ids' => $uniqueIds];
+        }
+
+        throw_if($normalizedGroups === [], new BusinessException('请选择至少一个上游分组'));
+
+        // 多个分组之间可能有同一个商品（理论上不会，但上游数据不保证），去重后按分组顺序保留
+        $seen = [];
+        $groupsWithUniqueProducts = [];
+        foreach ($normalizedGroups as $group) {
+            $productIds = $group['product_ids'];
+            $ids = array_values(array_filter($productIds, function (int $id) use (&$seen): bool {
+                if (isset($seen[$id])) {
+                    return false;
+                }
+                $seen[$id] = true;
+
+                return true;
+            }));
+
+            if ($ids !== []) {
+                $groupsWithUniqueProducts[] = [
+                    'group_key' => (string) $group['group_key'],
+                    'group_name' => (string) $group['group_name'],
+                    'product_ids' => $ids,
+                ];
+            }
+        }
+
+        throw_if($groupsWithUniqueProducts === [], new BusinessException('选中的商品都已对接过'));
+
+        return $this->bulkConnectInternal($supplier, $data, $firstGroupCode, [], $groupsWithUniqueProducts);
+    }
+
+    /**
+     * @param  array<int, int>  $supplierProductIds
+     * @param  list<array{group_key:string, group_name:string, product_ids:list<int>}>  $groupsByUpstream
+     */
+    private function bulkConnectInternal(
+        Supplier $supplier,
+        array $data,
+        string $firstGroupCode,
+        array $supplierProductIds,
+        array $groupsByUpstream = [],
+    ): array {
         $catalogCapability = $this->resolveCatalogCapability($supplier);
         $catalog = $catalogCapability->getProductCatalog($supplier);
         $catalogProducts = collect($catalog['products'] ?? [])
@@ -272,14 +352,14 @@ class ProductSyncService
             $catalog['products'] = $catalogCapability->hydrateSelectedPricing(
                 $supplier,
                 $catalog['products'] ?? [],
-                $supplierProductIds->all(),
+                $supplierProductIds,
             );
             $catalogProducts = collect($catalog['products'] ?? [])
                 ->filter(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) > 0)
                 ->keyBy(fn (array $item) => (int) ($item['id'] ?? 0));
         }
 
-        $existingProducts = $this->findExistingProductsBySupplierUpstreamIds($supplier, $supplierProductIds->all());
+        $existingProducts = $this->findExistingProductsBySupplierUpstreamIds($supplier, $supplierProductIds);
 
         $defaultStatus = (int) ($data['default_status'] ?? 1) === 1 ? 1 : 0;
         $defaultAutoSetup = (int) ($data['default_auto_setup'] ?? 1) === 1 ? 1 : 0;
@@ -290,23 +370,43 @@ class ProductSyncService
             (int) ($data['first_product_group_id'] ?? 0)
         );
         $productType = ProductType::businessValueForFirstGroup($firstGroup, $firstGroupCode);
-        $targetSecondGroup = $this->resolveImportedSecondProductGroup(
-            $firstGroup,
-            (int) ($data['second_product_group_id'] ?? 0),
-            TextSanitizer::nullable((string) ($data['second_product_group_name'] ?? ''))
-        );
-        $targetThirdGroup = $this->resolveImportedThirdProductGroup(
-            $targetSecondGroup,
-            (int) ($data['third_product_group_id'] ?? 0),
-            TextSanitizer::nullable((string) ($data['third_product_group_name'] ?? ''))
-        ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类');
+
+        // 把「商品 → 目标分类」确定下来：
+        //   旧模式：所有商品共用一个用户手选的分类（含指定三级或默认三级）；
+        //   新模式：每个上游分组各自建/找一个二级分组（分组名即分类名），组内商品都进它下面的默认三级。
+        $targetsByProductId = [];
+        if ($groupsByUpstream === []) {
+            $targetSecondGroup = $this->resolveImportedSecondProductGroup(
+                $firstGroup,
+                (int) ($data['second_product_group_id'] ?? 0),
+                TextSanitizer::nullable((string) ($data['second_product_group_name'] ?? ''))
+            );
+            $targetThirdGroup = $this->resolveImportedThirdProductGroup(
+                $targetSecondGroup,
+                (int) ($data['third_product_group_id'] ?? 0),
+                TextSanitizer::nullable((string) ($data['third_product_group_name'] ?? ''))
+            ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类');
+
+            foreach ($supplierProductIds as $supplierProductId) {
+                $targetsByProductId[$supplierProductId] = [$targetSecondGroup, $targetThirdGroup];
+            }
+        } else {
+            foreach ($groupsByUpstream as $group) {
+                $secondGroup = $this->resolveOrCreateImportedSecondProductGroup($firstGroup, $group['group_name']);
+                $thirdGroup = $this->resolveOrCreateImportedThirdProductGroup($secondGroup, '默认分类');
+
+                foreach ($group['product_ids'] as $supplierProductId) {
+                    $targetsByProductId[(int) $supplierProductId] = [$secondGroup, $thirdGroup];
+                }
+            }
+        }
 
         $importedProducts = [];
         $skippedItems = [];
         $createdCount = 0;
         $updatedCount = 0;
 
-        foreach ($supplierProductIds as $supplierProductId) {
+        foreach ($targetsByProductId as $supplierProductId => [$targetSecondGroup, $targetThirdGroup]) {
             $supplierProduct = $catalogProducts->get($supplierProductId);
             if (! is_array($supplierProduct)) {
                 $skippedItems[] = $this->buildBulkConnectSkippedItem(
@@ -409,7 +509,7 @@ class ProductSyncService
         }
 
         return [
-            'selected_count' => $supplierProductIds->count(),
+            'selected_count' => count($supplierProductIds),
             'created_count' => $createdCount,
             'updated_count' => $updatedCount,
             'skipped_count' => count($skippedItems),

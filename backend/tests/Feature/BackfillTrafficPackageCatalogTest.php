@@ -177,29 +177,47 @@ class BackfillTrafficPackageCatalogTest extends TestCase
     #[Test]
     public function repair_config_fills_blank_matching_fields_and_modes(): void
     {
-        Setting::setValue('traffic_package', 'traffic_package_option_field', '');
-        Setting::setValue('traffic_package', 'traffic_package_option_keyword', '');
-        Setting::setValue('traffic_package', 'traffic_package_allow_choice_mode', '0');
-        Setting::setValue('traffic_package', 'traffic_package_allow_quantity_mode', '0');
-        // 总开关不在修复范围内，必须原样保留
-        Setting::setValue('traffic_package', 'traffic_package_enabled', '0');
+        // 本用例会改 traffic_package 整组设置（包括总开关）。测试库在同一进程内共享，
+        // 不还原会把「流量包已关闭」带进后续用例——ZjmfUpstreamFlowPacketTest 的档位列表
+        // 就会直接读到空数组，看起来像功能坏了。
+        $originalTrafficPackageSettings = DB::connection()
+            ->table('settings')
+            ->where('group_key', 'traffic_package')
+            ->get()
+            ->map(fn ($row) => (array) $row)
+            ->all();
 
-        $this->createUpstreamProduct('repair');
-        $this->mockPull([
-            ['label' => '100G', 'target_value' => 100, 'price' => '10.00'],
-        ]);
+        try {
+            Setting::setValue('traffic_package', 'traffic_package_option_field', '');
+            Setting::setValue('traffic_package', 'traffic_package_option_keyword', '');
+            Setting::setValue('traffic_package', 'traffic_package_allow_choice_mode', '0');
+            Setting::setValue('traffic_package', 'traffic_package_allow_quantity_mode', '0');
+            // 总开关不在修复范围内，必须原样保留
+            Setting::setValue('traffic_package', 'traffic_package_enabled', '0');
 
-        $this->artisan('traffic:backfill-catalog', [
-            '--repair-config' => true,
-            '--ignore-bindings' => true,
-        ])->assertExitCode(0);
+            $this->createUpstreamProduct('repair');
+            $this->mockPull([
+                ['label' => '100G', 'target_value' => 100, 'price' => '10.00'],
+            ]);
 
-        $config = app(SettingService::class)->getTrafficPackageConfig();
-        $this->assertSame('flow_limit', $config['option_field']);
-        $this->assertSame('流量', $config['option_keyword']);
-        $this->assertTrue($config['allow_choice_mode']);
-        $this->assertTrue($config['allow_quantity_mode']);
-        $this->assertFalse($config['enabled'], '总开关必须保持原值，不能被修复命令打开');
+            $this->artisan('traffic:backfill-catalog', [
+                '--repair-config' => true,
+                '--ignore-bindings' => true,
+            ])->assertExitCode(0);
+
+            $config = app(SettingService::class)->getTrafficPackageConfig();
+            $this->assertSame('flow_limit', $config['option_field']);
+            $this->assertSame('流量', $config['option_keyword']);
+            $this->assertTrue($config['allow_choice_mode']);
+            $this->assertTrue($config['allow_quantity_mode']);
+            $this->assertFalse($config['enabled'], '总开关必须保持原值，不能被修复命令打开');
+        } finally {
+            DB::connection()->table('settings')->where('group_key', 'traffic_package')->delete();
+            if ($originalTrafficPackageSettings !== []) {
+                DB::connection()->table('settings')->insert($originalTrafficPackageSettings);
+            }
+            Setting::forgetCachedGroup('traffic_package');
+        }
     }
 
     /**

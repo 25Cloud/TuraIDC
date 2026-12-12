@@ -462,6 +462,27 @@
             />
           </t-select>
         </t-form-item>
+        <!-- 客户组：无代理组用户的普惠折扣层；选「跟随默认组」即不指派 -->
+        <t-form-item v-if="canManageUsers" :label="$t('users.detail.customerGroup')" name="customer_group_id">
+          <t-select
+            v-model="editForm.customer_group_id"
+            filterable
+            :loading="customerGroupOptionsLoading"
+            :placeholder="$t('users.detail.selectCustomerGroup')"
+          >
+            <t-option :label="$t('users.detail.followDefaultCustomerGroup')" :value="0" />
+            <t-option
+              v-for="item in customerGroupOptions"
+              :key="item.id"
+              :label="
+                item.is_default
+                  ? `${item.name || item.code}（${$t('agentDiscounts.index.defaultGroup')}）`
+                  : item.name || item.code
+              "
+              :value="item.id"
+            />
+          </t-select>
+        </t-form-item>
       </t-form>
     </t-dialog>
 
@@ -1187,6 +1208,7 @@ const editForm = reactive({
   password: '',
   status: 1,
   agent_group_id: null as number | null,
+  customer_group_id: 0,
 });
 const agentGroupOptions = ref<Array<{ id: number; name?: string; code?: string }>>([]);
 const agentGroupOptionsLoading = ref(false);
@@ -1556,6 +1578,8 @@ function syncEditForm() {
   editForm.status = Number(user.value.status ?? 1);
   // 0 表示“无代理分组”（null），作为下拉中的显式可选项。
   editForm.agent_group_id = Number(user.value.agent_group_id ?? user.value.agent_group?.id ?? 0) || 0;
+  // 0 表示“跟随默认客户组”（null）：未指派的用户由默认组兜底
+  editForm.customer_group_id = Number(user.value.customer_group_id ?? user.value.customer_group?.id ?? 0) || 0;
 }
 
 async function loadAgentGroupOptions() {
@@ -1570,6 +1594,28 @@ async function loadAgentGroupOptions() {
     agentGroupOptions.value = [];
   } finally {
     agentGroupOptionsLoading.value = false;
+  }
+}
+
+// 客户组选项：包含停用组（否则把用户从停用组迁出时找不到目标），默认组带标记
+const customerGroupOptions = ref<Array<{ id: number; name?: string; code?: string; is_default?: boolean }>>([]);
+const customerGroupOptionsLoading = ref(false);
+
+async function loadCustomerGroupOptions() {
+  if (customerGroupOptions.value.length) return;
+  customerGroupOptionsLoading.value = true;
+  try {
+    const response = await adminApi.agentDiscount.customerGroups.list();
+    customerGroupOptions.value = (Array.isArray(response) ? response : []).map((item) => ({
+      id: Number(item.id),
+      name: String(item.name || ''),
+      code: String(item.code || ''),
+      is_default: Boolean(item.is_default),
+    }));
+  } catch {
+    customerGroupOptions.value = [];
+  } finally {
+    customerGroupOptionsLoading.value = false;
   }
 }
 
@@ -1664,7 +1710,10 @@ function handleNoticesPageChange(pageInfo: PageInfo) {
 
 function openEditDialog() {
   syncEditForm();
-  if (canManageUsers.value) loadAgentGroupOptions();
+  if (canManageUsers.value) {
+    loadAgentGroupOptions();
+    loadCustomerGroupOptions();
+  }
   editVisible.value = true;
 }
 
@@ -1699,6 +1748,12 @@ async function handleSave() {
       agent_group_id: canManageUsers.value
         ? editForm.agent_group_id
           ? Number(editForm.agent_group_id)
+          : null
+        : undefined,
+      // 下拉中 0 表示“跟随默认客户组”，保存时转换为 null（后端 customer_group_id 可空）。
+      customer_group_id: canManageUsers.value
+        ? editForm.customer_group_id
+          ? Number(editForm.customer_group_id)
           : null
         : undefined,
     };

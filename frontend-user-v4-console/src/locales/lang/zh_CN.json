@@ -1632,7 +1632,8 @@
       "noRenewCycle": "未获取到可续费周期",
       "originalPrice": "原价",
       "title": "实例续费",
-      "totalDue": "本次应付"
+      "totalDue": "本次应付",
+      "customerDiscount": "客户折扣"
     },
     "security": {
       "addRule": "新增规则",

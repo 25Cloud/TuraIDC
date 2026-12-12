@@ -1632,7 +1632,8 @@
       "noRenewCycle": "No renewable billing cycle available",
       "originalPrice": "Original Price",
       "title": "Instance Renewal",
-      "totalDue": "Total Due"
+      "totalDue": "Total Due",
+      "customerDiscount": "Customer discount"
     },
     "security": {
       "addRule": "Add Rule",

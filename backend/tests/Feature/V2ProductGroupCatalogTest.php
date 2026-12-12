@@ -576,6 +576,7 @@ class V2ProductGroupCatalogTest extends TestCase
             'description_html',
             'spec_highlight_text',
             'has_agent_discount',
+            'agent_discount_kind',
             'agent_group_name',
             'agent_discount_rate',
             'agent_discount_percent',

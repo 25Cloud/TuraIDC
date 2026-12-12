@@ -1207,7 +1207,7 @@
             </div>
             <div class="cost-item cost-item--discount" v-if="hasAgentDiscount">
               <span
-                >{{ $t("product.list.agentDiscount", { name: agentGroupName })
+                >{{ discountLabel
                 }}<em class="discount-tag">{{ agentDiscountPercent }}</em></span
               ><span>-¥{{ agentDiscountAmount }}</span>
             </div>
@@ -1371,10 +1371,7 @@
             <span class="allocation-footer-discount-text">
               {{
                 hasAgentDiscount
-                  ? $t("product.list.agentDiscountPercent", {
-                      name: agentGroupName,
-                      percent: agentDiscountPercent,
-                    })
+                  ? discountPercentLabel
                   : appliedCoupon
                     ? $t("product.list.couponApplied", {
                         amount: appliedCoupon.discount_amount,
@@ -1891,9 +1888,10 @@ const {
   agentDiscountAmount,
   agentOriginalAmount,
   agentAmount,
-  agentGroupName,
   hasAgentDiscount,
   agentDiscountPercent,
+  discountLabel,
+  discountPercentLabel,
   selectedCycleLabel,
   summaryItems,
   resolvedStock,

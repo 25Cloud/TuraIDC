@@ -2418,6 +2418,27 @@ button.supplier-tree-node__content {
   margin-right: var(--td-comp-margin-s);
 }
 
+// 目标分类模式切换
+.supplier-batch-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--td-comp-margin-s);
+  padding: var(--td-comp-paddingTB-xs) var(--td-comp-paddingLR-s) 0;
+}
+
+.supplier-batch-mode__hint {
+  color: var(--td-text-color-secondary);
+  font-size: 12px;
+}
+
+// 分组模式下右栏只允许选 L1：二级及以下压暗、不可点（行级，L1 仍可正常选择）
+.supplier-tree--target.is-mode-locked .supplier-tree-node:not(.supplier-tree-node--level-0) {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
 .supplier-tree-product {
   display: flex;
   overflow: hidden;

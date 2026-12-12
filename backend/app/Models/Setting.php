@@ -88,6 +88,30 @@ class Setting extends Model
         static::forgetGroupCache($group);
     }
 
+    /**
+     * 清掉所有已知分组的进程缓存。
+     *
+     * 设置整组走 Cache::remember（TTL 600s）。测试在同一进程里跑几百个用例、
+     * 库会被各种方式改写（直接删行、事务回滚），缓存里的旧值会跨用例存活——
+     * 典型症状是「单跑绿、整批红」，例如流量包总开关被前面的用例关掉后，
+     * 后面的用例读到的仍是关闭状态。测试基类每个用例起点调用它。
+     */
+    public static function forgetAllCachedGroups(): void
+    {
+        $groups = DB::table(self::TABLE_NAME)
+            ->select('group_key')
+            ->distinct()
+            ->pluck('group_key')
+            ->map(fn ($group) => (string) $group)
+            ->all();
+
+        foreach ($groups as $group) {
+            // self:: 而非 static::：forgetGroupCache 是 private，子类重写时 static:: 会解析到
+            // 子类作用域而不可见，PHPStan 也会按「不安全调用」报错。
+            self::forgetGroupCache($group);
+        }
+    }
+
     private static function writeValue(string $group, string $key, mixed $value): void
     {
         $encoded = static::encodeValue($key, static::normalizeDisplayValue($key, $value));

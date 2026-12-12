@@ -228,3 +228,33 @@ test('全部跳过时不弹「完成」，并列出跳过原因', async ({ page 
   await expect(dialog.locator('.supplier-batch-result__skipped')).toContainText('香港CN2虚拟主机-弹性');
   await expect(dialog.locator('.supplier-batch-result__skipped')).toContainText('上游未返回可导入售价');
 });
+
+test('分组模式：按上游 L2 分组提交 groups 载荷，不必先建分类', async ({ page }) => {
+  const payloads: unknown[] = [];
+  await mockAdminApi(page, { onSubmit: (body) => payloads.push(body) });
+  const dialog = await openBatchDialog(page);
+
+  // 切到分组模式：右栏只允许选 L1，且自动落到第一个 L1（不需要用户再点二级）
+  // TDesign 的 radio-button 真实 input 是隐藏的，要点可见的 label 文本
+  await dialog.locator('.supplier-batch-mode').getByText('按上游分组自动建分类').click();
+
+  // 分组全选只针对 L2「美国」那一个分组（L1「云服务器」下的 3 个商品不动）
+  const remotePanel = dialog.locator('.supplier-batch-panel').first();
+  const usaGroupRow = remotePanel.locator('.supplier-tree-node--group').filter({ hasText: '美国' }).first();
+  await usaGroupRow.locator('.supplier-tree-group-checkbox').click();
+
+  // 勾选后才会有「将创建 N 个二级分类」的预告
+  await expect(dialog).toContainText('将创建 1 个二级分类');
+
+  await dialog.getByRole('button', { name: '执行对接' }).click();
+
+  expect(payloads).toHaveLength(1);
+  const body = payloads[0] as { payload?: { groups?: Array<Record<string, unknown>>; product_ids?: number[] } };
+  // 分组模式只提交 groups，不提交扁平 product_ids
+  expect(body.payload?.product_ids).toEqual([]);
+  expect(body.payload?.groups).toHaveLength(1);
+  expect(body.payload?.groups?.[0]).toMatchObject({
+    group_name: '美国',
+    product_ids: [201],
+  });
+});

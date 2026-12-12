@@ -1958,7 +1958,8 @@ class ProvisionService
      */
     private function supplierCartLockKey(Supplier $supplier): string
     {
-        $baseUrl = $this->normalizeUpstreamCartLockBaseUrl((string) ($supplier->api_url ?? ''));
+        // 与其它上游路径保持一致：地址统一走 Supplier::upstreamBaseUrl()
+        $baseUrl = $this->normalizeUpstreamCartLockBaseUrl($supplier->upstreamBaseUrl());
         $accountName = strtolower(trim((string) ($supplier->api_username ?? '')));
 
         if ($baseUrl === '' || $accountName === '') {

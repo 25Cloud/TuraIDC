@@ -301,7 +301,10 @@ trait HandlesApiConfigOptions
 
     public function resolveSupplierRootUrl(Supplier $supplier): string
     {
-        $baseUrl = trim((string) $supplier->api_url);
+        // 连接信息以 supplier_plugin_bindings 为准：新版 suppliers 表已没有 api_url 列，
+        // 只读 $supplier->api_url 会拿到空串，导致配置项/下单请求拼不出地址。
+        $baseUrl = $supplier->upstreamBaseUrl();
+
         $parts = parse_url($baseUrl);
 
         if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
