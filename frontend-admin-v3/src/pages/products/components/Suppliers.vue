@@ -245,6 +245,16 @@
               <span v-else class="supplier-tree-toggle supplier-tree-toggle--placeholder" />
               <template v-if="row.node_type === 'group'">
                 <div class="supplier-tree-node__content">
+                  <t-checkbox
+                    v-if="supplierBatchGroupSelection(row.key).total > 0"
+                    class="supplier-tree-group-checkbox"
+                    :checked="supplierBatchGroupSelection(row.key).checked"
+                    :indeterminate="supplierBatchGroupSelection(row.key).indeterminate"
+                    :aria-label="`${$t('products.suppliers.selectWholeGroup')}${row.label}`"
+                    :title="`${$t('products.suppliers.selectWholeGroup')}${row.label}`"
+                    @click.stop
+                    @change="(checked: boolean) => toggleSupplierBatchGroupSelection(row.key, checked)"
+                  />
                   <span class="supplier-tree-level-badge">L{{ row.level + 1 }}</span>
                   <span class="supplier-tree-node__label">{{ row.label }}</span>
                   <span v-if="row.count !== undefined" class="supplier-tree-node__count">{{ row.count }}</span>
@@ -405,13 +415,25 @@
     </div>
 
     <div v-if="supplierBatchResult" class="supplier-batch-result">
-      {{
-        $t('products.suppliers.resultSummary', {
-          created: supplierBatchResult.created_count || 0,
-          updated: supplierBatchResult.updated_count || 0,
-          skipped: supplierBatchResult.skipped_count || 0,
-        })
-      }}
+      <div class="supplier-batch-result__summary">
+        {{
+          $t('products.suppliers.resultSummary', {
+            created: supplierBatchResult.created_count || 0,
+            updated: supplierBatchResult.updated_count || 0,
+            skipped: supplierBatchResult.skipped_count || 0,
+          })
+        }}
+      </div>
+      <!-- 跳过原因必须露出来：只给个「跳过 N」的计数，运维无从判断是上游没价、还是分组选错 -->
+      <ul v-if="supplierBatchSkippedItems.length" class="supplier-batch-result__skipped">
+        <li v-for="item in supplierBatchSkippedItems" :key="`${item.upstream_product_id}-${item.reason}`">
+          <span class="supplier-batch-result__skipped-name">
+            {{ item.supplier_display_name || $t('products.suppliers.productFallback') }}
+            <em>#{{ item.upstream_product_id }}</em>
+          </span>
+          <span class="supplier-batch-result__skipped-reason">{{ item.reason }}</span>
+        </li>
+      </ul>
     </div>
   </t-dialog>
 
@@ -649,6 +671,10 @@ const supplierBatchRemoteKeyword = ref('');
 const supplierBatchLocalKeyword = ref('');
 const supplierBatchRemoteExpansionInitialized = ref(false);
 const supplierBatchLocalExpansionInitialized = ref(false);
+// 上一轮数据里出现过的可展开分组键：用来区分「新出现的分组」与「被用户手动折叠的分组」，
+// 刷新后只展开前者、不重置后者（见 mergeNewSupplierBatchExpandedKeys）
+const supplierBatchRemoteKnownGroupKeys = new Set<string>();
+const supplierBatchLocalKnownGroupKeys = new Set<string>();
 const supplierBatchForm = reactive({
   default_status: 1,
   default_auto_setup: 1,
@@ -775,6 +801,45 @@ const supplierBatchLocalMatchCount = computed(
 const supplierBatchTargetGroup = computed(() =>
   findProductGroupByKey(supplierBatchCategories.value, supplierBatchTargetGroupKey.value),
 );
+
+/** 后端 bulk_connect 回传的跳过明细（含原因），用于把「为什么没导入」直接摊在弹窗里 */
+const supplierBatchSkippedItems = computed<Array<Record<string, unknown>>>(() => {
+  const items = supplierBatchResult.value?.skipped_items;
+
+  return Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
+});
+
+/**
+ * 左栏每个分组（含 L1/L2 任意层级）下「未对接」商品的商品 ID 列表。
+ *
+ * 上游分类树是 L1→L2→商品，运维经常整组对接；逐个勾选几十个商品是纯体力活。
+ * 这里按行的 parentKey 链回溯，把每个商品挂到它所有祖先分组上，
+ * 于是任意层级的「全选本组」都只需读这张表，不必逐层递归。
+ */
+const supplierBatchRemoteGroupPendingMap = computed(() => {
+  const rows = supplierBatchRemoteRows.value;
+  const rowByKey = new Map(rows.map((row) => [row.key, row]));
+  const result = new Map<string, number[]>();
+
+  rows.forEach((row) => {
+    if (row.node_type !== 'product' || row.product?.is_connected) return;
+    const productId = Number(row.productId || 0);
+    if (productId <= 0) return;
+
+    let parentKey = row.parentKey;
+    while (parentKey) {
+      const bucket = result.get(parentKey);
+      if (bucket) {
+        if (!bucket.includes(productId)) bucket.push(productId);
+      } else {
+        result.set(parentKey, [productId]);
+      }
+      parentKey = rowByKey.get(parentKey)?.parentKey;
+    }
+  });
+
+  return result;
+});
 const supplierBatchTargetGroupLabel = computed(() => {
   return supplierBatchTargetGroup.value ? productGroupOptionLabel(supplierBatchTargetGroup.value) : '';
 });
@@ -1014,6 +1079,8 @@ function resetSupplierBatchState() {
   supplierBatchLocalExpandedKeys.value = [];
   supplierBatchRemoteExpansionInitialized.value = false;
   supplierBatchLocalExpansionInitialized.value = false;
+  supplierBatchRemoteKnownGroupKeys.clear();
+  supplierBatchLocalKnownGroupKeys.clear();
   supplierBatchRemoteKeyword.value = '';
   supplierBatchLocalKeyword.value = '';
   Object.assign(supplierBatchForm, {
@@ -1412,6 +1479,43 @@ function mergeSupplierBatchExpandedKeys(current: string[], rows: SupplierBatchTr
   return Array.from(keys);
 }
 
+/**
+ * 刷新后「只增不重置」：用户手动折叠/展开过的分组保持原样，只让数据里新出现的分组默认展开。
+ *
+ * setAll...(true) 会把用户折叠的分组全部重新铺开；而单纯按可用性过滤又不会展开新分组。
+ * 用「上一轮见过的分组键」区分「新出现」与「被用户折叠」，两个目标才能同时成立。
+ */
+function mergeNewSupplierBatchExpandedKeys(
+  expandedKeys: { value: string[] },
+  rows: SupplierBatchTreeRow[],
+  knownKeys: Set<string>,
+) {
+  const available = expandableSupplierBatchTreeKeys(rows);
+  const availableKeySet = new Set(available);
+  // 保留用户当前展开且仍然存在的分组；被折叠的（不在 expandedKeys 里）自然保持折叠
+  const kept = expandedKeys.value.filter((key) => availableKeySet.has(key));
+  // 只在本次数据里首次出现的分组默认展开
+  const fresh = available.filter((key) => !knownKeys.has(key));
+
+  knownKeys.clear();
+  available.forEach((key) => knownKeys.add(key));
+
+  expandedKeys.value = Array.from(new Set([...kept, ...fresh]));
+}
+
+/** 记录当前一轮数据里出现过的全部可展开分组键，作为下一轮判断「新出现」的基准 */
+function rememberSupplierBatchGroupKeys() {
+  supplierBatchRemoteKnownGroupKeys.clear();
+  expandableSupplierBatchTreeKeys(supplierBatchRemoteRows.value).forEach((key) =>
+    supplierBatchRemoteKnownGroupKeys.add(key),
+  );
+
+  supplierBatchLocalKnownGroupKeys.clear();
+  expandableSupplierBatchTreeKeys(supplierBatchConnectedRows.value).forEach((key) =>
+    supplierBatchLocalKnownGroupKeys.add(key),
+  );
+}
+
 function expandableSupplierBatchTreeKeys(rows: SupplierBatchTreeRow[]) {
   return rows.filter((row) => row.node_type === 'group' && row.hasChildren).map((row) => row.key);
 }
@@ -1555,8 +1659,11 @@ async function openSupplierBatchDialog(row: SupplierRecord, action: SupplierCard
   supplierBatchDialogVisible.value = true;
   try {
     await Promise.all([loadSupplierBatchCategories(), loadSupplierBatchProducts(), loadSupplierBatchLocalProducts()]);
+    // 左栏（上游未对接商品）默认全展开便于挑选；
+    // 右栏（本地分类）默认全折叠：分类多时铺开会把筛选区挤出视口
     setAllSupplierBatchRemoteExpanded(true);
-    setAllSupplierBatchLocalExpanded(true);
+    setAllSupplierBatchLocalExpanded(false);
+    rememberSupplierBatchGroupKeys();
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('products.suppliers.loadBatchDataFailed')));
   }
@@ -1582,12 +1689,62 @@ function selectSupplierBatchTargetGroup(groupKey: string) {
   supplierBatchTargetGroupKey.value = groupKey;
 }
 
+/**
+ * 每个分组的勾选态：全选 / 未选 / 部分选中。
+ * 只统计「未对接」的商品——已对接的行是禁用的，不该参与全选判断。
+ * 用 computed 一次算出全部组，避免模板里每行调用多次重算。
+ */
+const supplierBatchRemoteGroupSelectionMap = computed(() => {
+  const selectedKeySet = supplierBatchSelectedKeySet.value;
+  const result = new Map<string, { total: number; checked: boolean; indeterminate: boolean }>();
+
+  supplierBatchRemoteGroupPendingMap.value.forEach((ids, groupKey) => {
+    const selected = ids.reduce((count, id) => count + (selectedKeySet.has(Number(id)) ? 1 : 0), 0);
+    result.set(groupKey, {
+      total: ids.length,
+      checked: ids.length > 0 && selected === ids.length,
+      indeterminate: selected > 0 && selected < ids.length,
+    });
+  });
+
+  return result;
+});
+
+function supplierBatchGroupSelection(groupKey: string) {
+  return supplierBatchRemoteGroupSelectionMap.value.get(groupKey) || { total: 0, checked: false, indeterminate: false };
+}
+
+/** 一次勾选/取消该分组下全部未对接商品 */
+function toggleSupplierBatchGroupSelection(groupKey: string, checked: boolean) {
+  const ids = supplierBatchRemoteGroupPendingMap.value.get(groupKey) || [];
+  if (!ids.length) return;
+
+  const next = new Set(supplierBatchSelectedKeys.value.map((id) => Number(id)));
+  ids.forEach((id) => {
+    if (checked) {
+      next.add(Number(id));
+    } else {
+      next.delete(Number(id));
+    }
+  });
+  supplierBatchSelectedKeys.value = Array.from(next);
+}
+
 async function reloadSupplierBatchProducts() {
   if (!canRunSupplierCardAction(supplierBatchAction.value || ({} as SupplierCardAction))) return;
 
   await Promise.all([loadSupplierBatchProducts(), loadSupplierBatchLocalProducts()]);
-  setAllSupplierBatchRemoteExpanded(true);
-  setAllSupplierBatchLocalExpanded(true);
+  // 刷新只补新分组，不重置用户已折叠/展开的分组与已选目标分类
+  mergeNewSupplierBatchExpandedKeys(
+    supplierBatchRemoteExpandedKeys,
+    supplierBatchRemoteRows.value,
+    supplierBatchRemoteKnownGroupKeys,
+  );
+  mergeNewSupplierBatchExpandedKeys(
+    supplierBatchLocalExpandedKeys,
+    supplierBatchConnectedRows.value,
+    supplierBatchLocalKnownGroupKeys,
+  );
 }
 
 function resolveSupplierBatchCategoryPayload() {
@@ -1631,10 +1788,33 @@ async function submitSupplierBatchConnect() {
       sync_config_options: Number(supplierBatchForm.sync_config_options || 0),
     });
     supplierBatchResult.value = toPlainRecord(response);
-    MessagePlugin.success(t('products.suppliers.batchConnectDone'));
-    await Promise.all([loadSupplierBatchProducts(), loadSupplierBatchLocalProducts(), loadSuppliers()]);
-    setAllSupplierBatchRemoteExpanded(true);
-    setAllSupplierBatchLocalExpanded(true);
+    // 先把两边数据刷新到位再提示结果：此前是「先弹完成，再继续转圈刷新」，
+    // 用户会以为卡住了。外层供应商列表不挡对话框，放后台刷新。
+    await Promise.all([loadSupplierBatchProducts(), loadSupplierBatchLocalProducts()]);
+    mergeNewSupplierBatchExpandedKeys(
+      supplierBatchRemoteExpandedKeys,
+      supplierBatchRemoteRows.value,
+      supplierBatchRemoteKnownGroupKeys,
+    );
+    mergeNewSupplierBatchExpandedKeys(
+      supplierBatchLocalExpandedKeys,
+      supplierBatchConnectedRows.value,
+      supplierBatchLocalKnownGroupKeys,
+    );
+
+    // 只有真的新增或更新了商品才算成功。全部跳过时弹「完成」是在骗人：
+    // 上游商品可能压根没有可导入售价，运维会以为对接成功而实际后台什么都没生成。
+    const changedCount = Number(response?.created_count || 0) + Number(response?.updated_count || 0);
+    const skippedCount = Number(response?.skipped_count || 0);
+    if (changedCount > 0) {
+      MessagePlugin.success(t('products.suppliers.batchConnectDone'));
+    } else if (skippedCount > 0) {
+      MessagePlugin.warning(t('products.suppliers.batchConnectAllSkipped', { skipped: skippedCount }));
+    } else {
+      MessagePlugin.warning(t('products.suppliers.batchConnectNothingDone'));
+    }
+
+    void loadSuppliers();
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('products.suppliers.batchConnectFailed')));
   } finally {

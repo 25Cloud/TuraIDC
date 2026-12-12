@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Services\ProductCatalog\ProductDescriptionService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSpecHighlightService;
+use App\Services\ProductCatalog\ProductStartingPriceResolver;
 use App\Support\ProductGroupHierarchyFields;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -34,6 +35,16 @@ class SiteProductCardResource extends JsonResource
         $pricing = $this->pricing($product);
         $primaryCycle = $this->primaryCycle($pricing);
         $primaryPrice = $primaryCycle !== '' ? $pricing[$primaryCycle] : '0.00';
+
+        // 弹性商品（配置项组合定价）没有基础月价：起价回落到「最低配置」的月价之和，
+        // 否则购物车卡片会显示 ¥0.00。口径与 ProductSiteService / 后台列表一致。
+        if ((float) $primaryPrice <= 0) {
+            $starting = app(ProductStartingPriceResolver::class)->resolve($product);
+            if ($starting['source'] === 'config_options') {
+                $primaryCycle = $starting['cycle'];
+                $primaryPrice = $starting['amount'];
+            }
+        }
         $agentDiscount = $this->siteAgentDiscount($product, $request, $primaryPrice);
         // 分组浏览（/product-groups/{id}/products）用的就是这个资源，是购物车卡片网格
         // 的主要数据源，所以描述必须在这里下发；自动生成与 spec_highlights 同源，算一次两处用。

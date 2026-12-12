@@ -77,6 +77,7 @@ class ProductSyncService
         private readonly ?ProductDisplayNameResolver $productDisplayNameResolver = null,
         private ?UpstreamBindingWriter $upstreamBindingWriter = null,
         private ?PluginBindingResolver $bindingResolver = null,
+        private ?ProductStartingPriceResolver $startingPriceResolver = null,
     ) {
         $this->hierarchyService = $hierarchyService ?? app(ProductGroupHierarchyService::class);
     }
@@ -319,10 +320,29 @@ class ProductSyncService
 
             $pricing = $this->buildImportedPricing($supplierProduct);
             if ($pricing === []) {
+                // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里：
+                // 按「最低配置」的配置项月价之和回填，而不是当成无价商品跳过。
+                $minimumConfig = $this->resolveImportedMinConfigMonthly($supplier, $supplierProductId, $supplierProduct);
+                if ($minimumConfig > 0) {
+                    $pricing = $this->buildImportedPricingFromMonthlyAmount($minimumConfig);
+                }
+            }
+
+            if ($pricing === []) {
+                // 既没有基础价、也拿不到配置项价格，只能跳过；原因写清楚，前端会原样展示。
+                Log::warning('[商品批量对接] 跳过：上游未返回可导入售价', [
+                    'supplier_id' => (int) $supplier->id,
+                    'upstream_product_id' => $supplierProductId,
+                    'product_name' => (string) ($supplierProduct['name'] ?? ''),
+                    'product_price' => $supplierProduct['product_price'] ?? null,
+                    'monthly_price' => $supplierProduct['monthly_price'] ?? null,
+                    'billingcycle' => $supplierProduct['billingcycle'] ?? '',
+                ]);
+
                 $skippedItems[] = $this->buildBulkConnectSkippedItem(
                     $supplierProductId,
                     $supplierProduct,
-                    '上游商品缺少可导入价格'
+                    '上游未返回可导入售价，且配置项也没有价格（请在上游设置基础价或配置项价格后重试）'
                 );
 
                 continue;
@@ -2096,6 +2116,55 @@ class ProductSyncService
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * 弹性商品的「最低配置月价」：拉一次上游配置项，按每个可见分组的最低月价求和。
+     *
+     * 拉取失败或无配置项时返回 0.0——调用方据此决定是否跳过，不在这里抛异常，
+     * 否则一个商品的配置项接口抖动会打断整批对接。
+     */
+    private function resolveImportedMinConfigMonthly(
+        Supplier $supplier,
+        int $supplierProductId,
+        array $supplierProduct
+    ): float {
+        try {
+            $options = $this->resolveImportedConfigOptions($supplier, $supplierProduct, []);
+        } catch (\Throwable $exception) {
+            Log::warning('[商品批量对接] 拉取配置项失败，无法按最低配置定价', [
+                'supplier_id' => (int) $supplier->id,
+                'upstream_product_id' => $supplierProductId,
+                'product_name' => (string) ($supplierProduct['name'] ?? ''),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return 0.0;
+        }
+
+        return $this->startingPriceResolver()->resolveMinConfigMonthly($options);
+    }
+
+    /** 用一个月价金额生成与 buildImportedPricing 完全一致的周期价格矩阵 */
+    private function buildImportedPricingFromMonthlyAmount(float $monthlyAmount): array
+    {
+        if ($monthlyAmount <= 0) {
+            return [];
+        }
+
+        $monthlyBaseCents = (int) round($monthlyAmount * 100);
+        $pricing = [];
+
+        foreach (self::IMPORT_PRICING_MONTHS as $cycle => $months) {
+            $pricing[$cycle] = number_format($monthlyBaseCents * $months / 100, 2, '.', '');
+        }
+
+        return $pricing;
+    }
+
+    private function startingPriceResolver(): ProductStartingPriceResolver
+    {
+        return $this->startingPriceResolver ??= app(ProductStartingPriceResolver::class);
     }
 
     private function buildImportedPricing(array $supplierProduct): array
