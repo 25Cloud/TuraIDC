@@ -527,7 +527,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
 
     public function parallelGet(Supplier $supplier, array $requests, ?string $jwt = null, array $headers = []): array
     {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $this->resolveSupplierBaseUrl($supplier);
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -674,7 +674,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): string {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $this->resolveSupplierBaseUrl($supplier);
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -773,7 +773,7 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         array $headers = [],
         array $query = []
     ): array {
-        $baseUrl = trim((string) $supplier->api_url);
+        $baseUrl = $this->resolveSupplierBaseUrl($supplier);
 
         if ($baseUrl === '') {
             throw new BusinessException('供应商接口地址未配置', 42200);
@@ -1179,9 +1179,11 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function resolveSupplierRootUrl(Supplier $supplier): string
     {
-        $parts = parse_url(trim((string) $supplier->api_url));
+        $rawUrl = $this->resolveSupplierBaseUrl($supplier);
+
+        $parts = parse_url(trim($rawUrl));
         if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
-            return rtrim(trim((string) $supplier->api_url), '/');
+            return rtrim(trim($rawUrl), '/');
         }
 
         $rootUrl = $parts['scheme'].'://'.$parts['host'];
@@ -1190,6 +1192,19 @@ class HostingPanelApiTransport implements ProvidesConsoleAccess, ProvidesConsole
         }
 
         return $rootUrl;
+    }
+
+    /**
+     * 供应商的接口地址：以插件绑定为准，`suppliers.api_url` 只是老库的兼容来源。
+     *
+     * 现状：新版把连接信息迁到 supplier_plugin_bindings 之后，`suppliers` 表里
+     * 连 api_url 这一列都没有了。只读 `$supplier->api_url` 会永远拿到空串——
+     * 现象就是列表接口能通（走 binding），但凡是拼 URL 的路径（配置项、执行对接）
+     * 全都报「供应商接口地址未配置」。
+     */
+    private function resolveSupplierBaseUrl(Supplier $supplier): string
+    {
+        return $supplier->upstreamBaseUrl();
     }
 
     private function buildHttpClientOptions(): array
