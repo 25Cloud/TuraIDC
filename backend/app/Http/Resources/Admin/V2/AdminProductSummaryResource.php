@@ -7,6 +7,7 @@ namespace App\Http\Resources\Admin\V2;
 use App\Constants\ProductType;
 use App\Models\Product;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
+use App\Services\ProductCatalog\ProductStartingPriceResolver;
 use App\Support\ProductGroupHierarchyFields;
 use App\Support\ProductProvisionHostname;
 use Illuminate\Http\Request;
@@ -87,6 +88,19 @@ class AdminProductSummaryResource extends JsonResource
      */
     private function primaryPrice(array $pricing): ?array
     {
+        $product = $this->resource instanceof Product ? $this->resource : null;
+
+        // 弹性商品（基础月价 0、由配置项组合定价）没有正价周期，后台列表同样要显示起步价，
+        // 否则运营在后台也会看到 ¥0.00 而误判成未定价。
+        if ($product instanceof Product && $this->hasPositiveAmount($pricing)) {
+            // 走下面的常规分支
+        } elseif ($product instanceof Product) {
+            $starting = app(ProductStartingPriceResolver::class)->resolve($product);
+            if ($starting['source'] === 'config_options') {
+                return ['cycle' => $starting['cycle'], 'amount' => $starting['amount']];
+            }
+        }
+
         foreach (['monthly', 'quarterly', 'semiannually', 'annually'] as $cycle) {
             if (! array_key_exists($cycle, $pricing)) {
                 continue;
@@ -106,6 +120,20 @@ class AdminProductSummaryResource extends JsonResource
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $pricing
+     */
+    private function hasPositiveAmount(array $pricing): bool
+    {
+        foreach ($pricing as $amount) {
+            if ((float) $amount > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

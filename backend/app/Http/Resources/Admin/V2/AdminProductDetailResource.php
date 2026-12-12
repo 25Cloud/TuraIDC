@@ -10,6 +10,7 @@ use App\Models\ProductUpstreamBinding;
 use App\Models\Supplier;
 use App\Models\SupplierPluginBinding;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
+use App\Services\ProductCatalog\ProductStartingPriceResolver;
 use App\Support\ProductConfigOptionPresenter;
 use App\Support\ProductGroupHierarchyFields;
 use App\Support\ProductProvisionHostname;
@@ -51,7 +52,7 @@ class AdminProductDetailResource extends JsonResource
             ],
             'pricing' => [
                 'items' => $this->pricing((array) ($product->pricing ?? [])),
-                'primary_price' => $this->primaryPrice((array) ($product->pricing ?? [])),
+                'primary_price' => $this->primaryPrice((array) ($product->pricing ?? []), $product),
                 'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             ],
             'configuration' => [
@@ -157,8 +158,17 @@ class AdminProductDetailResource extends JsonResource
      * @param  array<string, mixed>  $pricing
      * @return array{cycle: string, amount: string}|null
      */
-    private function primaryPrice(array $pricing): ?array
+    private function primaryPrice(array $pricing, ?Product $product = null): ?array
     {
+        // 弹性商品（基础月价 0、由配置项组合定价）：起价用「最低配置」的配置项月价之和，
+        // 与前台列表/首页口径一致，避免后台详情显示 ¥0.00。
+        if ($product instanceof Product && ! $this->hasPositiveAmount($pricing)) {
+            $starting = app(ProductStartingPriceResolver::class)->resolve($product);
+            if ($starting['source'] === 'config_options') {
+                return ['cycle' => $starting['cycle'], 'amount' => $starting['amount']];
+            }
+        }
+
         foreach (['monthly', 'quarterly', 'semiannually', 'annually'] as $cycle) {
             if (! array_key_exists($cycle, $pricing)) {
                 continue;
@@ -178,6 +188,20 @@ class AdminProductDetailResource extends JsonResource
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $pricing
+     */
+    private function hasPositiveAmount(array $pricing): bool
+    {
+        foreach ($pricing as $amount) {
+            if ((float) $amount > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

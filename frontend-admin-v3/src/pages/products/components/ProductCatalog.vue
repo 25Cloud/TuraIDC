@@ -273,8 +273,35 @@
         >
           <!-- 卡片视图：字段与列表式同源（同一批行数据与格式化函数），不另建一份字段清单 -->
           <div v-if="isProductCardView" class="admin-card-grid product-card-view">
-            <t-card v-for="row in products" :key="row.id" :bordered="false" class="product-record-card">
+            <t-card
+              v-for="row in products"
+              :key="row.id"
+              :bordered="false"
+              class="product-record-card"
+              :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
+              @dragover="handleProductDragOver(row, $event)"
+              @drop="handleProductDrop(row, $event)"
+            >
               <div class="product-record-head">
+                <!-- 卡片视图与表格视图共用同一套排序实现：拖拽 + 键盘上下键 -->
+                <button
+                  v-if="canSortProducts"
+                  type="button"
+                  class="product-record-drag"
+                  :class="{ 'is-dragging': productDragState?.id === row.id }"
+                  :disabled="productSortLoading ? true : undefined"
+                  :aria-label="`${$t('products.catalog.dragSortPrefix')}${productSpecDisplayName(row)}${$t(
+                    'products.catalog.dragSortKeyboardSuffix',
+                  )}`"
+                  draggable="true"
+                  @dragstart="handleProductDragStart(row, $event)"
+                  @dragend="handleProductDragEnd"
+                  @keydown.up.prevent="moveProduct(row, 'up')"
+                  @keydown.down.prevent="moveProduct(row, 'down')"
+                  @click.stop
+                >
+                  ::
+                </button>
                 <button
                   type="button"
                   class="user-link product-record-title"
