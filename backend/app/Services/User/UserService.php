@@ -36,6 +36,7 @@ use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
 use App\Services\User\Concerns\HandlesAdminUserServices;
 use App\Support\AccountIdentifier;
+use App\Support\DatabaseSchema;
 use App\Support\TextSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -292,12 +293,13 @@ class UserService
      */
     public function detail(User $user): array
     {
-        $user->loadMissing([
+        $user->loadMissing(array_values(array_filter([
             'memberLevel',
             'account',
             'agentGroup',
-            'customerGroup',
-        ]);
+            // 客户组表是可插拔的折扣配置：安装前的极简环境里没有这张表，加载会直接炸
+            DatabaseSchema::hasTable('customer_groups') ? 'customerGroup' : null,
+        ])));
         $memberLevel = $user->memberLevel;
         $countStats = User::query()
             ->whereKey($user->id)

@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Exceptions\BusinessException;
 use App\Models\AgentGroup;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupDiscount;
 use App\Models\Product;
 use App\Models\ProductDiscountGroup;
 use App\Models\User;
+use App\Services\Finance\AdminAgentDiscountService;
 use App\Services\Finance\AgentDiscountService;
+use App\Services\Site\SiteProductQuoteService;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -214,12 +217,12 @@ class CustomerGroupDiscountTest extends TestCase
         $productGroup = $this->createProductDiscountGroup($suffix, minRate: '80.00');
 
         // 客户折扣率同样受商品折扣组最低折扣率约束：低于下限必须拒绝
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessage('折扣率不能低于商品折扣组最低折扣率');
 
         // 直接调服务层内部同一条校验路径：管理端保存矩阵时走 AdminAgentDiscountService，
         // 解析时走 AgentDiscountService::assertDiscountRate，两处共用同一口径
-        (new \App\Services\Finance\AdminAgentDiscountService)->saveCustomerMatrix([[
+        (new AdminAgentDiscountService)->saveCustomerMatrix([[
             'customer_group_id' => (int) $customerGroup->id,
             'product_discount_group_id' => (int) $productGroup->id,
             'discount_rate' => 75.00,
@@ -233,7 +236,7 @@ class CustomerGroupDiscountTest extends TestCase
         $first = $this->createCustomerGroup($suffix, isDefault: true);
         $second = $this->createCustomerGroup($suffix.'2', isDefault: false);
 
-        (new \App\Services\Finance\AdminAgentDiscountService)->saveCustomerGroup(null, [
+        (new AdminAgentDiscountService)->saveCustomerGroup(null, [
             'name' => (string) $second->name,
             'code' => (string) $second->code.'-d',
             'status' => 1,
@@ -258,7 +261,7 @@ class CustomerGroupDiscountTest extends TestCase
 
         // 访客询价（无登录态，直接走 quote() 分支）：商品卡展示的就是客户折扣价，
         // 询价数字必须与卡片一致，否则是虚假标价
-        $payload = app(\App\Services\Site\SiteProductQuoteService::class)
+        $payload = app(SiteProductQuoteService::class)
             ->quote($product, ['billing_cycle' => 'monthly', 'quantity' => 1]);
 
         $this->assertSame('88.00', (string) $payload['agent_discount_rate']);

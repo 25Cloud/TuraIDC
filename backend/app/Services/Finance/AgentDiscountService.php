@@ -9,6 +9,7 @@ use App\Models\CustomerGroup;
 use App\Models\Product;
 use App\Models\ProductDiscountGroup;
 use App\Models\User;
+use App\Support\DatabaseSchema;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 
@@ -259,6 +260,13 @@ class AgentDiscountService
     private function resolveCustomerPricing(?User $user, mixed $productGroup): array
     {
         $result = $this->emptyPricing();
+
+        // 表不存在（安装前的极简 schema、某些单元测试的自建 schema）时静默降级为无折扣，
+        // 绝不让一次目录渲染因为一张配置表缺失而 500。
+        if (! DatabaseSchema::hasTable('customer_groups')) {
+            return $result;
+        }
+
         $customerGroup = $this->resolveCustomerGroup($user);
 
         if (! $customerGroup || (int) $customerGroup->status !== 1) {

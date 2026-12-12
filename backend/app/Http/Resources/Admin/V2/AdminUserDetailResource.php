@@ -6,6 +6,7 @@ namespace App\Http\Resources\Admin\V2;
 
 use App\Models\User;
 use App\Support\AdminPrivacy;
+use App\Support\DatabaseSchema;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -52,7 +53,10 @@ class AdminUserDetailResource extends JsonResource
     {
         $memberLevel = $user->relationLoaded('memberLevel') ? $user->getRelation('memberLevel') : null;
         $agentGroup = $user->relationLoaded('agentGroup') ? $user->getRelation('agentGroup') : $user->agentGroup;
-        $customerGroup = $user->relationLoaded('customerGroup') ? $user->getRelation('customerGroup') : $user->customerGroup;
+        // 客户组表可能不存在（安装前的极简环境）：关系已加载则直接用，否则先探表再查，缺表时静默为 null
+        $customerGroup = $user->relationLoaded('customerGroup')
+            ? $user->getRelation('customerGroup')
+            : (DatabaseSchema::hasTable('customer_groups') ? $user->customerGroup : null);
         $profile = $user->relationLoaded('profile') ? $user->getRelation('profile') : null;
         $nickname = trim((string) ($profile?->nickname ?? $user->getRawOriginal('nickname') ?? ''));
         $company = trim((string) ($profile?->company ?? $user->getRawOriginal('company') ?? ''));

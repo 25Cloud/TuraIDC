@@ -33,10 +33,52 @@ const MATRIX_ROWS = [
   },
 ];
 
+// 客户组：一个默认组 + 一个普通组；矩阵只给默认组配了折扣
+const CUSTOMER_GROUPS = [
+  {
+    id: 1,
+    name: '普通客户',
+    code: 'normal',
+    status: 1,
+    is_default: true,
+    default_discount_rate: '92.00',
+    sort_order: 0,
+    remark: '',
+    updated_at: '2026-12-12 10:00:00',
+  },
+  {
+    id: 2,
+    name: '老客户',
+    code: 'loyal',
+    status: 1,
+    is_default: false,
+    default_discount_rate: null,
+    sort_order: 1,
+    remark: '',
+    updated_at: '2026-12-12 10:00:00',
+  },
+];
+
+const CUSTOMER_MATRIX_ROWS = [
+  {
+    id: 11,
+    name: '云服务器',
+    code: 'cloud',
+    min_discount_rate: '90.00',
+    discounts: [
+      { customer_group_id: 1, discount_rate: '93.00' },
+      { customer_group_id: 2, discount_rate: null },
+    ],
+  },
+];
+
 // 装配代理折扣页的接口桩。permissions 只给 agent_discount.list 即可覆盖只读场景；
 // onSave 用来捕获矩阵保存的请求体。
-async function mockAdminApi(page: Page, options: { permissions?: string[]; onSave?: (body: unknown) => void } = {}) {
-  const { permissions = ['*'], onSave } = options;
+async function mockAdminApi(
+  page: Page,
+  options: { permissions?: string[]; onSave?: (body: unknown) => void; onCustomerSave?: (body: unknown) => void } = {},
+) {
+  const { permissions = ['*'], onSave, onCustomerSave } = options;
 
   await page.addInitScript(() => {
     window.localStorage.setItem('admin_token', 'agent-discounts-test-token');
@@ -65,6 +107,16 @@ async function mockAdminApi(page: Page, options: { permissions?: string[]; onSav
       onSave?.(route.request().postDataJSON());
       return respond([]);
     }
+    if (url.pathname.endsWith('/customer-groups') && method === 'GET') {
+      return respond({ list: CUSTOMER_GROUPS });
+    }
+    if (url.pathname.endsWith('/customer-group-discounts') && method === 'GET') {
+      return respond({ rows: CUSTOMER_MATRIX_ROWS });
+    }
+    if (url.pathname.endsWith('/customer-group-discounts') && method === 'PUT') {
+      onCustomerSave?.(route.request().postDataJSON());
+      return respond([]);
+    }
 
     return respond({});
   });
@@ -73,7 +125,12 @@ async function mockAdminApi(page: Page, options: { permissions?: string[]; onSav
 async function openMatrixTab(page: Page) {
   await page.goto('/admin/agent-discounts', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.agent-discounts-page')).toContainText('金牌代理');
-  await page.locator('.t-tabs__nav-item', { hasText: '折扣矩阵' }).click();
+  // 页面现有「折扣矩阵」「客户折扣矩阵」两个 tab：hasText 是子串匹配，
+  // 必须用精确文本，否则 strict mode 会在两个 tab 之间炸掉
+  await page
+    .locator('.t-tabs__nav-item')
+    .filter({ hasText: /^折扣矩阵$/ })
+    .click();
   await expect(page.locator('.agent-matrix table')).toBeVisible();
 }
 
@@ -176,4 +233,39 @@ test('无 agent_discount.manage 权限时矩阵只读', async ({ page }) => {
   await expect(page.getByRole('button', { name: '保存矩阵' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '新增代理组' })).toHaveCount(0);
   await expect(matrixCell(page, 0)).toBeDisabled();
+});
+
+test('客户组 tab 展示默认组标记且客户矩阵保存载荷用 customer_group_id', async ({ page }) => {
+  const payloads: unknown[] = [];
+  await mockAdminApi(page, { onCustomerSave: (body) => payloads.push(body) });
+
+  await page.goto('/admin/agent-discounts', { waitUntil: 'domcontentloaded' });
+  // 客户组 tab：默认组带「默认组」标记，提示语同时在场
+  await page
+    .locator('.t-tabs__nav-item')
+    .filter({ hasText: /^客户组$/ })
+    .click();
+  await expect(page.locator('.agent-discounts-page')).toContainText('普通客户');
+  await expect(page.locator('.agent-discounts-page .t-tag').filter({ hasText: '默认组' })).toBeVisible();
+  await expect(page.locator('.agent-discounts-page')).toContainText('普惠折扣层');
+
+  // 客户折扣矩阵 tab：默认组列头带标记；已有值回显，保存只提交填写的格子
+  await page
+    .locator('.t-tabs__nav-item')
+    .filter({ hasText: /^客户折扣矩阵$/ })
+    .click();
+  const cell = page.locator('.agent-matrix tbody tr').first().locator('td').first().locator('input');
+  await expect(cell).toHaveValue('93.00');
+
+  await cell.click();
+  await cell.press('ControlOrMeta+a');
+  await cell.pressSequentially('91.5');
+  await cell.press('Enter');
+  await page.getByRole('button', { name: '保存矩阵' }).click();
+  await expect(page.locator('.t-message').filter({ hasText: '折扣矩阵已保存' })).toBeVisible();
+
+  expect(payloads).toHaveLength(1);
+  const { items } = payloads[0] as { items: Array<Record<string, unknown>> };
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ customer_group_id: 1, product_discount_group_id: 11, discount_rate: 91.5 });
 });
