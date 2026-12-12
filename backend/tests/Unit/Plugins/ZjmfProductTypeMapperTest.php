@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Plugins;
 
+use App\Services\Integrations\Plugins\PluginFileLoader;
+use App\Services\Integrations\Plugins\PluginScanner;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 use TuraIDC\Plugins\Servers\ZjmfFinance\Lib\ZjmfProductTypeMapper;
@@ -17,6 +19,16 @@ use TuraIDC\Plugins\Servers\ZjmfFinance\Lib\ZjmfProductTypeMapper;
  */
 class ZjmfProductTypeMapperTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // 插件类不在 composer autoload 里，必须先由插件装载器注册
+        app(PluginFileLoader::class)->ensureLoaded(
+            app(PluginScanner::class)->requireManifest('upstream', 'zjmf_finance')
+        );
+    }
+
     private function mapper(): ZjmfProductTypeMapper
     {
         return new ZjmfProductTypeMapper;
