@@ -52,6 +52,7 @@ class AdminUserDetailResource extends JsonResource
     {
         $memberLevel = $user->relationLoaded('memberLevel') ? $user->getRelation('memberLevel') : null;
         $agentGroup = $user->relationLoaded('agentGroup') ? $user->getRelation('agentGroup') : $user->agentGroup;
+        $customerGroup = $user->relationLoaded('customerGroup') ? $user->getRelation('customerGroup') : $user->customerGroup;
         $profile = $user->relationLoaded('profile') ? $user->getRelation('profile') : null;
         $nickname = trim((string) ($profile?->nickname ?? $user->getRawOriginal('nickname') ?? ''));
         $company = trim((string) ($profile?->company ?? $user->getRawOriginal('company') ?? ''));
@@ -85,6 +86,13 @@ class AdminUserDetailResource extends JsonResource
                 'name' => (string) $agentGroup->name,
                 'code' => (string) $agentGroup->code,
                 'status' => (int) $agentGroup->status,
+            ] : null,
+            'customer_group' => $customerGroup ? [
+                'id' => (int) $customerGroup->id,
+                'name' => (string) $customerGroup->name,
+                'code' => (string) $customerGroup->code,
+                'status' => (int) $customerGroup->status,
+                'is_default' => (bool) $customerGroup->is_default,
             ] : null,
             'cash_balance' => $this->formatMoney($user->balance ?? 0),
             'credit_limit' => $this->formatMoney($user->credit_limit ?? 0),

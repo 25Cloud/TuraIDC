@@ -20,9 +20,14 @@ class AgentDiscountServiceTest extends TestCase
     {
         $pricing = (new AgentDiscountService)->resolveForProduct(new User, new Product);
 
+        // 无代理组、无客户组的用户（含未持久化的内存模型）返回空折扣骨架；
+        // discount_kind / customer_group_* 是客户组层新增的键，此处为 null
         $this->assertSame([
+            'discount_kind' => null,
             'agent_group_id' => null,
             'agent_group_name' => null,
+            'customer_group_id' => null,
+            'customer_group_name' => null,
             'product_discount_group_id' => null,
             'discount_rate' => 100.0,
             'discount_amount' => 0.0,

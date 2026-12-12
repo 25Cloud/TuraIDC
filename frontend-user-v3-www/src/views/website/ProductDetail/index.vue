@@ -798,11 +798,7 @@
                       v-if="hasAgentDiscount"
                     >
                       <span>
-                        {{
-                          $t("product.list.agentDiscount", {
-                            name: agentGroupName,
-                          })
-                        }}
+                        {{ discountLabel }}
                         <em v-if="agentDiscountPercent" class="discount-tag">{{
                           agentDiscountPercent
                         }}</em>
@@ -972,11 +968,7 @@
                     class="allocation-footer-coupon-btn"
                     disabled
                   >
-                    {{
-                      $t("product.list.agentDiscount", {
-                        name: agentGroupName,
-                      })
-                    }}{{ agentDiscountPercent }}
+                    {{ discountLabel }}{{ agentDiscountPercent }}
                   </button>
                   <button
                     v-if="isMobile"
@@ -1127,10 +1119,7 @@
             <span>¥{{ item.amount }}</span>
           </li>
           <li v-if="hasAgentDiscount" class="is-discount">
-            <span
-              >{{ $t("product.list.agentDiscount", { name: agentGroupName })
-              }}{{ agentDiscountPercent }}</span
-            >
+            <span>{{ discountLabel }}{{ agentDiscountPercent }}</span>
             <span>-¥{{ agentDiscountAmount }}</span>
           </li>
           <li v-if="appliedCoupon" class="is-discount">
@@ -1689,6 +1678,20 @@ const agentGroupName = computed(() =>
       product.value?.agent_group_name ||
       "",
   ),
+);
+// 折扣层级：代理折扣还是客户折扣（普惠层）。字段沿用 agent_* 载荷，
+// kind 由后端区分——对访客/普通客户显示「客户折扣」而不是误导性的「代理折扣」。
+const discountKind = computed(() =>
+  String(
+    quoteResult.value?.agent_discount_kind ||
+      product.value?.agent_discount_kind ||
+      "",
+  ),
+);
+const discountLabel = computed(() =>
+  discountKind.value === "customer"
+    ? t("product.list.customerDiscount", { name: agentGroupName.value })
+    : t("product.list.agentDiscount", { name: agentGroupName.value }),
 );
 const agentOriginalAmount = computed(() =>
   normalizeMoneyText(
