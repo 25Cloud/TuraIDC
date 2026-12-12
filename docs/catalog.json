@@ -529,6 +529,11 @@
       "summary": "官网 SEO 正文快照加厚与结构精简：商品页正文 112→1631 字节，剥离首屏骨架；含生产实测与不做 SSR 迁移的决策依据。"
     },
     {
+      "path": "internal/execution-plans/active/service-list-multi-ip-2026-12-12.md",
+      "status": "completed",
+      "summary": "控制台「我的服务」列表补齐多 IP 下发与展示（+N 入口 + 完整地址弹层）；含上游 assignedips 脏数据收敛口径与「为何只改列表层」的取舍。"
+    },
+    {
       "path": "internal/execution-plans/active/site-web-landing-2026-10-24.md",
       "status": "active",
       "summary": "项目官网首页落地：site-web 骨架、九段内容、产物自检与 EdgeOne Pages 上线。",
