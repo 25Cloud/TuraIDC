@@ -1321,7 +1321,10 @@
       "metricExpiring": "Expiring soon",
       "renewNow": "Renew now",
       "invoiceDetail": "Invoice details",
-      "suspendReasonExpired": "Service expired"
+      "suspendReasonExpired": "Service expired",
+      "moreIpsHint": "View all {count} IPs",
+      "ipPrimaryTag": "Primary",
+      "close": "Close"
     },
     "ticketDetail": {
       "adminRole": "Admin",

@@ -193,6 +193,9 @@ class ServiceTransformService
                 'status' => (string) ($provisionData['upstream_status'] ?? ''),
                 'status_label' => $this->resolveUpstreamStatusLabel((string) ($provisionData['upstream_status'] ?? '')),
                 'dedicated_ip' => $this->sanitizeIpValue((string) ($provisionData['dedicated_ip'] ?? '')),
+                // 附加 IP（IPv6 段、额外 IPv4 等）。此前列表只下发 dedicated_ip，
+                // 导致「我的服务」只能显示一个 IP，多 IP 实例的其余地址在列表里根本看不到。
+                'assigned_ips' => $this->resolveAssignedIps($provisionData),
                 'os' => (string) ($provisionData['os'] ?? ''),
             ],
             'remark' => (string) ($provisionData['client_remark'] ?? ''),
@@ -415,6 +418,52 @@ class ServiceTransformService
         $ip = trim($value);
 
         return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : '';
+    }
+
+    /**
+     * 附加 IP 列表（不含独立 IP）。
+     *
+     * 上游的 assignedips 常见两类脏数据，都在这里收敛：
+     *  - 用逗号拼在一格里的字符串（`a,b,c`），而不是数组；
+     *  - 把独立 IP 又重复塞进附加列表（同一个地址在界面上出现两次）。
+     * 只保留能通过 IP 校验的值：上游偶尔会带备注（如「5.6.7.8(备用，线路2)」），
+     * 那种串进界面会变成不可复制的假 IP。
+     *
+     * @param  array<string, mixed>  $provisionData
+     * @return array<int, string>
+     */
+    private function resolveAssignedIps(array $provisionData): array
+    {
+        $raw = $provisionData['assigned_ips'] ?? [];
+
+        if (is_string($raw)) {
+            $raw = preg_split('/[\s,]+/', $raw) ?: [];
+        }
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $dedicatedIp = $this->sanitizeIpValue((string) ($provisionData['dedicated_ip'] ?? ''));
+        $seen = [];
+        $ips = [];
+
+        foreach ($raw as $item) {
+            if (! is_scalar($item)) {
+                continue;
+            }
+
+            $ip = $this->sanitizeIpValue((string) $item);
+
+            if ($ip === '' || $ip === $dedicatedIp || isset($seen[$ip])) {
+                continue;
+            }
+
+            $seen[$ip] = true;
+            $ips[] = $ip;
+        }
+
+        return $ips;
     }
 
     /**
