@@ -164,6 +164,30 @@ jobs:
       - name: Static analysis (PHPStan)
         run: composer analyse
 
+  # 架构约束：把「写在 AGENTS.md 里靠人记」的硬规则变成程序判定。
+  # 静态扫描，不连数据库、不启动框架，秒级完成；配套自测证明每条规则真的会抓违规
+  # （见 check_architecture.test.mjs，故意造违规样本后断言必须报错）。
+  architecture:
+    name: Architecture rules
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run architecture rule self-test
+        run: node backend/scripts/check_architecture.test.mjs
+
+      - name: Check architecture rules
+        run: node backend/scripts/check_architecture.mjs
+
   backend-tests:
     name: Backend tests
     needs: changes

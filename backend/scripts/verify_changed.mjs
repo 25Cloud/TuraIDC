@@ -122,12 +122,26 @@ if (files.length === 0) {
 }
 
 const backendPhp = files.filter((file) => file.startsWith('backend/') && file.endsWith('.php'));
+// check_architecture.mjs 本身也可能被改（改规则/加规则），同样要跑一次，否则改坏检查没人发现
+const backendScripts = files.filter(
+    (file) => file.startsWith('backend/scripts/') && (file.endsWith('.mjs') || file.endsWith('.php')),
+);
 const frontends = [...new Set(files.map((file) => file.split('/')[0]).filter((dir) => FRONTEND_BUILDS[dir]))];
 const docsTouched = files.some((file) => file.startsWith('docs/') || file.endsWith('.md'));
 const want = (step) => only === '' || only === step;
 const failed = [];
 
 console.log(`改动文件 ${files.length} 个${dryRun ? '（dry-run）' : ''}`);
+
+// 0) 架构约束：改动涉及后端/前端源码时先跑，秒级、不依赖数据库。
+//    它承接的是原先只写在 AGENTS.md 里、靠人记的硬规则（控制器薄层、迁移只新增、
+//    MySQL 5.7 兼容、UI 框架不混用、自动生成物标识、前端改动要带 e2e）。
+if (want('architecture') && (backendPhp.length > 0 || backendScripts.length > 0 || frontends.length > 0)) {
+    console.log('\n[0/4] 架构约束检查');
+    if (! run('架构约束检查', 'node', ['backend/scripts/check_architecture.mjs', '--changed'], { cwd: ROOT })) {
+        failed.push('架构约束检查未通过');
+    }
+}
 
 // 1) 语法：改动到的 PHP 文件先过一遍 php -l，语法错不该等到 phpunit 才暴露
 if (want('lint') && backendPhp.length > 0) {
