@@ -662,7 +662,8 @@ php artisan schedule:list
 | ------------- | ------------------------------------------------- | ---------------------------------------------------------- |
 | 支付渠道      | `backend/plugins/gateways/ali_pay`                | 支付宝当面付真实支付插件                                   |
 | 支付渠道      | `backend/plugins/gateways/demo_pay`               | 模拟支付网关                                               |
-| 支付渠道      | `backend/plugins/gateways/epay`                   | 易支付插件                                                 |
+| 支付渠道      | `backend/plugins/gateways/epay`                   | 易支付插件（通用 Epay 协议，V1/V2 签名可选）               |
+| 支付渠道      | `backend/plugins/gateways/gorixpay`               | GorixPay 专用插件（V1/V2 可选，默认 V2）                   |
 | 实名认证      | `backend/plugins/certification/stay33`            | Stay33 实名认证插件                                        |
 | 实名认证      | `backend/plugins/certification/baidu_face`        | 百度人脸实名认证插件                                       |
 | 实名认证      | `backend/plugins/certification/smapi`             | 聚合实名认证插件（小沐实名 API）                           |

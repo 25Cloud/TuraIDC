@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: e0843e6b81062be00dda04f45806be972bad5859eaa3752ca88314e3b5e47630
+sourceHash: 086ee7cb85c7730fb0c9ed4662c7085142c44e6847d0d6241f994f45fb54751e
 translatedAt: 2026-10-26
 ---
 
@@ -652,7 +652,8 @@ The following plugins are placed directly under `backend/plugins/{能力域}/` a
 | ----------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Payment channel               | `backend/plugins/gateways/ali_pay`                | Real Alipay face-to-face payment plugin                                                                    |
 | Payment channel               | `backend/plugins/gateways/demo_pay`               | Simulated payment gateway                                                                                  |
-| Payment channel               | `backend/plugins/gateways/epay`                   | EPay plugin                                                                                                |
+| Payment channel               | `backend/plugins/gateways/epay`                   | EPay plugin (generic Epay protocol, V1/V2 signing selectable)                                              |
+| Payment channel               | `backend/plugins/gateways/gorixpay`               | GorixPay plugin (V1/V2 selectable, V2 by default)                                                          |
 | Real-name verification        | `backend/plugins/certification/stay33`            | Stay33 real-name verification plugin                                                                       |
 | Real-name verification        | `backend/plugins/certification/baidu_face`        | Baidu face real-name verification plugin                                                                   |
 | Real-name verification        | `backend/plugins/certification/smapi`             | Aggregated real-name verification plugin (Xiaomu Real-name API)                                            |

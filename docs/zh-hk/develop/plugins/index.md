@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: e0843e6b81062be00dda04f45806be972bad5859eaa3752ca88314e3b5e47630
+sourceHash: 086ee7cb85c7730fb0c9ed4662c7085142c44e6847d0d6241f994f45fb54751e
 generated: zh-hk
 ---
 
@@ -669,7 +669,8 @@ php artisan schedule:list
 | ------------- | ------------------------------------------------- | ---------------------------------------------------------- |
 | 支付渠道      | `backend/plugins/gateways/ali_pay`                | 支付寶當面付真實支付插件                                   |
 | 支付渠道      | `backend/plugins/gateways/demo_pay`               | 模擬支付網關                                               |
-| 支付渠道      | `backend/plugins/gateways/epay`                   | 易支付插件                                                 |
+| 支付渠道      | `backend/plugins/gateways/epay`                   | 易支付插件（通用 Epay 協議，V1/V2 簽名可選）               |
+| 支付渠道      | `backend/plugins/gateways/gorixpay`               | GorixPay 專用插件（V1/V2 可選，默認 V2）                   |
 | 實名認證      | `backend/plugins/certification/stay33`            | Stay33 實名認證插件                                        |
 | 實名認證      | `backend/plugins/certification/baidu_face`        | 百度人臉實名認證插件                                       |
 | 實名認證      | `backend/plugins/certification/smapi`             | 聚合實名認證插件（小沐實名 API）                           |
