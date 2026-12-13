@@ -687,18 +687,16 @@ trait HandlesOrderCalculation
      */
     private function resolveRangeStepsForPricing(int $value, array $option): int
     {
-        $rangeMin = (int) ($option['qty_minimum'] ?? 0);
         $rangeStep = max((int) ($option['qty_stage'] ?? 1), 1);
 
         if ($value <= 0) {
             return 0;
         }
 
-        if ($rangeMin <= 0) {
-            return (int) ceil($value / $rangeStep);
-        }
-
-        return (int) floor(max($value - $rangeMin, 0) / $rangeStep) + 1;
+        // qty_minimum 是「起售量」（最少买多少），不是「基础价已包含的量」：
+        // 选 10G 就按 10 × 单价收费。以前把它当基准量、只对超出部分计费，
+        // 10G 只收 1 个步长（0.10），比上游魔方少收 0.90。
+        return (int) ceil($value / $rangeStep);
     }
 
     /**
@@ -1164,11 +1162,11 @@ trait HandlesOrderCalculation
             return 0;
         }
 
-        if ($subMin <= 0) {
-            return (int) ceil($value / $rangeStep);
-        }
-
-        return (int) floor(max($value - $subMin, 0) / $rangeStep) + 1;
+        // 与 resolveRangeStepsForPricing 同口径，也对齐上游魔方 Cart.php：
+        // 数量型配置项一律「数量 × 单价」，qty_minimum 只表示起售量。
+        // 区间覆盖（哪些值落在哪个档位）由调用方的 $covered 判断负责，
+        // 不在这里用 $subMin 做减法，否则 10G 选 10G 会被算成 1 个步长。
+        return (int) ceil($value / $rangeStep);
     }
 
     private function resolveConfigLabel(array $item, string $field): string

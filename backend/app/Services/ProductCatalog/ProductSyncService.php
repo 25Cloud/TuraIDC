@@ -22,7 +22,6 @@ use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
 use App\Services\ProductCatalog\Concerns\HandlesProductCatalogHelpers;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
-use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\ProductGroupHierarchyFields;
 use App\Support\TextSanitizer;
@@ -43,9 +42,6 @@ class ProductSyncService
 
     /** 上游商品库存同步（核心心跳任务，见 CoreScheduledTaskProvider） */
     private const STOCK_SYNC_TASK_KEY = 'supplier-product-stock-sync';
-
-    /** ZJMF 插件的库存 + 服务同步任务：核心任务在它存在时会排除 ZJMF 供应商，得改推它 */
-    private const ZJMF_STOCK_SYNC_TASK_KEY = 'sync-zjmf-finance-inventory-and-services';
 
     /** 派发来源标记：只进运行日志，用来区分「心跳触发」与「浏览路径兜底触发」 */
     private const STOCK_REFRESH_JOB_SOURCE = 'stock_cache_stale';
@@ -465,11 +461,14 @@ class ProductSyncService
 
             $pricing = $this->buildImportedPricing($supplierProduct);
             if ($pricing === []) {
-                // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里：
-                // 按「最低配置」的配置项月价之和回填，而不是当成无价商品跳过。
+                // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里。
+                // 这里只确认「配置项确实有价」以决定是否导入，pricing 一律写零价：
+                // 写成配置合计会变成商品基础价，与明细里的配置项重复相加
+                // （上游 2.00 的配置成本会被报成 1.10 + 2.00 = 3.10）。
+                // 起始价由 ProductStartingPriceResolver 按配置项推导（它跳过 0 值）。
                 $minimumConfig = $this->resolveImportedMinConfigMonthly($supplier, $supplierProductId, $supplierProduct);
                 if ($minimumConfig > 0) {
-                    $pricing = $this->buildImportedPricingFromMonthlyAmount($minimumConfig);
+                    $pricing = $this->buildZeroPricing();
                 }
             }
 
@@ -1087,11 +1086,7 @@ class ProductSyncService
      * @param  int  $batchSize  单轮最多同步多少个商品，<=0 表示全量
      * @param  int|null  $pacingMs  批间等待毫秒，null 取默认值；实时查询路径不走本方法，不受影响
      * @param  array<int, string>  $excludedProviderKeys  这些上游 provider 的商品不在本任务范围内。
-     *                                                    插件自己注册了定时任务同步同一批商品时（如 zjmf_finance 的
-     *                                                    sync-zjmf-finance-inventory-and-services），核心任务必须排除它，
-     *                                                    否则同一批 ZJMF 商品每 15 分钟被完整拉两遍，对上游请求量翻倍、
-     *                                                    放大被风控拦截的概率。语义与 ServiceStatusSyncService 的
-     *                                                    excludedProviderKeys 一致。
+     *                                                    插件接管联合同步后，与服务状态同步使用同一份排除名单，避免重复请求上游。
      */
     public function syncUpstreamProductStocks(
         ?string $providerKey = null,
@@ -1928,23 +1923,14 @@ class ProductSyncService
         }
     }
 
-    /**
-     * 该推哪个后台任务。
-     *
-     * 核心任务 `supplier-product-stock-sync` 在 ZJMF 插件任务存在时会排除 ZJMF 供应商
-     * （见 CoreScheduledTaskProvider），对 ZJMF 绑定的商品推核心任务等于空转，
-     * 所以沿用同一判定改推插件任务；两者都没注册时返回 null，由调用方静默跳过。
-     */
+    /** 补刷与两个核心定时任务共用归属，插件未接管时走核心任务。 */
     private function resolveStockRefreshTaskKey(Supplier $supplier): ?string
     {
         $registry = app(HeartbeatTaskRegistry::class);
         $providerKey = trim((string) ($supplier->provider_key ?? ''));
 
-        if ($providerKey === ProviderKey::ZJMF_FINANCE_API && $registry->supports(self::ZJMF_STOCK_SYNC_TASK_KEY)) {
-            return self::ZJMF_STOCK_SYNC_TASK_KEY;
-        }
-
-        return $registry->supports(self::STOCK_SYNC_TASK_KEY) ? self::STOCK_SYNC_TASK_KEY : null;
+        return $registry->upstreamSyncTasks()[$providerKey]
+            ?? ($registry->supports(self::STOCK_SYNC_TASK_KEY) ? self::STOCK_SYNC_TASK_KEY : null);
     }
 
     private function findSaleProductForStock(int $productId): ?Product
@@ -2079,7 +2065,10 @@ class ProductSyncService
 
             $pricing = $this->buildImportedPricing($remoteProduct);
             if ($pricing === []) {
-                return $this->buildBatchSyncSkippedItem((int) $product->id, $product, '上游商品缺少可导入价格');
+                // 弹性商品上游没有基础月价（价格全在配置项里）：写零价，让起始价回落
+                // 到配置项推导。以前这里直接跳过「上游商品缺少可导入价格」，等于上游
+                // 调价后本地永远不更新这条商品的价格。
+                $pricing = $this->buildZeroPricing();
             }
 
             if ($pricing !== $this->normalizePricing($product->pricing)) {
@@ -2290,18 +2279,22 @@ class ProductSyncService
         return $this->startingPriceResolver()->resolveMinConfigMonthly($options);
     }
 
-    /** 用一个月价金额生成与 buildImportedPricing 完全一致的周期价格矩阵 */
-    private function buildImportedPricingFromMonthlyAmount(float $monthlyAmount): array
+    /**
+     * 全周期零价矩阵：上游把价格全放在配置项里（弹性商品）时用。
+     *
+     * 返回零价而不是空数组，是为了让商品仍能导入与同步；起始价由
+     * ProductStartingPriceResolver 回落到配置项推导（它会跳过 0 值）。
+     * 不要在这里写「配置合计」——那个数字会被当成商品基础价，
+     * 与明细里的配置项重复相加（上游 2.00 的成本会被报成 3.10）。
+     *
+     * @return array<string, string>
+     */
+    private function buildZeroPricing(): array
     {
-        if ($monthlyAmount <= 0) {
-            return [];
-        }
-
-        $monthlyBaseCents = (int) round($monthlyAmount * 100);
         $pricing = [];
 
-        foreach (self::IMPORT_PRICING_MONTHS as $cycle => $months) {
-            $pricing[$cycle] = number_format($monthlyBaseCents * $months / 100, 2, '.', '');
+        foreach (array_keys(self::IMPORT_PRICING_MONTHS) as $cycle) {
+            $pricing[$cycle] = '0.00';
         }
 
         return $pricing;

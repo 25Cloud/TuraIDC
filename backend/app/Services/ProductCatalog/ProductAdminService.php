@@ -1764,7 +1764,13 @@ class ProductAdminService
         return [
             'base' => [
                 'name' => $derivedDisplayName,
-                'custom_display_name' => $customDisplayName,
+                // 只有提交里真的带了名称才动 custom_display_name：部分更新（只改
+                // 控制台面板这类）的请求不带该字段，resolveSubmittedCustomDisplayName
+                // 返回 null 时写 null 会把用户起的名清掉，显示名退化成「未配置规格 #ID」。
+                // 与下方 description 的处理同源：不携带就不动这一列。
+                ...($customDisplayName !== null
+                    ? ['custom_display_name' => $customDisplayName]
+                    : []),
                 'product_type' => $productTypeCode,
                 'console_template' => $this->normalizeConsoleTemplate($data['console_template'] ?? null),
                 ...$this->hierarchyProductPayload($targetHierarchy),

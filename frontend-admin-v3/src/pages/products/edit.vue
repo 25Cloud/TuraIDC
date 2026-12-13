@@ -1682,8 +1682,11 @@ function resolveDiscountGroupId(source: ProductRecord | null) {
 
 function resolveDisplayName(source?: Record<string, unknown> | null) {
   return String(
-    source?.product_display_name ||
-      source?.custom_display_name ||
+    // 自定义名优先：虚拟主机这类没有 CPU/内存规格的商品，派生名会退化成
+    // 「未配置规格 #ID」。若把组合派生名排在前面，编辑页名称框会显示那串兜底文案，
+    // 保存时又被当成「与默认值相同」提交 null，把用户起的名字清掉。
+    source?.custom_display_name ||
+      source?.product_display_name ||
       source?.product_spec_display ||
       source?.cpu_memory_display ||
       source?.display_name ||
