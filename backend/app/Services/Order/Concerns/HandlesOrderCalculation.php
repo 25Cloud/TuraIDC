@@ -54,14 +54,22 @@ trait HandlesOrderCalculation
         $baseAmount = (float) $product->getPriceByBillingCycle($billingCycle);
         $quantity = max($quantity, 1);
 
-        throw_if($baseAmount <= 0, new BusinessException('无效的计费周期'));
-
         $quote = $this->buildQuoteBreakdown($product, $billingCycle, $config);
         $upstreamQuote = $this->resolveUpstreamConfigQuote($product, $config, $billingCycle);
         if ($upstreamQuote !== null) {
             $quote['config_amount'] = (float) ($upstreamQuote['config_amount'] ?? 0);
             $quote['items'] = $this->mapUpstreamQuoteItems((array) ($upstreamQuote['items'] ?? []));
         }
+
+        // 弹性商品（虚拟主机这类）上游没有基础月价，价格全在配置项里：
+        // 此时 baseAmount 为 0 是正常状态，不能当成「无效的计费周期」拒掉，
+        // 否则这类商品在站点上根本下不了单。真正无效的只有
+        // 「基础价与配置项都没有价格」这一种。
+        throw_if(
+            $baseAmount <= 0 && (float) ($quote['config_amount'] ?? 0) <= 0,
+            new BusinessException('无效的计费周期')
+        );
+
         $setupFee = (float) $product->setup_fee;
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledBaseAmount = Money::multiply($baseAmount, $quantity);
