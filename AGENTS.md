@@ -4,21 +4,20 @@
 
 ## 硬规则
 
-以下规则已由程序强制，不再靠人记。**改代码前不必读它们，被检查拦下时再回来看对应条目。**
+程序已强制以下规则，**改代码前不必读它们，被拦下时再回来看对应条目**：
 
-| 规则                                                          | 强制方式                       |
-| ------------------------------------------------------------- | ------------------------------ |
-| 控制器不得直接 `Http::*`，上游调用进 Service/Driver/插件      | `pnpm run check:architecture`  |
-| 迁移 `up()` 只新增，不删表/删列/删索引                        | 同上                           |
-| SQL 禁用窗口函数与 CTE（须兼容 MySQL 5.7.44）                 | 同上                           |
-| 插件专属逻辑收敛在 `backend/plugins/`                         | 同上                           |
-| 三端 UI 框架不混用（admin/console=TDesign，www=Element Plus） | 同上                           |
-| 自动生成文档不得手工改写                                      | 同上                           |
-| 前端改动必须带对应 e2e 改动                                   | `check:architecture --changed` |
-| 提交信息格式                                                  | commitlint                     |
-| 文档分区、目录登记、多语言同步、链接有效性                    | `pnpm run docs:check`          |
-| 不提交密钥/凭据                                               | `sensitive_file_scan`          |
-| 仓库根目录不放构建产物与临时文件                              | `workspace_health_check`       |
+- 控制器不得直接 `Http::*`，上游调用进 Service/Driver/插件
+- 迁移 `up()` 只新增，不删表/删列/删索引
+- SQL 禁用窗口函数与 CTE（须兼容 MySQL 5.7.44）
+- 插件专属逻辑收敛在 `backend/plugins/`
+- 三端 UI 框架不混用（admin/console=TDesign，www=Element Plus）
+- 自动生成文档不得手工改写；AGENTS.md 引用的文档必须真实存在
+- 前端改动必须带对应 e2e 改动
+- 提交信息格式（commitlint）
+- 文档分区、目录登记、多语言同步、链接有效性（`docs:check`）
+- 不提交密钥/凭据（`sensitive_file_scan`）；仓库根不放构建产物与临时文件（`workspace_health_check`）
+
+以上全部由 `pnpm run check:architecture`、`docs:check`、commitlint 与既有脚本把关。
 
 `check:architecture` 自带变异自测（`pnpm run test:architecture`）：给每条规则造违规样本，断言必须报错，同时断言合法代码必须放过。所以它不会变成一个永远通过的摆设。
 
@@ -37,16 +36,12 @@
 
 改了哪一部分就跑哪一部分。**先定向、后全量**：定向能省几分钟到几十分钟，这是实测出来的差别。
 
-| 影响范围                    | 命令                                                                |
-| --------------------------- | ------------------------------------------------------------------- |
-| 任何后端/前端改动           | `pnpm run verify:changed`（自动按改动挑检查）                       |
-| 后端                        | `cd backend && php artisan test`（可先 `--filter=<类名>` 缩小）     |
-| `frontend-admin-v3/`        | `cd frontend-admin-v3 && pnpm run build`                            |
-| `frontend-user-v3-www/`     | `cd frontend-user-v3-www && pnpm run build`                         |
-| `frontend-user-v4-console/` | `cd frontend-user-v4-console && pnpm run build`                     |
-| `shared/`                   | `pnpm run typecheck:shared && pnpm run test:shared`，再按影响端构建 |
-| `site-web/`                 | `cd site-web && npm ci && npm run build && npm run verify`          |
-| 文档                        | `pnpm run docs:check`                                               |
+- 任何后端/前端改动：`pnpm run verify:changed`（自动按改动挑检查）
+- 后端：`cd backend && php artisan test`（可先 `--filter=<类名>` 缩小）
+- `frontend-admin-v3/`、`frontend-user-v3-www/`、`frontend-user-v4-console/`：各自 `pnpm run build`
+- `shared/`：`pnpm run typecheck:shared && pnpm run test:shared`，再按影响端构建
+- `site-web/`：`cd site-web && npm ci && npm run build && npm run verify`
+- 文档：`pnpm run docs:check`
 
 前端改动追加对应 e2e。不能运行时说明原因和未覆盖风险。
 
@@ -67,18 +62,16 @@ shared/                     跨端状态、组件与运行时能力
 
 ## 按任务阅读
 
-| 任务                               | 先读                                                                                                                                    |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 入项、资料定位                     | [docs/README.md](docs/README.md)                                                                                                        |
-| 系统边界、运行方式                 | [architecture.md](docs/develop/architecture.md)、[部署与调度](docs/guide/deploy/scheduling.md)                                          |
-| 后端、API、上游、插件              | [backend.md](docs/develop/backend.md)、[API 规范](docs/develop/api/format.md)、[插件开发](docs/develop/plugins/index.md)                |
-| API 重构                           | [direct-api-refactor.md](docs/internal/designs/backend/direct-api-refactor.md)、[API 清单](docs/develop/api/backend-api-catalog.md)     |
-| 前端或页面                         | [frontend.md](docs/develop/frontend.md)、[design.md](docs/develop/design.md)                                                            |
-| 数据库、迁移、归档                 | [mysql-compatibility.md](docs/develop/mysql-compatibility.md)、[日志归档](docs/guide/maintain/log-archive.md)（结构快照按需生成，见下） |
-| 产品范围与验收                     | [产品规格索引](docs/internal/product-specs/README.md)                                                                                   |
-| 跨模块、迁移、上线、回滚           | [执行计划索引](docs/internal/execution-plans/README.md)，先建或更新计划                                                                 |
-| 部署、本地启动、测试               | [local-development.md](docs/develop/local-development.md)、[testing.md](docs/develop/testing.md)                                        |
-| 改代码、改文案、跑测试、提交、部署 | [pitfalls.md](docs/develop/pitfalls.md)：这些环节的实测坑，动之前先看                                                                   |
+- 入项、资料定位：[docs/README.md](docs/README.md)
+- 系统边界、运行方式：[architecture.md](docs/develop/architecture.md)、[部署与调度](docs/guide/deploy/scheduling.md)
+- 后端、API、上游、插件：[backend.md](docs/develop/backend.md)、[API 规范](docs/develop/api/format.md)、[插件开发](docs/develop/plugins/index.md)
+- API 重构：[direct-api-refactor.md](docs/internal/designs/backend/direct-api-refactor.md)、[API 清单](docs/develop/api/backend-api-catalog.md)
+- 前端或页面：[frontend.md](docs/develop/frontend.md)、[design.md](docs/develop/design.md)
+- 数据库、迁移、归档：[mysql-compatibility.md](docs/develop/mysql-compatibility.md)、[日志归档](docs/guide/maintain/log-archive.md)
+- 产品范围与验收：[产品规格索引](docs/internal/product-specs/README.md)
+- 跨模块、迁移、上线、回滚：[执行计划索引](docs/internal/execution-plans/README.md)，先建或更新计划
+- 部署、本地启动、测试：[local-development.md](docs/develop/local-development.md)、[testing.md](docs/develop/testing.md)
+- 改代码、改文案、跑测试、提交、部署：[pitfalls.md](docs/develop/pitfalls.md)
 
 ## 文档维护
 
