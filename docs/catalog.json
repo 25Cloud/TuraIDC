@@ -739,6 +739,11 @@
       "review_by": "2026-10-20"
     },
     {
+      "path": "internal/governance/ai-doc-slimming-2026-12-13.md",
+      "status": "completed",
+      "summary": "AI 文档瘦身审计：规则到程序检查的映射、对照实验结果与保留/删除决策。"
+    },
+    {
       "path": "internal/governance/docs-web-maintenance.md",
       "status": "current",
       "summary": "VitePress 官方文档站的内容、导航、构建和独立发布维护流程。",
