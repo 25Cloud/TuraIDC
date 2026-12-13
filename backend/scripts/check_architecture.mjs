@@ -298,6 +298,25 @@ for (const file of largeDocCandidates) {
 }
 
 // ---------------------------------------------------------------------------
+// 规则 10：AGENTS.md 里的文档引用必须真实存在
+//
+// AGENTS.md 是 AI 的入口文件，它指向的路径一旦失效，AI 就会「按图索骥找不到」，
+// 转而猜测或跳过——比没有引用更糟。docs:check 只校验 docs/ 内部链接，管不到根文件。
+// ---------------------------------------------------------------------------
+if (existsSync(path.join(root, 'AGENTS.md'))) {
+  const agents = read('AGENTS.md');
+  const linkMatches = [...agents.matchAll(/\]\((docs\/[^)#\s]+)(?:#[^)]*)?\)/g)];
+
+  for (const match of linkMatches) {
+    const target = match[1];
+    if (!existsSync(path.join(root, target))) {
+      const line = agents.slice(0, match.index).split(/\r?\n/).length;
+      report('agents-doc-link-valid', 'AGENTS.md', line, `引用的文档不存在：${target}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 规则 9：前端改动必须带 e2e 改动（仅 --changed 模式）
 // ---------------------------------------------------------------------------
 if (process.argv.includes('--changed')) {

@@ -210,6 +210,22 @@ SELECT * FROM recent;
   const bigHits = r6.violations?.filter((v) => v.rule === 'large-doc-needs-ai-notice') ?? [];
   assert(bigHits.some((v) => v.file.includes('huge.md')), '超大文档无提示被判定为违规');
   assert(!bigHits.some((v) => v.file.includes('huge-with-notice')), '超大文档有提示被放过');
+
+  // -------------------------------------------------------------------------
+  console.log('[7] AGENTS.md 文档引用：指向不存在的路径必须被抓');
+
+  writeFileSync(
+    path.join(sandbox, 'AGENTS.md'),
+    `# 入口\n\n| 任务 | 先读 |\n| --- | --- |\n| 后端 | [backend.md](docs/develop/backend.md) |\n| 不存在 | [gone.md](docs/develop/does-not-exist.md) |\n`,
+    'utf8',
+  );
+  mkdirSync(path.join(sandbox, 'docs/develop'), { recursive: true });
+  writeFileSync(path.join(sandbox, 'docs/develop/backend.md'), '# 后端\n', 'utf8');
+
+  const r7 = runCheck(sandbox);
+  const linkHits = r7.violations?.filter((v) => v.rule === 'agents-doc-link-valid') ?? [];
+  assert(linkHits.some((v) => v.message.includes('does-not-exist')), '指向不存在文档的引用被判定为违规');
+  assert(!linkHits.some((v) => v.message.includes('backend.md')), '指向真实存在文档的引用被放过');
 } finally {
   rmSync(sandbox, { recursive: true, force: true });
 }
