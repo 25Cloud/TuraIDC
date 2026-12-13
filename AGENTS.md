@@ -60,6 +60,8 @@ shared/                     跨端状态、组件与运行时能力
 
 不存在 `frontend-admin/`、`frontend-client/`、`frontend-user-v3-console/`、根 `scripts/`、`.kiro/`，不要引用或创建。
 
+`caiwu_update/` 是被 gitignore 的**另一产品（创购云）本地副本**，不属于本仓库，其内部 `AGENTS.md`、`docs/`、命令均与本项目无关；除非用户明确要求，不要读它、不要按它的规则行事、不要从它复制改动。
+
 ## 按任务阅读
 
 - 入项、资料定位：[docs/README.md](docs/README.md)
