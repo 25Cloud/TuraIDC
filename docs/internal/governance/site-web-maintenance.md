@@ -210,6 +210,7 @@ npm run shots
 | 构建日志里出现 `check_docs`  | 平台读的是仓库根 `edgeone.json`，不是 `site-web/edgeone.json`      | 按第 2 节回退：删仓库根配置，两个项目都改用控制台配置                               |
 | 构建日志出现 GitHub 抓取告警 | 断网、限流或仓库改名；构建会继续用旧快照                           | 看告警里的 HTTP 状态；需要时配 `GITHUB_TOKEN`，或本地 `npm run sync:data` 后提交    |
 | 项目动态的版本号落后一版     | 新 release 发了但还没重新部署                                      | 推一次 `main` 触发重建，或本地 `npm run sync:data && npm run build`                 |
+| 部署被限流，要等一段时间再发 | EdgeOne 构建时长配额用超：三个站点各自全量构建，一次 push 构三次   | 见 [EdgeOne 部署时长控制](edgeone-deploy-budget.md)，攒批推送收益最大               |
 | 实拍图和线上站点对不上       | 截图是上一次跑的产物，站点改版后没重截                             | `npm run shots` 重新生成 `public/shots/catalog.webp` 并提交                         |
 | 截图里有客服浮窗挡住内容     | 站点新增了固定浮层，`HIDE_SELECTORS` 没覆盖到                      | 在 `capture-shots.mjs` 里补选择器后重跑                                             |
 | 结构化数据报错               | `src/i18n/*.json` 或 `schema.ts` 的结构被改坏                      | `npm run verify` 会直接报"结构化数据可解析"失败                                     |

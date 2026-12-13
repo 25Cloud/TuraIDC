@@ -750,6 +750,12 @@
       "review_by": "2026-11-20"
     },
     {
+      "path": "internal/governance/edgeone-deploy-budget.md",
+      "status": "current",
+      "summary": "EdgeOne 三站点的构建成本、部署时长配额耗尽原因与降本手段。",
+      "review_by": "2027-06-13"
+    },
+    {
       "path": "internal/governance/site-web-maintenance.md",
       "status": "current",
       "summary": "项目官网首页 site-web 的构建、部署、文案口径与发布检查清单。",
