@@ -4,20 +4,12 @@
 
 ## 硬规则
 
-程序已强制以下规则，**改代码前不必读它们，被拦下时再回来看对应条目**：
+以下规则由程序强制，**改代码前不必预读**：被拦下按报错修即可——每条报错都写明规则原文与改法（文件、行号、替代方案都在里面）。
 
-- 控制器不得直接 `Http::*`，上游调用进 Service/Driver/插件
-- 迁移 `up()` 只新增，不删表/删列/删索引
-- SQL 禁用窗口函数与 CTE（须兼容 MySQL 5.7.44）
-- 插件专属逻辑收敛在 `backend/plugins/`
-- 三端 UI 框架不混用（admin/console=TDesign，www=Element Plus）
-- 自动生成文档不得手工改写；AGENTS.md 引用的文档必须真实存在
-- 前端改动必须带对应 e2e 改动
-- 提交信息格式（commitlint）
-- 文档分区、目录登记、多语言同步、链接有效性（`docs:check`）
-- 不提交密钥/凭据（`sensitive_file_scan`）；仓库根不放构建产物与临时文件（`workspace_health_check`）
-
-以上全部由 `pnpm run check:architecture`、`docs:check`、commitlint 与既有脚本把关。
+- `check:architecture`：控制器薄层、迁移只新增、MySQL 5.7 兼容（禁窗口函数与 CTE）、Payment 不物理删除、插件边界、UI 框架一致、生成物标记、大文档提示、文档引用有效、前端改动带 e2e。
+- `docs:check`：文档分区、目录登记、多语言同步、链接有效性。
+- `commitlint`：提交信息格式。
+- `sensitive_file_scan`、`workspace_health_check`：不提交密钥/凭据；仓库根不放构建产物与临时文件。
 
 `check:architecture` 自带变异自测（`pnpm run test:architecture`）：给每条规则造违规样本，断言必须报错，同时断言合法代码必须放过。所以它不会变成一个永远通过的摆设。
 
