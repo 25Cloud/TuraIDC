@@ -169,6 +169,12 @@ test.describe("顶栏下拉", () => {
     await expect(
       megaMenu(page).locator(".mega-skeleton-item").first(),
     ).toBeVisible();
+    // 右栏骨架条数必须等于该分类的真实分组数（vps 的 group_count=2）。
+    // 此前固定画 6 条：分组少的目录先撑高再塌下去、分组多的又不够高，
+    // 体感就是「明明很快就回来却先卡一下」。
+    await expect(
+      megaMenu(page).locator(".mega-menu__groups .mega-skeleton-item"),
+    ).toHaveCount(2);
     await expect(megaMenu(page).locator(".mega-menu__empty")).toHaveCount(0);
     await expect(page.getByText("暂无商品目录")).toHaveCount(0);
 

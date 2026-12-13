@@ -115,7 +115,7 @@
                   <!-- 取数中先占位：既不闪「暂无产品分类」，也不会让面板高度塌下去 -->
                   <MegaMenuSkeleton
                     v-if="navGroupsPending && !navActiveGroups.length"
-                    :count="6"
+                    :count="navActiveGroupCount"
                   />
                   <div
                     v-else-if="navGroupsError && !navActiveGroups.length"
@@ -1310,6 +1310,7 @@ onMounted(() => {
 const navProductMenu = useNavProductMenu();
 const {
   productTypes: navProductTypes,
+  activeType: navActiveType,
   activeTypeValue: navActiveTypeValue,
   activeTypeLabel: navActiveTypeLabel,
   activeGroups: navActiveGroups,
@@ -1322,6 +1323,18 @@ const {
   loadGroupsForType: navLoadGroupsForType,
   init: navProductInit,
 } = navProductMenu;
+/**
+ * 下拉骨架的分组条数取真实分组数。
+ *
+ * 目录接口的每个一级分类都带 group_count（实测 1~13 不等），此前骨架固定画 6 条：
+ * 分组多的目录数据回来时整块往下撑，分组少的又先撑高再塌下去，
+ * 用户看到的就是「明明很快就回来，却要先卡一下」。取 group_count 后骨架与真实
+ * 内容同高，出数据时不再跳动；拿不到 group_count 时退回 6 条。
+ */
+const navActiveGroupCount = computed(() => {
+  const count = Number(navActiveType.value?.group_count || 0);
+  return count > 0 ? count : 6;
+});
 const navNoticesMenu = useNavContentMenu("notice");
 const {
   items: navNoticesItems,

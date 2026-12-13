@@ -323,7 +323,21 @@ export function useWebsiteProductsCatalog({
 
   async function switchGroup(id, options = {}) {
     const switchToken = ++catalogSwitchToken;
-    catalogSwitching.value = true;
+    // 命中目录缓存时整条切换没有任何网络等待：不再清空商品区、也不退回落骨架。
+    // 此前这两步都是无条件的，切回访问过的分组会白闪一帧骨架，
+    // 体感就是「点了没反应，界面自己又重刷了一遍」。
+    const cached = getCachedCatalog(
+      id,
+      Number(options.targetChildId || 0),
+      Number(options.ambiguousId || 0),
+    );
+    if (!cached) {
+      catalogSwitching.value = true;
+      // 旧二级分组的三级分组与商品必须立刻清掉：侧栏先进入骨架占位，
+      // 目录接口返回后再填充，避免上一个分组的子目录残留一帧。
+      childGroups.value = [];
+      productsByGroup.value = {};
+    }
     activeGroupId.value = id;
     activeChildId.value = 0;
     // 用户主动选二级分组：卡片式地址推进到两段，列表式随后补全到商品段。
@@ -331,10 +345,6 @@ export function useWebsiteProductsCatalog({
     if (!options.preserveRouteDepth) {
       routeDepth.value = 2;
     }
-    // 旧二级分组的三级分组与商品必须立刻清掉：侧栏先进入骨架占位，
-    // 目录接口返回后再填充，避免上一个分组的子目录残留一帧。
-    childGroups.value = [];
-    productsByGroup.value = {};
     resetSelectedProduct({ syncRoute: false });
     mobileProductDrawer.value = false;
 
@@ -349,7 +359,17 @@ export function useWebsiteProductsCatalog({
 
   async function switchChild(id, options = {}) {
     const switchToken = ++catalogSwitchToken;
-    catalogSwitching.value = true;
+    // 已加载过的三级分组直接命中 childProductsCache / productsByGroup，没有网络等待：
+    // 不再退回落骨架，否则来回切已然相同的子目录也会闪一下白。
+    const cachedChildKey = getChildCategoryKey(id);
+    const childCached =
+      childProductsCache.has(Number(id || 0)) ||
+      Boolean(
+        cachedChildKey && Array.isArray(productsByGroup.value[cachedChildKey]),
+      );
+    if (!childCached) {
+      catalogSwitching.value = true;
+    }
     activeChildId.value = id;
     if (!options.preserveRouteDepth) {
       routeDepth.value = 3;
@@ -377,14 +397,20 @@ export function useWebsiteProductsCatalog({
 
   async function switchType(value, options = {}) {
     const switchToken = ++catalogSwitchToken;
-    catalogSwitching.value = true;
+    // 该类型的一级分组已加载过（rootGroupsByType 命中）时没有网络等待，
+    // 不再退回落骨架；只有真正要去取分组时才清空旧数据并显示骨架。
+    const cachedTypeGroups = rootGroupsByType.get(value);
+    const typeCached = Boolean(cachedTypeGroups && cachedTypeGroups.length);
+    if (!typeCached) {
+      catalogSwitching.value = true;
+      productsByGroup.value = {};
+      childGroups.value = [];
+    }
     activeTypeValue.value = value;
     activeGroupId.value = 0;
     activeChildId.value = 0;
     routeDepth.value = 1;
     resetSelectedProduct({ syncRoute: false });
-    productsByGroup.value = {};
-    childGroups.value = [];
     mobileProductDrawer.value = false;
 
     try {
@@ -397,15 +423,19 @@ export function useWebsiteProductsCatalog({
   }
 
   async function loadRootGroups(options = {}) {
-    pageLoading.value = true;
-
+    const typeValue = activeTypeValue.value || "";
+    // 优先复用已加载过的类型分组，切换回已访问类型时不重复请求 productGroups
+    // 注意：空数组不缓存（如深链时 productsInit 返回不完整导致过滤后为空），
+    // 否则后续 loadRootGroups 会命中空缓存永远拿不到真实分组。
+    let groups = rootGroupsByType.get(typeValue);
+    // 只有真的要发请求时才整页进入 loading：命中缓存时置 pageLoading 会让
+    // 侧栏与列表一起退回落骨架，这正是「切换前后基本没变却重刷一遍」的来源。
+    const needsFetch = !groups || groups.length === 0;
+    if (needsFetch) {
+      pageLoading.value = true;
+    }
     try {
-      const typeValue = activeTypeValue.value || "";
-      // 优先复用已加载过的类型分组，切换回已访问类型时不重复请求 productGroups
-      // 注意：空数组不缓存（如深链时 productsInit 返回不完整导致过滤后为空），
-      // 否则后续 loadRootGroups 会命中空缓存永远拿不到真实分组。
-      let groups = rootGroupsByType.get(typeValue);
-      if (!groups || groups.length === 0) {
+      if (needsFetch) {
         const res = await siteApi.productGroups({
           first_product_group_code: typeValue || undefined,
         });
@@ -431,7 +461,9 @@ export function useWebsiteProductsCatalog({
         resetSelectedProduct({ syncRoute: shouldSyncRoute(options) });
       }
     } finally {
-      pageLoading.value = false;
+      if (needsFetch) {
+        pageLoading.value = false;
+      }
     }
   }
 

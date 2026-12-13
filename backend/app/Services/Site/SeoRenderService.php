@@ -546,32 +546,35 @@ HTML;
             1
         );
 
-        return $this->stripSplashSkeleton($shell);
+        return $this->normalizeSplashSkeleton($shell);
     }
 
     /**
-     * 剥离首屏加载骨架（#app-splash）及其内联样式与说明注释。
+     * 归位首屏加载骨架（#app-splash）。
      *
-     * 为什么渲染产物里要去掉：骨架是给「JS 还没跑起来」的浏览器看的占位动画。
-     * 渲染产物已经有真实正文，骨架不仅无用，它的内联 <style> 与 HTML 注释还会
-     * 混进 body 被计入正文文本——实测把 112 字节的真实正文稀释成 6486 字节的
-     * 噪声，直接拉低内容质量判定。
+     * 骨架是给「JS 还没跑起来」的浏览器看的占位动画，SEO 渲染产物里**必须保留**：
+     * 正文快照直接塞在 <div id="app"> 里，一旦把骨架剥掉，真人在外部 CSS/JS 到位
+     * 之前看到的就是一坨没有样式的标题与链接（左上角裸文字闪一下再进加载动画）。
      *
-     * 只删骨架自身的 <style>/注释/<div>，不动 <div id="app"> 与模块脚本，
-     * Vue 挂载后照常接管。
+     * 但骨架的内联 <style> 留在 body 会被部分采集器当成正文文本——实测把 112 字节
+     * 真实正文稀释成 6486 字节噪声。所以把样式搬进 head，body 只留无文字的骨架 DOM
+     * （span 全空，aria 属性不计入正文）：既保住首屏观感，又不稀释正文。
+     *
+     * 不动 <div id="app"> 与模块脚本，Vue 挂载后照常接管并淡出骨架。
      */
-    private function stripSplashSkeleton(string $html): string
+    private function normalizeSplashSkeleton(string $html): string
     {
-        // 骨架的内联样式块：以 #app-splash 选择器开头的那一段 <style>…</style>
-        $html = preg_replace('/<style[^>]*>(?:(?!<\/style>)[\s\S])*?#app-splash[\s\S]*?<\/style>/i', '', $html);
-
-        // 骨架容器（含其子内容）
-        $html = preg_replace('/<div\s+id="app-splash"[^>]*>[\s\S]*?<\/div>/i', '', $html);
+        // 骨架内联样式块：#app-splash 专属选择器，搬进 head 不影响层叠顺序
+        if (preg_match('/<style[^>]*>(?:(?!<\/style>)[\s\S])*?#app-splash[\s\S]*?<\/style>/i', $html, $matches) === 1) {
+            $styleBlock = $matches[0];
+            $html = str_replace($styleBlock, '', $html);
+            $html = preg_replace('/<\/head>/i', $styleBlock."\n</head>", $html, 1) ?? $html;
+        }
 
         // 说明骨架用途的注释（含「初始加载骨架」「与首页真实结构同形」等描述）
         $html = preg_replace('/<!--(?:(?!-->)[\s\S])*?骨架(?:(?!-->)[\s\S])*?-->/u', '', $html);
 
-        return $html;
+        return (string) $html;
     }
 
     /**
