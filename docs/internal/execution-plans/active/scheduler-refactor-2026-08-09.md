@@ -6,6 +6,12 @@ owner: backend-platform
 
 # 定时任务体系重构方案（2026-08-09）
 
+> **AI 不要通读本文件**：65KB 的定时任务重构方案，包含大量历史推演与备选方案。
+>
+> 只有要改调度相关代码时才需要它，且应先用 front matter 的 `status` 判断是否仍在进行；
+> 用 `grep` 定位到涉及的模块或类名，读命中小节，不要从头读到尾。
+> 现状永远以运行代码与实库为准，本文件是决策记录而非规格。
+
 - 文档性质：参照 ZJMF v10.4.6 的定时任务设计，对 turaidc 现有 Laravel 12 心跳、队列、运行台账、钩子和后台管理能力做差距审计，并形成分阶段实施计划。
 - 参照真源：[Zjmf 定时任务系统解析](../../designs/backend/zjmf-scheduler-analysis.md)。原始代码范围为 `ZJMF-CBAP-10.4.6/10.4.6/app/command/Cron.php`、`Task.php`、`TaskWaitModel.php`、`TaskModel.php` 与 `app/common.php`。
 - turaidc 现状依据：`backend/routes/console.php`、`backend/app/Services/Automation/`、`backend/app/Jobs/RunHeartbeatTaskJob.php`、管理端调度路由及[部署与调度指南](../../../guide/deploy/scheduling.md)。

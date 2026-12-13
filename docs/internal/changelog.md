@@ -1,5 +1,10 @@
 # 变更记录
 
+> **AI 不要通读本文件**：136KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
+>
+> 用法：`grep` 功能名、模块名或日期定位到对应版本小节，读那一节即可。
+> 当前版本状态与待办看 [执行计划索引](execution-plans/README.md)，不要从变更记录推断现状。
+
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [v0.5.0] - 2026-12-06

@@ -187,6 +187,29 @@ SELECT * FROM recent;
     r5.violations?.some((v) => v.rule === 'generated-doc-marker'),
     '自动生成文档缺少标记被判定为违规',
   );
+
+  // -------------------------------------------------------------------------
+  console.log('[6] 大文档提示：≥64KB 且无「不要通读」必须被抓');
+
+  const bigDir = path.join(sandbox, 'docs/develop');
+  mkdirSync(bigDir, { recursive: true });
+  // 造一个刚过阈值的文件（65KB 有效内容）
+  writeFileSync(
+    path.join(bigDir, 'huge.md'),
+    `# 巨型台账\n\n${'x'.repeat(65 * 1024)}\n`,
+    'utf8',
+  );
+  // 同样大但带了提示：必须放过
+  writeFileSync(
+    path.join(bigDir, 'huge-with-notice.md'),
+    `# 巨型台账\n\n> **AI 不要通读本文件**：用 grep 定位。\n\n${'x'.repeat(65 * 1024)}\n`,
+    'utf8',
+  );
+
+  const r6 = runCheck(sandbox);
+  const bigHits = r6.violations?.filter((v) => v.rule === 'large-doc-needs-ai-notice') ?? [];
+  assert(bigHits.some((v) => v.file.includes('huge.md')), '超大文档无提示被判定为违规');
+  assert(!bigHits.some((v) => v.file.includes('huge-with-notice')), '超大文档有提示被放过');
 } finally {
   rmSync(sandbox, { recursive: true, force: true });
 }

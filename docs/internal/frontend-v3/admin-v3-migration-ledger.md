@@ -1,5 +1,14 @@
 # frontend-admin-v3 迁移台账
 
+> **AI 不要通读本文件**：这是一张 239KB 的迁移验收台账，单行表格里塞了完整的 API 方法列表与 Playwright 覆盖描述，
+> 逐行读会把上下文窗口吃光，而实际有用的信息通常只有某一行。
+>
+> 需要查某个页面/接口的迁移状态时：
+>
+> 1. `grep` 页面名、路由名、权限码或 API 方法名，直接定位到那一行；
+> 2. 只看该行的「状态映射 / 验收列」，不要读「API 方法」与「备注」两列的长文本；
+> 3. 台账本身是验收清单，不是规范；规范见 [前端规范](../../develop/frontend.md) 与 [设计规范](../../develop/design.md)。
+
 > 初始台账来源：`frontend-admin/src/app/router/routes.ts`、`frontend-admin/src/layout/AdminLayout/composables/useAdminLayout.js`、`frontend-admin/src/api/*`、`frontend-admin/src/constants/permissions.ts`。本文件用于阻断漏页、漏接口、漏权限；未完成逐项验收前不得标记页面通过。
 
 ## 状态约定

@@ -14,7 +14,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -259,6 +259,41 @@ for (const [file, marker] of [
   const head = read(file).slice(0, 2000);
   if (!head.includes(marker)) {
     report('generated-doc-marker', file, 1, '自动生成文档缺少「自动生成」标记，可能被手工改写');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 规则 8：大文档必须带「不要通读」提示
+//
+// 实测教训：docs/develop/database.md（291KB）与 admin-v3-migration-ledger.md（239KB）
+// 都是自动生成/台账类文件，AI 若把它当普通文档通读，一次就吃掉大半个上下文窗口。
+// 这条规则只对 ≥64KB 的 markdown 生效，强制它们在开头写明「怎么按需查」。
+// ---------------------------------------------------------------------------
+const LARGE_DOC_THRESHOLD = 64 * 1024;
+const largeDocCandidates = sandboxMode
+  ? sandboxFiles.filter((file) => file.startsWith('docs/') && file.endsWith('.md'))
+  : trackedFiles(['docs']).filter((file) => file.endsWith('.md'));
+
+for (const file of largeDocCandidates) {
+  // 译文镜像由脚本生成，提示会随源文件复制过来，不必重复检查
+  if (/^docs\/(en|zh-tw|zh-hk)\//.test(file)) continue;
+
+  let size = 0;
+  try {
+    size = statSync(path.join(root, file)).size;
+  } catch {
+    continue;
+  }
+  if (size < LARGE_DOC_THRESHOLD) continue;
+
+  const head = read(file).slice(0, 3000);
+  if (!head.includes('不要通读')) {
+    report(
+      'large-doc-needs-ai-notice',
+      file,
+      1,
+      `文档 ${Math.round(size / 1024)}KB 但开头没有「不要通读」提示，AI 通读会吃掉大量上下文`,
+    );
   }
 }
 
