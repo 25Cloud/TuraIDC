@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 3dffe531342a26a968d527814b32c996f91b9e875a75726afa14330d9e03a059
+sourceHash: 66e88fd29ad063173a7f5bf13274a28145091218805ea27cc1f82a71a35da9b1
 translatedAt: 2026-10-26
 ---
 
@@ -288,9 +288,11 @@ Two things make that expensive: it surfaces only after `pnpm install`, so one ro
 
 ## 4. Committing
 
-### 4.1 `--no-verify` is mandatory
+### 4.1 Do not use `--no-verify`
 
-The lint-staged config in the root `package.json` maps `*.{css,scss,json,md}` → `prettier --write`, which explodes single-line minified assets such as `backend/public/media/console-panel/bootstrap.min.css` into tens of thousands of lines and produces a meaningless tens-of-thousands-line diff. Commit with `git commit --no-verify`.
+An older rule said commits had to be made with `--no-verify`. The cause was that lint-staged's `*.{css,scss,json,md}` → `prettier --write` exploded minified assets under `backend/public/media/` into tens of thousands of lines, producing a meaningless diff. That root cause is fixed: the directory is now listed in `.prettierignore`, prettier leaves it alone, and a normal commit works.
+
+**Do not use `git commit --no-verify`**: it skips not only prettier but also commitlint and `check:architecture --changed`, letting problems that should have been caught land in history.
 
 ### 4.2 Keep BOMs out of commit messages
 
@@ -298,7 +300,7 @@ The lint-staged config in the root `package.json` maps `*.{css,scss,json,md}` �
 
 ```powershell
 [System.IO.File]::WriteAllText($p, $msg, (New-Object System.Text.UTF8Encoding($false)))
-git commit --no-verify -F $p
+git commit -F $p
 ```
 
 ### 4.3 Rebase before pushing

@@ -227,3 +227,15 @@
 **行为实验无法彻底隔离。** 子代理会话由系统自动注入本仓库 `AGENTS.md`，因此「无任何文档」组其实仍看得到 AGENTS.md。A/B/C/D/E/F 比较的是「额外给的那份材料」，不是「知道规则 vs 完全不知道规则」。这削弱了「删除某条规则」的结论强度：实验能证明「重复讲述没有增量」，不能证明「规则存在与否没有影响」。因此硬规则章节的删减没有依赖实验，而是依赖上面那条可验证事实。
 
 **仍只能靠判断力、无法机检**：中文交流与注释语言、最小范围修改、先查代码再动手、管理员端不脱敏、视觉口径（管理端头部说明卡片、v4-console 财务指标卡片）、AGPL 合规提醒时机。这些继续留在「必须用判断力的事」里。
+
+## 纠正的坏规则
+
+`pitfalls.md` 4.1 原文是「**必须** `--no-verify`」——它教 AI 跳过全部提交检查，而真实原因只是 lint-staged 的 `*.{css,scss,json,md}` 会把 `backend/public/media/` 下的 minified 资产拆成上万行。这类「用绕过代替修根」的指引属于有害规则，比缺失更糟。
+
+处理：
+
+- 根因已修：`backend/public/media/` 与生成物目录加入 `.prettierignore`。验证方式是 hash 比对——`prettier --write` 前后文件 SHA256 不变、行数不变，说明确实被跳过而不是恰好格式正确。
+- 文本已反转：改为「**不要**用 `--no-verify`」，并写明它会连带跳过 commitlint 与 `check:architecture --changed`。
+- 四个语言版本同步；繁中两版由 `docs:i18n:trad` 生成，英文跑 `stamp en` 刷新 front matter 契约戳（`docs:check` 才会认为译文不过期）。
+
+顺带消除一个长期脏文件：`docs-web/.vitepress/theme/data/siteChrome.zh_*.json` 是 `docs:i18n:trad` 的生成物，生成器写紧凑数组、prettier 又展开成多行，每次生成都产生纯格式 diff，于是这两个文件长期显示为已修改。排除后一次性统一为生成器输出。

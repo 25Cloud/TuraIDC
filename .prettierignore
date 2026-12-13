@@ -11,3 +11,12 @@ docs-web/.vitepress/cache/
 # 已验证：现存文件正是 prettier --tab-width 4 的字节级输出（prettier 报 unchanged）。
 # 若确需统一缩进，应作为独立的一次格式化提交处理，不要混进功能修复里。
 frontend-user-v3-www/src/locales/lang/
+
+# 面板与第三方 minified 资产是单行压缩文件，prettier 会把它们拆成上万行，
+# 产生几万行无意义 diff。以前只能靠 `git commit --no-verify` 绕开，
+# 而那会连带跳过 commitlint 与其它检查。在 ignore 里排除后正常提交即可。
+backend/public/media/
+
+# 站点外壳文案由 `docs:i18n:trad` 生成，数组用紧凑格式；prettier 会把它展开成多行，
+# 于是每次生成都产生一次纯格式 diff，文件长期显示为已修改。生成物以生成器输出为准。
+docs-web/.vitepress/theme/data/

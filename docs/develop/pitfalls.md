@@ -368,11 +368,15 @@ error TS2307: Cannot find module '@demo-fixtures/admin.json' or its correspondin
 
 ## 四、提交
 
-### 4.1 必须 `--no-verify`
+### 4.1 不要用 `--no-verify`
 
-根 `package.json` 的 lint-staged 有 `*.{css,scss,json,md}` → `prettier --write`，
-会把 `backend/public/media/console-panel/bootstrap.min.css` 这类 minified 单行资产拆成上万行，
-产生几万行无意义 diff。用 `git commit --no-verify` 提交。
+曾有一条「提交必须加 `--no-verify`」的旧规则，起因是 lint-staged 的
+`*.{css,scss,json,md}` → `prettier --write` 会把 `backend/public/media/` 下的 minified
+压缩资产拆成上万行，产生几万行无意义 diff。根因已修：该目录现在列在 `.prettierignore` 里，
+prettier 不再碰它，正常提交即可。
+
+**不要用 `git commit --no-verify`**：它跳过的不只是 prettier，还有 commitlint 与
+`check:architecture --changed`，等于把本该拦下的问题直接写进历史。
 
 ### 4.2 提交信息别带 BOM
 
@@ -381,7 +385,7 @@ error TS2307: Cannot find module '@demo-fixtures/admin.json' or its correspondin
 
 ```powershell
 [System.IO.File]::WriteAllText($p, $msg, (New-Object System.Text.UTF8Encoding($false)))
-git commit --no-verify -F $p
+git commit -F $p
 ```
 
 ### 4.3 先 rebase 再 push
