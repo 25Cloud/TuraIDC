@@ -27,20 +27,37 @@ export interface SessionDriver {
 // 过期后留下永远无效的登录态，不会有任何功能收益，反而扩大令牌泄露窗口。
 const COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60
 
-function readCookie(name: string) {
+/**
+ * 读取同名 Cookie 的**全部**候选值。
+ *
+ * `document.cookie` 只给 `name=value`、不带 domain，同名 Cookie 可以有多条
+ * （见 cookieDomainCandidates 的说明），需要全部拿到来做取舍。
+ */
+function readCookieValues(name: string): string[] {
   if (typeof document === 'undefined') {
-    return ''
+    return []
   }
 
   const prefix = `${encodeURIComponent(name)}=`
   const segments = document.cookie ? document.cookie.split('; ') : []
+  const values: string[] = []
+
   for (const segment of segments) {
-    if (segment.startsWith(prefix)) {
-      return decodeURIComponent(segment.slice(prefix.length))
+    if (!segment.startsWith(prefix)) {
+      continue
+    }
+
+    const value = decodeURIComponent(segment.slice(prefix.length))
+    if (value) {
+      values.push(value)
     }
   }
 
-  return ''
+  return values
+}
+
+function readCookie(name: string) {
+  return readCookieValues(name)[0] || ''
 }
 
 function writeCookie(name: string, value: string, cookieDomain?: string) {
@@ -91,6 +108,44 @@ function readStorageItem(_key: string) {
   return window.localStorage.getItem(_key) || ''
 }
 
+/**
+ * 列出同一站点所有可能残留过会话的 Cookie 域。
+ *
+ * 为什么需要：历史构建把会话写成 host-only（域就是当前主机），现在的构建写成
+ * `.主域`，于是浏览器同时留着两条同名 Cookie。`document.cookie` 不暴露 domain，
+ * 读取方按浏览器顺序拿到的是**先创建的那条旧值**——拿失效令牌去校验必然 401，
+ * 随后触发登出。用户看到的就是「在控制台登录了，官网右上角还是注册/登录，
+ * 手动清一次 Cookie 才恢复正常」。
+ *
+ * 因此清理（以及写入前清理）必须把所有可能写过的域都覆盖一遍：只删配置域
+ * 会把 host-only 的旧值留下，形成「清了才好、过一会又坏」的死循环。
+ *
+ * IP 与 localhost 没有可用的父域后缀，只返回 host-only 与配置域。
+ */
+function cookieDomainCandidates(primary?: string): (string | undefined)[] {
+  const domains: (string | undefined)[] = [undefined]
+
+  if (primary) {
+    domains.push(primary)
+  }
+
+  const host =
+    typeof window !== 'undefined' && window.location
+      ? String(window.location.hostname || '')
+      : ''
+
+  if (host && !/^\d+(\.\d+)*$/.test(host) && host !== 'localhost') {
+    const labels = host.split('.')
+    // 至少保留两段（`25y.cn`），单段是顶级域，浏览器不接受也无法删除
+    for (let index = 1; index <= labels.length - 2; index += 1) {
+      const suffix = labels.slice(index).join('.')
+      domains.push(suffix, `.${suffix}`)
+    }
+  }
+
+  return Array.from(new Set(domains))
+}
+
 export function createSessionDriver(options: SessionDriverOptions): SessionDriver {
   const idleTimeoutMs = Number(options.idleTimeoutMs || 3 * 60 * 60 * 1000)
   const cookieDomain = options.cookieDomain || undefined
@@ -111,10 +166,19 @@ export function createSessionDriver(options: SessionDriverOptions): SessionDrive
   }
 
   function getLastActiveAt() {
-    const raw = readSession(options.lastActiveKey)
-    const timestamp = Number(raw)
+    // 同名 Cookie 可能并存多条（见 cookieDomainCandidates），这里必须取**最新**的
+    // 时间戳。取第一条会拿到最旧的值，把仍在有效期内的令牌误判成空闲超时，
+    // 进而 clearStoredToken() 把整套登录态（含其它子域）一起删掉。
+    let latest = 0
 
-    return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0
+    for (const raw of readCookieValues(options.lastActiveKey)) {
+      const timestamp = Number(raw)
+      if (Number.isFinite(timestamp) && timestamp > latest) {
+        latest = timestamp
+      }
+    }
+
+    return latest
   }
 
   function setLastActiveAt(timestamp = Date.now()) {
@@ -122,8 +186,13 @@ export function createSessionDriver(options: SessionDriverOptions): SessionDrive
   }
 
   function clearStoredToken() {
-    deleteCookie(options.tokenKey, cookieDomain)
-    deleteCookie(options.lastActiveKey, cookieDomain)
+    // 逐个域变体清一遍：只删配置域会留下 host-only 的旧令牌，
+    // 下次仍读到它、仍 401，用户只能手动清 Cookie 才能登进去。
+    for (const domain of cookieDomainCandidates(cookieDomain)) {
+      deleteCookie(options.tokenKey, domain)
+      deleteCookie(options.lastActiveKey, domain)
+    }
+
     // 清理历史遗留的 localStorage 数据，避免新旧机制并存
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(options.tokenKey)
@@ -170,6 +239,18 @@ export function createSessionDriver(options: SessionDriverOptions): SessionDrive
   function setToken(token: string) {
     if (!token || typeof token !== 'string') {
       return
+    }
+
+    // 写入前清掉其它域上的同名旧值，保证任何时刻只有一条有效会话。
+    // 并存时浏览器先返回旧值，新登录会被旧令牌的 401 立刻顶掉，
+    // 表现就是「刚登录就被踢下线」。
+    for (const domain of cookieDomainCandidates(cookieDomain)) {
+      if (domain === cookieDomain) {
+        continue
+      }
+
+      deleteCookie(options.tokenKey, domain)
+      deleteCookie(options.lastActiveKey, domain)
     }
 
     writeCookie(options.tokenKey, token, cookieDomain)
