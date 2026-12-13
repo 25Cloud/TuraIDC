@@ -30,20 +30,16 @@
 - **最小范围修改**。无调用方的旧代码不保留兼容层。工作区可能很脏，绝不回滚或覆盖非本任务改动。
 - **临时文件只放系统临时目录**，不要用输出重定向污染仓库。
 - **管理员端与日志都不脱敏**，需要显示完整信息。
-- **不过度设计**：不引入复式记账、发票、多币种这类未经产品决策的东西；不建 Docker/Nuxt SSR。插件不需要 SSL/CA（上游可能是纯 HTTP 或证书链不完整），但不得以此放松签名校验与密钥纪律。WAF 是外层防御，鉴权/授权/越权必须在认证授权层修。
+- **不过度设计**：未经产品决策的范围（如发票、多币种）不要先写代码。插件不需要 SSL/CA（上游可能是纯 HTTP 或证书链不完整），但不得以此放松签名校验与密钥纪律。WAF 是外层防御，鉴权/授权/越权必须在认证授权层修。
 
 ## 验证
 
-改了哪一部分就跑哪一部分。**先定向、后全量**：定向能省几分钟到几十分钟，这是实测出来的差别。
+`pnpm run verify:changed` 会按改动自动挑检查，多数情况只需要它。
 
-- 任何后端/前端改动：`pnpm run verify:changed`（自动按改动挑检查）
-- 后端：`cd backend && php artisan test`（可先 `--filter=<类名>` 缩小）
-- `frontend-admin-v3/`、`frontend-user-v3-www/`、`frontend-user-v4-console/`：各自 `pnpm run build`
-- `shared/`：`pnpm run typecheck:shared && pnpm run test:shared`，再按影响端构建
-- `site-web/`：`cd site-web && npm ci && npm run build && npm run verify`
-- 文档：`pnpm run docs:check`
+脚本覆盖不到的，自己判断：
 
-前端改动追加对应 e2e。不能运行时说明原因和未覆盖风险。
+- 前端改动追加对应 e2e；不能运行时说明原因与未覆盖风险。
+- 发布前跑一次全量：后端 `cd backend && php artisan test`，三端各自 `pnpm run build`，文档 `pnpm run docs:check`。
 
 ## 目录
 
