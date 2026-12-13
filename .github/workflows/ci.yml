@@ -170,7 +170,9 @@ jobs:
   architecture:
     name: Architecture rules
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # 文档改动也要跑：本 job 含「大文档必须有不要通读提示」与
+    # 「AGENTS.md 引用必须真实存在」两条文档规则，纯 md 改动同样要校验。
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
