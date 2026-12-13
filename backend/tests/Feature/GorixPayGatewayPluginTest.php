@@ -45,8 +45,8 @@ class GorixPayGatewayPluginTest extends TestCase
 
         $schema = collect($manifest->configSchema)->keyBy('key');
 
-        // 版本选择：默认 V2，两个选项
-        $this->assertSame('V2', $schema['version']['value'] ?? null);
+        // 版本选择：默认 V2，两个选项（configSchema 是规范化结构，默认值落在 default）
+        $this->assertSame('V2', $schema['version']['default'] ?? null);
         $this->assertSame(
             ['V2', 'V1'],
             array_column($schema['version']['options'] ?? [], 'value')
@@ -217,7 +217,8 @@ class GorixPayGatewayPluginTest extends TestCase
 
         $security = $schema['epay_security'] ?? null;
         $this->assertNotNull($security, '易支付插件必须带安全提醒');
-        $this->assertSame('Epay 安全提醒', $security['title'] ?? null);
+        // 规范化结构里源文件的 title 落在 label
+        $this->assertSame('Epay 安全提醒', $security['label'] ?? null);
         $this->assertSame('danger', $security['theme'] ?? null);
         $this->assertSame(
             'Epay 是一种支付协议，不是某个固定官网。请自行核验服务提供方，不要轻信他人搭建的第三方 Epay 站点。',
