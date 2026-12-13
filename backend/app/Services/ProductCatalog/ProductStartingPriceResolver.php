@@ -57,6 +57,10 @@ class ProductStartingPriceResolver
      * 按最低配置算月价：每个可见选项组取最低月价再求和。
      *
      * 只算「有价」的分组；不可见分组跳过（隐藏项顾客选不到，算进来会虚高）。
+     *
+     * 数量型分组（如「每月流量」，`qty_minimum=10`、单价 0.10/G）的价格是**单价 × 数量**，
+     * 不能直接拿单价当整组价格：那样算出来是 0.10 而不是 10G 的 1.00，整体起价会偏低。
+     * 有 `qty_minimum > 0` 的分组一律按最小可选数量计价。
      */
     public function resolveMinConfigMonthly(mixed $configOptions): float
     {
@@ -78,11 +82,28 @@ class ProductStartingPriceResolver
             $minPrice = $this->minSubMonthlyPrice($option['sub'] ?? []);
 
             if ($minPrice !== null) {
-                $total += $minPrice;
+                $total += $this->applyMinimumQuantity($minPrice, $option);
             }
         }
 
         return round($total, 2);
+    }
+
+    /**
+     * 数量型分组按最小可选数量计价。
+     *
+     * `qty_minimum` 是该配置项允许的最小数量（流量这类按 G 计价的项才有）。
+     * 为 0 或缺失表示「选一个方案」的普通单选组，不乘数量。
+     */
+    private function applyMinimumQuantity(float $unitPrice, array $option): float
+    {
+        $qtyMinimum = (int) ($option['qty_minimum'] ?? 0);
+
+        if ($qtyMinimum <= 0) {
+            return $unitPrice;
+        }
+
+        return $unitPrice * $qtyMinimum;
     }
 
     private function minSubMonthlyPrice(mixed $subs): ?float

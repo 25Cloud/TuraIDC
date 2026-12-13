@@ -65,7 +65,8 @@
     "verify:changed": "node backend/scripts/verify_changed.mjs",
     "prepare": "husky",
     "check:architecture": "node backend/scripts/check_architecture.mjs",
-    "test:architecture": "node backend/scripts/check_architecture.test.mjs"
+    "test:architecture": "node backend/scripts/check_architecture.test.mjs",
+    "check:dist": "node backend/scripts/check_frontend_dist.mjs"
   },
   "commitlint": {
     "extends": [
