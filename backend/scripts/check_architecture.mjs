@@ -140,7 +140,8 @@ for (const file of trackedFiles(['backend/app/Http/Controllers'])) {
 for (const file of trackedFiles(['backend/app'])) {
   if (!file.endsWith('.php')) continue;
   lines(file).forEach((text, index) => {
-    if (/Payment::(query\(\)->)?(delete|forceDelete)\(|->payments?\(\)->delete\(|DB::table\(['"]payments['"]\)->delete\(/.test(text)) {
+    // 覆盖 Payment::query()->find(1)->delete() / where(...)->forceDelete() 等各种链式写法
+    if (/Payment::[^;]*?->(delete|forceDelete)\(|->payments?\(\)->delete\(|DB::table\(['"]payments['"]\)->delete\(/.test(text)) {
       report('payment-no-hard-delete', file, index + 1, 'Payment 记录不得物理删除，只能改状态');
     }
   });
@@ -204,11 +205,13 @@ for (const file of sqlFiles) {
 // ---------------------------------------------------------------------------
 // 规则 5：插件边界——插件目录外不得出现以插件名命名的实现类
 // ---------------------------------------------------------------------------
-const pluginNames = existsSync(path.join(root, 'backend/plugins'))
-  ? readdirSync(path.join(root, 'backend/plugins'), { withFileTypes: true })
+// 沙箱根就是 backend/，插件目录的相对路径随模式变化
+const pluginsDir = path.join(root, sandboxMode ? 'plugins' : 'backend/plugins');
+const pluginNames = existsSync(pluginsDir)
+  ? readdirSync(pluginsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .flatMap((domain) => {
-        const domainPath = path.join(root, 'backend/plugins', domain.name);
+        const domainPath = path.join(pluginsDir, domain.name);
         return readdirSync(domainPath, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
           .map((entry) => entry.name);
@@ -217,9 +220,10 @@ const pluginNames = existsSync(path.join(root, 'backend/plugins'))
 
 for (const file of trackedFiles(['backend/app'])) {
   if (!file.endsWith('.php')) continue;
-  const base = path.basename(file, '.php').replaceAll('-', '').toLowerCase();
+  // 类名与 slug 都归一化掉 - 和 _，否则 zjmf_finance 永远匹配不上 ZjmfFinance
+  const base = path.basename(file, '.php').replaceAll('-', '').replaceAll('_', '').toLowerCase();
   for (const slug of pluginNames) {
-    const normalized = slug.replaceAll('-', '').toLowerCase();
+    const normalized = slug.replaceAll('-', '').replaceAll('_', '').toLowerCase();
     // 只报完全同名：`XxxService`/`XxxDriver` 在 app 层常是合法适配层，误报率高
     if (base === normalized) {
       report('plugin-logic-boundary', file, 1, `插件 ${slug} 的专属逻辑应放在 backend/plugins/ 内`);

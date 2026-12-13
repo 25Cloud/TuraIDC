@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -159,7 +159,65 @@ SELECT * FROM recent;
   assert(sqlHits.some((v) => v.file.includes('bad_cte')), 'CTE 被判定为违规');
 
   // -------------------------------------------------------------------------
-  console.log('[4] UI 框架一致性：admin 依赖 Element Plus 必须被抓');
+  console.log('[4] Payment 不得物理删除：delete() 必须被抓');
+
+  const servicesDir = path.join(sandbox, 'app/Services');
+  mkdirSync(servicesDir, { recursive: true });
+  writeFileSync(
+    path.join(servicesDir, 'BadPaymentService.php'),
+    `<?php
+class BadPaymentService
+{
+    public function purge(): void
+    {
+        Payment::query()->find(1)->delete();
+    }
+}
+`,
+    'utf8',
+  );
+  // 合法：改状态
+  writeFileSync(
+    path.join(servicesDir, 'OkPaymentService.php'),
+    `<?php
+class OkPaymentService
+{
+    public function close(): void
+    {
+        Payment::query()->where('id', 1)->update(['status' => 'closed']);
+    }
+}
+`,
+    'utf8',
+  );
+
+  const rPay = runCheck(sandbox);
+  const payHits = rPay.violations?.filter((v) => v.rule === 'payment-no-hard-delete') ?? [];
+  assert(payHits.some((v) => v.file.includes('BadPaymentService')), 'Payment::delete() 被判定为违规');
+  assert(!payHits.some((v) => v.file.includes('OkPaymentService')), 'Payment 改状态被放过');
+
+  // -------------------------------------------------------------------------
+  console.log('[5] 插件边界：app/ 下出现与插件同名的类必须被抓');
+
+  // 先造一个插件目录，让脚本能发现这个 slug
+  mkdirSync(path.join(sandbox, 'plugins/servers/zjmf_finance'), { recursive: true });
+  writeFileSync(path.join(sandbox, 'plugins/servers/zjmf_finance/manifest.json'), '{}', 'utf8');
+  writeFileSync(
+    path.join(sandbox, 'app/Services/ZjmfFinance.php'),
+    `<?php
+class ZjmfFinance {}
+`,
+    'utf8',
+  );
+
+  const rPlugin = runCheck(sandbox);
+  assert(
+    rPlugin.violations?.some((v) => v.rule === 'plugin-logic-boundary'),
+    '插件同名类出现在 app/ 被判定为违规',
+  );
+
+  // -------------------------------------------------------------------------
+  console.log('[6] UI 框架一致性：admin 依赖 Element Plus 必须被抓');
 
   const adminDir = path.join(sandbox, 'frontend-admin-v3');
   mkdirSync(adminDir, { recursive: true });
@@ -176,7 +234,7 @@ SELECT * FROM recent;
   );
 
   // -------------------------------------------------------------------------
-  console.log('[5] 自动生成文档标记：去掉标记必须被抓');
+  console.log('[7] 自动生成文档标记：去掉标记必须被抓');
 
   const docsDir = path.join(sandbox, 'docs/develop');
   mkdirSync(docsDir, { recursive: true });
@@ -189,7 +247,7 @@ SELECT * FROM recent;
   );
 
   // -------------------------------------------------------------------------
-  console.log('[6] 大文档提示：≥64KB 且无「不要通读」必须被抓');
+  console.log('[8] 大文档提示：≥64KB 且无「不要通读」必须被抓');
 
   const bigDir = path.join(sandbox, 'docs/develop');
   mkdirSync(bigDir, { recursive: true });
@@ -212,7 +270,7 @@ SELECT * FROM recent;
   assert(!bigHits.some((v) => v.file.includes('huge-with-notice')), '超大文档有提示被放过');
 
   // -------------------------------------------------------------------------
-  console.log('[7] AGENTS.md 文档引用：指向不存在的路径必须被抓');
+  console.log('[9] AGENTS.md 文档引用：指向不存在的路径必须被抓');
 
   writeFileSync(
     path.join(sandbox, 'AGENTS.md'),
@@ -228,6 +286,74 @@ SELECT * FROM recent;
   assert(!linkHits.some((v) => v.message.includes('backend.md')), '指向真实存在文档的引用被放过');
 } finally {
   rmSync(sandbox, { recursive: true, force: true });
+}
+
+// -------------------------------------------------------------------------
+// [10] 前端改动必须带 e2e：这条规则依赖真实 git diff，沙箱测不了。
+//      做法：在真实仓库里临时改一个前端源文件，断言 --changed 模式下报错；
+//      再加一个 e2e 文件，断言不再报错。结束时恢复原文件内容。
+console.log('[10] 前端改动必须带 e2e：只有源码改动时必须被抓');
+
+const probeSource = path.join(root, 'frontend-admin-v3', 'src', '__e2e_probe__.ts');
+const probeSpec = path.join(root, 'frontend-admin-v3', 'tests', 'e2e', '__e2e_probe__.spec.ts');
+const sourceExisted = existsSync(probeSource);
+const specExisted = existsSync(probeSpec);
+const originalSource = sourceExisted ? readFileSync(probeSource, 'utf8') : null;
+const originalSpec = specExisted ? readFileSync(probeSpec, 'utf8') : null;
+
+try {
+  mkdirSync(path.dirname(probeSource), { recursive: true });
+  mkdirSync(path.dirname(probeSpec), { recursive: true });
+
+  // 只加源码，不加 e2e → 必须报错
+  writeFileSync(probeSource, 'export const probe = 1;\n', 'utf8');
+  let r8;
+  try {
+    const onlySource = execFileSync(
+      'node',
+      [path.join(scriptDir, 'check_architecture.mjs'), '--changed', '--json'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    r8 = JSON.parse(onlySource);
+  } catch (error) {
+    try {
+      r8 = JSON.parse(error.stdout?.toString() ?? '{}');
+    } catch {
+      r8 = { violations: [] };
+    }
+  }
+  assert(
+    r8.violations?.some((v) => v.rule === 'frontend-change-needs-e2e'),
+    '只改前端源码、不带 e2e 时判定为违规',
+  );
+
+  // 补上 e2e → 必须放过
+  writeFileSync(probeSpec, "import { test } from '@playwright/test';\ntest('probe', async () => {});\n", 'utf8');
+  let r9;
+  try {
+    const withE2e = execFileSync(
+      'node',
+      [path.join(scriptDir, 'check_architecture.mjs'), '--changed', '--json'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    r9 = JSON.parse(withE2e);
+  } catch (error) {
+    try {
+      r9 = JSON.parse(error.stdout?.toString() ?? '{}');
+    } catch {
+      r9 = { violations: [] };
+    }
+  }
+  assert(
+    !r9.violations?.some((v) => v.rule === 'frontend-change-needs-e2e'),
+    '补上 e2e 后放过',
+  );
+} finally {
+  // 恢复探针文件
+  if (originalSource !== null) writeFileSync(probeSource, originalSource, 'utf8');
+  else rmSync(probeSource, { force: true });
+  if (originalSpec !== null) writeFileSync(probeSpec, originalSpec, 'utf8');
+  else rmSync(probeSpec, { force: true });
 }
 
 console.log('');
