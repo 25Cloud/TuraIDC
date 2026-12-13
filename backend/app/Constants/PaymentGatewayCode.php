@@ -13,6 +13,8 @@ final class PaymentGatewayCode
 
     public const EPAY = 'epay';
 
+    public const GORIXPAY = 'gorixpay';
+
     public const BALANCE = 'balance';
 
     public const WECHAT = 'wechat';
@@ -28,6 +30,7 @@ final class PaymentGatewayCode
     public const THIRD_PARTY_GATEWAYS = [
         self::ALIPAY,
         self::EPAY,
+        self::GORIXPAY,
         self::WECHAT,
         self::STRIPE,
     ];
@@ -35,6 +38,7 @@ final class PaymentGatewayCode
     public const LABELS = [
         self::ALIPAY => '支付宝支付',
         self::EPAY => '易支付',
+        self::GORIXPAY => 'GorixPay',
         self::BALANCE => '余额支付',
         self::WECHAT => '微信支付',
         self::STRIPE => 'Stripe 支付',

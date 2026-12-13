@@ -9,23 +9,23 @@ return [
         'domain' => 'payment',
         'slug' => 'epay',
         'key' => 'epay',
-        'name' => '易支付 / GorixPay',
-        'version' => '1.2.0',
+        'name' => '易支付',
+        'version' => '1.3.0',
         'entry' => EpayPlugin::class,
         'capabilities' => ['precreate', 'query', 'refund', 'notify_verify'],
     ],
     'config' => [
-        'epay_intro' => [
-            'title' => '什么是 GorixPay',
+        'epay_security' => [
+            'title' => 'Epay 安全提醒',
             'type' => 'notice',
-            'theme' => 'info',
-            'content' => 'GorixPay 是用 Go 重写的彩虹易支付，协议与易支付完全兼容：把接口域名从原来的地址换掉即可，submit.php、mapi.php、api.php 的请求参数、返回字段、错误码与异步通知都不用改。它还补了 V2 接口（RSA-SHA256 双向签名、时间戳、防重放）与复式账本。项目主页：https://github.com/Wu-jiyan/GorixPay/ 。本插件对彩虹易支付与 GorixPay 通用，两者只有接口地址和密钥不同。',
+            'theme' => 'danger',
+            'content' => 'Epay 是一种支付协议，不是某个固定官网。请自行核验服务提供方，不要轻信他人搭建的第三方 Epay 站点。',
         ],
         'epay_notice' => [
             'title' => '配置说明',
             'type' => 'notice',
             'theme' => 'warning',
-            'content' => '填写接口地址与商户 ID 后选择签名方式：MD5 走 V1 接口（含退款），RSA 走 V2 接口（RSA-SHA256 双向签名 + 时间戳，退款带幂等键）。密钥保存后不会明文回显。',
+            'content' => '填写服务商的接口地址与商户 ID 后选择签名方式：MD5 走 V1 接口（含退款），RSA 走 V2 接口（RSA-SHA256 双向签名 + 时间戳，退款带幂等键）。密钥保存后不会明文回显。要接入 GorixPay 请改用独立的「GorixPay」插件。',
         ],
         'enabled' => [
             'title' => '启用',
@@ -39,15 +39,15 @@ return [
             'type' => 'text',
             'value' => '',
             'required' => true,
-            'placeholder' => '请输入商户 ID（易支付 pid / GorixPay merchant_id）',
+            'placeholder' => '请输入商户 ID（易支付 pid）',
         ],
         'api_endpoint' => [
             'title' => '接口地址',
             'type' => 'url',
             'value' => '',
             'required' => true,
-            'placeholder' => '例如 https://zpayz.cn 或 https://gorix.example.com',
-            'description' => '填平台根地址即可（易支付与 GorixPay 都行）。也可填 mapi.php 等具体接口地址，系统会按同目录解析；填了 api.php 时 V2 接口自动降级为 api.php?s=pay/refund 形式。',
+            'placeholder' => '例如 https://zpayz.cn',
+            'description' => '填服务商平台根地址。也可填 mapi.php 等具体接口地址，系统会按同目录解析；填了 api.php 时 V2 接口自动降级为 api.php?s=pay/refund 形式。',
         ],
         'sign_type' => [
             'title' => '签名方式',
@@ -79,7 +79,7 @@ return [
             'value' => '',
             'required' => false,
             'secret' => true,
-            'placeholder' => 'RSA 签名时请输入商户私钥（GorixPay 商户中心可下载）',
+            'placeholder' => 'RSA 签名时请输入商户私钥（服务商商户中心可下载）',
             'visible_when' => [
                 'field' => 'sign_type',
                 'operator' => 'eq',
