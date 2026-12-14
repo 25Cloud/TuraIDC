@@ -267,15 +267,19 @@
                 }}</span>
                 <span role="cell" class="sku-cell sku-cell--price">
                   <template v-if="row.agentDiscount">
-                    <span class="agent-price-original"
-                      >¥{{ row.agentOriginalPrice }}</span
-                    >
-                    <em v-if="row.agentDiscountPercent" class="discount-tag">{{
-                      row.agentDiscountPercent
-                    }}</em>
                     <span class="agent-price-current"
                       >¥{{ row.agentPrice }}</span
                     >
+                    <span class="agent-price-meta">
+                      <em
+                        v-if="row.agentDiscountPercent"
+                        class="discount-tag"
+                        >{{ row.agentDiscountPercent }}</em
+                      >
+                      <span class="agent-price-original"
+                        >¥{{ row.agentOriginalPrice }}</span
+                      >
+                    </span>
                   </template>
                   <template v-else>{{ row.priceText }}</template>
                 </span>
@@ -894,14 +898,16 @@
                     </template>
                     <!-- 命中代理折扣：原价划线 + 折扣标签 + 折后应付 -->
                     <template v-else-if="hasAgentDiscount">
-                      <span class="cost-amount cost-amount--original"
-                        >¥{{ agentOriginalAmount }}</span
-                      >
-                      <em v-if="agentDiscountPercent" class="discount-tag">{{
-                        agentDiscountPercent
-                      }}</em>
                       <span class="cost-currency">¥</span>
                       <span class="cost-amount">{{ totalAmount }}</span>
+                      <span class="agent-price-meta">
+                        <em v-if="agentDiscountPercent" class="discount-tag">{{
+                          agentDiscountPercent
+                        }}</em>
+                        <span class="cost-amount cost-amount--original"
+                          >¥{{ agentOriginalAmount }}</span
+                        >
+                      </span>
                     </template>
                     <template v-else>
                       <span class="cost-currency">¥</span>
@@ -940,14 +946,16 @@
                     <span class="allocation-footer-num">…</span>
                   </template>
                   <template v-else-if="hasAgentDiscount">
-                    <span class="allocation-footer-original"
-                      >¥{{ agentOriginalAmount }}</span
-                    >
-                    <em v-if="agentDiscountPercent" class="discount-tag">{{
-                      agentDiscountPercent
-                    }}</em>
                     <span class="allocation-footer-symbol">¥</span>
                     <span class="allocation-footer-num">{{ totalAmount }}</span>
+                    <span class="agent-price-meta">
+                      <em v-if="agentDiscountPercent" class="discount-tag">{{
+                        agentDiscountPercent
+                      }}</em>
+                      <span class="allocation-footer-original"
+                        >¥{{ agentOriginalAmount }}</span
+                      >
+                    </span>
                   </template>
                   <template v-else>
                     <span class="allocation-footer-symbol">¥</span>
@@ -2417,6 +2425,30 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+/* 两行式折扣展示（与目录页/卡片同款）：折扣标签 + 划线原价收进小字行 */
+.agent-price-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  .discount-tag {
+    flex-shrink: 0;
+    padding: 0 5px;
+    color: #fff;
+    background: #e34d59;
+    border-radius: 3px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .agent-price-original,
+  .cost-amount--original,
+  .allocation-footer-original {
+    color: rgba(0, 0, 0, 0.4);
+    font-size: 12px;
+    text-decoration: line-through;
+  }
+}
 /* ===== 商品描述 ===== */
 .pd-desc {
   margin: 0 0 16px;

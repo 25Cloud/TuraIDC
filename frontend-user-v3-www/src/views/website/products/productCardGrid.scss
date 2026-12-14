@@ -267,14 +267,16 @@
 }
 
 .product-card-price {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
+  /* 两行式（与目录页 b52271b9 同款）：折后价第一行，折扣标签 + 划线原价
+     收进第二行小字（agent-price-meta），窄卡片不再截断。 */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
   overflow: hidden;
   color: $color-accent-orange;
   font-weight: 700;
-  white-space: nowrap;
 
   .price-symbol {
     flex-shrink: 0;
@@ -304,6 +306,31 @@
     font-size: 12px;
     font-weight: 400;
     text-decoration: line-through;
+  }
+
+  .agent-price-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    color: $text-color-placeholder;
+    font-size: 12px;
+    font-weight: 400;
+
+    .discount-tag {
+      flex-shrink: 0;
+      padding: 0 4px;
+      color: #fff;
+      background: $color-danger;
+      border-radius: 3px;
+      font-size: 12px;
+    }
+
+    .agent-price-original {
+      color: $text-color-placeholder;
+      font-size: 12px;
+      text-decoration: line-through;
+    }
   }
 
   .discount-tag {

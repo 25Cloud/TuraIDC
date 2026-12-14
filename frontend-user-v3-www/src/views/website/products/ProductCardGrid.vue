@@ -51,14 +51,21 @@
       <footer class="product-card-foot">
         <div class="product-card-price">
           <template v-if="card.price.hasAgentPrice">
+            <!-- 两行式与目录页同款：折后价在上，折扣标签 + 划线原价收进第二行小字，
+                 避免窄卡片上折扣标签与划线原价被截断（b52271b9 漏了这个组件）。 -->
             <span class="agent-price-original"
               >¥{{ card.price.agentOriginal }}</span
             >
-            <em v-if="card.price.agentPercent" class="discount-tag">{{
-              card.price.agentPercent
-            }}</em>
             <span class="price-symbol">¥</span>
             <strong class="price-amount">{{ card.price.agentAmount }}</strong>
+            <span class="agent-price-meta">
+              <em v-if="card.price.agentPercent" class="discount-tag">{{
+                card.price.agentPercent
+              }}</em>
+              <span class="agent-price-original"
+                >¥{{ card.price.agentOriginal }}</span
+              >
+            </span>
           </template>
           <template v-else-if="card.price.listAmount">
             <span class="price-symbol">¥</span>
