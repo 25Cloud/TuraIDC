@@ -609,6 +609,12 @@ class ServiceDetailService
             'area_html' => $this->shouldFetchAreaFragments($service)
                 ? $this->fetchAreaHtmlFragments($runtime, $supplier, $hostId, $resolvedJwt)
                 : [],
+            // 面板地址/账号/密码在智简魔方协议里的标准位置：/host/header 的
+            // module_client_main_area（[{name, value}]）。此前只保留 area_html，
+            // 这段被裁掉，导致面板型产品（虚拟主机、CDN）拿不到登录信息。
+            'main_area' => is_array($detailPayload['module_client_main_area'] ?? null)
+                ? $detailPayload['module_client_main_area']
+                : [],
         ];
     }
 

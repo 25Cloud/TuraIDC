@@ -255,7 +255,8 @@ class ServiceTransformService
             $host,
             $provisionData,
             $specConfigOptions,
-            is_array($remoteState['area_html'] ?? null) ? $remoteState['area_html'] : []
+            is_array($remoteState['area_html'] ?? null) ? $remoteState['area_html'] : [],
+            is_array($remoteState['main_area'] ?? null) ? $remoteState['main_area'] : []
         );
 
         return [
@@ -1894,13 +1895,14 @@ class ServiceTransformService
         array $host,
         array $provisionData,
         array $configOptions,
-        array $areaHtml = []
+        array $areaHtml = [],
+        array $mainAreaRows = []
     ): array {
         $hostConfigOptions = is_array($provisionData['host_config_option'] ?? null)
             ? $provisionData['host_config_option']
             : [];
 
-        $panel = PanelAccessExtractor::extract($configOptions, $host, $hostConfigOptions);
+        $panel = PanelAccessExtractor::extract($configOptions, $host, $hostConfigOptions, $mainAreaRows);
 
         // host_data 里没有面板信息时（如天理云 CDN），面板账号密码只存在于
         // 上游自定义区域的 HTML 中，areas 通道能拿到它

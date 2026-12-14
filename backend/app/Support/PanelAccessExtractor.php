@@ -58,6 +58,9 @@ final class PanelAccessExtractor
         '管理面板' => 'url',
         '控制台地址' => 'url',
         '面板' => 'url',
+        '主机地址' => 'url',
+        '登录地址' => 'url',
+        '管理地址' => 'url',
     ];
 
     /** 泛化标签 → 归一化字段名。优先级最低，仅在没有更明确来源时采用。 */
@@ -108,6 +111,11 @@ final class PanelAccessExtractor
     private const PANEL_TYPE_KEYWORDS = [
         'idcdun' => 'cdn',
         'cdnfly' => 'cdn',
+        // LeCDN（NM 供应商的 CDN）：面板域名常见 lecdn.cn / heicdn.cn。
+        // 显式登记而不是靠 'cdn' 子串兜底——域名不含 cdn 时（如自建 lecdn 面板）
+        // 兜底会漏判，面板就会被当成通用面板展示。
+        'lecdn' => 'cdn',
+        'heicdn' => 'cdn',
         'cloudflare' => 'cdn',
         'cdn' => 'cdn',
         '宝塔' => 'panel',
@@ -138,7 +146,8 @@ final class PanelAccessExtractor
     public static function extract(
         array $configOptions = [],
         array $hostData = [],
-        array $hostConfigOptions = []
+        array $hostConfigOptions = [],
+        array $mainAreaRows = []
     ): array {
         $result = self::emptyResult();
 
@@ -169,6 +178,20 @@ final class PanelAccessExtractor
                 // 与用户名一致：HOST_FIELD_PASSWORD 是按优先级排列的，
                 // 取第一个非空即最高优先级，不该被后面的字段覆盖。
                 break;
+            }
+        }
+
+        // ---- 1.5 module_client_main_area（[{name, value}] 二元组）----
+        // 智简魔方协议里面板地址/账号/密码的标准位置就是这块，以前只认
+        // config_option 的 name/sub_name 结构，把整段数据漏掉了。
+        if ($mainAreaRows !== []) {
+            $mainArea = self::fromLabelValueRows($mainAreaRows);
+
+            foreach (['panel_url', 'panel_username', 'panel_password'] as $key) {
+                if (($result[$key] ?? '') === '' && ($mainArea[$key] ?? '') !== '') {
+                    $result[$key] = $mainArea[$key];
+                    $result['panel_source'] = $result['panel_source'] ?: 'main_area';
+                }
             }
         }
 
@@ -412,6 +435,57 @@ final class PanelAccessExtractor
             'panel_type' => '',
             'panel_source' => '',
         ];
+    }
+
+    /**
+     * 从 `[{name, value}]` 形态的行里抽面板信息。
+     *
+     * 智简魔方协议的 `module_client_main_area` 就是这个形态（本系统作为上游时下发的
+     * 也正好是「面板地址 / 用户名 / 密码 / 端口」这四行），此前 extract() 只认
+     * config_option 的 name/sub_name 结构，导致这块标准数据被整段漏掉。
+     *
+     * @param  array<int, mixed>  $rows
+     * @return array{panel_url: string, panel_username: string, panel_password: string, panel_type: string, panel_source: string}
+     */
+    public static function fromLabelValueRows(array $rows): array
+    {
+        $result = self::emptyResult();
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $label = self::normalizeText($row['name'] ?? ($row['label'] ?? ''));
+            $value = self::normalizeText($row['value'] ?? ($row['content'] ?? ''));
+            if ($label === '' || $value === '') {
+                continue;
+            }
+
+            $field = self::STRICT_LABEL_FIELDS[$label] ?? null;
+            if ($field === null) {
+                continue;
+            }
+
+            if ($field === 'url') {
+                if (self::looksLikeUrl($value)) {
+                    $result['panel_url'] = $value;
+                }
+
+                continue;
+            }
+
+            $key = self::targetOf($field);
+            if (($result[$key] ?? '') === '') {
+                $result[$key] = $value;
+            }
+        }
+
+        if ($result['panel_url'] !== '' || $result['panel_username'] !== '' || $result['panel_password'] !== '') {
+            $result['panel_source'] = 'main_area';
+        }
+
+        return $result;
     }
 
     private static function targetOf(string $field): string

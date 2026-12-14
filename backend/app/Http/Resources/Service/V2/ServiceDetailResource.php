@@ -41,6 +41,11 @@ class ServiceDetailResource extends JsonResource
             'console_template' => (string) ($detail['console_template'] ?? ''),
             'console_mode' => (string) ($detail['console_mode'] ?? ''),
             'is_nat_console' => (bool) ($detail['is_nat_console'] ?? false),
+            // 实例分类与面板登录信息：ServiceTransformService 早就算出来了，但这个资源是
+            // 字段白名单，漏登记就等于前端永远拿不到——虚拟主机/控制台的「面板登录」
+            // 卡片因此三年来一直是空的，客户只能进上游 iframe 面板找账号密码。
+            'machine_category' => (array) ($detail['machine_category'] ?? []),
+            'panel' => (array) ($detail['panel'] ?? []),
             'product' => $this->product((array) ($detail['product'] ?? [])),
             'invoice' => $this->invoice((array) ($detail['invoice'] ?? [])),
             'upstream' => $this->upstream((array) ($detail['upstream'] ?? []), $request),
