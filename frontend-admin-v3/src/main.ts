@@ -44,8 +44,10 @@ async function bootstrap() {
 
   // 站长统计代码：管理端也注入（设置留空则无任何影响），失败静默。
   // SSR 通道已注入的页面靠 meta[name=site-analytics] 标记去重。
-  void siteApi
-    .analytics()
+  // 用 Promise.resolve 起链：siteApi.analytics() 若同步抛（请求封装未就绪等），
+  // 不在 promise 链上的异常会中断整个 bootstrap 让页面白屏，catch 接不住。
+  void Promise.resolve()
+    .then(() => siteApi.analytics())
     .then((response): void => {
       injectSiteAnalyticsCode(String(response?.code ?? ''));
     })

@@ -30,12 +30,30 @@ class SiteAnalyticsTest extends TestCase
 
     private bool $originalExists = false;
 
+    private string $shellPath = '';
+
     /** @var list<array{admin: int, role: int}> */
     private array $createdAdmins = [];
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // render() 需要一个前端 shell 模板作底：CI 里没有 frontends 容器，
+        // 指向 http 地址会抛 ConnectionException，所以和 SeoRenderServiceTest
+        // 一样用系统临时目录里的 file:// 模板。
+        $this->shellPath = (string) tempnam(sys_get_temp_dir(), 'seo-shell-analytics-');
+        file_put_contents($this->shellPath, <<<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>默认标题</title>
+</head>
+<body><div id="app"></div></body>
+</html>
+HTML);
+        config(['idc.seo.frontend_shell_url' => 'file://'.$this->shellPath]);
 
         $row = DB::table('settings')
             ->where('group_key', 'basic')
@@ -47,6 +65,10 @@ class SiteAnalyticsTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->shellPath !== '' && is_file($this->shellPath)) {
+            @unlink($this->shellPath);
+        }
+
         $query = DB::table('settings')
             ->where('group_key', 'basic')
             ->where('item_key', 'analytics_head_code');
@@ -80,7 +102,7 @@ class SiteAnalyticsTest extends TestCase
 
     public function test_site_analytics_endpoint_returns_configured_code(): void
     {
-        Setting::writeValue('basic', 'analytics_head_code', '<script>window.__MARK__=1;</script>');
+        Setting::setValue('basic', 'analytics_head_code', '<script>window.__MARK__=1;</script>');
 
         $this->getJson('/api/v2/site/analytics')
             ->assertOk()
@@ -89,7 +111,7 @@ class SiteAnalyticsTest extends TestCase
 
     public function test_seo_render_injects_analytics_code_and_marker(): void
     {
-        Setting::writeValue('basic', 'analytics_head_code', '<script>window.__ANALYTICS_MARK__=42;</script>');
+        Setting::setValue('basic', 'analytics_head_code', '<script>window.__ANALYTICS_MARK__=42;</script>');
         // basic 组写入会 bump 内容版本；这里显式再 bump 一次，防设置直写绕过 bump。
         ContentPublishedCacheVersion::bump();
 

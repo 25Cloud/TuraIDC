@@ -75,11 +75,16 @@ test('卡片视图有拖拽手柄，拖动后按新顺序提交排序', async ({
   const handles = page.locator('.product-record-drag');
   await expect(handles).toHaveCount(3);
 
-  // 把第一张卡片拖到最后一张上；排序请求是拖完后再发的，必须等请求而不是立即断言
+  // 把第一张卡片拖到最后一张上；排序请求是拖完后再发的，必须等请求而不是立即断言。
+  // 拖拽改成了实时让位：dragover 时按指针落在目标卡片的上下半区决定插入点，
+  // 所以要显式拖到下半部，才能稳定表达「放到这一张之后」。
   const sortRequest = page.waitForRequest(
     (request) => request.url().endsWith('/products/sort-order') && request.method() === 'POST',
   );
-  await handles.first().dragTo(cards.nth(2));
+  const lastCardBox = await cards.nth(2).boundingBox();
+  await handles.first().dragTo(cards.nth(2), {
+    targetPosition: { x: 12, y: Math.max((lastCardBox?.height ?? 80) - 8, 40) },
+  });
 
   const body = (await sortRequest).postDataJSON() as { product_ids?: number[] };
   expect(body.product_ids).toEqual([12, 13, 11]);
