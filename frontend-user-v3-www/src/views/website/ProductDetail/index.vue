@@ -652,7 +652,13 @@
                           @click="selectedCycle = item.cycle"
                         >
                           <span class="cycle-name">{{ item.label }}</span>
-                          <span class="cycle-price">¥{{ item.amount }}</span>
+                          <!-- 弹性商品的基础价为 0，价格由配置项决定：显示 ¥0.00 会让人
+                               误以为该周期免费，金额为 0 时不展示这一行。 -->
+                          <span
+                            v-if="Number(item.amount) > 0"
+                            class="cycle-price"
+                            >¥{{ item.amount }}</span
+                          >
                         </button>
                       </div>
                     </div>
