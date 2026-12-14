@@ -63,7 +63,6 @@ final class PaymentMethodCatalogService
      */
     public function forClient(array $options): array
     {
-        $options = array_values(array_filter($options, static fn (mixed $option): bool => is_array($option)));
         if ($options === []) {
             return [];
         }

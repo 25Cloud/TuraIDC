@@ -548,12 +548,24 @@ HTML;
         if ($analyticsCode !== '') {
             // meta 标记是「已注入」约定：SPA 兜底路径的运行时通道（shared/runtime/analytics.ts）
             // 看到它就跳过，保证统计只挂一次。
+            $analyticsBlock = '<meta name="site-analytics" content="1">'."\n".$analyticsCode;
+
             $shell = preg_replace_callback(
                 '/<script type="module"/i',
-                static fn (array $matches): string => '<meta name="site-analytics" content="1">'."\n".$analyticsCode."\n".$matches[0],
+                static fn (array $matches): string => $analyticsBlock."\n".$matches[0],
                 $shell,
                 1
             );
+
+            if (! str_contains($shell, 'site-analytics')) {
+                // 与 bootstrap 同构：shell 里没有 module script（回退模板）时挂到 head 末尾
+                $shell = preg_replace_callback(
+                    '/<\/head>/i',
+                    static fn (array $matches): string => $analyticsBlock."\n</head>",
+                    $shell,
+                    1
+                );
+            }
         }
 
         // 在 <div id="app"> 内填充正文快照；Vue 挂载时自动替换
