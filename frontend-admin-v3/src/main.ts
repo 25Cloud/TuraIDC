@@ -1,5 +1,6 @@
 /* eslint-disable simple-import-sort/imports */
 import { DEFAULT_LOCALE, applyDocumentLang } from '@turaidc/shared/locale';
+import { injectSiteAnalyticsCode } from '@turaidc/shared/runtime';
 import { createApp } from 'vue';
 
 import App from './App.vue';
@@ -40,6 +41,15 @@ async function bootstrap() {
 
   initAdminSessionActivityTracking();
   initAdminSessionCrossTabGuard();
+
+  // 站长统计代码：管理端也注入（设置留空则无任何影响），失败静默。
+  // SSR 通道已注入的页面靠 meta[name=site-analytics] 标记去重。
+  void siteApi
+    .analytics()
+    .then((response): void => {
+      injectSiteAnalyticsCode(String(response?.code ?? ''));
+    })
+    .catch((): void => undefined);
 
   app.use(store);
   app.use(router);

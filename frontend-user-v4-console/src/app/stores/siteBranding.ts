@@ -1,6 +1,7 @@
 import {
   applyDocumentTitle,
   deriveInitials,
+  injectSiteAnalyticsCode,
   persistSplashBranding,
   readSplashBranding,
   syncDocumentTitle,
@@ -251,6 +252,7 @@ export const useSiteBrandingStore = defineStore('site-branding', () => {
       .then((res: any) => {
         hydrateSiteConfig(res.data || {});
         hydratedAt = Date.now();
+        void injectSiteAnalyticsOnce();
       })
       .catch(() => {
         // 接口失败时保持中性品牌：不塞默认 logo / favicon，只确保标题不空。
@@ -266,6 +268,21 @@ export const useSiteBrandingStore = defineStore('site-branding', () => {
       });
 
     return fetchPromise;
+  }
+
+  // 统计代码只在会话里拉一次；SSR 已注入的页面靠 meta 标记去重。
+  let siteAnalyticsInjected = false;
+  async function injectSiteAnalyticsOnce() {
+    if (siteAnalyticsInjected) {
+      return;
+    }
+    siteAnalyticsInjected = true;
+    try {
+      const response: any = await siteApi.analytics();
+      injectSiteAnalyticsCode(String(response?.data?.code || ''));
+    } catch {
+      // 统计注入失败不影响站点功能
+    }
   }
 
   return {

@@ -18,4 +18,5 @@ export interface SiteConfigResponse {
 
 export const siteApi = {
   config: () => request.get<SiteConfigResponse>({ url: '/v2/site/config' }),
+  analytics: () => request.get<{ code?: string }>({ url: '/v2/site/analytics' }),
 };

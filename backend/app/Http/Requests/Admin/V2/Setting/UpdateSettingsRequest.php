@@ -23,6 +23,16 @@ class UpdateSettingsRequest extends AdminFormRequest
         'alipay_public_key',
     ];
 
+    /**
+     * 原样落库的代码片段键：站长粘贴的统计代码是完整 HTML 片段（含 <script> 标签），
+     * TextSanitizer::clean 的 strip_tags 会连标签带内容整段删掉，表现为「保存成功但内容消失」；
+     * html_entity_decode 还会静默改写 JS 字符串里的实体。这类值只在管理员设置页能写
+     * （SETTINGS_MANAGE），输出端由注入点原样拼接，是「入库即净化」不变量的显式例外。
+     */
+    private const RAW_CODE_KEYS = [
+        'analytics_head_code',
+    ];
+
     public function authorize(): bool
     {
         return true;
@@ -64,7 +74,11 @@ class UpdateSettingsRequest extends AdminFormRequest
         $settings = (array) $this->validated('settings', []);
 
         foreach ($settings as $key => $value) {
-            if (! is_string($value) || in_array((string) $key, self::RAW_KEYS, true)) {
+            if (
+                ! is_string($value)
+                || in_array((string) $key, self::RAW_KEYS, true)
+                || in_array((string) $key, self::RAW_CODE_KEYS, true)
+            ) {
                 continue;
             }
 

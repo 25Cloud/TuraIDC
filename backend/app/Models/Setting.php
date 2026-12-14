@@ -169,7 +169,9 @@ class Setting extends Model
 
     private static function normalizeDisplayValue(string $key, mixed $value): mixed
     {
-        if (static::isSensitiveKey($key) || ! is_string($value) || $value === '') {
+        // 统计代码等原样片段不做品牌占位替换：管理员粘贴的 JS 字符串里若恰好出现
+        // 平台名占位字面量（注释、域名），被替换后会静默改写代码语义。
+        if (static::isRawCodeKey($key) || static::isSensitiveKey($key) || ! is_string($value) || $value === '') {
             return $value;
         }
 
@@ -183,6 +185,11 @@ class Setting extends Model
             [$siteName.'平台', $siteName],
             $value
         );
+    }
+
+    private static function isRawCodeKey(string $key): bool
+    {
+        return in_array($key, ['analytics_head_code'], true);
     }
 
     /**

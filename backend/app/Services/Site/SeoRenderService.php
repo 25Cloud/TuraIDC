@@ -6,6 +6,7 @@ namespace App\Services\Site;
 
 use App\Models\ContentArticle;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\Content\ContentArticleService;
 use App\Services\ProductCatalog\SiteCatalogCacheInvalidator;
 use App\Support\BrandThemeTokens;
@@ -533,6 +534,23 @@ HTML;
             $shell = preg_replace_callback(
                 '/<\/head>/i',
                 static fn (array $matches): string => $bootstrapScript."\n</head>",
+                $shell,
+                1
+            );
+        }
+
+        // 站长在后台配置的统计代码：完整 <script>…</script> 片段原样插入 head。
+        // 这是「入库即净化」不变量的显式例外——写入端只有 SETTINGS_MANAGE 能过，
+        // 且该键不走 strip_tags（UpdateSettingsRequest::RAW_CODE_KEYS），内容必须
+        // 原样执行，转义或消毒都会让统计失效。basic 组保存时 bump 内容版本，
+        // 页面缓存立即失效，改代码不用等 TTL。
+        $analyticsCode = trim((string) Setting::getValue('basic', 'analytics_head_code', ''));
+        if ($analyticsCode !== '') {
+            // meta 标记是「已注入」约定：SPA 兜底路径的运行时通道（shared/runtime/analytics.ts）
+            // 看到它就跳过，保证统计只挂一次。
+            $shell = preg_replace_callback(
+                '/<script type="module"/i',
+                static fn (array $matches): string => '<meta name="site-analytics" content="1">'."\n".$analyticsCode."\n".$matches[0],
                 $shell,
                 1
             );

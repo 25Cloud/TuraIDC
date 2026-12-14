@@ -379,4 +379,6 @@ export default {
       const sections = response?.data?.sections;
       return Array.isArray(sections) ? sections : [];
     }),
+  // 站长配置的统计代码片段（原样返回）；未配置时 code 为空串
+  analytics: (config) => request.get("/v2/site/analytics", config),
 };

@@ -1020,6 +1020,24 @@ const configs: Record<Exclude<SettingsTab, 'site_hero'>, SettingsConfig> = {
         ],
       },
       {
+        key: 'analytics',
+        title: t('settings.index.sectionAnalytics'),
+        description: t('settings.index.sectionAnalyticsDesc'),
+        fields: [
+          {
+            key: 'analytics_head_code',
+            label: t('settings.index.analyticsCode'),
+            type: 'textarea',
+            default: '',
+            maxlength: 20000,
+            rows: 12,
+            wide: true,
+            placeholder: t('settings.index.analyticsCodePlaceholder'),
+            help: t('settings.index.analyticsCodeHint'),
+          },
+        ],
+      },
+      {
         key: 'homeLayout',
         title: t('settings.index.sectionHomeLayout'),
         description: t('settings.index.sectionHomeLayoutDesc'),
