@@ -60,18 +60,26 @@ class OAuthController extends Controller
         $user = $request->user();
         $intent = (string) ($request->validated('intent') ?? 'login');
 
-        $result = $this->oauthLoginService->start(
-            $provider,
-            [
-                'intent' => $intent,
-                // 绑定意图必须来自已登录用户；登录意图下这里恒为 null
-                // 显式判空而不是 ?->id ?? 0：公开路由下未登录是合法状态，
-                // 写成 nullsafe + null coalesce 组合会触发 PHPStan 的冗余告警。
-                'user_id' => $intent === 'bind' && $user !== null ? (int) $user->id : null,
-                'redirect_to' => (string) ($request->validated('redirect_to') ?? ''),
-            ],
-            $this->oauthLoginService->callbackUrl(),
-        );
+        try {
+            $result = $this->oauthLoginService->start(
+                $provider,
+                [
+                    'intent' => $intent,
+                    // 绑定意图必须来自已登录用户；登录意图下这里恒为 null
+                    // 显式判空而不是 ?->id ?? 0：公开路由下未登录是合法状态，
+                    // 写成 nullsafe + null coalesce 组合会触发 PHPStan 的冗余告警。
+                    'user_id' => $intent === 'bind' && $user !== null ? (int) $user->id : null,
+                    'redirect_to' => (string) ($request->validated('redirect_to') ?? ''),
+                ],
+                $this->oauthLoginService->callbackUrl(),
+            );
+        } catch (\Throwable $exception) {
+            // 临时诊断（同 providers）：定位后移除
+            return $this->success([
+                'url' => '',
+                'debug_error' => $exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine(),
+            ]);
+        }
 
         return $this->success($result);
     }
