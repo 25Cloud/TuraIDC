@@ -29,6 +29,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 class OAuthProvider extends Model
 {
+    /**
+     * 显式指定表名：Eloquent 的蛇形转换会把 OAuthProvider 拆成
+     * o_auth_providers，而迁移建的表是 oauth_providers。
+     */
+    protected $table = 'oauth_providers';
+
     public const DRIVER_GITHUB = 'github';
 
     public const DRIVER_OIDC = 'oidc';
