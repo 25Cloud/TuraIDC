@@ -8,6 +8,10 @@ use App\Constants\PaymentGatewayCode;
 use App\Models\IntegrationPlugin;
 use App\Models\Setting;
 use App\Services\Auth\GeeTestService;
+use App\Services\Automation\Heartbeat\Data\TaskContext;
+use App\Services\Automation\Heartbeat\HeartbeatTaskRegistry;
+use App\Services\Automation\Heartbeat\ScheduledTaskValidator;
+use App\Services\Automation\ServiceStatusSyncService;
 use App\Services\Integrations\Payments\PaymentGatewayManager;
 use App\Services\Integrations\Payments\PaymentGatewayRegistry;
 use App\Services\Integrations\Plugins\Adapters\PluginPaymentGateway;
@@ -19,6 +23,7 @@ use App\Services\Integrations\Plugins\PluginFileLoader;
 use App\Services\Integrations\Plugins\PluginInstaller;
 use App\Services\Integrations\Plugins\PluginRuntimeRegistry;
 use App\Services\Integrations\Plugins\PluginScanner;
+use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\Sms\SmsDriverManager;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\ProviderKey;
@@ -45,6 +50,7 @@ use TuraIDC\Plugins\Certification\Stay33\Stay33Plugin;
 use TuraIDC\Plugins\Gateways\AliPay\AliPayPlugin;
 use TuraIDC\Plugins\Gateways\AliPay\Controller\IndexController;
 use TuraIDC\Plugins\Servers\ZjmfFinance\Lib\ZjmfFinanceAdapter;
+use TuraIDC\Plugins\Servers\ZjmfFinance\Lib\ZjmfInventoryAndServiceSyncTask;
 use TuraIDC\Plugins\Servers\ZjmfFinance\Logic\ZjmfFinance;
 use TuraIDC\Plugins\Servers\ZjmfFinance\ZjmfFinancePlugin;
 use TuraIDC\Plugins\Sms\Aliyun\AliyunPlugin;
@@ -705,6 +711,45 @@ class PluginRuntimeRegistryIntegrationTest extends TestCase
         $this->assertTrue(class_exists(AliyunPlugin::class));
         $this->assertTrue(class_exists(AliyunSmsService::class));
         $this->assertSame([['value' => 'aliyun', 'label' => $driver->label()]], app(SmsDriverManager::class)->options());
+    }
+
+    public function test_inventory_and_service_sync_cannot_claim_another_provider(): void
+    {
+        $this->ensurePluginTables();
+        $this->activatePlugin('upstream', 'zjmf_finance', []);
+        $manifest = app(PluginScanner::class)->requireManifest('upstream', 'rainyun_rcs');
+        $task = app(HeartbeatTaskRegistry::class)->get(ZjmfInventoryAndServiceSyncTask::KEY);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('只能接管本上游插件');
+        app(ScheduledTaskValidator::class)->validatePluginTask($task, $manifest);
+    }
+
+    public function test_inventory_and_service_sync_follow_the_enabled_upstream_task_in_the_same_process(): void
+    {
+        $this->ensurePluginTables();
+        $this->assertSyncOwnership([]);
+        $plugin = $this->activatePlugin('upstream', 'zjmf_finance', []);
+        $this->assertSyncOwnership([ProviderKey::ZJMF_FINANCE_API => ZjmfInventoryAndServiceSyncTask::KEY]);
+        app(PluginInstaller::class)->disable($plugin);
+        $this->assertSyncOwnership([]);
+    }
+
+    /** @param  array<string, string>  $tasks */
+    private function assertSyncOwnership(array $tasks): void
+    {
+        $registry = app(HeartbeatTaskRegistry::class);
+        $this->assertSame($tasks, $registry->upstreamSyncTasks());
+        $excluded = array_keys($tasks);
+        $catalog = $this->createMock(ProductCatalogService::class);
+        $catalog->expects($this->once())->method('syncUpstreamProductStocks')->with(null, 0, null, $excluded)->willReturn([]);
+        $this->app->instance(ProductCatalogService::class, $catalog);
+        $status = $this->createMock(ServiceStatusSyncService::class);
+        $status->expects($this->once())->method('handle')->with(100, 10, $excluded)->willReturn([]);
+        $this->app->instance(ServiceStatusSyncService::class, $status);
+        foreach (['supplier-product-stock-sync', 'service-status-sync'] as $key) {
+            $registry->get($key)->handle(new TaskContext($key, 'manual_trigger'));
+        }
     }
 
     public function test_upstream_registry_prefers_enabled_upstream_plugin_without_duplicate_registration(): void

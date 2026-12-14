@@ -6,6 +6,7 @@ namespace App\Services\Automation\Heartbeat;
 
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTask;
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTaskProvider;
+use App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask;
 use App\Services\Automation\Heartbeat\Providers\CoreScheduledTaskProvider;
 use App\Services\Automation\Heartbeat\Providers\LegacyScheduleHookTaskProvider;
 use App\Services\Automation\Heartbeat\Providers\PluginScheduledTaskProvider;
@@ -17,6 +18,9 @@ class HeartbeatTaskRegistry
 {
     /** @var array<string, ScheduledTask>|null */
     private ?array $tasks = null;
+
+    /** @var array<string, string> */
+    private array $upstreamSyncTasks = [];
 
     /** @var list<class-string<ScheduledTaskProvider>> */
     private const PROVIDERS = [
@@ -53,6 +57,14 @@ class HeartbeatTaskRegistry
         $taskKey = trim($taskKey);
 
         return $taskKey !== '' && isset($this->tasksByKey()[$taskKey]);
+    }
+
+    /** @return array<string, string> 已通过注册校验的上游标识到联合同步任务键的映射 */
+    public function upstreamSyncTasks(): array
+    {
+        $this->tasksByKey();
+
+        return $this->upstreamSyncTasks;
     }
 
     public function supportsManualTrigger(string $taskKey): bool
@@ -115,6 +127,13 @@ class HeartbeatTaskRegistry
                         throw new InvalidArgumentException("定时任务 key 重复：{$key}");
                     }
 
+                    if ($providerClass === PluginScheduledTaskProvider::class && $task instanceof UpstreamInventoryAndServiceSyncTask) {
+                        $providerKey = $task::SYNC_PROVIDER_KEY;
+                        if (isset($this->upstreamSyncTasks[$providerKey])) {
+                            throw new InvalidArgumentException('上游库存与服务同步任务重复：'.$providerKey);
+                        }
+                        $this->upstreamSyncTasks[$providerKey] = $key;
+                    }
                     $resolved[$key] = $task;
                 } catch (\Throwable $exception) {
                     Log::error('[定时任务] 单个任务注册失败，已跳过', [

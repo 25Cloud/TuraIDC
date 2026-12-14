@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: 086ee7cb85c7730fb0c9ed4662c7085142c44e6847d0d6241f994f45fb54751e
+sourceHash: b6edabb38f273ad9f2362a91cce99ff9a5f301c8853b3e676c7aaac30e167bf9
 generated: zh-tw
 ---
 
@@ -564,6 +564,7 @@ final class ExampleScheduledTask implements ScheduledTask
 執行規則：
 
 - 只有“已啟用”的外掛會被 `PluginScheduledTaskProvider` 掃描。
+- 上游外掛只有在同一任務同時同步商品庫存和服務狀態時，才可實現 `App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask`。任務類常量 `public const string SYNC_PROVIDER_KEY` 必須設為本外掛的 `info.key`，每個上游只註冊一個聯合任務。註冊成功後，兩項核心同步跳過該上游，庫存過期補刷也派給該任務。未啟用或註冊失敗時由核心任務兜底。部署或啟停後重啟常駐 Worker，使其他程序重新載入任務列表。
 - 任務 `key()` 在全域性排程登錄檔中必須唯一，啟用後不要改名；如需改名必須提供受控歷史資料遷移。
 - `key()` 和 `queue()` 必須返回無首尾空格的規範值；`queue()` 必須是已配置且由 Worker 消費的業務佇列或 `TURAIDC_SCHEDULE_QUEUE`（預設 `automation`），不能使用未消費的任意佇列。
 - 任務通過 `RunHeartbeatTaskJob` 執行，帶佇列、重試和 `WithoutOverlapping` 互斥；`lockTtlSeconds()` 必須至少比 `timeout()` 多 60 秒，佇列 `retry_after` 也必須留出安全餘量。

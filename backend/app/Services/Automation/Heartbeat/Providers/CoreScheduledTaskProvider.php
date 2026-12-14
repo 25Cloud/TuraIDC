@@ -140,12 +140,7 @@ class CoreScheduledTaskProvider implements ScheduledTaskProvider
                 description: '定时拉取上游实例详情与运行状态，并同步回本地用户服务状态。',
                 triggers: [ScheduleRule::everyTicks(1)],
                 handler: function (): array {
-                    // 插件任务 sync-zjmf-finance-inventory-and-services 已定向同步 ZJMF 服务状态时，
-                    // 全量任务排除 ZJMF，避免同一服务每 15 分钟被上游拉取两轮；插件禁用时回退全量兜底。
-                    $excludedProviderKeys = app(HeartbeatTaskRegistry::class)
-                        ->supports('sync-zjmf-finance-inventory-and-services')
-                        ? [ProviderKey::ZJMF_FINANCE_API]
-                        : [];
+                    $excludedProviderKeys = array_keys(app(HeartbeatTaskRegistry::class)->upstreamSyncTasks());
                     $summary = app(ServiceStatusSyncService::class)->handle(100, 10, $excludedProviderKeys);
                     Log::info('[定时任务] 用户产品状态同步执行完成', $summary);
 
@@ -181,13 +176,7 @@ class CoreScheduledTaskProvider implements ScheduledTaskProvider
                 description: '每个心跳槽（15 分钟）刷新一次已绑定上游商品的库存。批间等待 500ms，把并发打散成平缓请求，避免被上游风控拦截。',
                 triggers: [ScheduleRule::everyTicks(1)],
                 handler: function (): array {
-                    // 与 service-status-sync 同口径：插件任务 sync-zjmf-finance-inventory-and-services
-                    // 已经定向同步 ZJMF 库存时，核心任务排除 ZJMF，否则同一批商品每 15 分钟被完整
-                    // 拉两遍，对上游请求量翻倍、放大被风控拦截的概率。插件禁用时回退全量兜底。
-                    $excludedProviderKeys = app(HeartbeatTaskRegistry::class)
-                        ->supports('sync-zjmf-finance-inventory-and-services')
-                        ? [ProviderKey::ZJMF_FINANCE_API]
-                        : [];
+                    $excludedProviderKeys = array_keys(app(HeartbeatTaskRegistry::class)->upstreamSyncTasks());
                     $summary = app(ProductCatalogService::class)->syncUpstreamProductStocks(
                         null,
                         0,

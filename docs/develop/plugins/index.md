@@ -557,6 +557,7 @@ final class ExampleScheduledTask implements ScheduledTask
 运行规则：
 
 - 只有“已启用”的插件会被 `PluginScheduledTaskProvider` 扫描。
+- 上游插件只有在同一任务同时同步商品库存和服务状态时，才可实现 `App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask`。任务类常量 `public const string SYNC_PROVIDER_KEY` 必须设为本插件的 `info.key`，每个上游只注册一个联合任务。注册成功后，两项核心同步跳过该上游，库存过期补刷也派给该任务。未启用或注册失败时由核心任务兜底。部署或启停后重启常驻 Worker，使其他进程重新加载任务列表。
 - 任务 `key()` 在全局调度注册表中必须唯一，启用后不要改名；如需改名必须提供受控历史数据迁移。
 - `key()` 和 `queue()` 必须返回无首尾空格的规范值；`queue()` 必须是已配置且由 Worker 消费的业务队列或 `TURAIDC_SCHEDULE_QUEUE`（默认 `automation`），不能使用未消费的任意队列。
 - 任务通过 `RunHeartbeatTaskJob` 执行，带队列、重试和 `WithoutOverlapping` 互斥；`lockTtlSeconds()` 必须至少比 `timeout()` 多 60 秒，队列 `retry_after` 也必须留出安全余量。

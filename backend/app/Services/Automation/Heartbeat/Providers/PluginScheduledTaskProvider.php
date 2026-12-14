@@ -100,7 +100,7 @@ class PluginScheduledTaskProvider implements ScheduledTaskProvider
                         throw new \InvalidArgumentException('未实现 ScheduledTask 接口');
                     }
 
-                    $this->validator->validate($task, "插件 {$manifest->domain}/{$manifest->slug}");
+                    $this->validator->validatePluginTask($task, $manifest);
                     $key = trim($task->key());
                     if (isset($seenKeys[$key])) {
                         throw new \InvalidArgumentException('与已注册插件任务重复：'.$key);

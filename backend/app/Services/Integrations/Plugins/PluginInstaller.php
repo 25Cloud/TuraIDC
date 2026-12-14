@@ -7,6 +7,8 @@ namespace App\Services\Integrations\Plugins;
 use App\Exceptions\BusinessException;
 use App\Models\IntegrationPlugin;
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTask;
+use App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask;
+use App\Services\Automation\Heartbeat\HeartbeatTaskRegistry;
 use App\Services\Automation\Heartbeat\Providers\CoreScheduledTaskProvider;
 use App\Services\Automation\Heartbeat\Providers\LegacyScheduleHookTaskProvider;
 use App\Services\Automation\Heartbeat\ScheduleDeclarationNormalizer;
@@ -115,6 +117,7 @@ class PluginInstaller
                 throw new BusinessException('插件启用失败，状态回滚未完成，请联系管理员处理', 42200);
             }
 
+            $this->forgetInstances(HeartbeatTaskRegistry::class);
             throw new BusinessException('插件启用失败，Provider 初始化未完成，请检查系统日志', 42200);
         }
 
@@ -316,6 +319,7 @@ class PluginInstaller
     private function assertScheduledTaskInstancesValid(PluginManifest $manifest, bool $lockPluginRows = false): void
     {
         $knownKeys = $this->knownTaskKeys($manifest, $lockPluginRows);
+        $hasSyncTask = false;
 
         foreach (ScheduleDeclarationNormalizer::list($manifest->extra['scheduled_tasks'] ?? []) as $definition) {
             $class = ScheduleDeclarationNormalizer::className($definition);
@@ -329,12 +333,18 @@ class PluginInstaller
                     throw new BusinessException("插件定时任务未实现 ScheduledTask 接口 [{$class}]", 42200);
                 }
 
-                $this->scheduledTaskValidator->validate($task, "插件 {$manifest->domain}/{$manifest->slug}");
+                $this->scheduledTaskValidator->validatePluginTask($task, $manifest);
                 $key = trim($task->key());
                 if (isset($knownKeys[$key])) {
                     throw new BusinessException("插件定时任务 key 冲突：{$key}", 42200);
                 }
 
+                if ($task instanceof UpstreamInventoryAndServiceSyncTask) {
+                    if ($hasSyncTask) {
+                        throw new BusinessException('上游库存与服务同步任务重复：'.$manifest->key, 42200);
+                    }
+                    $hasSyncTask = true;
+                }
                 $knownKeys[$key] = true;
             } catch (BusinessException $exception) {
                 throw $exception;
@@ -496,6 +506,8 @@ class PluginInstaller
 
     private function forgetDomainRuntime(string $domain): void
     {
+        // 同一进程内启停插件后，下一次调度与浏览补刷都要按最新任务列表决定归属。
+        $this->forgetInstances(HeartbeatTaskRegistry::class);
         match ($domain) {
             PluginDomain::PAYMENT => $this->forgetInstances(PaymentGatewayRegistry::class, PaymentGatewayManager::class),
             PluginDomain::VERIFICATION => $this->forgetInstances(VerificationDriverManager::class),

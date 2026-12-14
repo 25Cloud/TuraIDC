@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Servers\ZjmfFinance\Lib;
 
-use App\Services\Automation\Heartbeat\Contracts\ScheduledTask;
+use App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask;
 use App\Services\Automation\Heartbeat\Data\TaskContext;
 use App\Services\Automation\Heartbeat\ScheduleRule;
 use App\Services\Automation\ScheduleHookService;
 use App\Services\Upstream\ProviderKey;
 
-final class ZjmfInventoryAndServiceSyncTask implements ScheduledTask
+final class ZjmfInventoryAndServiceSyncTask implements UpstreamInventoryAndServiceSyncTask
 {
+    public const string SYNC_PROVIDER_KEY = ProviderKey::ZJMF_FINANCE_API;
+
     public const KEY = 'sync-zjmf-finance-inventory-and-services';
 
     public const HOOK = 'plugins.zjmf_finance.inventory_service_sync';
@@ -49,7 +51,7 @@ final class ZjmfInventoryAndServiceSyncTask implements ScheduledTask
     {
         $results = $this->hookService->run(self::HOOK, array_replace($context->toLogContext(), [
             'hook' => self::HOOK,
-            'provider_key' => ProviderKey::ZJMF_FINANCE_API,
+            'provider_key' => self::SYNC_PROVIDER_KEY,
         ]));
 
         return array_replace($this->summarizeResults($results), [

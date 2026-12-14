@@ -6,7 +6,10 @@ namespace App\Services\Automation\Heartbeat;
 
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTask;
 use App\Services\Automation\Heartbeat\Contracts\TriggerRule;
+use App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask;
 use App\Services\Automation\Heartbeat\Rules\CronRule;
+use App\Services\Integrations\Plugins\PluginDomain;
+use App\Services\Integrations\Plugins\PluginManifest;
 use Cron\CronExpression;
 use InvalidArgumentException;
 
@@ -16,6 +19,16 @@ use InvalidArgumentException;
  */
 final class ScheduledTaskValidator
 {
+    public function validatePluginTask(ScheduledTask $task, PluginManifest $manifest): void
+    {
+        $this->validate($task, "插件 {$manifest->domain}/{$manifest->slug}");
+        if ($task instanceof UpstreamInventoryAndServiceSyncTask && (
+            $manifest->domain !== PluginDomain::UPSTREAM || trim($manifest->key) === '' || $task::SYNC_PROVIDER_KEY !== $manifest->key
+        )) {
+            throw new InvalidArgumentException('库存与服务同步任务只能接管本上游插件：'.$task->key());
+        }
+    }
+
     public function validate(ScheduledTask $task, string $source = ''): void
     {
         $prefix = $source !== '' ? $source.'：' : '';

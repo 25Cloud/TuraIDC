@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: 086ee7cb85c7730fb0c9ed4662c7085142c44e6847d0d6241f994f45fb54751e
+sourceHash: b6edabb38f273ad9f2362a91cce99ff9a5f301c8853b3e676c7aaac30e167bf9
 translatedAt: 2026-10-26
 ---
 
@@ -550,6 +550,7 @@ Trigger rules:
 Runtime rules:
 
 - Only "enabled" plugins are scanned by `PluginScheduledTaskProvider`.
+- An upstream plugin may implement `App\Services\Automation\Heartbeat\Contracts\UpstreamInventoryAndServiceSyncTask` only if a single task synchronizes both inventory and service status. Set the task's `public const string SYNC_PROVIDER_KEY` to the plugin's own `info.key`. Register one such task per provider. Once registered, both core sync jobs skip that provider and stale inventory refreshes go to the plugin task. If the plugin is disabled or registration fails, the core jobs cover the provider. Restart long-running workers after deployment or a change in plugin status so other processes reload their task lists.
 - Task `key()` must be unique in the global scheduling registry and must not be renamed after being enabled; if a rename is required, a controlled historical data migration must be provided.
 - `key()` and `queue()` must return canonical values without leading or trailing spaces; `queue()` must be a configured business queue consumed by a Worker or `TURAIDC_SCHEDULE_QUEUE` (default `automation`), and must not be an arbitrary unconsumed queue.
 - Tasks run through `RunHeartbeatTaskJob`, with queue, retry, and `WithoutOverlapping` mutual exclusion; `lockTtlSeconds()` must be at least 60 seconds longer than `timeout()`, and the queue `retry_after` must also leave a safe margin.
