@@ -23,8 +23,6 @@ use Illuminate\Http\Request;
  */
 class OAuthController extends Controller
 {
-    public function __construct(private readonly OAuthLoginService $oauthLoginService) {}
-
     /**
      * 登录页第三方按钮的数据来源：只回启用且配齐凭据的，草稿不露脸。
      */
@@ -58,7 +56,7 @@ class OAuthController extends Controller
         $intent = (string) ($request->validated('intent') ?? 'login');
 
         try {
-            $result = $this->oauthLoginService->start(
+            $result = app(OAuthLoginService::class)->start(
                 $provider,
                 [
                     'intent' => $intent,
@@ -68,7 +66,7 @@ class OAuthController extends Controller
                     'user_id' => $intent === 'bind' && $user !== null ? (int) $user->id : null,
                     'redirect_to' => (string) ($request->validated('redirect_to') ?? ''),
                 ],
-                $this->oauthLoginService->callbackUrl(),
+                app(OAuthLoginService::class)->callbackUrl(),
             );
         } catch (BusinessException $exception) {
             // 未配置/已禁用的提供商：422 让前端提示「该方式暂不可用」，
@@ -101,7 +99,7 @@ class OAuthController extends Controller
         }
 
         try {
-            $result = $this->oauthLoginService->handleCallback(
+            $result = app(OAuthLoginService::class)->handleCallback(
                 $code,
                 $state,
                 (string) $request->ip(),
@@ -130,7 +128,7 @@ class OAuthController extends Controller
     public function exchange(ExchangeOAuthCodeRequest $request): JsonResponse
     {
         return $this->success(
-            $this->oauthLoginService->exchange((string) $request->validated('code'))
+            app(OAuthLoginService::class)->exchange((string) $request->validated('code'))
         );
     }
 }
