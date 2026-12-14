@@ -86,18 +86,38 @@ export const useUserStore = defineStore('user', {
     async clientLogin(loginData: Record<string, unknown>) {
       const res = await clientAuthApi.login(loginData);
       const payload = res.data as ClientAuthSessionPayload | undefined;
-      const token = String(payload?.token || '');
-      if (token) {
-        setClientToken(token);
-        this.token = token;
+      // 已启用两步验证：这一步只是挑战，会话尚未建立。绝不能写 token、
+      // 也不能把 userInfo 标成已加载，否则页面会以为已登录并跳进控制台。
+      if (payload?.requires_2fa === true) {
+        return res;
       }
-      this.userInfo = normalizeUserInfo(payload?.user || {});
-      this.profileHydrated = true;
+      this.applySessionPayload(payload);
       return res;
     },
     async clientLoginByCode(loginData: Record<string, unknown>) {
       const res = await clientAuthApi.loginByCode(loginData);
       const payload = res.data as ClientAuthSessionPayload | undefined;
+      if (payload?.requires_2fa === true) {
+        return res;
+      }
+      this.applySessionPayload(payload);
+      return res;
+    },
+    /**
+     * 两步验证第二步：凭 challenge_token 换正式会话。
+     * 成功后的落地方式与密码登录完全一致（token + 用户资料）。
+     */
+    async verifyTwoFactorLogin(data: Record<string, unknown>) {
+      const res = await clientAuthApi.verifyTwoFactorLogin({
+        challenge_token: String(data.challenge_token || ''),
+        ...(data.recovery_code ? { recovery_code: String(data.recovery_code) } : {}),
+        ...(data.code ? { code: String(data.code) } : {}),
+      });
+      this.applySessionPayload(res.data as ClientAuthSessionPayload | undefined);
+      return res;
+    },
+    /** 把一次成功登录的返回写进会话（密码 / 验证码 / 第三方 / 2FA 第二步共用） */
+    applySessionPayload(payload: ClientAuthSessionPayload | undefined) {
       const token = String(payload?.token || '');
       if (token) {
         setClientToken(token);
@@ -105,7 +125,6 @@ export const useUserStore = defineStore('user', {
       }
       this.userInfo = normalizeUserInfo(payload?.user || {});
       this.profileHydrated = true;
-      return res;
     },
     async login(loginData: Record<string, unknown>) {
       return this.clientLogin(loginData);

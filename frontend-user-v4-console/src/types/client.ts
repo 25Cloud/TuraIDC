@@ -119,6 +119,15 @@ export interface ClientUserInfo {
 export interface ClientAuthSessionPayload {
   token?: string;
   user?: ClientUserInfo | null;
+  /**
+   * 已启用两步验证：token 为空串，必须凭 challenge_token 完成第二因素才能拿到会话。
+   * 前端必须先判这个字段，绝不能把空 token 当登录成功。
+   */
+  requires_2fa?: boolean;
+  challenge_token?: string;
+  methods?: string[];
+  expires_at?: string;
+  expires_in?: number;
   [key: string]: unknown;
 }
 

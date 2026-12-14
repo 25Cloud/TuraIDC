@@ -150,6 +150,25 @@ class SocialAuthController extends Controller
             $request->userAgent()
         );
 
+        // 已启用两步验证：不签发 token，改发挑战。bound 仍为 true（第三方身份
+        // 已核对通过），前端凭 requires_2fa 留在本页进入第二步，而不是误判成「未绑定」。
+        if (($result['requires_2fa'] ?? false) === true) {
+            return $this->success([
+                'bound' => true,
+                'auto_register' => $provider->autoRegisterEnabled(),
+                'channel' => $channel,
+                'nickname' => $profile['nickname'],
+                'avatar' => $profile['avatar'],
+                'social_uid' => $profile['social_uid'],
+                'requires_2fa' => true,
+                'login_token' => null,
+                'challenge_token' => (string) ($result['challenge_token'] ?? ''),
+                'methods' => (array) ($result['methods'] ?? []),
+                'expires_at' => (string) ($result['expires_at'] ?? ''),
+                'expires_in' => (int) ($result['expires_in'] ?? 0),
+            ], '需要两步验证');
+        }
+
         return $this->success([
             'bound' => true,
             'auto_register' => $provider->autoRegisterEnabled(),

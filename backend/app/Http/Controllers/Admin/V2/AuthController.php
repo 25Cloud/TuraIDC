@@ -40,7 +40,15 @@ class AuthController extends Controller
             (string) $request->input('username'),
             (string) $request->input('password'),
             (string) $request->ip(),
+            $request->userAgent(),
         );
+
+        // 已启用两步验证：adminLogin 不签发正式 token，只返回 5 分钟挑战。
+        // 这里必须在控制器层分流——AdminAuthSessionResource 只认 token + admin，
+        // 直接套上去会丢字段并让前端把一个空 token 当登录成功。
+        if (($result['requires_2fa'] ?? false) === true) {
+            return $this->success($result, '需要两步验证');
+        }
 
         // features：由插件提供、但页面托管在核心的可选功能是否可用。
         // 前端据此决定侧栏要不要出现对应分组（见 App\Support\OptionalFeature）。

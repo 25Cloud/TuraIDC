@@ -7,7 +7,7 @@
     :hero-title="heroTitle"
     :hero-description="$t('clientAuth.login.heroDescription')"
   >
-    <t-tabs v-model="loginMode" class="client-auth-tabs">
+    <t-tabs v-if="!twoFactorChallenge" v-model="loginMode" class="client-auth-tabs">
       <t-tab-panel value="password" :label="$t('auth.byPassword')" />
       <t-tab-panel value="code" :label="$t('auth.byCode')" />
     </t-tabs>
@@ -32,7 +32,7 @@
 
     <!-- 密码登录 -->
     <t-form
-      v-if="loginMode === 'password'"
+      v-if="!twoFactorChallenge && loginMode === 'password'"
       ref="formRef"
       class="client-auth-form"
       :data="form"
@@ -92,7 +92,7 @@
 
     <!-- 验证码登录 -->
     <t-form
-      v-if="loginMode === 'code'"
+      v-if="!twoFactorChallenge && loginMode === 'code'"
       ref="codeFormRef"
       class="client-auth-form"
       :data="codeForm"
@@ -154,7 +154,11 @@
     </t-form>
 
     <!-- 第三方登录：仅在后端配置了渠道时渲染，未启用时整块不出现 -->
-    <section v-if="socialProviders.length" class="social-login" :aria-label="$t('clientAuth.social.title')">
+    <section
+      v-if="!twoFactorChallenge && socialProviders.length"
+      class="social-login"
+      :aria-label="$t('clientAuth.social.title')"
+    >
       <div class="social-login__divider">
         <span>{{ $t('clientAuth.social.divider') }}</span>
       </div>
@@ -173,6 +177,56 @@
         </t-tooltip>
       </div>
     </section>
+
+    <!--
+      两步验证第二步：密码 / 验证码 / 第三方登录三条路径共用这一个步骤。
+      服务端在这一步之前**没有**签发正式 token，所以这里才是真正的登录终点。
+    -->
+    <div v-if="twoFactorChallenge" class="client-auth-form client-auth-2fa">
+      <p class="client-auth-2fa__hint">{{ $t('clientAuth.login.twoFactorHint') }}</p>
+
+      <div class="client-auth-field">
+        <label class="client-auth-label is-required" for="login-2fa-code">
+          {{ twoFactorUseRecovery ? $t('twoFactor.recoveryLabel') : $t('twoFactor.codeLabel') }}
+        </label>
+        <t-input
+          v-if="!twoFactorUseRecovery"
+          id="login-2fa-code"
+          v-model="twoFactorForm.code"
+          size="large"
+          maxlength="6"
+          autocomplete="one-time-code"
+          :placeholder="$t('clientAuth.login.twoFactorCodePlaceholder')"
+          @enter="submitTwoFactor"
+        />
+        <t-input
+          v-else
+          id="login-2fa-code"
+          v-model="twoFactorForm.recoveryCode"
+          size="large"
+          :placeholder="$t('clientAuth.login.twoFactorRecoveryPlaceholder')"
+          @enter="submitTwoFactor"
+        />
+      </div>
+
+      <div class="client-auth-form__links">
+        <button type="button" class="client-auth-2fa__link" @click="toggleTwoFactorRecovery">
+          {{
+            twoFactorUseRecovery ? $t('clientAuth.login.twoFactorUseCode') : $t('clientAuth.login.twoFactorUseRecovery')
+          }}
+        </button>
+      </div>
+
+      <t-button block size="large" theme="primary" :loading="twoFactorLoading" @click="submitTwoFactor">
+        {{ $t('clientAuth.login.twoFactorSubmit') }}
+      </t-button>
+
+      <div class="client-auth-form__links">
+        <button type="button" class="client-auth-2fa__link" @click="backToLoginForm">
+          {{ $t('clientAuth.login.twoFactorBack') }}
+        </button>
+      </div>
+    </div>
   </auth-shell>
 </template>
 <script setup lang="ts">
@@ -277,6 +331,71 @@ const sendingCode = ref(false);
 const countdown = ref(0);
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 
+// --- 两步验证第二步 ---
+// challengeToken 只放内存：它是能直接换 token 的一次性凭证，落 localStorage 等于
+// 把「密码已通过」的状态泄露给任何同源脚本。
+const twoFactorChallenge = ref('');
+const twoFactorUseRecovery = ref(false);
+const twoFactorLoading = ref(false);
+const twoFactorForm = reactive({ code: '', recoveryCode: '' });
+
+/** 密码 / 验证码 / 第三方登录拿到挑战后统一进入这一步 */
+function enterTwoFactorStep(challengeToken: string) {
+  twoFactorChallenge.value = challengeToken;
+  twoFactorUseRecovery.value = false;
+  twoFactorForm.code = '';
+  twoFactorForm.recoveryCode = '';
+}
+
+function backToLoginForm() {
+  twoFactorChallenge.value = '';
+  twoFactorUseRecovery.value = false;
+  twoFactorForm.code = '';
+  twoFactorForm.recoveryCode = '';
+}
+
+function toggleTwoFactorRecovery() {
+  twoFactorUseRecovery.value = !twoFactorUseRecovery.value;
+  twoFactorForm.code = '';
+  twoFactorForm.recoveryCode = '';
+}
+
+async function submitTwoFactor() {
+  if (twoFactorUseRecovery.value) {
+    if (!twoFactorForm.recoveryCode.trim()) {
+      MessagePlugin.warning(t('clientAuth.login.twoFactorRecoveryRequired'));
+      return;
+    }
+  } else if (!/^\d{6}$/.test(twoFactorForm.code.trim())) {
+    MessagePlugin.warning(t('clientAuth.login.twoFactorCodeRequired'));
+    return;
+  }
+
+  twoFactorLoading.value = true;
+  try {
+    await userStore.verifyTwoFactorLogin({
+      challenge_token: twoFactorChallenge.value,
+      ...(twoFactorUseRecovery.value
+        ? { recovery_code: twoFactorForm.recoveryCode.trim() }
+        : { code: twoFactorForm.code.trim() }),
+    });
+    MessagePlugin.success(t('pages.login.loginSuccess'));
+    await router.push(redirectPath.value);
+  } catch (error: unknown) {
+    // 挑战过期 / 已被消费（41000）：退回第一步重新登录，别让用户对着失效的输入框反复试。
+    // 提示文案由请求拦截器统一给出，这里不重复弹窗。
+    const businessCode = Number(
+      (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code ?? 0,
+    );
+    if (businessCode === 41000) {
+      backToLoginForm();
+      MessagePlugin.warning(t('clientAuth.login.twoFactorExpired'));
+    }
+  } finally {
+    twoFactorLoading.value = false;
+  }
+}
+
 const codeRules: Record<keyof CodeLoginForm, FormRule[]> = {
   account: [
     {
@@ -324,11 +443,18 @@ const isCaptchaRequiredError = (error: unknown) =>
   Boolean(asRuntimeLoginError(error).response?.data?.data?.captcha_required);
 
 async function performLogin(captcha: unknown = null) {
-  await userStore.clientLogin({
+  const response = await userStore.clientLogin({
     account: normalizeAccountValue(form.account),
     password: form.password,
     ...(captcha ? { captcha } : {}),
   });
+  const payload = response.data as { requires_2fa?: boolean; challenge_token?: string } | undefined;
+  if (payload?.requires_2fa) {
+    enterTwoFactorStep(String(payload.challenge_token || ''));
+    return true;
+  }
+
+  return false;
 }
 
 async function submitForm() {
@@ -375,12 +501,17 @@ async function runLogin() {
     // 密码登录只看 client_login 场景。此前用页面级 enabled.value 判定，
     // 而它是「本页任一场景开启」，导致只开发码场景时密码登录也被要求验证。
     // 场景关闭或插件未启用时 verify() 返回 null，performLogin 照常不带 captcha 执行。
+    let pendingTwoFactor = false;
     await runWithCaptcha(
       async (captcha: unknown) => {
-        await performLogin(captcha);
+        pendingTwoFactor = await performLogin(captcha);
       },
       { scene: 'client_login' },
     );
+
+    // 已启用两步验证：停在验证码步骤，绝不跳转（此时还没有正式 token）
+    if (pendingTwoFactor) return;
+
     MessagePlugin.success(t('pages.login.loginSuccess'));
     await router.push(redirectPath.value);
   } catch (error: unknown) {
@@ -389,12 +520,14 @@ async function runLogin() {
     // 不再附加 !enabled.value 条件（场景开关与后端判定不一致时也要能自愈）
     if (isCaptchaRequiredError(runtimeError)) {
       try {
+        let retryPending = false;
         await runWithCaptcha(
           async (captcha: unknown) => {
-            await performLogin(captcha);
+            retryPending = await performLogin(captcha);
           },
           { required: true },
         );
+        if (retryPending) return;
         MessagePlugin.success(t('pages.login.loginSuccess'));
         await router.push(redirectPath.value);
         return;
@@ -499,10 +632,17 @@ function validateCodeForm() {
 async function runCodeLogin() {
   codeLoading.value = true;
   try {
-    await userStore.clientLoginByCode({
+    const response = await userStore.clientLoginByCode({
       account: normalizeAccountValue(codeForm.account),
       code: codeForm.code,
     });
+    const payload = response.data as { requires_2fa?: boolean; challenge_token?: string } | undefined;
+    // 验证码登录同样要过第二因素：验证码只证明持有联系方式，不等于本人
+    if (payload?.requires_2fa) {
+      enterTwoFactorStep(String(payload.challenge_token || ''));
+      return;
+    }
+
     MessagePlugin.success(t('pages.login.loginSuccess'));
     await router.push(redirectPath.value);
   } catch (error: unknown) {
@@ -581,6 +721,13 @@ async function handleSocialCallback(channel: string, code: string, state: string
   try {
     const response = await clientAuthApi.socialCallback(channel, { code, state });
     const payload = response.data;
+
+    // 已启用两步验证：第三方身份已核对通过（bound=true），但没有签发 token，
+    // 必须留在本页完成第二因素；这一步不能当成「未绑定」处理。
+    if (payload?.requires_2fa) {
+      enterTwoFactorStep(String(payload.challenge_token || ''));
+      return;
+    }
 
     if (payload?.bound && payload.login_token) {
       userStore.applySocialSession(payload.login_token, payload.user);
@@ -675,6 +822,34 @@ onBeforeUnmount(() => {
 
 .client-auth-submit {
   margin-top: 0.5rem;
+}
+
+/* 两步验证步骤：与登录表单同样的节奏，只多一行说明与两个纯文本切换入口 */
+.client-auth-2fa {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.client-auth-2fa__hint {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: var(--td-text-color-secondary);
+}
+
+.client-auth-2fa__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--td-brand-color);
+  font-size: 0.875rem;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 2px;
+  }
 }
 
 /* ===== 第三方登录 ===== */

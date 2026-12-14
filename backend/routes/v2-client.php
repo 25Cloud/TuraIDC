@@ -23,6 +23,7 @@ use App\Http\Controllers\Client\V2\SocialAuthController;
 use App\Http\Controllers\Client\V2\TicketController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
 use App\Http\Controllers\Client\V2\TicketWorkflowController;
+use App\Http\Controllers\Client\V2\TwoFactorController;
 use App\Http\Controllers\Client\V2\UpstreamApiController;
 use App\Http\Controllers\Client\V2\VerificationController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +37,11 @@ Route::post('/auth/phone-code', [AuthController::class, 'sendPhoneCode'])->middl
 Route::post('/auth/email-code', [AuthController::class, 'sendEmailCode'])->middleware('throttle:3,1,client-auth-email-code');
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1,client-auth-reset-password');
 Route::post('/auth/login-by-code', [AuthController::class, 'loginByCode'])->middleware('throttle:5,1,client-auth-login-by-code');
+// 两步验证登录第二步：密码/验证码/第三方登录通过后换正式 token 的最后一跳。
+// 免鉴权（此时还没有正式 token），challenge_token 一次性 + 绑定 UA；
+// 命名限流器 client-auth-2fa（5/分钟/IP）在 AppServiceProvider 注册。
+Route::post('/login/2fa', [TwoFactorController::class, 'verifyLogin'])
+    ->middleware('throttle:client-auth-2fa');
 Route::match(['GET', 'POST'], '/verification/callback', [VerificationController::class, 'callback'])->middleware('verify.callback');
 Route::get('/verification/scan', [VerificationController::class, 'scan']);
 // 支付回调为未认证入口：限流放在验签之前，避免高频请求打穿验签与 DB 写入。
@@ -76,6 +82,15 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::put('/auth/notification-preferences', [AuthController::class, 'updateNotificationPreferences']);
     Route::put('/auth/phone', [AuthController::class, 'updatePhone']);
     Route::put('/auth/email', [AuthController::class, 'updateEmail']);
+
+    // 两步验证自助管理（登录态内）：state 之外全部要 step-up（密码 + 验证码/恢复码）
+    Route::prefix('auth/2fa')->group(function (): void {
+        Route::get('/status', [TwoFactorController::class, 'status']);
+        Route::post('/setup', [TwoFactorController::class, 'setup']);
+        Route::post('/enable', [TwoFactorController::class, 'enable']);
+        Route::post('/disable', [TwoFactorController::class, 'disable']);
+        Route::post('/recovery-codes', [TwoFactorController::class, 'regenerate']);
+    });
 
     // 第三方账号绑定：必须已登录，绑定意图写进一次性 state（含 user_id），
     // 回调时核对 intent 与 user_id，避免把别人的第三方身份绑到自己账上。

@@ -33,6 +33,8 @@ export const clientAuthApi = {
   register: (data: Record<string, unknown>) => postEnvelope<ClientAuthSessionPayload>('/v2/client/register', data),
   exchangeLoginAsCode: (data: Record<string, unknown>) =>
     postEnvelope<ClientAuthSessionPayload>('/v2/client/auth/login-as/exchange', data),
+  verifyTwoFactorLogin: (data: ClientTwoFactorVerifyLoginPayload) =>
+    postEnvelope<ClientAuthSessionPayload>('/v2/client/login/2fa', data),
   captchaConfig: () => request.get('/v2/client/auth/captcha-config'),
   info: () => getEnvelope<ClientUserInfo>('/v2/client/auth/info'),
   updateProfile: (data: Record<string, unknown>) => request.put('/v2/client/auth/profile', data),
@@ -79,6 +81,56 @@ export const clientAuthApi = {
   socialBindings: () => getEnvelope<{ bindings: SocialBinding[] }>('/v2/client/auth/social/bindings'),
 };
 
+/** 两步验证登录第二步的请求体：身份由 challenge_token 在服务端解出，不接受账号标识 */
+export interface ClientTwoFactorVerifyLoginPayload {
+  challenge_token: string;
+  code?: string;
+  recovery_code?: string;
+  [key: string]: unknown;
+}
+
+/** 两步验证状态（不含任何密钥材料） */
+export interface ClientTwoFactorStatus {
+  enabled: boolean;
+  pending_setup: boolean;
+  enabled_at: string | null;
+  last_used_at: string | null;
+  recovery_codes_remaining: number;
+  locked_until: string | null;
+}
+
+/** setup 的返回：明文密钥与恢复码只出现这一次 */
+export interface ClientTwoFactorSetupResult {
+  secret: string;
+  otpauth_uri: string;
+  recovery_codes: string[];
+  setup_token: string;
+  expires_in: number;
+}
+
+/** 关闭 / 重新生成恢复码的 step-up 请求体 */
+export interface ClientTwoFactorStepUpPayload {
+  password: string;
+  code?: string;
+  recovery_code?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * 两步验证自助管理接口（登录态内）。
+ *
+ * 这里的错误由调用方自行提示（登录页的 2FA 步骤要与登录保持同一种提示体验），
+ * 不用 silentError：拦截器的 toast 与各页面逻辑已经约定好 __handled 语义。
+ */
+export const clientTwoFactorApi = {
+  status: () => getEnvelope<ClientTwoFactorStatus>('/v2/client/auth/2fa/status'),
+  setup: () => postEnvelope<ClientTwoFactorSetupResult>('/v2/client/auth/2fa/setup'),
+  enable: (data: { setup_token: string; code: string }) => postEnvelope<null>('/v2/client/auth/2fa/enable', data),
+  disable: (data: ClientTwoFactorStepUpPayload) => postEnvelope<null>('/v2/client/auth/2fa/disable', data),
+  regenerateRecoveryCodes: (data: ClientTwoFactorStepUpPayload) =>
+    postEnvelope<{ recovery_codes: string[] }>('/v2/client/auth/2fa/recovery-codes', data),
+};
+
 /** 后端 providers 接口返回的单个渠道 */
 export interface SocialProvider {
   provider: string;
@@ -95,6 +147,11 @@ export interface SocialCallbackResult {
   avatar: string;
   social_uid: string;
   login_token: string | null;
+  /** 已启用两步验证：bound 仍为 true，但没有 token，需要凭 challenge_token 完成第二步 */
+  requires_2fa?: boolean;
+  challenge_token?: string;
+  methods?: string[];
+  expires_at?: string;
   user?: ClientUserInfo;
 }
 

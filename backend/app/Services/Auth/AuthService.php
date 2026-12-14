@@ -9,6 +9,9 @@ use App\Jobs\SendClientLoginEmailAlertJob;
 use App\Jobs\SendClientLoginFailureEmailAlertJob;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Models\UserTwoFactor;
+use App\Services\Auth\Contracts\TwoFactorAuthenticator;
+use App\Services\Auth\TwoFactor\LoginChallengeService;
 use App\Services\Referral\ReferralService;
 use App\Services\System\NotificationService;
 use App\Services\System\OperationLogService;
@@ -16,6 +19,7 @@ use App\Services\User\AdminRoleBridgeService;
 use App\Support\AccountIdentifier;
 use App\Support\SensitiveDataSanitizer;
 use App\Support\TextSanitizer;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -56,6 +60,8 @@ class AuthService
         private AdminRoleBridgeService $adminRoleBridgeService,
         private LoginRiskControlService $loginRiskControlService,
         private LegacyPasswordVerifier $legacyPasswordVerifier,
+        private TwoFactorAuthenticator $twoFactorAuthenticator,
+        private LoginChallengeService $loginChallengeService,
     ) {}
 
     /**
@@ -109,7 +115,7 @@ class AuthService
         //
         // 上面的校验保留不动——它让无效登录快速失败，不必进入事务与行锁，同时保住对
         // 不存在账号的时序防护（假 hash 比对）。
-        $token = DB::transaction(function () use ($user, $password): string {
+        $token = DB::transaction(function () use ($user, $password): ?string {
             $lockedUser = User::query()->lockForUpdate()->find((int) $user->id);
 
             if (! $lockedUser instanceof User) {
@@ -126,47 +132,27 @@ class AuthService
                 throw new BusinessException('账号已被禁用', 40300, 403);
             }
 
+            // 两步验证：密码（含持锁复验）已全部通过，但不签发正式 token，
+            // 只签发 5 分钟挑战，交给 verifyTwoFactorLogin 完成第二步。
+            if ($this->twoFactorAuthenticator->enabledFor(UserTwoFactor::TYPE_CLIENT, (int) $lockedUser->id)) {
+                return null;
+            }
+
             return $lockedUser->createToken('client-token')->plainTextToken;
         });
 
-        $this->finishClientLoginAfterResponse(
-            userId: (int) $user->id,
-            loginAt: $loginAt->format('Y-m-d H:i:s'),
+        if ($token === null) {
+            return $this->issueClientTwoFactorChallenge((int) $user->id, 'password', $ip, $userAgent);
+        }
+
+        return $this->finalizeClientLogin(
+            user: $user,
             ip: $ip,
-            email: trim((string) $user->email),
-            displayName: (string) $user->display_name,
             userAgent: $userAgent,
-            loginNotifyEnabled: (bool) (($user->login_notify ?? null) ?? $user->login_email_alert),
-            loginLocationAlertEnabled: (bool) ($user->login_location_alert ?? true),
-            previousIp: trim((string) ($user->last_login_ip ?? '')),
+            token: $token,
+            loginAt: $loginAt,
             passwordToRehash: $needsPasswordRehash ? $password : null,
         );
-
-        return [
-            'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'email' => (string) ($user->email ?? ''),
-                'phone' => (string) ($user->phone ?? ''),
-                'nickname' => $user->nickname,
-                'display_name' => (string) ($user->display_name ?? ''),
-                'login_email_alert' => (int) $user->login_email_alert,
-                'login_notify' => (int) (($user->login_notify ?? null) ?? $user->login_email_alert),
-                'login_location_alert' => (int) ($user->login_location_alert ?? 1),
-                'password_change_alert' => (int) ($user->password_change_alert ?? 1),
-                'phone_change_alert' => (int) ($user->phone_change_alert ?? 1),
-                'email_change_alert' => (int) ($user->email_change_alert ?? 1),
-                'marketing_alert' => (int) ($user->marketing_alert ?? 0),
-                'cash_balance' => (string) $user->balance,
-                'credit_limit' => (string) $user->credit_limit,
-                'referral_frozen_balance' => (string) $user->referral_frozen_amount,
-                'referral_available_balance' => (string) $user->referral_available_amount,
-                'referral_pending_withdrawal_balance' => (string) $user->referral_withdrawing_amount,
-                'referral_withdrawn_balance' => (string) $user->referral_withdrawn_amount,
-                'last_login_at' => $loginAt->format('Y-m-d H:i:s'),
-                'last_login_ip' => $ip,
-            ],
-        ];
     }
 
     /**
@@ -190,24 +176,13 @@ class AuthService
             throw new BusinessException('账号已被禁用', 40300, 403);
         }
 
-        $loginAt = now();
-        $token = $user->createToken('client-token')->plainTextToken;
-        $this->finishClientLoginAfterResponse(
-            userId: (int) $user->id,
-            loginAt: $loginAt->format('Y-m-d H:i:s'),
-            ip: $ip,
-            email: trim((string) $user->email),
-            displayName: (string) $user->display_name,
-            userAgent: $userAgent,
-            loginNotifyEnabled: (bool) (($user->login_notify ?? null) ?? $user->login_email_alert),
-            loginLocationAlertEnabled: (bool) ($user->login_location_alert ?? true),
-            previousIp: trim((string) ($user->last_login_ip ?? '')),
-        );
+        // 两步验证：验证码通道同样受 2FA 约束——拿到短信/邮箱验证码只证明
+        // 「持有该账号的联系方式」，并不等价于本人；正式 token 仍要过第二因素。
+        if ($this->twoFactorAuthenticator->enabledFor(UserTwoFactor::TYPE_CLIENT, (int) $user->id)) {
+            return $this->issueClientTwoFactorChallenge((int) $user->id, 'code', $ip, $userAgent);
+        }
 
-        return [
-            'token' => $token,
-            'user' => $this->clientUserPayload($user, $ip, $loginAt->format('Y-m-d H:i:s')),
-        ];
+        return $this->issueClientSessionToken($user, $ip, $userAgent);
     }
 
     /**
@@ -217,7 +192,14 @@ class AuthService
      * （登录通知、异地提醒、last_login 落库）并返回同一形状的载荷。
      * 抽出来是因为第三方登录已经完成了身份校验，不该再走密码或验证码路径。
      *
-     * @return array{token: string, user: array<string, mixed>}
+     * 第三方登录同样不豁免两步验证：聚合登录回调被伪造 / 第三方账号被盗
+     * 时，2FA 是最后一道门。代登录（login-as）是唯一豁免通道，见
+     * exchangeAdminLoginAsCode 的说明。
+     *
+     * 返回「已签发会话」或「两步验证挑战」两种载荷之一：
+     * 调用方必须先判 `requires_2fa`，不能假定 `token` 一定可用。
+     *
+     * @return array<string, mixed>
      */
     public function issueClientSession(User $user, string $ip, ?string $userAgent = null): array
     {
@@ -225,25 +207,11 @@ class AuthService
             throw new BusinessException('账号已被禁用', 40300, 403);
         }
 
-        $loginAt = now();
-        $token = $user->createToken('client-token')->plainTextToken;
+        if ($this->twoFactorAuthenticator->enabledFor(UserTwoFactor::TYPE_CLIENT, (int) $user->id)) {
+            return $this->issueClientTwoFactorChallenge((int) $user->id, 'social', $ip, $userAgent);
+        }
 
-        $this->finishClientLoginAfterResponse(
-            userId: (int) $user->id,
-            loginAt: $loginAt->format('Y-m-d H:i:s'),
-            ip: $ip,
-            email: trim((string) $user->email),
-            displayName: (string) $user->display_name,
-            userAgent: $userAgent,
-            loginNotifyEnabled: (bool) (($user->login_notify ?? null) ?? $user->login_email_alert),
-            loginLocationAlertEnabled: (bool) ($user->login_location_alert ?? true),
-            previousIp: trim((string) ($user->last_login_ip ?? '')),
-        );
-
-        return [
-            'token' => $token,
-            'user' => $this->clientUserPayload($user, $ip, $loginAt->format('Y-m-d H:i:s')),
-        ];
+        return $this->issueClientSessionToken($user, $ip, $userAgent);
     }
 
     /**
@@ -272,6 +240,96 @@ class AuthService
             'referral_withdrawn_balance' => (string) $user->referral_withdrawn_amount,
             'last_login_at' => $loginAt,
             'last_login_ip' => $ip,
+        ];
+    }
+
+    /**
+     * 签发正式客户端 token 并统一走登录后副作用。
+     *
+     * 密码 / 验证码 / 第三方 / 两步验证四条登录路径在「正式 token」
+     * 这一步的收尾完全一致，收敛到这里避免四处复制登录通知逻辑。
+     *
+     * @return array{token: string, user: array<string, mixed>}
+     */
+    private function issueClientSessionToken(User $user, string $ip, ?string $userAgent): array
+    {
+        return $this->finalizeClientLogin(
+            user: $user,
+            ip: $ip,
+            userAgent: $userAgent,
+            token: $user->createToken('client-token')->plainTextToken,
+            loginAt: now(),
+        );
+    }
+
+    /**
+     * @return array{token: string, user: array<string, mixed>}
+     */
+    private function finalizeClientLogin(
+        User $user,
+        string $ip,
+        ?string $userAgent,
+        string $token,
+        CarbonInterface $loginAt,
+        ?string $passwordToRehash = null,
+    ): array {
+        $this->finishClientLoginAfterResponse(
+            userId: (int) $user->id,
+            loginAt: $loginAt->format('Y-m-d H:i:s'),
+            ip: $ip,
+            email: trim((string) $user->email),
+            displayName: (string) $user->display_name,
+            userAgent: $userAgent,
+            loginNotifyEnabled: (bool) (($user->login_notify ?? null) ?? $user->login_email_alert),
+            loginLocationAlertEnabled: (bool) ($user->login_location_alert ?? true),
+            previousIp: trim((string) ($user->last_login_ip ?? '')),
+            passwordToRehash: $passwordToRehash,
+        );
+
+        return [
+            'token' => $token,
+            'user' => $this->clientUserPayload($user, $ip, $loginAt->format('Y-m-d H:i:s')),
+        ];
+    }
+
+    /**
+     * 已启用两步验证的客户端登录：不签发正式 token，只签发 5 分钟挑战。
+     *
+     * 响应与成功登录保持同构（token 字段留空），前端凭 requires_2fa 进入第二步；
+     * user_id 只存在于挑战的缓存值里，接口不接受任何请求体传入的账号标识。
+     *
+     * @return array<string, mixed>
+     */
+    private function issueClientTwoFactorChallenge(int $userId, string $loginMethod, string $ip, ?string $userAgent): array
+    {
+        return $this->twoFactorChallengePayload(
+            UserTwoFactor::TYPE_CLIENT,
+            $userId,
+            $loginMethod,
+            $ip,
+            $userAgent,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function twoFactorChallengePayload(
+        string $userType,
+        int $userId,
+        string $loginMethod,
+        string $ip,
+        ?string $userAgent,
+    ): array {
+        $challenge = $this->loginChallengeService->issue($userType, $userId, $loginMethod, $ip, $userAgent);
+
+        return [
+            'requires_2fa' => true,
+            'token' => '',
+            'methods' => $challenge['methods'],
+            'challenge_token' => $challenge['challenge_token'],
+            'expires_at' => $challenge['expires_at'],
+            'expires_in' => $challenge['expires_in'],
         ];
     }
 
@@ -339,8 +397,11 @@ class AuthService
 
         $token = $user->createToken('client-token')->plainTextToken;
 
+        // 注册是引导用户开启两步验证的最佳时机（刚注册、安全意识最强），
+        // 前端据此在注册成功页/安全设置里高亮 2FA 入口。只做提示，不强制。
         return [
             'token' => $token,
+            'two_factor_recommended' => true,
             'user' => [
                 'id' => $user->id,
                 'email' => (string) ($user->email ?? ''),
@@ -716,7 +777,7 @@ class AuthService
     /**
      * 管理员登录
      */
-    public function adminLogin(string $username, string $password, string $ip): array
+    public function adminLogin(string $username, string $password, string $ip, ?string $userAgent = null): array
     {
         if (! AdminUser::query()->exists()) {
             throw new BusinessException('后台管理员未初始化，请先执行数据初始化', 42200, 422);
@@ -747,6 +808,32 @@ class AuthService
 
         $this->clearAdminLoginFailures($normalizedUsername);
 
+        // 两步验证：密码已通过，但管理端是权限最高的入口，正式 token 必须等第二因素。
+        // 挑战阶段不写 last_login、不写 admin.login 日志——那都是「真正登进来」的语义，
+        // 第二步失败时不能留下「登录成功」的痕迹。
+        if ($this->twoFactorAuthenticator->enabledFor(UserTwoFactor::TYPE_ADMIN, (int) $admin->id)) {
+            return $this->twoFactorChallengePayload(
+                UserTwoFactor::TYPE_ADMIN,
+                (int) $admin->id,
+                'password',
+                $ip,
+                $userAgent,
+            );
+        }
+
+        return $this->completeAdminLogin($admin, $ip);
+    }
+
+    /**
+     * 管理员登录的收尾：last_login 落库、角色同步、登录日志、签发正式 token。
+     *
+     * 密码直登与两步验证第二步共用这一段——两处都意味着「密码 + （如启用的）第二因素」
+     * 全部通过，收尾语义完全一致，不允许复制出两份。
+     *
+     * @return array{token: string, admin: array<string, mixed>}
+     */
+    private function completeAdminLogin(AdminUser $admin, string $ip): array
+    {
         $admin->update([
             'last_login_at' => now(),
             'last_login_ip' => $ip,
@@ -781,6 +868,78 @@ class AuthService
                 'permissions' => $admin->resolvedPermissions(),
             ],
         ];
+    }
+
+    /**
+     * 两步验证登录的第二步：校验挑战与验证码，通过后签发正式会话。
+     *
+     * 顺序是刻意的：先解析挑战（拿到 user_id，但**不消费**）→ 校验验证码 →
+     * 通过后才作废挑战。反过来（先消费再验码）会让一次手误把 5 分钟的
+     * 挑战作废，用户被迫回到第一步重输密码；而挑战号本身不构成任何访问能力，
+     * 「验码成功才作废」不会放任何重放进来。
+     */
+    public function verifyTwoFactorLogin(
+        string $userType,
+        string $challengeToken,
+        ?string $code,
+        ?string $recoveryCode,
+        string $ip,
+        ?string $userAgent = null,
+    ): array {
+        if (! in_array($userType, [UserTwoFactor::TYPE_CLIENT, UserTwoFactor::TYPE_ADMIN], true)) {
+            throw new BusinessException('验证请求无效', 42200, 422);
+        }
+
+        $challenge = $this->loginChallengeService->resolve($challengeToken, $userType, $userAgent);
+        if ($challenge === null) {
+            throw new BusinessException('验证会话已过期，请重新登录', 41000, 410);
+        }
+
+        $userId = (int) $challenge['user_id'];
+
+        if (! $this->twoFactorAuthenticator->verifyForLogin($userType, $userId, $code, $recoveryCode, $ip)) {
+            throw new BusinessException('验证码错误或已过期', 42200, 422);
+        }
+
+        if ($userType === UserTwoFactor::TYPE_ADMIN) {
+            $admin = AdminUser::query()->with('role')->find($userId);
+            if (! $admin instanceof AdminUser) {
+                throw new BusinessException('账号不存在', 40400, 404);
+            }
+
+            if ($admin->status !== 1) {
+                throw new BusinessException('账号已被禁用', 40300, 403);
+            }
+
+            $this->loginChallengeService->forget($challengeToken);
+
+            return $this->completeAdminLogin($admin, $ip);
+        }
+
+        // 客户端签发同样要与「改密即吊销」串行：持锁复验可用性后再 createToken，
+        // 否则两步验证的第二步会绕过 clientLogin 里的行锁窗口。
+        $result = DB::transaction(function () use ($userId, $ip, $userAgent) {
+            $lockedUser = User::query()->lockForUpdate()->find($userId);
+
+            if (! $lockedUser instanceof User) {
+                throw new BusinessException('账号不存在', 40400, 404);
+            }
+
+            if ((int) $lockedUser->status !== 1) {
+                throw new BusinessException('账号已被禁用', 40300, 403);
+            }
+
+            if (! $this->twoFactorAuthenticator->enabledFor(UserTwoFactor::TYPE_CLIENT, $userId)) {
+                // 验证期间 2FA 被关闭（另一会话完成了解绑）：不再补发正式 token
+                throw new BusinessException('该账号已关闭两步验证，请重新登录', 42200, 422);
+            }
+
+            return $this->issueClientSessionToken($lockedUser, $ip, $userAgent);
+        });
+
+        $this->loginChallengeService->forget($challengeToken);
+
+        return $result;
     }
 
     public function issueAdminLoginAsCode(User $user, array $context = []): array
@@ -1002,6 +1161,10 @@ class AuthService
             targetId: (int) $user->id,
             detail: [
                 'admin_id' => isset($payload['admin_id']) ? (int) $payload['admin_id'] : null,
+                // 代登录是唯一豁免两步验证的登录通道（管理员已在管理端完成过 2FA/密码，
+                // 代登录码本身是 64 字符随机 + 单次消费 + 120s TTL）。审计里必须显式标注
+                // 这次登录跳过了 2FA，否则对账「为什么这个账号没走第二因素」时无从追查。
+                'two_factor_skipped' => true,
             ],
             ipAddress: $ip !== '' ? $ip : null,
         );

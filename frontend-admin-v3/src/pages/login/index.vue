@@ -20,7 +20,14 @@
       >
         {{ $t('login.demoHint', { account: DEMO_ACCOUNT.username, password: DEMO_ACCOUNT.password }) }}
       </div>
-      <t-form ref="formRef" :data="formData" :rules="formRules" label-align="top" @submit="handleLogin">
+      <t-form
+        v-if="!twoFactorRequired"
+        ref="formRef"
+        :data="formData"
+        :rules="formRules"
+        label-align="top"
+        @submit="handleLogin"
+      >
         <t-form-item :label="$t('login.account')" name="account">
           <t-input
             v-model="formData.account"
@@ -61,6 +68,50 @@
           </t-button>
           <span class="sr-only" role="alert" aria-live="assertive">{{ errorMessage }}</span>
         </t-form-item>
+      </t-form>
+      <!--
+        两步验证：密码已通过但服务端未签发 token，这里换正式 token。
+        条件渲染而不是叠在密码表单下面——把已经用过的密码表单留在屏幕上，
+        既容易误触重复提交，也让「现在到底在哪一步」看不出来。
+      -->
+      <t-form
+        v-else
+        ref="twoFactorFormRef"
+        :data="twoFactorForm"
+        :rules="twoFactorRules"
+        label-align="top"
+        @submit="handleTwoFactorSubmit"
+      >
+        <p class="login-2fa-hint">{{ $t('login.twoFactorHint') }}</p>
+        <t-form-item v-if="!useRecoveryCode" :label="$t('login.twoFactorCodeLabel')" name="code">
+          <t-input
+            v-model="twoFactorForm.code"
+            size="large"
+            maxlength="6"
+            autocomplete="one-time-code"
+            :placeholder="$t('login.twoFactorCodePlaceholder')"
+          />
+        </t-form-item>
+        <t-form-item v-else :label="$t('login.twoFactorRecoveryLabel')" name="recoveryCode">
+          <t-input
+            v-model="twoFactorForm.recoveryCode"
+            size="large"
+            :placeholder="$t('login.twoFactorRecoveryPlaceholder')"
+          />
+        </t-form-item>
+        <div class="login-2fa-switch">
+          <t-link theme="primary" @click="toggleRecoveryMode">
+            {{ useRecoveryCode ? $t('login.twoFactorUseCode') : $t('login.twoFactorUseRecovery') }}
+          </t-link>
+        </div>
+        <t-form-item class="login-submit-item">
+          <t-button block theme="primary" size="large" type="submit" :loading="twoFactorLoading">
+            {{ $t('login.twoFactorSubmit') }}
+          </t-button>
+        </t-form-item>
+        <div class="login-2fa-switch">
+          <t-link theme="default" @click="backToPassword">{{ $t('login.twoFactorBack') }}</t-link>
+        </div>
       </t-form>
       <div class="login-footer">
         <span>© {{ currentYear }} {{ $t('login.consoleTitle') }}</span>
@@ -173,6 +224,53 @@ const formRules: Record<string, FormRule[]> = {
   password: [{ required: true, message: t('login.passwordRequired'), trigger: 'blur' }],
 };
 
+// --- 两步验证第二步 ---
+// 服务端在密码通过后不签发 token，只回挑战号；这里换正式 token。
+// challenge 只放内存（不落 localStorage）：它是能直接换 token 的一次性凭证。
+const twoFactorFormRef = ref<FormInstanceFunctions>();
+const twoFactorRequired = ref(false);
+const challengeToken = ref('');
+const useRecoveryCode = ref(false);
+const twoFactorLoading = ref(false);
+const twoFactorForm = ref({ code: '', recoveryCode: '' });
+
+const twoFactorRules = computed<Record<string, FormRule[]>>(() =>
+  useRecoveryCode.value
+    ? {
+        recoveryCode: [{ required: true, message: t('login.twoFactorRecoveryRequired'), trigger: 'blur' }],
+      }
+    : {
+        code: [
+          { required: true, message: t('login.twoFactorCodeRequired'), trigger: 'blur' },
+          { len: 6, message: t('login.twoFactorCodeLength'), trigger: 'blur' },
+        ],
+      },
+);
+
+function toggleRecoveryMode() {
+  useRecoveryCode.value = !useRecoveryCode.value;
+  twoFactorForm.value = { code: '', recoveryCode: '' };
+  twoFactorFormRef.value?.clearValidate();
+}
+
+function backToPassword() {
+  twoFactorRequired.value = false;
+  challengeToken.value = '';
+  useRecoveryCode.value = false;
+  twoFactorForm.value = { code: '', recoveryCode: '' };
+}
+
+function goAfterLogin() {
+  const redirect = router.currentRoute.value.query.redirect;
+  if (redirect) {
+    router.push(decodeURIComponent(redirect as string));
+    return;
+  }
+  // 无 redirect 时落当前角色可访问的首页：仅持非视图权限的角色（如只有 ticket.manage）
+  // 不应落到无权限的 /admin/dashboard，否则守卫会反复重定向导致页面卡死。
+  router.push(resolveAdminHomePath(userStore.userInfo?.permissions ?? []));
+}
+
 async function handleLogin() {
   const valid = await formRef.value?.validate();
   if (valid !== true) return;
@@ -186,21 +284,25 @@ async function handleLogin() {
     // 验证结果随登录请求一起提交；未要求验证时不带 captcha 字段
     const captcha = captchaRequired.value ? await verifyCaptcha() : null;
 
-    await userStore.login({
+    const result = (await userStore.login({
       account: formData.value.account,
       password: formData.value.password,
       ...(captcha ? { captcha } : {}),
-    });
+    })) as { requires_2fa?: boolean; challenge_token?: string } | undefined;
+
+    // 账号密码已经对了，记住账号的逻辑照常生效；但绝不跳转，等人过第二关
     persistRememberedAccount(formData.value.account);
-    MessagePlugin.success(t('login.loginSuccess'));
-    const redirect = router.currentRoute.value.query.redirect;
-    if (redirect) {
-      router.push(decodeURIComponent(redirect as string));
-    } else {
-      // 无 redirect 时落当前角色可访问的首页：仅持非视图权限的角色（如只有 ticket.manage）
-      // 不应落到无权限的 /admin/dashboard，否则守卫会反复重定向导致页面卡死。
-      router.push(resolveAdminHomePath(userStore.userInfo?.permissions ?? []));
+
+    if (result?.requires_2fa) {
+      challengeToken.value = String(result.challenge_token || '');
+      twoFactorRequired.value = true;
+      useRecoveryCode.value = false;
+      twoFactorForm.value = { code: '', recoveryCode: '' };
+      return;
     }
+
+    MessagePlugin.success(t('login.loginSuccess'));
+    goAfterLogin();
   } catch (error) {
     // verify() 的 inline 分支已通过 onPrompt 提示"请先完成人机验证"，这里不再重复弹窗
     const handled = (error as { __handled?: boolean } | null)?.__handled === true;
@@ -211,6 +313,34 @@ async function handleLogin() {
     }
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleTwoFactorSubmit() {
+  const valid = await twoFactorFormRef.value?.validate();
+  if (valid !== true) return;
+
+  twoFactorLoading.value = true;
+  try {
+    await userStore.verifyTwoFactorLogin({
+      challenge_token: challengeToken.value,
+      ...(useRecoveryCode.value
+        ? { recovery_code: twoFactorForm.value.recoveryCode }
+        : { code: twoFactorForm.value.code }),
+    });
+    MessagePlugin.success(t('login.loginSuccess'));
+    goAfterLogin();
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    // 挑战过期/已用：退回第一步重新登录，而不是让用户对着一个失效的验证框反复输码
+    if (code === 41000) {
+      backToPassword();
+    }
+    const msg = error instanceof Error ? error.message : t('login.loginFailed');
+    errorMessage.value = msg;
+    MessagePlugin.error(msg);
+  } finally {
+    twoFactorLoading.value = false;
   }
 }
 </script>
@@ -324,6 +454,20 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   margin-bottom: 20px;
+}
+
+/* 两步验证步骤：一行说明 + 两个切换入口，不占额外高度 */
+.login-2fa-hint {
+  margin: 0 0 20px;
+  font-size: var(--td-font-size-size-2, 13px);
+  line-height: 1.6;
+  color: var(--td-text-color-secondary, #5b6b82);
+}
+
+.login-2fa-switch {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
 }
 
 .login-footer {

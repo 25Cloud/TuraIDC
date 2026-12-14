@@ -48,6 +48,7 @@ use App\Http\Controllers\Admin\V2\SupplierController;
 use App\Http\Controllers\Admin\V2\TicketController;
 use App\Http\Controllers\Admin\V2\TicketDeliveryController;
 use App\Http\Controllers\Admin\V2\TicketPreReplyController;
+use App\Http\Controllers\Admin\V2\TwoFactorController;
 use App\Http\Controllers\Admin\V2\UserController;
 use App\Http\Controllers\Admin\V2\UserServiceController;
 use App\Http\Controllers\Admin\V2\VerificationController;
@@ -56,11 +57,25 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1,v2-admin-login');
 
+// 两步验证登录第二步：免鉴权（此时还没有正式 token），challenge_token 一次性。
+// 命名限流器 admin-auth-2fa（5/分钟/IP）在 AppServiceProvider 注册。
+Route::post('/login/2fa', [TwoFactorController::class, 'verifyLogin'])
+    ->middleware('throttle:admin-auth-2fa');
+
 Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::get('/auth/info', [AuthController::class, 'info']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // 个人安全设置：两步验证自助管理（不限权限，任何管理员都能管自己的账号）
+    Route::prefix('auth/2fa')->group(function (): void {
+        Route::get('/status', [TwoFactorController::class, 'status']);
+        Route::post('/setup', [TwoFactorController::class, 'setup']);
+        Route::post('/enable', [TwoFactorController::class, 'enable']);
+        Route::post('/disable', [TwoFactorController::class, 'disable']);
+        Route::post('/recovery-codes', [TwoFactorController::class, 'regenerate']);
+    });
 
     Route::middleware(['permission:'.AdminPermissions::DASHBOARD_VIEW])->group(function (): void {
         Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -568,6 +583,9 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::delete('/staff/{staff}', [StaffController::class, 'destroy']);
         Route::patch('/staff/{staff}/status', [StaffController::class, 'updateStatus']);
         Route::post('/staff/{staff}/password-resets', [StaffController::class, 'resetPassword']);
+        // 超管重置某个管理员的两步验证：手机丢失且恢复码也用完时的唯一自救通道。
+        // 必须挂在 staff.manage 下（与改密同级），并且控制器里强制写审计日志。
+        Route::delete('/staff/{staff}/2fa', [TwoFactorController::class, 'resetStaff']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::PERMISSION_LIST])->group(function (): void {

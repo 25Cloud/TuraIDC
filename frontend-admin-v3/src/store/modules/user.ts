@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 
-import { adminAuthApi } from '@/api/auth';
+import type { AdminTwoFactorVerifyLoginPayload } from '@/api/auth';
+import { adminAuthApi, adminTwoFactorApi } from '@/api/auth';
 import { getAdminToken, removeAdminToken, setAdminToken } from '@/app/runtime/session';
 import { t } from '@/locales';
 import { usePermissionStore } from '@/store';
@@ -10,6 +11,17 @@ const InitUserInfo: UserInfo = {
   name: '', // 用户名，用于展示在页面右上角头像处
   roles: [], // 前端权限模型使用 如果使用请配置modules/permission-fe.ts使用
 };
+
+/** 登录接口的返回：正常签发 token，或两步验证挑战（token 为空串） */
+interface AdminLoginResponse {
+  token: string;
+  admin?: Partial<UserInfo> & { permissions?: string[] };
+  features?: Record<string, boolean>;
+  requires_2fa?: boolean;
+  challenge_token?: string;
+  methods?: string[];
+  expires_at?: string;
+}
 
 export const useUserStore = defineStore('user', {
   state: () => ({
@@ -28,11 +40,28 @@ export const useUserStore = defineStore('user', {
         ...userInfo,
         username,
       };
-      const res = (await adminAuthApi.login(payload)) as {
-        token: string;
-        admin?: Partial<UserInfo> & { permissions?: string[] };
-        features?: Record<string, boolean>;
-      };
+      const res = (await adminAuthApi.login(payload)) as AdminLoginResponse;
+
+      // 已启用两步验证：这一步拿到的只是挑战，绝不能写 token 或用户信息，
+      // 否则前端会以为已登录、路由守卫放行，等于把 2FA 绕过去了。
+      if (res?.requires_2fa === true) {
+        return res;
+      }
+
+      this.applySession(res);
+      return res;
+    },
+    /**
+     * 两步验证登录第二步：凭 challenge_token + 验证码（或恢复码）换正式 token。
+     * 成功后与密码直登完全一致地落地会话。
+     */
+    async verifyTwoFactorLogin(data: AdminTwoFactorVerifyLoginPayload) {
+      const res = (await adminTwoFactorApi.verifyLogin(data)) as AdminLoginResponse;
+      this.applySession(res);
+      return res;
+    },
+    /** 把一次成功登录的返回写进 store 与会话存储（密码直登与 2FA 第二步共用） */
+    applySession(res: AdminLoginResponse) {
       setAdminToken(res.token);
       this.token = res.token;
       const admin = res.admin || {};

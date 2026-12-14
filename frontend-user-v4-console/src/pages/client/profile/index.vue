@@ -231,6 +231,9 @@
         }}</t-button>
       </template>
     </t-dialog>
+
+    <!-- 两步验证管理：安全页的「管理」入口与登录页共用同一套 2FA 接口 -->
+    <two-factor-setup-dialog v-model:visible="twoFactorDialogVisible" @changed="loadTwoFactorStatus" />
   </section>
 </template>
 <script setup lang="ts">
@@ -238,6 +241,7 @@ import { CopyIcon } from 'tdesign-icons-vue-next';
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
+import TwoFactorSetupDialog from '@/components/auth/TwoFactorSetupDialog.vue';
 import { useProfile } from '@/domains/account/useProfile';
 import { t } from '@/locales';
 
@@ -262,6 +266,8 @@ const {
   passwordDialogVisible,
   phoneDialogVisible,
   emailDialogVisible,
+  twoFactorDialogVisible,
+  loadTwoFactorStatus,
   passwordMode,
   profileForm,
   agentGroup,

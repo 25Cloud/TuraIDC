@@ -2,7 +2,8 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { clientAuthApi } from '@/api/auth';
+import type { ClientTwoFactorStatus } from '@/api/auth';
+import { clientAuthApi, clientTwoFactorApi } from '@/api/auth';
 import { useGeeTestCaptcha } from '@/composables/useGeeTestCaptcha';
 import {
   agentGroup,
@@ -35,6 +36,8 @@ export function useProfile() {
   const passwordDialogVisible = ref(false);
   const phoneDialogVisible = ref(false);
   const emailDialogVisible = ref(false);
+  const twoFactorDialogVisible = ref(false);
+  const twoFactorStatus = ref<ClientTwoFactorStatus | null>(null);
   const notificationLoading = ref(false);
   const phoneForm = reactive({ phone: '', code: '', oldCode: '' });
   const emailForm = reactive({ email: '', code: '', oldCode: '' });
@@ -93,6 +96,26 @@ export function useProfile() {
       actionLabel: t('profile.changePassword'),
       action: () => openPasswordDialog(),
     },
+    {
+      key: 'twoFactor',
+      name: t('profile.twoFactorName'),
+      desc: twoFactorStatus.value?.enabled ? t('profile.twoFactorEnabledDesc') : t('profile.twoFactorDisabledDesc'),
+      theme: (twoFactorStatus.value?.enabled ? 'success' : 'warning') as TagTheme,
+      tag: twoFactorStatus.value?.enabled ? t('twoFactor.statusEnabled') : t('twoFactor.statusDisabled'),
+      actionLabel: t('profile.twoFactorManage'),
+      action: () => openTwoFactorDialog(),
+    },
+    {
+      // Passkey / WebAuthn 属于第二期，这里先占位：入口可见但不做任何承诺，
+      // 免得用户找不到，也免得我们把未完成的能力说成已上线。
+      key: 'passkey',
+      name: t('profile.passkeyName'),
+      desc: t('profile.passkeyDesc'),
+      theme: 'default' as TagTheme,
+      tag: t('profile.passkeyHint'),
+      actionLabel: t('profile.passkeyHint'),
+      action: () => MessagePlugin.info(t('profile.passkeyDesc')),
+    },
   ]);
 
   function clearPhoneTimer() {
@@ -138,6 +161,23 @@ export function useProfile() {
     resetCountdown.value = 0;
     clearResetTimer();
     passwordDialogVisible.value = true;
+  }
+
+  function openTwoFactorDialog() {
+    twoFactorDialogVisible.value = true;
+  }
+
+  /**
+   * 拉取两步验证状态（只读）。失败时保持 null：安全页仍展示入口，
+   * 只是状态标签回落到「未开启」，不阻断其它安全项的展示。
+   */
+  async function loadTwoFactorStatus() {
+    try {
+      const response = await clientTwoFactorApi.status();
+      twoFactorStatus.value = response?.data ?? null;
+    } catch {
+      twoFactorStatus.value = null;
+    }
   }
 
   function togglePasswordMode() {
@@ -546,7 +586,7 @@ export function useProfile() {
     }
 
     setProfileDataLoaded(true);
-    void Promise.all([loadProfile(), loadNotificationPreferences()]).catch(() => {
+    void Promise.all([loadProfile(), loadNotificationPreferences(), loadTwoFactorStatus()]).catch(() => {
       // 拉取失败时复位标记，下次进入页面会自动重试，不会停在空状态
       setProfileDataLoaded(false);
     });
@@ -568,6 +608,10 @@ export function useProfile() {
     passwordDialogVisible,
     phoneDialogVisible,
     emailDialogVisible,
+    twoFactorDialogVisible,
+    twoFactorStatus,
+    openTwoFactorDialog,
+    loadTwoFactorStatus,
     passwordMode,
     profileForm,
     agentGroup,

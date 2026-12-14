@@ -535,6 +535,10 @@ class DatabaseEngineeringService
             // 不是本站关系，按快照声明。
             'user_social_bindings.user_id' => $candidate('users', 'CASCADE', '绑定关系随用户删除清理'),
             'user_social_bindings.social_uid' => $snapshot('第三方渠道内的用户标识，来自外部平台，不是本站关系字段'),
+            // 两步验证：user_type 决定 user_id 指向 users 还是 admin_users，同一列跨两张表，
+            // 无法建单一外键；删除账号时由服务层清理绑定。
+            'user_two_factor_recovery_codes.user_id' => $snapshot('user_type/user_id 多态指向用户或管理员'),
+            'user_two_factors.user_id' => $snapshot('user_type/user_id 多态指向用户或管理员'),
             // 同 products.product_discount_group_id：迁移漏了 ->constrained()，实际无外键约束。
             'users.agent_group_id' => $candidate('agent_groups', 'SET NULL', '用户保留，代理组删除后回到无代理组语义'),
             'users.customer_group_id' => $candidate('customer_groups', 'SET NULL', '用户保留，客户组删除后回到默认客户组语义'),

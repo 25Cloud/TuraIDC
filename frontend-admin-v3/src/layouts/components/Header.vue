@@ -46,6 +46,10 @@
               <t-dropdown-item class="operations-dropdown-container-item" @click="openPasswordDialog">
                 <setting-icon />{{ $t('layout.header.changePassword') }}
               </t-dropdown-item>
+              <!-- 两步验证是个人安全设置，与改密码同层；不挂在权限菜单里（人人可管自己的账号） -->
+              <t-dropdown-item class="operations-dropdown-container-item" @click="openTwoFactorDialog">
+                <lock-on-icon />{{ $t('twoFactor.entry') }}
+              </t-dropdown-item>
               <t-dropdown-item class="operations-dropdown-container-item" @click="handleLogout">
                 <poweroff-icon />{{ t('layout.header.signOut') }}
               </t-dropdown-item>
@@ -121,6 +125,8 @@
         </t-form-item>
       </t-form>
     </t-dialog>
+
+    <two-factor-dialog v-model:visible="twoFactorVisible" />
   </div>
 </template>
 <script setup lang="ts">
@@ -128,6 +134,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   HomeIcon,
+  LockOnIcon,
   PoweroffIcon,
   SettingIcon,
   TranslateIcon,
@@ -142,6 +149,7 @@ import { useRouter } from 'vue-router';
 
 import { adminAuthApi } from '@/api/auth';
 import logoPng from '@/assets/logo.png';
+import TwoFactorDialog from '@/components/auth/TwoFactorDialog.vue';
 import { prefix } from '@/config/global';
 import { languageList, t } from '@/locales';
 import { useLocale } from '@/locales/useLocale';
@@ -201,6 +209,7 @@ async function handleLanguageCommand(dropdownItem: string | number | { [key: str
 }
 const user = useUserStore();
 const passwordVisible = ref(false);
+const twoFactorVisible = ref(false);
 const passwordSaving = ref(false);
 const passwordFormRef = ref<FormInstanceFunctions>();
 const passwordForm = reactive({
@@ -288,6 +297,10 @@ const openPasswordDialog = () => {
     password_confirmation: '',
   });
   passwordVisible.value = true;
+};
+
+const openTwoFactorDialog = () => {
+  twoFactorVisible.value = true;
 };
 
 const submitPassword = async () => {
