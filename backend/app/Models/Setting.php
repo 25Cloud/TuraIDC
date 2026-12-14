@@ -171,7 +171,7 @@ class Setting extends Model
     {
         // 统计代码等原样片段不做品牌占位替换：管理员粘贴的 JS 字符串里若恰好出现
         // 平台名占位字面量（注释、域名），被替换后会静默改写代码语义。
-        if (static::isRawCodeKey($key) || static::isSensitiveKey($key) || ! is_string($value) || $value === '') {
+        if (self::isRawCodeKey($key) || static::isSensitiveKey($key) || ! is_string($value) || $value === '') {
             return $value;
         }
 
