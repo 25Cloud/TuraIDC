@@ -258,10 +258,22 @@ export function buildPricingEntries(product) {
   const entries = Array.isArray(product?.pricing_entries)
     ? product.pricing_entries
     : [];
+
+  // 弹性商品（上游没有基础月价、价格全在配置项里）的每个周期金额都是 0，
+  // 但周期本身仍然可选：只按 0 元过滤会把整排周期藏掉，导致用户无法选计费
+  // 周期、询价请求不触发、页面回落成「合计 ¥0.00」且没有任何费用明细。
+  //
+  // 判据用「是否所有周期都是 0」而不是去嗅配置项价格：详情接口把子项的
+  // pricing 润色掉了，前端拿不到价格。部分周期为 0 表示不支持该周期（照旧
+  // 过滤），全部为 0 则是弹性商品——价格由配置项决定，周期必须全部保留。
+  const hasPositiveAmount = (list) =>
+    list.some((amount) => Number(amount || 0) > 0);
+
   if (entries.length) {
+    const allZero = !hasPositiveAmount(entries.map((item) => item?.amount));
     return (
       entries
-        .filter((item) => Number(item?.amount || 0) > 0)
+        .filter((item) => allZero || Number(item?.amount || 0) > 0)
         // 原用 CYCLE_ORDER.indexOf()，未知周期得到 -1 会被排到最前；
         // billingCycleSortRank() 把未知周期排到末尾，更符合展示预期
         .sort(
@@ -273,8 +285,9 @@ export function buildPricingEntries(product) {
   }
 
   const pricing = product?.pricing || {};
+  const pricingAllZero = !hasPositiveAmount(Object.values(pricing));
   return Object.entries(pricing)
-    .filter(([, value]) => Number(value) > 0)
+    .filter(([, value]) => pricingAllZero || Number(value) > 0)
     .sort(
       (left, right) =>
         billingCycleSortRank(left[0]) - billingCycleSortRank(right[0]),
