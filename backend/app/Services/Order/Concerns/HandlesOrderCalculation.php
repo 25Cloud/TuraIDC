@@ -957,10 +957,11 @@ trait HandlesOrderCalculation
 
             $steps = $this->isStagePricedRangeOption($item)
                 ? $this->calculateRangeChargeSteps($value, $subMin, $rangeStep)
-                // 非阶梯数量型（流量、IP 数这类）：单价 × 数量。上游魔方对
-                // judgeQuantityStage 为 false 的类型走 Cart.php 的 `单价 × qty_min`，
-                // 不会减区间起点，10G 就是 10 × 0.10 = 1.00。
-                : $value;
+                // 非阶梯数量型（流量、IP 数这类）：按「数量 / 步长」计费，不减区间起点。
+                // 上游魔方对 judgeQuantityStage 为 false 的类型走 Cart.php 的
+                // `单价 × qty`：流量 step=1，10G 就是 10 步（1.00）；
+                // 数据盘 step=10，90GB 就是 ceil(90/10)=9 步（27.00）。
+                : (int) ceil($value / $rangeStep);
 
             return [
                 'amount' => Money::multiply($stepPrice, $steps),

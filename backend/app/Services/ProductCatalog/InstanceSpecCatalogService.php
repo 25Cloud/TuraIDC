@@ -48,7 +48,9 @@ class InstanceSpecCatalogService
         $resolved = [];
 
         foreach ($this->readStoredCatalog() as $spec) {
-            if (! is_array($spec) || $this->isSpecHidden($spec)) {
+            // readStoredCatalog() 已保证元素是数组，这里的 is_array 是多余的防御
+            // （PHPStan 报 function.alreadyNarrowedType），去掉。
+            if ($this->isSpecHidden($spec)) {
                 continue;
             }
 

@@ -104,7 +104,7 @@ final class PaymentMethodCatalogService
         usort($rows, static fn (array $left, array $right): int => [$left['sort'], $left['rank'], $left['position']]
             <=> [$right['sort'], $right['rank'], $right['position']]);
 
-        return array_values(array_map(static fn (array $row): array => $row['option'], $rows));
+        return array_map(static fn (array $row): array => $row['option'], $rows);
     }
 
     /**

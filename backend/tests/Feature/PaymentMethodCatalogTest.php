@@ -257,9 +257,16 @@ class PaymentMethodCatalogTest extends TestCase
             ->json('data.list');
         $this->assertSame(['epay:alipay'], collect($list)->pluck('option_key')->all());
 
-        // 未登记的方式（比如以后新增的上游类型还没配展示名）同样不展示
+        // 未登记的方式（比如以后新增的上游类型还没配展示名）同样不展示：
+        // 删掉微信支付那一行后，目录里只剩支付宝，所以只应剩下它——
+        // 删除目录行只影响「用户端有没有这个入口」，不会连带清掉其他已登记方式。
         $catalog->delete($this->methodId('wxpay'));
-        $this->assertSame([], $this->getJson('/api/v2/client/recharge/gateways')->assertOk()->json('data.list'));
+        $this->assertSame(
+            ['epay:alipay'],
+            collect($this->getJson('/api/v2/client/recharge/gateways')->assertOk()->json('data.list'))
+                ->pluck('option_key')
+                ->all()
+        );
     }
 
     public function test_historical_payment_label_does_not_leak_gateway_name(): void
