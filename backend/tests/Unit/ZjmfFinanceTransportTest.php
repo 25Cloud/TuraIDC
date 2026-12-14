@@ -389,13 +389,17 @@ class ZjmfFinanceTransportTest extends TestCase
 
         $result = $catalog->getProductCatalog($supplier);
 
-        $this->assertCount(2, $innerTransport->captured);
+        // 第三枪是排序补充源 /cart/prolist（/cart/all 不带 order），共用同一个 JWT
+        $this->assertCount(3, $innerTransport->captured);
         $this->assertSame('POST', $innerTransport->captured[0]['method']);
         $this->assertSame('/zjmf_api_login', $innerTransport->captured[0]['uri']);
         $this->assertSame('demo', $innerTransport->captured[0]['payload']['username']);
         $this->assertSame('GET', $innerTransport->captured[1]['method']);
         $this->assertSame('/cart/all', $innerTransport->captured[1]['uri']);
         $this->assertSame('zjmf-jwt', $innerTransport->captured[1]['jwt']);
+        $this->assertSame('GET', $innerTransport->captured[2]['method']);
+        $this->assertSame('/cart/prolist', $innerTransport->captured[2]['uri']);
+        $this->assertSame('zjmf-jwt', $innerTransport->captured[2]['jwt']);
         $this->assertSame(453, $result['products'][0]['id']);
         $this->assertSame('United States / CN2', $result['products'][0]['group_label']);
     }

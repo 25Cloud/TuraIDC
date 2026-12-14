@@ -184,6 +184,16 @@
                 total: supplierBatchProducts.length,
               })
             }}</t-tag>
+            <!-- 左栏排序方式：魔方上游按 order 展示，其它上游没有排序字段时降级为按 ID -->
+            <div v-if="supplierBatchProducts.length" class="supplier-batch-sort">
+              <span class="supplier-batch-sort__label">{{ $t('products.suppliers.sortMode') }}</span>
+              <t-radio-group v-model="supplierSortMode" variant="default-filled" size="small">
+                <t-radio-button value="upstream" :disabled="!supplierHasUpstreamSort">
+                  {{ $t('products.suppliers.sortByUpstream') }}
+                </t-radio-button>
+                <t-radio-button value="legacy">{{ $t('products.suppliers.sortById') }}</t-radio-button>
+              </t-radio-group>
+            </div>
             <t-button
               size="small"
               variant="text"
@@ -599,6 +609,8 @@ import {
 type ThemeType = NonNullable<TagProps['theme']>;
 type TagVariantType = 'outline' | 'light' | 'dark' | 'light-outline';
 type ButtonVariantType = 'base' | 'text' | 'outline' | 'dashed';
+/** 左栏排序方式：upstream = 按上游（魔方）排序字段；legacy = 按商品 ID */
+type SupplierSortMode = 'upstream' | 'legacy';
 type TDesignSupplierCardStatus = Required<SupplierCardStatus> & { theme: ThemeType; variant: TagVariantType };
 type TDesignSupplierCardAction = SupplierCardAction & { theme?: ThemeType; variant?: ButtonVariantType };
 
@@ -612,6 +624,10 @@ interface SupplierBatchProduct {
   local_product_id?: number | null;
   local_product_name?: string | null;
   local_group_path?: string[];
+  /** 上游「组内相对序」（魔方 products.order），非魔方上游为 null */
+  sort_order?: number | null;
+  /** 上游分组排序键（后端已并入一级分组次序，可跨组比较），非魔方上游为 null */
+  upstream_group_sort?: number | null;
   [key: string]: unknown;
 }
 
@@ -687,6 +703,30 @@ const supplierBatchRemoteKeyword = ref('');
 const supplierBatchLocalKeyword = ref('');
 const supplierBatchRemoteExpansionInitialized = ref(false);
 const supplierBatchLocalExpansionInitialized = ref(false);
+
+// 左栏排序方式：默认按上游（魔方）排序字段，管理员手动切成「按 ID」后记住
+const UPSTREAM_PRODUCT_SORT_STORAGE_KEY = 'turaidc:upstream-product-sort';
+const supplierSortMode = ref<SupplierSortMode>(readUpstreamSortMode());
+
+/** 排序偏好的读写都兜住存储异常：隐私模式 / 禁用存储不该让整页挂掉 */
+function readUpstreamSortMode(): SupplierSortMode {
+  try {
+    return window.localStorage.getItem(UPSTREAM_PRODUCT_SORT_STORAGE_KEY) === 'legacy' ? 'legacy' : 'upstream';
+  } catch {
+    return 'upstream';
+  }
+}
+
+function writeUpstreamSortMode(mode: SupplierSortMode): void {
+  try {
+    window.localStorage.setItem(UPSTREAM_PRODUCT_SORT_STORAGE_KEY, mode);
+  } catch {
+    /* 存不进去只影响下次是否记得 */
+  }
+}
+
+watch(supplierSortMode, (mode) => writeUpstreamSortMode(mode));
+
 // 上一轮数据里出现过的可展开分组键：用来区分「新出现的分组」与「被用户手动折叠的分组」，
 // 刷新后只展开前者、不重置后者（见 mergeNewSupplierBatchExpandedKeys）
 const supplierBatchRemoteKnownGroupKeys = new Set<string>();
@@ -764,7 +804,54 @@ const supplierCredentialFields = computed(() => selectedSupplierForm.value.field
 
 const supplierBatchPendingProducts = computed(() => supplierBatchProducts.value.filter((item) => !item.is_connected));
 const supplierBatchSelectedKeySet = computed(() => new Set(supplierBatchSelectedKeys.value.map((id) => Number(id))));
-const supplierBatchRemoteRows = computed(() => buildRemoteProductTreeRows(supplierBatchProducts.value));
+
+/** 上游排序值缺失（null / undefined / 非数字）时排最后 */
+function upstreamSortValue(value: unknown): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
+  }
+
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+
+  return Number.POSITIVE_INFINITY;
+}
+
+/**
+ * 目录里是否真有上游排序字段。
+ *
+ * 非魔方上游不带 sort_order / upstream_group_sort，此时「魔方排序」是个假开关，直接禁用该选项。
+ */
+const supplierHasUpstreamSort = computed(() =>
+  supplierBatchProducts.value.some(
+    (item) =>
+      (item.sort_order !== null && item.sort_order !== undefined) ||
+      (item.upstream_group_sort !== null && item.upstream_group_sort !== undefined),
+  ),
+);
+
+/**
+ * 左栏商品的展示顺序。
+ *
+ * 上游（魔方）的 order 是两级「组内相对序」：后端已把一级分组次序并进 upstream_group_sort，
+ * 这里按同一套键排——分组序 → 组内序 → ID。任一级缺值都排最后，于是非魔方上游、
+ * 或排序接口不可用时自然退化成按 ID 展示，与「按 ID」选项表现一致。
+ */
+const supplierBatchSortedProducts = computed(() => {
+  if (supplierSortMode.value === 'legacy') {
+    return supplierBatchProducts.value;
+  }
+
+  return [...supplierBatchProducts.value].sort(
+    (left, right) =>
+      upstreamSortValue(left.upstream_group_sort) - upstreamSortValue(right.upstream_group_sort) ||
+      upstreamSortValue(left.sort_order) - upstreamSortValue(right.sort_order) ||
+      Number(left.id) - Number(right.id),
+  );
+});
+
+const supplierBatchRemoteRows = computed(() => buildRemoteProductTreeRows(supplierBatchSortedProducts.value));
 const supplierBatchConnectedRows = computed(() =>
   buildLocalProductTreeRows(supplierBatchCategoryTree.value, supplierBatchLocalProducts.value),
 );

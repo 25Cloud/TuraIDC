@@ -6,6 +6,7 @@ namespace TuraIDC\Plugins\Servers\ZjmfFinance\Lib;
 
 use App\Exceptions\BusinessException;
 use App\Models\Supplier;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -96,6 +97,23 @@ final class ZjmfCatalogService
         'one_time' => 'one_time',
     ];
 
+    /**
+     * 上游排序映射的缓存时长（秒）。
+     *
+     * 批量对接弹窗每打开一次就会拉一次目录，排序映射没必要每次都多打一遍上游。
+     */
+    private const SORT_MAP_CACHE_SECONDS = 180;
+
+    /**
+     * 一级分组序号在复合排序键里的量级。
+     *
+     * 魔方的 order 是「组内相对序」，跨组不可比：product_groups.order 由各一级分组
+     * 各自维护（上移 = 本组内 min(order)-1），products.order 由各二级分组各自维护
+     * （上移 = 组内 min(order)-1，新建 = 全表 max(order)+1）。直接拿这些数字排序会串组，
+     * 所以复合键 = 一级分组在 /cart/prolist 里的下标 × 本量级 + 二级分组 order。
+     */
+    private const GROUP_SORT_STRIDE = 1000000;
+
     public function __construct(
         private readonly ZjmfFinanceTransport $transport,
         private readonly ZjmfCloudConfigTemplate $cloudConfigTemplate,
@@ -116,7 +134,264 @@ final class ZjmfCatalogService
     {
         $response = $this->transport->get($supplier, '/cart/all', $this->transport->login($supplier));
 
-        return $this->normalizeProductCatalog($response);
+        return $this->normalizeProductCatalog($response, $this->fetchUpstreamSortMap($supplier));
+    }
+
+    /**
+     * 读取上游排序字段（魔方 /cart/prolist 的 order）。
+     *
+     * /cart/all 不返回 order，而且 order 也不能直接跨组比较（见 GROUP_SORT_STRIDE），
+     * 所以这里把两级 order 合成一个可全局比较的复合序，前端按它排左栏即可。
+     *
+     * 该接口只是排序补充源：任何失败都只记日志并退化成按 ID（/cart/all 本身没有 ORDER BY，
+     * 两者等价），绝不阻断目录本身（与 fillUnresolvedStocks 的探测失败降级同一风格）。
+     *
+     * @return array{
+     *     group_sort: array<int, int>,
+     *     group_name_sort: array<string, int>,
+     *     group_name_id: array<string, int>,
+     *     group_name_ambiguous: array<string, bool>,
+     *     product_sort: array<int, int>,
+     *     product_group: array<int, int>
+     * }
+     */
+    private function fetchUpstreamSortMap(Supplier $supplier): array
+    {
+        try {
+            $sortMap = Cache::remember(
+                $this->sortMapCacheKey($supplier),
+                now()->addSeconds(self::SORT_MAP_CACHE_SECONDS),
+                fn (): array => $this->parseUpstreamSortResponse(
+                    $this->transport->get($supplier, '/cart/prolist', $this->transport->login($supplier))
+                ),
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('[ZJMF 财务接口] 读取上游商品排序失败，左栏按上游返回的原序展示', [
+                'supplier_id' => (int) $supplier->id,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return $this->emptySortMap();
+        }
+
+        return is_array($sortMap) ? array_replace($this->emptySortMap(), $sortMap) : $this->emptySortMap();
+    }
+
+    /**
+     * @return array{
+     *     group_sort: array<int, int>,
+     *     group_name_sort: array<string, int>,
+     *     group_name_id: array<string, int>,
+     *     group_name_ambiguous: array<string, bool>,
+     *     product_sort: array<int, int>,
+     *     product_group: array<int, int>
+     * }
+     */
+    private function emptySortMap(): array
+    {
+        return [
+            'group_sort' => [],
+            'group_name_sort' => [],
+            'group_name_id' => [],
+            'group_name_ambiguous' => [],
+            'product_sort' => [],
+            'product_group' => [],
+        ];
+    }
+
+    private function sortMapCacheKey(Supplier $supplier): string
+    {
+        return 'zjmf:catalog-sort:'.md5((int) $supplier->id.'|'.(string) ($supplier->api_url ?? ''));
+    }
+
+    /**
+     * 把 /cart/prolist 的三级结构（fgs[].group[].products[]）拆成几张查表。
+     *
+     * - group_sort：分组 id → 复合排序键（一级分组下标 × GROUP_SORT_STRIDE + 二级分组 order）
+     * - group_name_sort / group_name_id：分组名（含「一级 / 二级」全路径与裸二级名）→ 排序键 / 分组 id，
+     *   供 /cart/all 不返回分组 id 的版本回退匹配；同名分组属于不同一级分组时直接弃用该名字
+     * - product_sort / product_group：商品 id → 组内 order / 所属二级分组 id
+     *
+     * @return array{
+     *     group_sort: array<int, int>,
+     *     group_name_sort: array<string, int>,
+     *     group_name_id: array<string, int>,
+     *     group_name_ambiguous: array<string, bool>,
+     *     product_sort: array<int, int>,
+     *     product_group: array<int, int>
+     * }
+     */
+    private function parseUpstreamSortResponse(array $response): array
+    {
+        $sortMap = $this->emptySortMap();
+
+        if (! $this->isSuccessfulUpstreamResponse($response)) {
+            return $sortMap;
+        }
+
+        $payload = is_array($response['data'] ?? null) ? $response['data'] : $response;
+        $firstGroups = is_array($payload['fgs'] ?? null) ? $payload['fgs'] : [];
+
+        // 该接口的 fgs 是按 product_first_groups.order asc, id asc 取的，数组下标即一级分组真实次序
+        $firstGroupIndex = 0;
+
+        foreach ($firstGroups as $firstGroup) {
+            if (! is_array($firstGroup)) {
+                continue;
+            }
+
+            $firstGroupName = $this->normalizeSortName($firstGroup['name'] ?? '');
+            $secondGroups = is_array($firstGroup['group'] ?? null) ? $firstGroup['group'] : [];
+
+            if ($secondGroups === []) {
+                // 没有二级分组：一级分组本身就是商品的归属分组
+                $groupId = (int) ($firstGroup['id'] ?? 0);
+                $this->registerSortGroup($sortMap, $groupId, $this->composeSortOrder($firstGroupIndex), [$firstGroupName]);
+                $this->collectUpstreamSortProducts($sortMap, $firstGroup['products'] ?? [], $groupId);
+                $firstGroupIndex++;
+
+                continue;
+            }
+
+            foreach ($secondGroups as $secondGroup) {
+                if (! is_array($secondGroup)) {
+                    continue;
+                }
+
+                $groupId = (int) ($secondGroup['id'] ?? 0);
+                $groupName = $this->normalizeSortName($secondGroup['name'] ?? '');
+                $groupSort = $this->composeSortOrder($firstGroupIndex, $this->readSortOrder($secondGroup));
+
+                $this->registerSortGroup($sortMap, $groupId, $groupSort, [
+                    $groupName,
+                    $firstGroupName !== '' && $groupName !== '' ? "{$firstGroupName} / {$groupName}" : $groupName,
+                ]);
+                $this->collectUpstreamSortProducts($sortMap, $secondGroup['products'] ?? [], $groupId);
+            }
+
+            $firstGroupIndex++;
+        }
+
+        return $sortMap;
+    }
+
+    /**
+     * @param  array<string, mixed>  $sortMap
+     * @param  array<int, string>  $nameKeys
+     */
+    private function registerSortGroup(array &$sortMap, int $groupId, int $groupSort, array $nameKeys): void
+    {
+        if ($groupId > 0) {
+            $sortMap['group_sort'][$groupId] = $groupSort;
+        }
+
+        foreach ($nameKeys as $nameKey) {
+            $this->registerSortGroupName($sortMap, $nameKey, $groupId, $groupSort);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $sortMap
+     */
+    private function registerSortGroupName(array &$sortMap, string $nameKey, int $groupId, int $groupSort): void
+    {
+        if ($nameKey === '' || $groupId <= 0 || isset($sortMap['group_name_ambiguous'][$nameKey])) {
+            return;
+        }
+
+        $existingId = $sortMap['group_name_id'][$nameKey] ?? null;
+        if ($existingId === null) {
+            $sortMap['group_name_id'][$nameKey] = $groupId;
+            $sortMap['group_name_sort'][$nameKey] = $groupSort;
+
+            return;
+        }
+
+        // 同名分组分属不同一级分组（如两个一级分组下都有「美国」）：按名字硬猜会张冠李戴，弃用这个名字
+        if ($existingId !== $groupId) {
+            $sortMap['group_name_ambiguous'][$nameKey] = true;
+            unset($sortMap['group_name_id'][$nameKey], $sortMap['group_name_sort'][$nameKey]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $sortMap
+     */
+    private function collectUpstreamSortProducts(array &$sortMap, mixed $products, int $groupId): void
+    {
+        if (! is_array($products)) {
+            return;
+        }
+
+        $position = 0;
+
+        foreach ($products as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+
+            $productId = (int) ($product['id'] ?? 0);
+            if ($productId <= 0) {
+                continue;
+            }
+
+            // 该接口的商品按 products.order asc 取，字段缺失时用数组下标兜底
+            $sortMap['product_sort'][$productId] = $this->readSortOrder($product) ?? $position;
+
+            // 商品自带 gid（所属二级分组 id），优先用它；没有再退回当前遍历到的分组
+            $productGroupId = (int) ($product['gid'] ?? 0);
+            if ($productGroupId <= 0) {
+                $productGroupId = $groupId;
+            }
+
+            if ($productGroupId > 0) {
+                $sortMap['product_group'][$productId] = $productGroupId;
+            }
+
+            $position++;
+        }
+    }
+
+    private function readSortOrder(array $item): ?int
+    {
+        foreach (['order', 'sort_order', 'sort', 'weight'] as $key) {
+            if (! array_key_exists($key, $item)) {
+                continue;
+            }
+
+            if (is_numeric($item[$key])) {
+                return (int) $item[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function composeSortOrder(int $firstGroupIndex, ?int $groupOrder = null): int
+    {
+        return $firstGroupIndex * self::GROUP_SORT_STRIDE + ($groupOrder ?? 0);
+    }
+
+    private function isSuccessfulUpstreamResponse(array $response): bool
+    {
+        if (array_key_exists('status', $response)) {
+            return (int) ($response['status'] ?? 0) === 200;
+        }
+
+        if (array_key_exists('code', $response)) {
+            return in_array((int) ($response['code'] ?? -1), [0, 200], true);
+        }
+
+        return true;
+    }
+
+    /** 跨接口按分组名匹配时的归一键：去首尾空白、合并内部空白、转小写 */
+    private function normalizeSortName(mixed $name): string
+    {
+        $name = is_scalar($name) ? (string) $name : '';
+        $name = preg_replace('/\s+/u', ' ', trim($name)) ?? '';
+
+        return Str::lower($name);
     }
 
     /**
@@ -470,42 +745,113 @@ final class ZjmfCatalogService
         return $results;
     }
 
-    private function normalizeProductCatalog(array $response): array
+    /**
+     * @param  array<string, mixed>  $sortMap  见 fetchUpstreamSortMap()；空数组表示上游没有排序信息
+     * @return array{groups: array<int, array<string, mixed>>, products: array<int, array<string, mixed>>}
+     */
+    private function normalizeProductCatalog(array $response, array $sortMap = []): array
     {
         $payload = is_array($response['data'] ?? null) ? $response['data'] : $response;
         $groupedProducts = [];
         $flatProducts = [];
+        $groupMeta = [];
 
         $this->collectCartCatalogProducts(
             is_array($payload['products'] ?? null) ? $payload['products'] : [],
             '',
             $groupedProducts,
             $flatProducts,
+            $sortMap,
+            $groupMeta,
         );
 
         return [
-            'groups' => collect($groupedProducts)
-                ->map(fn (array $items, string $label): array => [
-                    'key' => 'group-'.md5($label),
-                    'label' => $label,
-                    'items' => $items,
-                ])
-                ->values()
-                ->all(),
-            'products' => $flatProducts,
+            'groups' => $this->sortCatalogGroups($groupedProducts, $groupMeta),
+            'products' => $this->sortCatalogProducts($flatProducts),
         ];
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, mixed>>>  $groupedProducts
+     * @param  array<string, array{id: int|null, sort_order: int|null}>  $groupMeta
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortCatalogGroups(array $groupedProducts, array $groupMeta): array
+    {
+        $groups = collect($groupedProducts)
+            ->map(fn (array $items, string $label): array => [
+                // key 仍按 label 生成，既有消费方不依赖上游分组 id
+                'key' => 'group-'.md5($label),
+                'label' => $label,
+                'id' => $groupMeta[$label]['id'] ?? null,
+                'sort_order' => $groupMeta[$label]['sort_order'] ?? null,
+                'items' => $this->sortCatalogProducts($items),
+            ])
+            ->values()
+            ->all();
+
+        usort($groups, fn (array $left, array $right): int => $this->compareSortKeys(
+            [$left['sort_order'], $left['id']],
+            [$right['sort_order'], $right['id']],
+        ));
+
+        return $groups;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortCatalogProducts(array $products): array
+    {
+        $sorted = array_values($products);
+
+        usort($sorted, fn (array $left, array $right): int => $this->compareSortKeys(
+            [$left['upstream_group_sort'] ?? null, $left['sort_order'] ?? null, $left['id'] ?? null],
+            [$right['upstream_group_sort'] ?? null, $right['sort_order'] ?? null, $right['id'] ?? null],
+        ));
+
+        return $sorted;
+    }
+
+    /**
+     * 逐级比较排序键：缺值（null / 非数字）视为最大排在最后；键全等时由 usort 的稳定性保持上游原序。
+     *
+     * @param  array<int, mixed>  $left
+     * @param  array<int, mixed>  $right
+     */
+    private function compareSortKeys(array $left, array $right): int
+    {
+        return $this->normalizeSortKeys($left) <=> $this->normalizeSortKeys($right);
+    }
+
+    /**
+     * @param  array<int, mixed>  $keys
+     * @return array<int, int>
+     */
+    private function normalizeSortKeys(array $keys): array
+    {
+        return array_map(
+            static fn (mixed $value): int => is_numeric($value) ? (int) $value : PHP_INT_MAX,
+            $keys,
+        );
     }
 
     /**
      * @param  array<int, mixed>  $entries
      * @param  array<string, array<int, array<string, mixed>>>  $groupedProducts
      * @param  array<int, array<string, mixed>>  $flatProducts
+     * @param  array<string, mixed>  $sortMap
+     * @param  array<string, array{id: int|null, sort_order: int|null}>  $groupMeta
      */
     private function collectCartCatalogProducts(
         array $entries,
         string $parentLabel,
         array &$groupedProducts,
         array &$flatProducts,
+        array $sortMap,
+        array &$groupMeta,
+        ?int $enclosingGroupSort = null,
     ): void {
         foreach ($entries as $entry) {
             if (! is_array($entry)) {
@@ -518,7 +864,20 @@ final class ZjmfCatalogService
                 $label = $name === ''
                     ? $parentLabel
                     : ($parentLabel === '' ? $name : "{$parentLabel} / {$name}");
-                $this->collectCartCatalogProducts($children, $label, $groupedProducts, $flatProducts);
+                $groupSort = $this->resolveCatalogGroupSort($entry, $label, $sortMap, $enclosingGroupSort);
+                $groupMeta[$label] = [
+                    'id' => $this->resolveCatalogGroupId($entry, $label, $sortMap),
+                    'sort_order' => $groupSort,
+                ];
+                $this->collectCartCatalogProducts(
+                    $children,
+                    $label,
+                    $groupedProducts,
+                    $flatProducts,
+                    $sortMap,
+                    $groupMeta,
+                    $groupSort,
+                );
 
                 continue;
             }
@@ -529,6 +888,9 @@ final class ZjmfCatalogService
             }
 
             $groupLabel = $parentLabel !== '' ? $parentLabel : '未分组';
+            $productGroupId = (int) ($sortMap['product_group'][$productId] ?? 0);
+            // 商品所属二级分组的排序键；商品不在 prolist 里（如已隐藏）时退回所属分组的排序键
+            $upstreamGroupSort = $sortMap['group_sort'][$productGroupId] ?? $enclosingGroupSort;
             $item = $this->productTypeMapper->normalizeProduct([
                 'id' => $productId,
                 'name' => $name !== '' ? $name : '未命名商品',
@@ -544,12 +906,65 @@ final class ZjmfCatalogService
                 'stock' => $this->normalizeCatalogStock($entry),
                 'group_name' => $groupLabel,
                 'group_label' => $groupLabel,
+                // 上游排序字段：前端按 (upstream_group_sort, sort_order, id) 排左栏；非魔方上游或排序接口不可用时为 null
+                'sort_order' => $sortMap['product_sort'][$productId] ?? null,
+                'upstream_group_sort' => $upstreamGroupSort,
             ]);
 
             $groupedProducts[$groupLabel] ??= [];
             $groupedProducts[$groupLabel][] = $item;
             $flatProducts[] = $item;
         }
+    }
+
+    /**
+     * 分组排序键：优先按上游分组 id 命中，id 对不上（/cart/all 某些版本不返回分组 id）时按分组名回退。
+     *
+     * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  $sortMap
+     */
+    private function resolveCatalogGroupSort(array $entry, string $label, array $sortMap, ?int $parentGroupSort): ?int
+    {
+        $groupId = $this->catalogGroupEntryId($entry);
+        if ($groupId > 0) {
+            $byId = $sortMap['group_sort'][$groupId] ?? null;
+            if ($byId !== null) {
+                return (int) $byId;
+            }
+        }
+
+        $byName = $sortMap['group_name_sort'][$this->normalizeSortName($label)] ?? null;
+
+        // 自身排序值取不到时贴着上级分组排，而不是甩到整个列表末尾
+        return $byName !== null ? (int) $byName : $parentGroupSort;
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  $sortMap
+     */
+    private function resolveCatalogGroupId(array $entry, string $label, array $sortMap): ?int
+    {
+        $groupId = $this->catalogGroupEntryId($entry);
+        if ($groupId > 0) {
+            return $groupId;
+        }
+
+        $mappedId = (int) ($sortMap['group_name_id'][$this->normalizeSortName($label)] ?? 0);
+
+        return $mappedId > 0 ? $mappedId : null;
+    }
+
+    /**
+     * /cart/all 的分组节点 id 只在上游给了纯数字时可用（旧版会给字符串别名，不能当 id 用）。
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function catalogGroupEntryId(array $entry): int
+    {
+        $rawId = $entry['id'] ?? null;
+
+        return is_numeric($rawId) ? (int) $rawId : 0;
     }
 
     private function extractLegacyProductStock(array $response, int $productId): ?array

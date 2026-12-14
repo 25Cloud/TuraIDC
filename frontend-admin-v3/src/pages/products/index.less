@@ -2536,6 +2536,18 @@ button.supplier-tree-node__content {
   font-size: 12px;
 }
 
+// 左栏排序方式切换：魔方上游按 order 展示，其它上游降级为按 ID
+.supplier-batch-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--td-comp-margin-xs);
+}
+
+.supplier-batch-sort__label {
+  color: var(--td-text-color-secondary);
+  font-size: 12px;
+}
+
 // 分组模式下右栏只允许选 L1：二级及以下压暗、不可点（行级，L1 仍可正常选择）
 .supplier-tree--target.is-mode-locked .supplier-tree-node:not(.supplier-tree-node--level-0) {
   opacity: 0.5;
