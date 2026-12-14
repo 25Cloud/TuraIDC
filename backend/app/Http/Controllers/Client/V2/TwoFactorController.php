@@ -13,6 +13,7 @@ use App\Models\UserTwoFactor;
 use App\Services\Auth\AuthService;
 use App\Services\Auth\TwoFactor\TwoFactorRecoveryService;
 use App\Services\Auth\TwoFactor\TwoFactorService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
