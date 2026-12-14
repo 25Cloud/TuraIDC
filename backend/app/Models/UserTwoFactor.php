@@ -8,12 +8,20 @@ use App\Casts\LegacyEncrypted;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * 两步验证（TOTP）绑定记录。
  *
  * user_type + user_id 是唯一身份键：客户走 users、管理员走 admin_users，
  * 两套账号体系共用同一份验证逻辑，因此不能用单一外键。
+ *
+ * @property string $user_type
+ * @property int $user_id
+ * @property Carbon|null $enabled_at
+ * @property Carbon|null $last_used_at
+ * @property int $failed_attempts
+ * @property Carbon|null $locked_until
  */
 class UserTwoFactor extends Model
 {

@@ -187,11 +187,21 @@ final class PanelAccessExtractor
         if ($mainAreaRows !== []) {
             $mainArea = self::fromLabelValueRows($mainAreaRows);
 
-            foreach (['panel_url', 'panel_username', 'panel_password'] as $key) {
-                if (($result[$key] ?? '') === '' && ($mainArea[$key] ?? '') !== '') {
-                    $result[$key] = $mainArea[$key];
-                    $result['panel_source'] = $result['panel_source'] ?: 'main_area';
-                }
+            // 逐字段写而不是用变量下标：三个字段各自是固定键，PHPStan 才能确定
+            // $result 与 $mainArea 的 shape 对得上（动态 $key 会报 nullCoalesce.offset）。
+            if ($result['panel_url'] === '' && $mainArea['panel_url'] !== '') {
+                $result['panel_url'] = $mainArea['panel_url'];
+                $result['panel_source'] = $result['panel_source'] ?: 'main_area';
+            }
+
+            if ($result['panel_username'] === '' && $mainArea['panel_username'] !== '') {
+                $result['panel_username'] = $mainArea['panel_username'];
+                $result['panel_source'] = $result['panel_source'] ?: 'main_area';
+            }
+
+            if ($result['panel_password'] === '' && $mainArea['panel_password'] !== '') {
+                $result['panel_password'] = $mainArea['panel_password'];
+                $result['panel_source'] = $result['panel_source'] ?: 'main_area';
             }
         }
 

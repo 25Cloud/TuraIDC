@@ -27,8 +27,12 @@ class OperationLogService
                 'user_type' => $userType,
                 'action' => $action,
                 'module' => $module,
-                'target_id' => $targetId,
-                'detail' => $detail,
+                // 列名是 subject_id / context：模型 fillable 里同时留着
+                // target_id / detail 是历史遗留，实际表结构从来没有这两列，
+                // 以前写进去必然抛 QueryException 并被下面的 catch 吞掉，
+                // 也就是这条主源审计其实一直没写成功过。
+                'subject_id' => $targetId,
+                'context' => $detail,
                 'ip_address' => $ipAddress,
             ]);
         } catch (\Throwable $e) {

@@ -285,7 +285,8 @@ class TotpService
 
         $output = '';
         foreach (str_split($bits, 8) as $chunk) {
-            if ($chunk === '' || strlen($chunk) < 8) {
+            // str_split 不会产出空串，只需挡掉末尾不足 8 位的补齐块
+            if (strlen($chunk) < 8) {
                 continue;
             }
 

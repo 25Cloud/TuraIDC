@@ -168,7 +168,8 @@ class AdminTwoFactorLoginTest extends TestCase
         $this->assertDatabaseHas('operation_logs', [
             'action' => 'admin.staff.two_factor.reset',
             'user_id' => (int) $operator->id,
-            'target_id' => (int) $target->id,
+            // 表里的列是 subject_id（context 存 detail 数组），不是 target_id
+            'subject_id' => (int) $target->id,
         ]);
     }
 
