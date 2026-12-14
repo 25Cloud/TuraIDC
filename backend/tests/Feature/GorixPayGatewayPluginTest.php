@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Constants\PaymentGatewayCode;
+use App\Exceptions\BusinessException;
 use App\Services\Integrations\Plugins\PluginFileLoader;
 use App\Services\Integrations\Plugins\PluginScanner;
 use Illuminate\Support\Facades\Http;
@@ -131,7 +132,7 @@ class GorixPayGatewayPluginTest extends TestCase
             'platform_public_key' => $keys['public_key'],
         ]));
 
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessage('验签失败');
 
         $client->precreate('ORDER002', 12.3, '图拉云 测试订单');
