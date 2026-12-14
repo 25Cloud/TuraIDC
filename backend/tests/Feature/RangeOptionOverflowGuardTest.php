@@ -142,6 +142,7 @@ class RangeOptionOverflowGuardTest extends TestCase
         $item = [
             'name' => '系统盘',
             'field' => 'system_disk_size',
+            'option_type' => 15,
             'qty_minimum' => 120,
             'qty_maximum' => 1024,
             'qty_stage' => 1,
@@ -151,6 +152,8 @@ class RangeOptionOverflowGuardTest extends TestCase
             ],
         ];
 
+        // 阶梯型（option_type 15）：131 落在 131~1024 档，按「区间内数量」
+        // （131 - 131 + 1 = 1 个台阶）计费，与上游魔方 quantityStagePrice 一致。
         foreach ([121, 125, 130, 131] as $value) {
             $result = $probe->probeRangeOption($item, 'monthly', ['system_disk_size' => $value], 'system_disk_size');
 

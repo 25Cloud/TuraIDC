@@ -23,6 +23,14 @@ trait HandlesOrderCalculation
     /** 范围选择类型（ip_num / memory / bw / cpu / disk）—— 支持 min/max 区间 */
     private const RANGE_TYPES = [4, 7, 9, 11, 14, 15, 16, 17, 18, 19];
 
+    /**
+     * 阶梯型数量配置项（对齐魔方 judgeQuantityStage）。
+     *
+     * 这几种类型的 sub 是价格台阶：选中值落在某台阶内时，按「区间内数量」
+     * （数量 - 区间起点 + 1）计费，而不是按全量数量。
+     */
+    private const STAGE_PRICED_TYPES = [15, 16, 17, 18, 19];
+
     /** OS 选择类型 —— 不参与数值计算 */
     private const OS_TYPES = [5];
 
@@ -651,6 +659,21 @@ trait HandlesOrderCalculation
     }
 
     /**
+     * 数量型配置项是否按阶梯计费。
+     *
+     * 对齐上游魔方的 judgeQuantityStage()：只有 15~19 是阶梯型（按「区间内
+     * 数量」累加），其余数量型（4/7/9/11/14，如「每月流量」）是非阶梯型，
+     * 按「单价 × 数量」收费。两者价差很大：10G 流量在非阶梯档是 10 × 0.10，
+     * 而阶梯档只算区间内数量。
+     *
+     * @param  array<string, mixed>  $option
+     */
+    private function isStagePricedRangeOption(array $option): bool
+    {
+        return in_array((int) ($option['option_type'] ?? -1), self::STAGE_PRICED_TYPES, true);
+    }
+
+    /**
      * 配置项是否应对本次报价生效：未隐藏，且本次提交确实选中了该字段。
      *
      * 隐藏项与未选中项都不应产生加价，否则会出现「用户没选却付费」。
@@ -701,10 +724,16 @@ trait HandlesOrderCalculation
             return 0;
         }
 
-        // qty_minimum 是「起售量」（最少买多少），不是「基础价已包含的量」：
-        // 选 10G 就按 10 × 单价收费。以前把它当基准量、只对超出部分计费，
-        // 10G 只收 1 个步长（0.10），比上游魔方少收 0.90。
-        return (int) ceil($value / $rangeStep);
+        // 与 calculateRangeChargeSteps 同口径（魔方 quantityStagePrice）：阶梯型
+        // 按区间内数量计费。非阶梯数量型的「单价 × 数量」由调用方按 option_type
+        // 走 resolveMarkupChargeQuantity 的分支，不在这里处理。
+        $rangeMin = (int) ($option['qty_minimum'] ?? 0);
+
+        if ($rangeMin <= 0) {
+            return (int) ceil($value / $rangeStep);
+        }
+
+        return (int) floor(max($value - $rangeMin, 0) / $rangeStep) + 1;
     }
 
     /**
@@ -926,7 +955,12 @@ trait HandlesOrderCalculation
                 continue;
             }
 
-            $steps = $this->calculateRangeChargeSteps($value, $subMin, $rangeStep);
+            $steps = $this->isStagePricedRangeOption($item)
+                ? $this->calculateRangeChargeSteps($value, $subMin, $rangeStep)
+                // 非阶梯数量型（流量、IP 数这类）：单价 × 数量。上游魔方对
+                // judgeQuantityStage 为 false 的类型走 Cart.php 的 `单价 × qty_min`，
+                // 不会减区间起点，10G 就是 10 × 0.10 = 1.00。
+                : $value;
 
             return [
                 'amount' => Money::multiply($stepPrice, $steps),
@@ -950,11 +984,15 @@ trait HandlesOrderCalculation
             $tier = $this->resolveGapFallbackTier($pricedTiers, $value);
 
             if ($tier !== null) {
-                // 空隙值无法对应档位内的真实数量（比如「131 起每 G 0.8」的 125G），
-                // 按紧邻档位的最小一步兜底。这里不能用 calculateRangeChargeSteps 的
-                // 「数量 × 单价」口径——那是给覆盖当前值的正常档位用的，对空隙值
-                // 会算出 ceil(125)=125 步（104.8 元）这种天文数字。
-                $steps = 1;
+                // 两种「没被档位覆盖」的情形：
+                // 1) 值落在两档之间（往下取到的是下一档的起点，如 121 取到 131）：
+                //    用户只是滑到了空隙里，按下一档的最小一步兜底，收 0.8；
+                // 2) 值超出所有档位但仍在声明范围内（往下取到的是最后一档的起点，
+                //    如 150 取到 1）：按该档单价 × 数量，收 150 × 1.0。
+                // 不能统一成「1 步」——那会让 150G 的数据盘只收 1 档的钱。
+                $steps = $tier['min'] > $value
+                    ? 1
+                    : $this->calculateRangeChargeSteps($value, $tier['min'], $rangeStep);
 
                 return [
                     'amount' => Money::multiply($tier['price'], $steps),
@@ -1174,11 +1212,15 @@ trait HandlesOrderCalculation
             return 0;
         }
 
-        // 与 resolveRangeStepsForPricing 同口径，也对齐上游魔方 Cart.php：
-        // 数量型配置项一律「数量 × 单价」，qty_minimum 只表示起售量。
-        // 区间覆盖（哪些值落在哪个档位）由调用方的 $covered 判断负责，
-        // 不在这里用 $subMin 做减法，否则 10G 选 10G 会被算成 1 个步长。
-        return (int) ceil($value / $rangeStep);
+        if ($subMin <= 0) {
+            return (int) ceil($value / $rangeStep);
+        }
+
+        // 与上游魔方 common.php::quantityStagePrice 一致：阶梯型按「区间内数量」计费，
+        // 数量 = 选中值 - 区间起点 + 1（131G 落在 131~1024 档就是 1 个台阶，收 0.8）。
+        // 注意：这只适用于阶梯型；非阶梯数量型（如流量）走「单价 × 数量」，
+        // 由调用方按 option_type 分流，不能共用这一条公式。
+        return (int) floor(max($value - $subMin, 0) / $rangeStep) + 1;
     }
 
     private function resolveConfigLabel(array $item, string $field): string
