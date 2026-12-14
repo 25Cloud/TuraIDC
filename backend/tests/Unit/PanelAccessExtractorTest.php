@@ -94,4 +94,19 @@ class PanelAccessExtractorTest extends TestCase
         $this->assertSame('p1', $panel['panel_password']);
         $this->assertSame('main_area', $panel['panel_source']);
     }
+
+    #[Test]
+    public function lecdn_panel_domains_are_recognized_as_cdn_type(): void
+    {
+        // LeCDN（NM 供应商）面板域名常见 lecdn.cn / heicdn.cn。以前只靠
+        // 'cdn' 子串兜底，自建面板域名不含 cdn 时会漏判。
+        $method = new \ReflectionMethod(PanelAccessExtractor::class, 'resolvePanelType');
+        $method->setAccessible(true);
+
+        $panelOf = fn (string $url): array => ['panel_url' => $url, 'panel_username' => ''];
+
+        $this->assertSame('cdn', $method->invoke(null, $panelOf('https://www.lecdn.cn/#/auth-redirect?action=jwt_login')));
+        $this->assertSame('cdn', $method->invoke(null, $panelOf('https://www.heicdn.cn/#/auth-redirect?action=jwt_login')));
+        $this->assertSame('cdn', $method->invoke(null, $panelOf('https://panel.cdnfly.example.com/')));
+    }
 }

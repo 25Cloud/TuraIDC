@@ -286,6 +286,7 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
       // 自动化、开放接口都只有一个页面：单子分组拆成直挂叶子。
       { path: '/admin/automation', title: { zh_CN: '自动化策略', en_US: 'Automation' } },
       { path: '/admin/open-api', title: { zh_CN: '开放接口', en_US: 'Open API' } },
+      { path: '/admin/oauth-providers', title: { zh_CN: '第三方登录', en_US: 'OAuth Sign-in' } },
     ],
   },
   {

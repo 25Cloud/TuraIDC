@@ -79,6 +79,21 @@ export const clientAuthApi = {
   socialUnbind: (channel: string) =>
     request.delete(`/v2/client/auth/social/${channel}/binding`) as Promise<ApiEnvelope<null>>,
   socialBindings: () => getEnvelope<{ bindings: SocialBinding[] }>('/v2/client/auth/social/bindings'),
+
+  // 配置驱动的第三方登录（oauth_providers 表）：providers 给登录页按钮，
+  // start 拿授权跳转地址，callback 由服务商整页重定向到后端，前端只用
+  // exchange 把回调带来的一次性 code 换成正式结果（token 或 2FA 挑战）。
+  oauthProviders: () =>
+    getEnvelope<{ list: OAuthProviderSummary[] }>('/v2/client/auth/social/oauth/providers', {
+      ...SILENT_ERROR_CONFIG,
+    }),
+  oauthStart: (provider: string, intent: 'login' | 'bind', redirectTo?: string) =>
+    postEnvelope<{ url: string; state: string }>(`/v2/client/auth/social/oauth/${provider}/start`, {
+      intent,
+      // 绑定流程发起页传当前路径，回调完成后回到原地（个人中心）
+      ...(redirectTo ? { redirect_to: redirectTo } : {}),
+    }),
+  oauthExchange: (code: string) => postEnvelope<OAuthExchangeResult>('/v2/client/auth/social/oauth/exchange', { code }),
 };
 
 /** 两步验证登录第二步的请求体：身份由 challenge_token 在服务端解出，不接受账号标识 */
@@ -136,6 +151,27 @@ export interface SocialProvider {
   provider: string;
   channel: string;
   label: string;
+}
+
+/** oauth_providers 表下发的登录按钮 */
+export interface OAuthProviderSummary {
+  code: string;
+  name: string;
+  driver: string;
+  icon: string;
+  auto_register: boolean;
+}
+
+/** exchange 一次性 code 换回的结果：登录 / 需要 2FA / 待补资料注册 */
+export interface OAuthExchangeResult {
+  action: 'login' | 'requires_2fa' | 'register' | 'bound';
+  user_id?: number;
+  token?: string;
+  user?: Record<string, unknown>;
+  requires_2fa?: boolean;
+  challenge_token?: string;
+  profile?: { uid: string; nickname: string; email: string; avatar: string };
+  provider?: string;
 }
 
 /** 后端 callback 接口的返回体 */

@@ -1466,8 +1466,9 @@
       "loginWith": "Sign in with {provider}",
       "startFailed": "Could not start third-party sign-in. Please try again later.",
       "callbackFailed": "Third-party sign-in failed. Please try again.",
-      "notBound": "This third-party account is not linked to your site account yet. Please sign in with your password and link it in your profile."
-    },
+        "notBound": "This third-party account is not linked to your site account yet. Please sign in with your password and link it in your profile.",
+        "bindSuccess": "Third-party account linked."
+      },
     "register": {
       "agreePrefix": "I have read and agree to the",
       "termsName": "Terms of Service",
@@ -2527,8 +2528,17 @@
     "twoFactorManage": "Manage",
     "passkeyName": "Passkeys",
     "passkeyHint": "Coming soon",
-    "passkeyDesc": "Sign in with fingerprint or face instead of a password. Coming soon."
-  },
+      "passkeyDesc": "Sign in with fingerprint or face instead of a password. Coming soon.",
+      "socialBindings": "Linked Accounts",
+      "socialBound": "Linked",
+      "socialNotBound": "Not linked",
+      "socialBoundDesc": "This third-party account is linked and can sign you in directly.",
+      "socialBindDesc": "Link this third-party account to sign in with one click.",
+      "socialUnbindConfirm": "After unlinking you can no longer sign in with this account. Continue?",
+      "socialUnbind": "Unlink",
+      "socialBind": "Link",
+      "socialEmpty": "No third-party sign-in method is enabled yet."
+    },
   "tickets": {
     "searchPlaceholder": "Search ticket title",
     "allStatus": "All Statuses",

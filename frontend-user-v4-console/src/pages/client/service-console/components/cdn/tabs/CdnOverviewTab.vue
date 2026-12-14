@@ -64,13 +64,18 @@
       </template>
       <div class="detail-grid detail-grid--stack">
         <info-cell :label="$t('serviceConsole.cdn.panelUrl')" :value="panelUrlText" copyable @copy="copyText" />
+        <!-- CDN 面板登录（LeCDN / cdnfly）走的是 SSO 一次性链接，而 host_data 里同时
+             混着主机 root 凭据，直接摊开会把服务器密码当面板账号展示。所以 CDN 只给
+             入口，账号密码仅在明确标注为面板凭据时才展示。 -->
         <info-cell
+          v-if="showPanelCredential"
           :label="$t('serviceConsole.cdn.panelAccount')"
           :value="panelUsernameText"
           copyable
           @copy="copyText"
         />
         <info-cell
+          v-if="showPanelCredential"
           :label="$t('serviceConsole.cdn.panelPassword')"
           :value="panelPasswordText"
           copyable
@@ -189,6 +194,15 @@ const hasPanelAccess = computed(
 
 /** 面板类型展示名（cdn / panel 等，来自 PanelAccessExtractor 的归一化结果） */
 const panelTypeName = computed(() => String(panel.value?.panel_type || '').trim());
+
+/**
+ * 是否展示面板账号密码。
+ *
+ * CDN 的面板既可能给 SSO 链接（LeCDN 的 jwt_login、cdnfly 的登录跳转），也可能在
+ * host_data 里塞主机 root 凭据；后者不是面板账号，展示出来等于把服务器密码摆到
+ * 控制台首页。所以判定为 CDN 面板时只保留「进入面板」入口。
+ */
+const showPanelCredential = computed(() => panelTypeName.value !== 'cdn');
 
 /**
  * 打开上游面板。用 noopener/noreferrer 隔离：LeCDN 的 SSO 链接把 token 放在

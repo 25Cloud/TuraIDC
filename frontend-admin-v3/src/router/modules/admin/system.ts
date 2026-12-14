@@ -354,6 +354,19 @@ export const systemRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: 'oauth-providers',
+    name: 'AdminOAuthProviders',
+    component: () => import('@/pages/oauth-providers/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '第三方登录',
+        zh_TW: '第三方登入',
+        en_US: 'OAuth Sign-in',
+      },
+      permission: 'integration_plugin.view',
+    },
+  },
+  {
     path: 'integration-plugins/verification',
     name: 'AdminVerificationPlugins',
     component: () => import('@/pages/integration-plugins/index.vue'),

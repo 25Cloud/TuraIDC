@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\V2\MediaFileController;
 use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
 use App\Http\Controllers\Admin\V2\OrderController;
+use App\Http\Controllers\Admin\V2\OAuthProviderController;
 use App\Http\Controllers\Admin\V2\PaymentChannelController;
 use App\Http\Controllers\Admin\V2\PaymentMethodController;
 use App\Http\Controllers\Admin\V2\PaymentReconciliationController;
@@ -468,6 +469,9 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_VIEW])->group(function (): void {
         Route::get('/integration-plugins', [IntegrationPluginController::class, 'index']);
         Route::get('/integration-plugins/{plugin}', [IntegrationPluginController::class, 'show']);
+
+        // 第三方登录提供商列表：回显要包含客户端凭据的「是否存在」，与插件列表同读权限
+        Route::get('/oauth-providers', [OAuthProviderController::class, 'index']);
         Route::get('/integration-plugins/{plugin}/schema', [IntegrationPluginController::class, 'schema']);
         // 渠道列表只读时不含密钥明文，与插件详情同权限即可
         Route::get('/integration-plugins/{plugin}/channels', [PaymentChannelController::class, 'index']);
@@ -492,6 +496,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::post('/payment-methods/defaults', [PaymentMethodController::class, 'initDefaults']);
         Route::put('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update']);
         Route::delete('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy']);
+
+        // 第三方登录提供商配置：改的是用户端登录方式与客户端凭据，与插件同级
+        Route::post('/oauth-providers', [OAuthProviderController::class, 'store']);
+        Route::put('/oauth-providers/{provider}', [OAuthProviderController::class, 'update']);
+        Route::delete('/oauth-providers/{provider}', [OAuthProviderController::class, 'destroy']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_TEST])->group(function (): void {

@@ -1466,8 +1466,9 @@
       "loginWith": "使用 {provider} 登录",
       "startFailed": "无法发起第三方登录，请稍后重试",
       "callbackFailed": "第三方登录失败，请重试",
-      "notBound": "该第三方账号尚未绑定本站账号，请先用密码登录后在个人中心绑定"
-    },
+        "notBound": "该第三方账号尚未绑定本站账号，请先用密码登录后在个人中心绑定",
+        "bindSuccess": "第三方账号绑定成功。"
+      },
     "register": {
       "agreePrefix": "我已阅读并同意",
       "termsName": "《服务条款》",
@@ -2527,8 +2528,17 @@
     "twoFactorManage": "管理",
     "passkeyName": "通行密钥",
     "passkeyHint": "即将上线",
-    "passkeyDesc": "用指纹或人脸替代密码登录，即将上线"
-  },
+      "passkeyDesc": "用指纹或人脸替代密码登录，即将上线",
+      "socialBindings": "社交账号绑定",
+      "socialBound": "已绑定",
+      "socialNotBound": "未绑定",
+      "socialBoundDesc": "已关联第三方账号，可以直接用它登录。",
+      "socialBindDesc": "绑定后可以使用该第三方账号一键登录。",
+      "socialUnbindConfirm": "解绑后将无法用该第三方账号登录，确定继续？",
+      "socialUnbind": "解绑",
+      "socialBind": "绑定",
+      "socialEmpty": "管理员尚未启用任何第三方登录方式。"
+    },
   "tickets": {
     "searchPlaceholder": "搜索工单标题",
     "allStatus": "全部状态",

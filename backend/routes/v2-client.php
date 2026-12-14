@@ -19,6 +19,7 @@ use App\Http\Controllers\Client\V2\ReferralController;
 use App\Http\Controllers\Client\V2\ServiceConsoleAreaController;
 use App\Http\Controllers\Client\V2\ServiceConsoleController;
 use App\Http\Controllers\Client\V2\ServiceController;
+use App\Http\Controllers\Client\V2\OAuthController;
 use App\Http\Controllers\Client\V2\SocialAuthController;
 use App\Http\Controllers\Client\V2\TicketController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
@@ -69,6 +70,18 @@ Route::get('/auth/social/providers', [SocialAuthController::class, 'providers'])
 Route::post('/auth/social/{channel}/redirect', [SocialAuthController::class, 'redirect'])
     ->middleware('throttle:20,1,client-social-redirect');
 Route::post('/auth/social/{channel}/callback', [SocialAuthController::class, 'callback'])
+    ->middleware('throttle:20,1,client-social-callback');
+
+// 配置驱动的第三方登录（oauth_providers 表）。providers 公开给登录页；
+// start/callback/exchange 三段式：授权跳转由服务商整页重定向，回调只发
+// 一次性 exchange code，正式 token 由前端用 XHR 换，避免 token 进 URL。
+Route::get('/auth/social/oauth/providers', [OAuthController::class, 'providers'])
+    ->middleware('throttle:60,1,client-social-providers');
+Route::post('/auth/social/oauth/{provider}/start', [OAuthController::class, 'start'])
+    ->middleware('throttle:20,1,client-social-redirect');
+Route::get('/auth/social/oauth/callback', [OAuthController::class, 'callback'])
+    ->middleware('throttle:20,1,client-social-callback');
+Route::post('/auth/social/oauth/exchange', [OAuthController::class, 'exchange'])
     ->middleware('throttle:20,1,client-social-callback');
 
 Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {

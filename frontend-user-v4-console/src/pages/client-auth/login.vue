@@ -670,12 +670,30 @@ const socialLoadingChannel = ref('');
  * 第三方登录是附加入口，拿不到就不出现，不能因为它把密码登录也弄坏。
  */
 async function loadSocialProviders() {
+  const items: SocialProvider[] = [];
+
   try {
     const response = await clientAuthApi.socialProviders();
-    socialProviders.value = response.data?.providers ?? [];
+    items.push(...(response.data?.providers ?? []));
   } catch {
-    socialProviders.value = [];
+    // 插件接口失败不阻断：配置驱动的入口仍然照常出现
   }
+
+  try {
+    const oauthResponse = await clientAuthApi.oauthProviders();
+    for (const item of oauthResponse.data?.list ?? []) {
+      // channel 加 oauth: 前缀，点击时据此分流到配置驱动的引擎
+      items.push({
+        provider: `oauth:${item.code}`,
+        channel: `oauth:${item.code}`,
+        label: item.name,
+      });
+    }
+  } catch {
+    // 同上：静默降级
+  }
+
+  socialProviders.value = items;
 }
 
 /**
@@ -686,6 +704,12 @@ async function loadSocialProviders() {
  */
 async function handleSocialLogin(item: SocialProvider) {
   if (socialLoadingChannel.value) return;
+
+  // oauth: 前缀 = oauth_providers 表驱动的通用引擎（GitHub / OIDC / 自定义）
+  if (item.channel.startsWith('oauth:')) {
+    await startOAuthLogin(item.channel.slice('oauth:'.length));
+    return;
+  }
 
   socialLoadingChannel.value = item.channel;
 
@@ -704,6 +728,87 @@ async function handleSocialLogin(item: SocialProvider) {
   } catch (error) {
     MessagePlugin.error(toUserMessage(error, t('clientAuth.social.startFailed')));
     socialLoadingChannel.value = '';
+  }
+}
+
+/**
+ * 发起配置驱动的第三方登录。
+ *
+ * 与插件式共用同一套按钮 UI，只是取跳转地址的接口不同；回调回来的
+ * social_exchange 参数由 handleSocialExchange 消费。
+ */
+async function startOAuthLogin(provider: string) {
+  socialLoadingChannel.value = `oauth:${provider}`;
+
+  try {
+    const response = await clientAuthApi.oauthStart(provider, 'login');
+    const url = response.data?.url ?? '';
+
+    if (!url) {
+      MessagePlugin.error(t('clientAuth.social.startFailed'));
+      socialLoadingChannel.value = '';
+      return;
+    }
+
+    window.location.href = url;
+  } catch (error) {
+    MessagePlugin.error(toUserMessage(error, t('clientAuth.social.startFailed')));
+    socialLoadingChannel.value = '';
+  }
+}
+
+/**
+ * 消费 OAuth 回调带来的一次性 exchange code。
+ *
+ * 与插件式回调的三种结局对齐：直接登录（写会话跳控制台）、
+ * 启用两步验证（留在本页完成第二因素）、待补资料注册（带凭据跳注册页）。
+ */
+async function handleOAuthExchange(exchangeCode: string) {
+  socialLoadingChannel.value = 'oauth';
+
+  try {
+    const response = await clientAuthApi.oauthExchange(exchangeCode);
+    const payload = response.data;
+
+    if (payload?.action === 'requires_2fa') {
+      enterTwoFactorStep(String(payload.challenge_token || ''));
+      return;
+    }
+
+    if (payload?.action === 'login' && payload.token) {
+      userStore.applySessionPayload(payload as unknown as Parameters<typeof userStore.applySessionPayload>[0]);
+      await router.replace('/client');
+      return;
+    }
+
+    if (payload?.action === 'register' && payload.profile) {
+      // 注册页凭 social_* 预填资料；没有邮箱时只能改用密码注册
+      await router.replace({
+        path: '/client/register',
+        query: {
+          social_channel: payload.provider ?? '',
+          social_uid: payload.profile.uid,
+          social_nickname: payload.profile.nickname,
+          social_email: payload.profile.email,
+        },
+      });
+      return;
+    }
+
+    if (payload?.action === 'bound') {
+      MessagePlugin.success(t('clientAuth.social.bindSuccess'));
+      return;
+    }
+
+    MessagePlugin.warning(t('clientAuth.social.notBound'));
+  } catch (error) {
+    MessagePlugin.error(toUserMessage(error, t('clientAuth.social.callbackFailed')));
+  } finally {
+    socialLoadingChannel.value = '';
+    // 一次性 code 消费即失效，清地址栏防止刷新重放
+    const query = { ...route.query };
+    delete query.social_exchange;
+    void router.replace({ path: route.path, query });
   }
 }
 
@@ -787,6 +892,12 @@ onMounted(() => {
 
   if (callbackCode && callbackState && callbackType) {
     void handleSocialCallback(callbackType, callbackCode, callbackState);
+  }
+
+  // OAuth 引擎回调：地址栏只带一次性 social_exchange，正式结果用 XHR 换
+  const oauthExchangeCode = typeof route.query.social_exchange === 'string' ? route.query.social_exchange : '';
+  if (oauthExchangeCode) {
+    void handleOAuthExchange(oauthExchangeCode);
   }
 });
 

@@ -1466,8 +1466,9 @@
       "loginWith": "使用 {provider} 登入",
       "startFailed": "無法發起第三方登入，請稍後重試",
       "callbackFailed": "第三方登入失敗，請重試",
-      "notBound": "該第三方帳號尚未綁定本站帳號，請先用密碼登入後在個人中心綁定"
-    },
+        "notBound": "該第三方帳號尚未綁定本站帳號，請先用密碼登入後在個人中心綁定",
+        "bindSuccess": "第三方帳號綁定成功。"
+      },
     "register": {
       "agreePrefix": "我已閱讀並同意",
       "termsName": "《服務條款》",
@@ -2527,8 +2528,17 @@
     "twoFactorManage": "管理",
     "passkeyName": "通行金鑰",
     "passkeyHint": "即將上線",
-    "passkeyDesc": "用指紋或人臉替代密碼登入，即將上線"
-  },
+      "passkeyDesc": "用指紋或人臉替代密碼登入，即將上線",
+      "socialBindings": "社群帳號綁定",
+      "socialBound": "已綁定",
+      "socialNotBound": "未綁定",
+      "socialBoundDesc": "已關聯第三方帳號，可以直接用它登入。",
+      "socialBindDesc": "綁定後可以使用該第三方帳號一鍵登入。",
+      "socialUnbindConfirm": "解綁後將無法用該第三方帳號登入，確定繼續？",
+      "socialUnbind": "解綁",
+      "socialBind": "綁定",
+      "socialEmpty": "管理員尚未啟用任何第三方登入方式。"
+    },
   "tickets": {
     "searchPlaceholder": "搜尋工單標題",
     "allStatus": "全部狀態",
