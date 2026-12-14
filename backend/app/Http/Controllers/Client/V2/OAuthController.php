@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Client\V2;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\V2\OAuth\ExchangeOAuthCodeRequest;
 use App\Http\Requests\Client\V2\OAuth\StartOAuthRequest;
-use App\Http\Responses\ApiResponse;
 use App\Models\OAuthProvider;
 use App\Services\Auth\OAuth\OAuthLoginService;
 use Illuminate\Http\JsonResponse;
@@ -44,7 +43,7 @@ class OAuthController extends Controller
                 'auto_register' => (bool) $provider->auto_register,
             ])->all();
 
-        return ApiResponse::success(['list' => $list]);
+        return $this->success(['list' => $list]);
     }
 
     public function start(StartOAuthRequest $request, string $provider): JsonResponse
@@ -63,7 +62,7 @@ class OAuthController extends Controller
             $this->oauthLoginService->callbackUrl(),
         );
 
-        return ApiResponse::success($result);
+        return $this->success($result);
     }
 
     /**
@@ -116,7 +115,7 @@ class OAuthController extends Controller
 
     public function exchange(ExchangeOAuthCodeRequest $request): JsonResponse
     {
-        return ApiResponse::success(
+        return $this->success(
             $this->oauthLoginService->exchange((string) $request->validated('code'))
         );
     }

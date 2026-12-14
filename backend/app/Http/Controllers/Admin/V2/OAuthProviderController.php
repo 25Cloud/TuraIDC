@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Admin\V2;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\V2\OAuth\SaveOAuthProviderRequest;
-use App\Http\Responses\ApiResponse;
 use App\Models\OAuthProvider;
 use App\Services\System\OperationLogService;
 use Illuminate\Http\JsonResponse;
@@ -44,7 +43,7 @@ class OAuthProviderController extends Controller
             'callback_url' => $this->callbackUrl(),
         ])->all();
 
-        return ApiResponse::success([
+        return $this->success([
             'list' => $rows,
             'callback_url' => $this->callbackUrl(),
         ]);
@@ -73,7 +72,7 @@ class OAuthProviderController extends Controller
             ipAddress: (string) $request->ip(),
         );
 
-        return ApiResponse::success(['id' => (int) $provider->id], '第三方登录配置已创建');
+        return $this->success(['id' => (int) $provider->id], '第三方登录配置已创建');
     }
 
     public function update(SaveOAuthProviderRequest $request, OAuthProvider $provider): JsonResponse
@@ -96,7 +95,7 @@ class OAuthProviderController extends Controller
             ipAddress: (string) $request->ip(),
         );
 
-        return ApiResponse::success(['id' => (int) $provider->id], '第三方登录配置已保存');
+        return $this->success(['id' => (int) $provider->id], '第三方登录配置已保存');
     }
 
     public function destroy(Request $request, OAuthProvider $provider): JsonResponse
@@ -118,7 +117,7 @@ class OAuthProviderController extends Controller
             ipAddress: (string) $request->ip(),
         );
 
-        return ApiResponse::success(null, '第三方登录配置已删除');
+        return $this->success(null, '第三方登录配置已删除');
     }
 
     /**
