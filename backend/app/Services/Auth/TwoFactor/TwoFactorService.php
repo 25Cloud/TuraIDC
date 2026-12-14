@@ -9,6 +9,7 @@ use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\UserTwoFactor;
 use App\Models\UserTwoFactorRecoveryCode;
+use App\Services\Auth\Contracts\TwoFactorAuthenticator;
 use App\Services\Auth\LoginRiskControlService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ use Illuminate\Support\Str;
  * 纪律：本类所有异常消息与日志都不得出现 secret 或 otpauth URI。
  * 密钥明文只在 setup() 的返回值里出现一次。
  */
-class TwoFactorService
+class TwoFactorService implements TwoFactorAuthenticator
 {
     /** 绑定会话（setup_token）有效期（秒）：够扫二维码 + 输码，避免长期挂着的待确认记录 */
     public const SETUP_TOKEN_TTL_SECONDS = 600;
