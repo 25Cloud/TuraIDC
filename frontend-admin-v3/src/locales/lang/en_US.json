@@ -2860,6 +2860,8 @@
             "productTypeDeleted": "Level 1 group deleted",
             "deletedProductsVisibleTip": "Deleted products are still listed while the \"All products\" filter is active",
             "categorySorted": "Category order updated",
+            "productTypeSorted": "Product type order updated",
+            "productTypeSortFailed": "Failed to update product type order",
             "productSorted": "Product order updated",
             "switchedToAllProducts": "The current category only holds deleted products; switched to \"All products\"",
             "selectProductFirst": "Select a product first",

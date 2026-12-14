@@ -148,6 +148,16 @@
   opacity: 1;
 }
 
+// 一级分组拖拽状态：拖起项淡化，其余项作为落点高亮描边。
+// 顶部条是横向排列，实时让位由 JS 改数组顺序完成，这里只负责可感知的视觉反馈。
+.type-strip .t-button.type-dragging {
+  opacity: 0.45;
+}
+
+.type-strip .t-button.type-drag-over {
+  box-shadow: 0 0 0 2px var(--td-brand-color);
+}
+
 .mobile-catalog-sidebar-entry {
   display: none;
   width: 100%;
@@ -1688,8 +1698,15 @@
   font-size: var(--td-font-size-size-3, 14px);
   letter-spacing: 1px;
   line-height: 1;
-  opacity: 0;
+  // 常显（与卡片视图 .product-record-drag 一致）：原来 opacity 0、悬停行才现身，
+  // 用户根本不知道商品可以拖拽排序。0.55 保证可感知，hover 拉满。
+  opacity: 0.55;
+  transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1);
   cursor: grab;
+}
+
+.product-drag:hover {
+  opacity: 1;
 }
 
 .product-drag:active {

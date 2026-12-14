@@ -2860,6 +2860,8 @@
             "productTypeDeleted": "一級分組已刪除",
             "deletedProductsVisibleTip": "當前篩選為“全部商品”，已刪除商品仍會顯示在列表中",
             "categorySorted": "分類排序已更新",
+            "productTypeSorted": "一級分組排序已更新",
+            "productTypeSortFailed": "一級分組排序失敗",
             "productSorted": "商品排序已更新",
             "switchedToAllProducts": "當前分類僅包含已刪除商品，已自動切換到“全部商品”",
             "selectProductFirst": "請先選擇商品",

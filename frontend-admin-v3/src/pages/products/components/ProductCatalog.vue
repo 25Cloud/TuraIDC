@@ -8,7 +8,17 @@
           :theme="catalogFilters.product_type === item.value ? 'primary' : 'default'"
           :variant="catalogFilters.product_type === item.value ? 'base' : 'outline'"
           :aria-pressed="catalogFilters.product_type === item.value ? 'true' : 'false'"
+          :class="{
+            'type-dragging': productTypeDragKey === String(item.value),
+            'type-drag-over': Boolean(productTypeDragKey) && productTypeDragKey !== String(item.value),
+          }"
+          :draggable="typeSortAvailable && !productTypeSortLoading && item.value ? true : undefined"
+          :aria-label="`${item.label}${$t('products.catalog.dragSortPrefix')}`"
           @click="handleProductTypeChange(item.value)"
+          @dragstart="handleProductTypeDragStart(item, $event)"
+          @dragover="handleProductTypeDragOver(item, $event)"
+          @drop="handleProductTypeDrop(item, $event)"
+          @dragend="handleProductTypeDragEnd"
         >
           {{ item.label }}
           <span class="type-count">{{ item.usage_count || 0 }}</span>
@@ -1835,6 +1845,9 @@ const categorySortLoadingId = ref('');
 const productRowMenuKey = ref<string | number | null>(null);
 const categoryMenuKey = ref<string | null>(null);
 const categoryDragState = ref<{ key: string; level: number; scopeKey: string } | null>(null);
+// 实时让位会先改本地顺序，取消拖拽时靠这份快照还原；提交过的以接口结果为准。
+let categoryDragCommitted = false;
+let categoryDragOriginal: ProductCategoryRecord[] | null = null;
 const productBatchDialogVisible = ref(false);
 const productBatchDialogKind = ref<'console-template' | 'discount-group' | 'cpu-spec'>('console-template');
 const productBatchDialogTitle = ref('');
@@ -2673,6 +2686,89 @@ async function loadCategoryParentOptions(firstGroupCode: string) {
   }
 }
 
+// ---------- 一级分组拖拽排序 ----------
+// 与商品/分组拖拽同一套机制：dragover 实时让位（横向按左右半区判断）、
+// drop 提交当前顺序、dragend 未落点时还原。提交走专用的 product-types/reorders。
+const productTypeDragKey = ref<string>('');
+const productTypeSortLoading = ref(false);
+let productTypeDragCommitted = false;
+let productTypeOriginal: ProductTypeRecord[] = [];
+let productTypeOriginalValues: string[] = [];
+
+// 只有真实的一级分组 >= 2 才可拖（fallback 的「全部」占位项不参与）。
+const typeSortAvailable = computed(() => productTypes.value.length > 1);
+
+function handleProductTypeDragStart(item: ProductTypeRecord, event: DragEvent) {
+  if (!typeSortAvailable.value || productTypeSortLoading.value || !item.value) {
+    event.preventDefault();
+    return;
+  }
+  productTypeDragCommitted = false;
+  productTypeOriginal = [...productTypes.value];
+  productTypeOriginalValues = productTypes.value.map((x) => String(x.value));
+  productTypeDragKey.value = String(item.value);
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(item.value));
+  }
+}
+
+function handleProductTypeDragOver(item: ProductTypeRecord, event: DragEvent) {
+  const state = productTypeDragKey.value;
+  if (!state || !item.value || String(item.value) === state) return;
+  const list = productTypes.value;
+  const fromIndex = list.findIndex((x) => String(x.value) === state);
+  const targetIndex = list.findIndex((x) => String(x.value) === String(item.value));
+  if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+  const pastMidline = rect ? event.clientX > rect.left + rect.width / 2 : false;
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  const insertIndex = next.findIndex((x) => String(x.value) === String(item.value));
+  if (insertIndex < 0) {
+    next.splice(fromIndex, 0, moved);
+    return;
+  }
+  next.splice(pastMidline ? insertIndex + 1 : insertIndex, 0, moved);
+  productTypes.value = next;
+}
+
+async function handleProductTypeDrop(item: ProductTypeRecord, event: DragEvent) {
+  event.preventDefault();
+  productTypeDragCommitted = true;
+  const state = productTypeDragKey.value;
+  productTypeDragKey.value = '';
+  if (!state) return;
+  if (!item.value || String(item.value) === state) return;
+
+  const nextValues = productTypes.value.map((x) => String(x.value));
+  if (nextValues.join(',') === productTypeOriginalValues.join(',')) return;
+
+  productTypeSortLoading.value = true;
+  try {
+    await productApi.reorderTypes({ values: nextValues });
+    MessagePlugin.success(t('products.catalog.productTypeSorted'));
+    // 回读服务端顺序，保证 usage_count 等字段与后端一致。
+    await loadProductTypes();
+  } catch (error) {
+    productTypes.value = productTypeOriginal;
+    MessagePlugin.error(errorMessage(error, t('products.catalog.productTypeSortFailed')));
+  } finally {
+    productTypeSortLoading.value = false;
+  }
+}
+
+function handleProductTypeDragEnd() {
+  productTypeDragKey.value = '';
+  if (!productTypeDragCommitted && productTypeOriginal.length) {
+    productTypes.value = productTypeOriginal;
+  }
+  productTypeOriginal = [];
+}
+
 // --- Data loading ---
 async function loadProductTypes() {
   typeLoading.value = true;
@@ -3002,6 +3098,8 @@ function handleCategoryDragStart(row: ProductCategoryRecord, event: DragEvent) {
     event.preventDefault();
     return;
   }
+  categoryDragCommitted = false;
+  categoryDragOriginal = [...categoryOptions.value];
   categoryDragState.value = {
     key: categoryIdKey(row),
     level: productGroupLevel(row),
@@ -3013,38 +3111,55 @@ function handleCategoryDragStart(row: ProductCategoryRecord, event: DragEvent) {
   }
 }
 
+// 拖动中的实时让位：每经过一个兄弟行，就把被拖项移到指针所在的半侧，
+// 其余项立刻补位。用户全程能看到「松手后会落在哪」，而不是松手才知道。
 function handleCategoryDragOver(targetRow: ProductCategoryRecord, event: DragEvent) {
   const state = categoryDragState.value;
   if (!state) return;
   if (productGroupLevel(targetRow) !== state.level || categoryScopeKey(targetRow) !== state.scopeKey) return;
-  if (categoryIdKey(targetRow) === state.key) return;
+  const siblings = getCategorySiblings(targetRow);
+  const fromIndex = siblings.findIndex((item) => categoryIdKey(item) === state.key);
+  const targetIndex = siblings.findIndex((item) => categoryIdKey(item) === categoryIdKey(targetRow));
+  if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+  const belowMidline = rect ? event.clientY > rect.top + rect.height / 2 : false;
+  const all = [...categoryOptions.value];
+  const globalFrom = all.findIndex((item) => categoryIdKey(item) === state.key);
+  if (globalFrom < 0) return;
+  const [moved] = all.splice(globalFrom, 1);
+  const globalTarget = all.findIndex((item) => categoryIdKey(item) === categoryIdKey(targetRow));
+  if (globalTarget < 0) {
+    all.splice(globalFrom, 0, moved);
+    return;
+  }
+  all.splice(belowMidline ? globalTarget + 1 : globalTarget, 0, moved);
+  categoryOptions.value = all;
 }
 
 function handleCategoryDrop(targetRow: ProductCategoryRecord, event: DragEvent) {
   event.preventDefault();
+  categoryDragCommitted = true;
   const state = categoryDragState.value;
   categoryDragState.value = null;
   if (!state) return;
   if (productGroupLevel(targetRow) !== state.level || categoryScopeKey(targetRow) !== state.scopeKey) return;
   if (categoryIdKey(targetRow) === state.key) return;
 
+  // dragover 已经把顺序实时改好了：这里只提交当前兄弟顺序。
   const siblings = getCategorySiblings(targetRow);
-  const fromIndex = siblings.findIndex((item) => categoryIdKey(item) === state.key);
-  const toIndex = siblings.findIndex((item) => categoryIdKey(item) === categoryIdKey(targetRow));
-  if (fromIndex < 0 || toIndex < 0) return;
-
-  const nextSiblings = [...siblings];
-  const [moved] = nextSiblings.splice(fromIndex, 1);
-  nextSiblings.splice(toIndex, 0, moved);
-  if (nextSiblings.map(categoryIdKey).join(',') === siblings.map(categoryIdKey).join(',')) return;
-
-  void commitCategoryReorder(targetRow, nextSiblings);
+  void commitCategoryReorder(targetRow, siblings);
 }
 
 function handleCategoryDragEnd() {
   categoryDragState.value = null;
+  // 没落到任何行上（取消拖拽）就把顺序还原；drop 过的以提交结果为准。
+  if (!categoryDragCommitted && categoryDragOriginal) {
+    categoryOptions.value = categoryDragOriginal;
+  }
+  categoryDragOriginal = null;
 }
 
 // ---------- 商品拖拽排序 ----------
@@ -3054,6 +3169,9 @@ interface ProductDragState {
 }
 
 const productDragState = ref<ProductDragState | null>(null);
+// 与分组拖拽同一套取消还原机制：实时让位先改本地顺序，取消时还原。
+let productDragCommitted = false;
+let productDragOriginal: ProductRecord[] | null = null;
 const productSortLoading = ref(false);
 
 // 拖拽排序会改写商品顺序，属于 product.manage 权限范围；
@@ -3068,6 +3186,8 @@ function handleProductDragStart(row: TableRowData, event: DragEvent) {
     event.preventDefault();
     return;
   }
+  productDragCommitted = false;
+  productDragOriginal = [...products.value];
   productDragState.value = { id: Number(row.id) };
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move';
@@ -3078,33 +3198,50 @@ function handleProductDragStart(row: TableRowData, event: DragEvent) {
 function handleProductDragOver(targetRow: TableRowData, event: DragEvent) {
   const state = productDragState.value;
   if (!state) return;
-  if (Number(targetRow.id) === state.id) return;
+  const list = products.value;
+  const fromIndex = list.findIndex((item) => Number(item.id) === state.id);
+  const targetIndex = list.findIndex((item) => Number(item.id) === Number(targetRow.id));
+  if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+
+  // 指针越过目标行中线才换位：贴着行边缘经过时不来回翻转。
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+  const belowMidline = rect ? event.clientY > rect.top + rect.height / 2 : false;
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  const insertIndex = next.findIndex((item) => Number(item.id) === Number(targetRow.id));
+  if (insertIndex < 0) {
+    next.splice(fromIndex, 0, moved);
+    return;
+  }
+  next.splice(belowMidline ? insertIndex + 1 : insertIndex, 0, moved);
+  products.value = next;
 }
 
 function handleProductDrop(targetRow: TableRowData, event: DragEvent) {
   event.preventDefault();
+  productDragCommitted = true;
   const state = productDragState.value;
   productDragState.value = null;
   if (!state) return;
   if (Number(targetRow.id) === state.id) return;
 
-  const list = [...products.value];
-  const fromIndex = list.findIndex((item) => Number(item.id) === state.id);
-  const toIndex = list.findIndex((item) => Number(item.id) === Number(targetRow.id));
-  if (fromIndex < 0 || toIndex < 0) return;
-
-  const [moved] = list.splice(fromIndex, 1);
-  list.splice(toIndex, 0, moved);
-  const nextIds = list.map((item) => Number(item.id));
-  if (nextIds.join(',') === products.value.map((item) => Number(item.id)).join(',')) return;
+  // dragover 已经实时重排好了：这里只提交当前页的最终顺序。
+  const nextIds = products.value.map((item) => Number(item.id));
+  if (productDragOriginal && nextIds.join(',') === productDragOriginal.map((item) => Number(item.id)).join(',')) {
+    return;
+  }
 
   void commitProductSort(nextIds);
 }
 
 function handleProductDragEnd() {
   productDragState.value = null;
+  if (!productDragCommitted && productDragOriginal) {
+    products.value = productDragOriginal;
+  }
+  productDragOriginal = null;
 }
 
 function canMoveProduct(row: TableRowData, direction: 'up' | 'down') {
