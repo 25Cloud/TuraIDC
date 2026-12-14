@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Integrations\Payments\PaymentMethodCatalogService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\System\OperationLogService;
 use App\Support\AdminPrivacy;
@@ -30,6 +31,7 @@ class InvoiceService
 {
     public function __construct(
         private readonly ?ProductDisplayNameResolver $productDisplayNameResolver = null,
+        private readonly ?PaymentMethodCatalogService $paymentMethodCatalog = null,
     ) {}
 
     /**
@@ -1022,19 +1024,37 @@ class InvoiceService
         };
     }
 
+    /**
+     * 账单里的「支付方式」标签：第三方通道一律取展示目录的展示名。
+     *
+     * 这里以前把 `epay` / `gorixpay` 直接映射成插件名，账单页就把服务商名字
+     * 摊给了用户。目录里查不到（历史网关编码、已删方式）时，支付宝/微信仍有
+     * 内置名，其余一律回退「在线支付」——不要退回原始编码。
+     */
     private function resolvePaymentGatewayLabel(string $gateway): string
     {
+        $gateway = trim($gateway);
+        if ($gateway === '') {
+            return '-';
+        }
+
         return match ($gateway) {
-            PaymentGatewayCode::ALIPAY => PaymentGatewayCode::label(PaymentGatewayCode::ALIPAY),
-            PaymentGatewayCode::EPAY => PaymentGatewayCode::label(PaymentGatewayCode::EPAY),
             'wechat' => '微信支付',
             'balance' => '余额支付',
             'free' => '免支付',
             'manual' => '手动入账',
             'bank_transfer' => '银行转账',
             'offline' => '线下支付',
-            default => $gateway !== '' ? $gateway : '-',
+            default => $this->paymentMethodCatalog()->displayNameFor($gateway)
+                ?? $this->paymentMethodCatalog()->displayNameFor(PaymentGatewayCode::normalize($gateway))
+                ?? PaymentMethodCatalogService::FALLBACK_DISPLAY_NAME,
         };
+    }
+
+    private function paymentMethodCatalog(): PaymentMethodCatalogService
+    {
+        // 该服务在大量测试里被 `new InvoiceService` 直接构造，因此目录服务是可选的
+        return $this->paymentMethodCatalog ?? app(PaymentMethodCatalogService::class);
     }
 
     private function resolvePaymentStatusLabel(int $status): string

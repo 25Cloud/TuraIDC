@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
 use App\Http\Controllers\Admin\V2\OrderController;
 use App\Http\Controllers\Admin\V2\PaymentChannelController;
+use App\Http\Controllers\Admin\V2\PaymentMethodController;
 use App\Http\Controllers\Admin\V2\PaymentReconciliationController;
 use App\Http\Controllers\Admin\V2\ProductController;
 use App\Http\Controllers\Admin\V2\ProductDescriptionController;
@@ -455,6 +456,8 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::get('/integration-plugins/{plugin}/schema', [IntegrationPluginController::class, 'schema']);
         // 渠道列表只读时不含密钥明文，与插件详情同权限即可
         Route::get('/integration-plugins/{plugin}/channels', [PaymentChannelController::class, 'index']);
+        // 支付方式展示目录（用户端看到的「支付宝」「微信」）只读
+        Route::get('/payment-methods', [PaymentMethodController::class, 'index']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_MANAGE])->group(function (): void {
@@ -468,6 +471,12 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::post('/integration-plugins/{plugin}/channels', [PaymentChannelController::class, 'store']);
         Route::post('/integration-plugins/{plugin}/channels/backfills', [PaymentChannelController::class, 'backfill']);
         Route::delete('/integration-plugins/{plugin}/channels/{channel}', [PaymentChannelController::class, 'destroy']);
+
+        // 支付方式展示目录：改的是用户端收银台看到的文案与图标，属插件管理权限
+        Route::post('/payment-methods', [PaymentMethodController::class, 'store']);
+        Route::post('/payment-methods/defaults', [PaymentMethodController::class, 'initDefaults']);
+        Route::put('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update']);
+        Route::delete('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::INTEGRATION_PLUGIN_TEST])->group(function (): void {

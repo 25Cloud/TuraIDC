@@ -7,6 +7,16 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 新增
+
+- **支付方式展示目录**：用户收银台上的「支付宝」「微信」不再由插件拼出来。新增 `payment_methods` 表与管理端「支付方式展示」抽屉（展示名 / 图标 / slug / 说明 / 启用 / 排序，可新增、编辑、删除、启停，可一键补齐默认两种方式）；网关出口统一过 `PaymentMethodCatalogService::forClient()`，未登记或已禁用的方式不展示，用户端图标支持品牌令牌与 `http(s)` 图片地址（只走 `<img>`，`javascript:` / `data:` 在接口层拒绝）。易支付与 GorixPay 插件的 `paymentOptions()` 去掉「易支付 - 微信」「GorixPay - 支付宝」这类渠道名前缀，账单与流水的支付方式列也改为查目录取展示名，查不到回退「在线支付」。两个插件版本对齐到 `1.4.0`。
+
+### 升级注意
+
+本次包含 1 个新迁移，升级需执行 `php artisan migrate --force`：`payment_methods`（含 `alipay` / `wxpay` 两条默认展示方式，表为空时才播种）。自定义新 slug（例如 `unionpay`）本期能建但不生效——插件侧白名单仍只认 `alipay` / `wxpay`，放开属第二期。详见[支付方式展示改造](execution-plans/active/payment-method-rebrand-2026-12-14.md)。
+
 ## [v0.5.1] - 2026-12-13
 
 v0.5.0 之后的累计发布（44 个提交）。主题是**后台运营能力补齐**（侧栏按业务对象重排、同页多面板收为页内页签、代客下单、财务三张报表）、**资金一致性深化**（支付渠道对账与手续费净收入、易支付/GorixPay 原路退款 V1+V2、自助退款原路退回）、**客户组折扣打通普通用户与访客**、**官网 SEO 正文快照与 sitemap 时间戳**、**服务列表多 IP**、**第三方聚合登录**，以及**把 AI 文档里可机检的规则转成程序检查**。

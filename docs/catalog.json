@@ -493,6 +493,12 @@
       "review_by": "2026-09-30"
     },
     {
+      "path": "internal/execution-plans/active/payment-method-rebrand-2026-12-14.md",
+      "status": "active",
+      "summary": "支付方式展示改造第一期：payment_methods 展示目录、管理端配置抽屉、插件去渠道名与账单展示名收口。",
+      "review_by": "2027-01-14"
+    },
+    {
       "path": "internal/execution-plans/active/product-cart-display-mode-and-description-2026-10-15.md",
       "status": "active",
       "summary": "购物车列表式 / 卡片式切换与商品描述：描述复用规格维度识别自动生成，管理端双模式编辑。",

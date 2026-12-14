@@ -145,6 +145,12 @@ class EpayClient
     }
 
     /**
+     * 只报告「本渠道支持哪些上游支付类型」，不拼渠道名。
+     *
+     * 用户端展示名与图标由支付方式展示目录（`payment_methods`）决定，
+     * 这里拼「易支付 - 微信」会直接把服务商名字泄漏给用户。
+     * `upstream_label` 保留给管理端与日志，用户端不渲染。
+     *
      * @return array<int, array<string, string>>
      */
     public function paymentOptions(): array
@@ -152,10 +158,11 @@ class EpayClient
         return collect($this->paymentTypes)
             ->map(fn (string $paymentType): array => [
                 'key' => PaymentGatewayCode::EPAY,
-                'name' => '易支付 - '.self::PAYMENT_TYPE_LABELS[$paymentType],
+                'name' => '',
                 'label' => self::PAYMENT_TYPE_LABELS[$paymentType],
                 'option_key' => PaymentGatewayCode::EPAY.':'.$paymentType,
                 'payment_type' => $paymentType,
+                'upstream_label' => self::PAYMENT_TYPE_LABELS[$paymentType],
             ])
             ->values()
             ->all();

@@ -28,6 +28,7 @@
 | [专家团审查修复计划](active/expert-review-remediation-2026-08-12.md)                                                   | active | 换绑安全、密码策略、履约锁、升级锁、共享状态常量、回调 URL 与文档索引修复。                        |
 | [日志归档系统可靠性重构方案](active/log-archive-reliability-refactor-2026-08-01.md)                                    | active | 日志写入、检索、归档、存储、运维与恢复实施计划。                                                   |
 | [开放 API（Open API v2）实施计划](active/open-api-2026-08-24.md)                                                       | active | API Key 认证、open 网关中间件、Open 控制器与三端配置管理界面。                                     |
+| [支付方式展示改造（用户端不再泄漏渠道名）](active/payment-method-rebrand-2026-12-14.md)                                | active | 支付方式展示目录表、管理端配置抽屉、插件去渠道名与账单展示名收口；自定义 slug 生效留第二期。       |
 | [定时任务体系重构方案](active/scheduler-refactor-2026-08-09.md)                                                        | active | ZJMF 定时任务机制与 TuraIDC 心跳、队列、台账、Hook 和人工重跑能力的差距及分阶段重构计划。          |
 | [调度、VNC 与插件链路审查修复](active/scheduler-vnc-provisioning-renewal-review-2026-08-13.md)                         | active | 定时任务、VNC、上游开通、续费与插件链路的专项审查与修复，P0 资金与并发安全优先。                   |
 | [项目官网首页（site-web）](active/site-web-landing-2026-10-24.md)                                                      | active | 单页产品首页落地：骨架、九段内容、产物自检与 EdgeOne Pages 上线。                                  |

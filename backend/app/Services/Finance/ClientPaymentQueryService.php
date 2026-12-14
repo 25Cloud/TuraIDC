@@ -7,6 +7,7 @@ namespace App\Services\Finance;
 use App\Constants\PaymentGatewayCode;
 use App\Constants\PaymentStatus;
 use App\Models\Payment;
+use App\Services\Integrations\Payments\PaymentMethodCatalogService;
 use App\Support\SqlLike;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ class ClientPaymentQueryService
 {
     public function __construct(
         private readonly PaymentService $payments,
+        private readonly PaymentMethodCatalogService $paymentMethods,
     ) {}
 
     /**
@@ -151,14 +153,19 @@ class ClientPaymentQueryService
         ];
     }
 
+    /**
+     * 历史支付记录的「支付方式」列：只给用户看展示名，绝不透出插件/渠道名。
+     *
+     * `payments.gateway_key` 存的是网关编码（epay / gorixpay 这类），展示目录按
+     * 支付方式的 slug 登记，二者不重合时回退「在线支付」——这比把 `gorixpay`
+     * 原样打在用户账单上要好。
+     */
     private function gatewayLabel(string $gateway): string
     {
-        return match ($gateway) {
-            PaymentGatewayCode::ALIPAY => '支付宝',
-            PaymentGatewayCode::EPAY => PaymentGatewayCode::label(PaymentGatewayCode::EPAY),
-            PaymentGatewayCode::WECHAT => PaymentGatewayCode::label(PaymentGatewayCode::WECHAT),
-            default => $gateway,
-        };
+        $label = $this->paymentMethods->displayNameFor($gateway)
+            ?? $this->paymentMethods->displayNameFor(PaymentGatewayCode::normalize($gateway));
+
+        return $label ?? PaymentMethodCatalogService::FALLBACK_DISPLAY_NAME;
     }
 
     /**

@@ -1,0 +1,82 @@
+.payment-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.method-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.method-count {
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+}
+
+.method-icon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--td-radius-default, 3px);
+  font-size: 24px;
+}
+
+.method-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.method-icon--alipay {
+  color: var(--td-brand-color, #0052d9);
+}
+
+.method-icon--wxpay {
+  color: #07c160;
+}
+
+.method-name-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.method-name-cell strong {
+  overflow: hidden;
+  color: var(--td-text-color-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.method-name-cell span {
+  overflow: hidden;
+  color: var(--td-text-color-secondary);
+  font-size: var(--td-font-size-size-1, 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.method-key {
+  color: var(--td-text-color-secondary);
+  font-family: var(--td-font-family-mono, monospace);
+}
+
+.method-form {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+@media (width <= 768px) {
+  .method-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -71,11 +71,20 @@
                   @click="selectPaymentGateway(paymentOptionKey(method))"
                 >
                   <span class="pay-method-card__icon" :class="payMethodToneClass(method)">
-                    <component :is="paymentMethodIcon(method)" />
+                    <img
+                      v-if="paymentMethodIconUrl(method)"
+                      class="pay-method-icon-image"
+                      :src="paymentMethodIconUrl(method)"
+                      :alt="method.name || method.label || ''"
+                    />
+                    <component :is="paymentMethodIcon(method)" v-else />
                   </span>
                   <span class="pay-method-card__text">
                     <strong>{{ method.name || method.label }}</strong>
-                    <small>{{ method.label || $t('recharge.scanToPay') }}</small>
+                    <!-- 第二行放目录里的说明（label），与名称重复时回退到通用提示 -->
+                    <small>
+                      {{ method.label && method.label !== method.name ? method.label : $t('recharge.scanToPay') }}
+                    </small>
                   </span>
                   <span v-if="selectedGateway === paymentOptionKey(method)" class="pay-method-card__check">
                     <check-icon />
@@ -185,9 +194,15 @@
                   :disabled="submitting || paymentGatewaysLoading"
                   @click="handleGatewayCreate(method)"
                 >
-                  <template #icon
-                    ><component :is="paymentMethodIcon(method)" :class="payMethodToneClass(method)"
-                  /></template>
+                  <template #icon>
+                    <img
+                      v-if="paymentMethodIconUrl(method)"
+                      class="pay-method-icon-image"
+                      :src="paymentMethodIconUrl(method)"
+                      :alt="method.name || method.label || ''"
+                    />
+                    <component :is="paymentMethodIcon(method)" v-else :class="payMethodToneClass(method)" />
+                  </template>
                   {{
                     selectedGateway === paymentOptionKey(method)
                       ? paymentButtonText
@@ -350,13 +365,27 @@ function paymentOptionKey(method: RechargeGatewayOption) {
 }
 
 function paymentMethodIcon(method: RechargeGatewayOption) {
+  // 后端支付方式目录下发的图标令牌优先，其次才按网关/payment_type 猜
+  const token = String(method.icon || '').trim();
+  if (token === 'alipay') return LogoAlipayFilledIcon;
+  if (token === 'wxpay') return LogoWechatpayFilledIcon;
+  if (token === 'unionpay' || token === 'card') return CreditcardIcon;
   if (method.key === 'alipay' || method.payment_type === 'alipay') return LogoAlipayFilledIcon;
   if (method.key === 'wechat' || method.payment_type === 'wxpay') return LogoWechatpayFilledIcon;
   return CreditcardIcon;
 }
 
+/** 图标是 http(s) 地址时用 <img> 渲染（只放行 http(s)，后端已按白名单校验） */
+function paymentMethodIconUrl(method: RechargeGatewayOption) {
+  const icon = String(method.icon || '').trim();
+  return /^https?:\/\//i.test(icon) ? icon : '';
+}
+
 // 支付宝/微信品牌图标用官方品牌色区分渠道；选中主色按钮内回退继承色
 function payMethodToneClass(method: RechargeGatewayOption) {
+  const token = String(method.icon || '').trim();
+  if (token === 'alipay') return 'pay-channel-tone--alipay';
+  if (token === 'wxpay') return 'pay-channel-tone--wechat';
   if (method.key === 'alipay' || method.payment_type === 'alipay') return 'pay-channel-tone--alipay';
   if (method.key === 'wechat' || method.payment_type === 'wxpay') return 'pay-channel-tone--wechat';
   return '';
@@ -642,6 +671,20 @@ onMounted(() => {
     width: 1.375rem;
     height: 1.375rem;
   }
+
+  .pay-method-icon-image {
+    width: 1.5rem;
+    height: 1.5rem;
+    object-fit: contain;
+  }
+}
+
+// 桌面支付按钮里的自定义图标（http(s) 地址）与 tdesign 图标尺寸对齐
+.pay-method .pay-method-icon-image {
+  width: 1.125rem;
+  height: 1.125rem;
+  object-fit: contain;
+  vertical-align: middle;
 }
 
 // 渠道品牌色（支付宝蓝 / 微信绿）；选中主色按钮内回退继承色保证可读性

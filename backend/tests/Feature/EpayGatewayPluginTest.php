@@ -262,10 +262,12 @@ class EpayGatewayPluginTest extends TestCase
         $this->assertSame([
             [
                 'key' => 'epay',
-                'name' => '易支付 - 微信支付',
+                // 插件不再拼渠道名：展示名由支付方式目录决定，用户端看不到「易支付 - 微信支付」
+                'name' => '',
                 'label' => '微信支付',
                 'option_key' => 'epay:wxpay',
                 'payment_type' => 'wxpay',
+                'upstream_label' => '微信支付',
             ],
         ], $client->paymentOptions());
     }

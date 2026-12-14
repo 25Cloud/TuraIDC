@@ -1,6 +1,6 @@
 ---
 source: guide/configure/payment.md
-sourceHash: f5475ba4538d6b4c840c63b5b169c0f78d679bea76c78bb3f3c1ce70a5d85714
+sourceHash: ac427590197fa9fac3653736854f790bdc70336a460f20dd74740b60d7e8ffab
 translatedAt: 2026-10-26
 ---
 
@@ -22,14 +22,16 @@ The plugin list page scans the directories under `backend/plugins/gateways/`; af
 
 The system books transactions internally by gateway code (the constants are defined in `PaymentGatewayCode`):
 
-| Code              | Display Name                     | Notes                                                                                                                 |
-| ----------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `balance`         | Balance Payment                  | Built in; pays with the account balance and does not involve a third party                                            |
-| `alipay`          | Alipay Payment                   | Requires the `ali_pay` plugin (slug matches `alipay` / `ali_pay`)                                                     |
-| `epay`            | YiPay                            | Requires the `epay` plugin; the legacy codes `yipay` and `yi_pay` are normalized to this code                         |
-| `wechat`          | WeChat Pay                       | The system has the code and display name, but there is no matching plugin directory under `backend/plugins/gateways/` |
-| `stripe`          | Stripe Payment                   | Same as above; no matching plugin directory                                                                           |
-| `manual` / `free` | Admin manual / Free provisioning | Used for internal bookkeeping; not third-party channels                                                               |
+| Code              | Internal Name                    | Notes                                                                                                         |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `balance`         | Balance Payment                  | Built in; pays with the account balance and does not involve a third party                                    |
+| `alipay`          | Alipay Payment                   | Requires the `ali_pay` plugin (slug matches `alipay` / `ali_pay`)                                             |
+| `epay`            | YiPay                            | Requires the `epay` plugin; the legacy codes `yipay` and `yi_pay` are normalized to this code                 |
+| `wechat`          | WeChat Pay                       | The system has the code and name, but there is no matching plugin directory under `backend/plugins/gateways/` |
+| `stripe`          | Stripe Payment                   | Same as above; no matching plugin directory                                                                   |
+| `manual` / `free` | Admin manual / Free provisioning | Used for internal bookkeeping; not third-party channels                                                       |
+
+The "internal name" column only ever appears in the admin panel and in logs. What users see at checkout is the display name and icon configured in section 5, "Payment Method Display" — plugin names (YiPay / GorixPay) never reach end users.
 
 `wechat` and `stripe` currently exist only in the constant table, and there is no matching plugin directory under `backend/plugins/gateways/` (the code does not confirm whether filling this gap is planned), so they never appear on the frontend.
 
@@ -82,7 +84,32 @@ Fields (`backend/plugins/gateways/epay/config.php`):
 
 The signature method is a hard constraint: in MD5 mode the callback must carry `sign` and it must match the signature computed from the merchant key; in RSA mode an empty platform public key makes verification fail outright. An empty key never degrades into "no verification".
 
-## 5. Verification
+## 5. Payment Method Display (what users see)
+
+The "Alipay" and "WeChat Pay" entries at checkout come from a separate display catalog, not from the plugin manifest. Entry point: System Settings → Integration Plugins → Payment Channels (tab) → "Payment Methods" in the toolbar. Listing requires `integration_plugin.view`; creating, editing, deleting and enabling or disabling require `integration_plugin.manage`.
+
+Before this change the text users saw was assembled from the plugin channel name and the upstream payment type (for example "YiPay - WeChat"), which handed the provider's name to end users. Plugins now only answer "which upstream payment types do I support"; the display name, icon, note and order are all configured in this catalog.
+
+| Field        | Notes                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Display name | The name users see. Two defaults: `alipay` → Alipay, `wxpay` → WeChat Pay                                                                                                                  |
+| Key          | Both the identifier of this row and the `payment_type` sent upstream. **It cannot be changed after creation** (renaming would break the link between historical payments and the upstream) |
+| Icon         | One of the four tokens `alipay` / `wxpay` / `unionpay` / `card` (the frontend renders a local brand icon), or an `http(s)` image URL; leave it empty for the default card icon             |
+| Note         | The second line shown to users; when empty the display name is shown there instead                                                                                                         |
+| Enabled      | When off the method disappears from the client; historical payment records are unaffected                                                                                                  |
+| Order        | Smaller numbers come first; equal values keep registration order                                                                                                                           |
+
+The icon field is an injection surface: the backend only accepts the four tokens above and `http(s)` URLs (`javascript:`, `data:` are rejected outright), and the frontend only renders it through `<img src>` with no HTML concatenation. Before using a custom image, confirm the URL is https — otherwise the browser blocks it as mixed content on an https page.
+
+Three behaviours worth knowing:
+
+1. **Unregistered payment methods are not displayed.** If the plugin has WeChat checked but the catalog has no `wxpay` row, users cannot see WeChat — this is intentional: a method whose display name the administrator never configured should not appear out of nowhere.
+2. **Deleting only affects the display.** The catalog is not a financial record; deleting a row does not touch `payments`, callbacks or refunds, and settled payments are still visible in billing.
+3. **In this phase the slug equals the upstream payment type.** You can create and order a new slug (for example `unionpay`), but the plugin-side allowlists (`EpayClient::normalizePaymentType` and the two `Rule::in` validations) do not accept it yet, so placing an order fails. Allowing custom slugs is a phase-two item.
+
+"Seed the two defaults" only fills in the missing `alipay` / `wxpay` rows and never overwrites a display name you already changed.
+
+## 6. Verification
 
 Run the read-only checks first, then a real small-value payment:
 
@@ -98,12 +125,13 @@ The callback paths are already on the inbound WAF exemption list (`api/v2/client
 grep -E '^(APP_URL|FRONTEND_URL|CLIENT_CONSOLE_URL|ALIPAY_NOTIFY_URL)=' /你的项目/backend/.env
 ```
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 - **The user paid successfully but the local order stays pending payment**: nine times out of ten this is a callback URL problem. First confirm that in `.env` the `APP_URL` / `ALIPAY_NOTIFY_URL` values are public API domains, then confirm Nginx and the WAF let the request through, and finally check whether the gateway log received anything.
 - **The callback arrives but signature verification fails**: the Alipay public key was filled in with the application public key; or YiPay is set to RSA but no platform public key was entered; or the YiPay merchant key does not match the one on the provider side.
 - **The channel side shows "notification failed"**: the callback was stopped by rate limiting (60 per minute per IP) or returned text other than `success`; Alipay retries up to 8 times at increasing intervals, so a brief burst of rate limiting usually heals itself — for persistent failures, check the gateway log.
-- **The frontend does not offer this payment method**: the plugin is not enabled, or one of the `isEnabled()` preconditions is empty (with YiPay the most common ones are `payment_types` left unchecked and `api_endpoint` not being a valid URL).
+- **The frontend does not offer this payment method**: the plugin is not enabled, or one of the `isEnabled()` preconditions is empty (with YiPay the most common ones are `payment_types` left unchecked and `api_endpoint` not being a valid URL); or the row is missing from "Payment Method Display" or has been disabled there.
+- **The client shows a different name than the one you edited**: display names come from "Payment Method Display". The payment types checked in the plugin configuration only decide which types the upstream supports and do not affect the wording.
 - **Configuration changes do not take effect**: the Alipay configuration has a 60-second in-process cache and takes effect within a minute at the latest; after changing the gateway or swapping a plugin, restart PHP-FPM.
 - **Every channel breaks after a domain change**: `APP_URL` and `CLIENT_CONSOLE_URL` were not updated along with it; neither of these is in the admin panel, you change `.env`.
 

@@ -62,6 +62,8 @@ function normalizePaymentGatewayOption(item: RechargeGatewayOption): RechargeGat
   const optionKey = String(item.option_key || (paymentType ? `${key}:${paymentType}` : key)).trim();
   const name = String(item.name || item.label || key).trim();
   const label = String(item.label || name).trim();
+  // 展示名与图标由后端支付方式目录下发，这里必须透传 icon，否则渠道名去掉后图标也一起丢了
+  const icon = String(item.icon || '').trim();
 
   return {
     key,
@@ -69,6 +71,7 @@ function normalizePaymentGatewayOption(item: RechargeGatewayOption): RechargeGat
     name: name || key,
     label: label || name || key,
     ...(paymentType ? { payment_type: paymentType } : {}),
+    ...(icon ? { icon } : {}),
   };
 }
 

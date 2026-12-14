@@ -230,6 +230,42 @@ export const paymentChannelsApi = {
     }),
 };
 
+/** 支付方式展示目录：用户收银台看到的「支付宝」「微信」只来自这里。 */
+export interface PaymentMethodRecord {
+  id: number;
+  method_key: string;
+  display_name: string;
+  icon?: string;
+  description?: string;
+  enabled?: boolean;
+  sort_order?: number;
+  updated_at?: string | null;
+}
+
+export interface PaymentMethodListResponse {
+  list?: PaymentMethodRecord[];
+}
+
+export interface PaymentMethodSavePayload {
+  method_key: string;
+  display_name: string;
+  icon?: string;
+  description?: string;
+  enabled?: boolean;
+  sort_order?: number;
+}
+
+export const paymentMethodsApi = {
+  list: () => request.get<PaymentMethodListResponse>({ url: '/v2/admin/payment-methods' }),
+  save: (data: PaymentMethodSavePayload, id?: number | string | null) =>
+    id
+      ? request.put<{ method?: PaymentMethodRecord }>({ url: `/v2/admin/payment-methods/${id}`, data })
+      : request.post<{ method?: PaymentMethodRecord }>({ url: '/v2/admin/payment-methods', data }),
+  /** 补齐默认的支付宝与微信两条（已存在的不覆盖） */
+  initDefaults: () => request.post<PaymentMethodListResponse>({ url: '/v2/admin/payment-methods/defaults' }),
+  remove: (id: number | string) => request.delete({ url: `/v2/admin/payment-methods/${id}` }),
+};
+
 export const pluginsApi = {
   list: (params?: { domain?: IntegrationPluginDomain | '' }) =>
     request.get<IntegrationPluginListResponse>({ url: '/v2/admin/integration-plugins', params }),

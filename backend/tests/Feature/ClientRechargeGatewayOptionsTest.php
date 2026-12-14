@@ -8,6 +8,7 @@ use App\Models\IntegrationPlugin;
 use App\Models\User;
 use App\Services\Integrations\Payments\PaymentGatewayManager;
 use App\Services\Integrations\Payments\PaymentGatewayRegistry;
+use App\Services\Integrations\Payments\PaymentMethodCatalogService;
 use App\Services\Integrations\Plugins\PluginConfigRepository;
 use App\Services\Integrations\Plugins\PluginInstaller;
 use App\Services\Integrations\Plugins\PluginRuntimeRegistry;
@@ -26,6 +27,7 @@ class ClientRechargeGatewayOptionsTest extends TestCase
 
         $this->ensurePluginTables();
         $this->cleanPluginTables();
+        $this->resetPaymentMethods();
         $this->forgetPaymentRuntime();
         config(['app.frontend_url' => 'https://pay.example.test']);
     }
@@ -68,18 +70,25 @@ class ClientRechargeGatewayOptionsTest extends TestCase
         $response = $this->getJson('/api/v2/client/recharge/gateways')
             ->assertOk()
             ->assertJsonPath('data.list.0.key', 'epay')
-            ->assertJsonPath('data.list.0.name', '易支付 - 支付宝')
+            // 展示名来自支付方式目录（默认播种），渠道名不再出现在用户端
+            ->assertJsonPath('data.list.0.name', '支付宝')
             ->assertJsonPath('data.list.0.label', '支付宝')
+            ->assertJsonPath('data.list.0.icon', 'alipay')
             ->assertJsonPath('data.list.0.option_key', 'epay:alipay')
             ->assertJsonPath('data.list.0.payment_type', 'alipay')
             ->assertJsonPath('data.list.1.key', 'epay')
-            ->assertJsonPath('data.list.1.name', '易支付 - 微信支付')
+            ->assertJsonPath('data.list.1.name', '微信支付')
             ->assertJsonPath('data.list.1.label', '微信支付')
+            ->assertJsonPath('data.list.1.icon', 'wxpay')
             ->assertJsonPath('data.list.1.option_key', 'epay:wxpay')
             ->assertJsonPath('data.list.1.payment_type', 'wxpay')
             ->json('data.list');
 
         $this->assertSame(['epay:alipay', 'epay:wxpay'], collect($response)->pluck('option_key')->all());
+
+        // 用户端不允许出现渠道 / 支付系统名
+        $this->assertStringNotContainsString('易支付', json_encode($response, JSON_UNESCAPED_UNICODE) ?: '');
+        $this->assertStringNotContainsString('GorixPay', json_encode($response, JSON_UNESCAPED_UNICODE) ?: '');
     }
 
     public function test_client_recharge_rejects_when_no_payment_gateway_available(): void
@@ -150,6 +159,29 @@ class ClientRechargeGatewayOptionsTest extends TestCase
         $this->app->forgetInstance(PluginRuntimeRegistry::class);
         $this->app->forgetInstance(PaymentGatewayRegistry::class);
         $this->app->forgetInstance(PaymentGatewayManager::class);
+    }
+
+    /**
+     * 支付方式展示目录：测试库是共享的、不带 RefreshDatabase，先把种子恢复成默认两条，
+     * 否则别的用例改过展示名/禁用状态会串到这里。
+     */
+    private function resetPaymentMethods(): void
+    {
+        if (! Schema::hasTable('payment_methods')) {
+            Schema::create('payment_methods', function (Blueprint $table): void {
+                $table->id();
+                $table->string('method_key', 50)->unique();
+                $table->string('display_name', 50);
+                $table->string('icon', 255)->nullable();
+                $table->string('description', 255)->nullable();
+                $table->boolean('enabled')->default(true);
+                $table->integer('sort_order')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        DB::table('payment_methods')->truncate();
+        app(PaymentMethodCatalogService::class)->ensureDefaults();
     }
 
     private function ensurePluginTables(): void

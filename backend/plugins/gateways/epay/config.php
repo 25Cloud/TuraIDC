@@ -10,7 +10,7 @@ return [
         'slug' => 'epay',
         'key' => 'epay',
         'name' => '易支付',
-        'version' => '1.3.0',
+        'version' => '1.4.0',
         'entry' => EpayPlugin::class,
         'capabilities' => ['precreate', 'query', 'refund', 'notify_verify'],
     ],
@@ -104,7 +104,7 @@ return [
             'type' => 'checkbox',
             'value' => ['alipay'],
             'required' => true,
-            'description' => '可同时启用支付宝和微信支付；未勾选时该渠道不会展示给用户。',
+            'description' => '可同时启用支付宝和微信支付；未勾选时该渠道不会展示给用户。用户端展示名与图标在「支付方式展示」里配置，这里勾的只是上游支持的类型。',
             'options' => [
                 ['label' => '支付宝', 'value' => 'alipay'],
                 ['label' => '微信支付', 'value' => 'wxpay'],

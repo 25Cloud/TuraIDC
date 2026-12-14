@@ -781,6 +781,8 @@ export interface RechargeGatewayOption {
   name?: string;
   label?: string;
   payment_type?: string;
+  /** 展示图标：令牌（alipay / wxpay / unionpay / card）或 http(s) 图片地址，由后端支付方式目录下发 */
+  icon?: string;
 }
 
 export interface RechargeGatewayOptionsPayload {
@@ -1301,6 +1303,8 @@ export interface InvoicePaymentMethod {
   name?: string;
   label?: string;
   payment_type?: string;
+  /** 展示图标：令牌（alipay / wxpay / unionpay / card）或 http(s) 图片地址 */
+  icon?: string;
   [key: string]: unknown;
 }
 

@@ -45,6 +45,9 @@
           <t-button v-if="canManagePlugins" theme="primary" :loading="scanning" @click="scanPlugins">
             {{ $t('plugins.index.scan') }}
           </t-button>
+          <t-button v-if="activeDomain === 'payment'" variant="outline" @click="paymentMethodsVisible = true">
+            {{ $t('plugins.methods.open') }}
+          </t-button>
         </t-space>
         <admin-view-mode-switch v-if="!isMobile" inline :mode="viewMode" @change="setViewMode" />
       </div>
@@ -385,6 +388,14 @@
       </t-alert>
     </t-drawer>
 
+    <!-- 支付方式展示目录：用户端收银台看到的「支付宝」「微信」 -->
+    <payment-methods-drawer
+      v-model:visible="paymentMethodsVisible"
+      :can-manage="canManagePlugins"
+      @close="paymentMethodsVisible = false"
+      @saved="loadPlugins"
+    />
+
     <!-- 支付渠道实例：同一插件配多家上游（易支付本体 / GorixPay / 自建站） -->
     <payment-channels-drawer
       v-model:visible="channelsDrawer.visible"
@@ -682,6 +693,7 @@ import { hasAdminPermission } from '@/utils/permission';
 import { errorMessage } from '@/utils/userMessage';
 
 import PaymentChannelsDrawer from './PaymentChannelsDrawer.vue';
+import PaymentMethodsDrawer from './PaymentMethodsDrawer.vue';
 import PluginActions from './PluginActions.vue';
 
 defineOptions({ name: 'AdminIntegrationPlugins' });
@@ -1972,6 +1984,9 @@ function runtimeStatusTheme(plugin: IntegrationPluginRecord) {
   if (status === 'success') return 'success';
   return 'default';
 }
+
+/** 支付方式展示目录抽屉：用户端收银台文案与图标 */
+const paymentMethodsVisible = ref(false);
 
 /** 支付渠道实例抽屉：同一插件多套上游配置 */
 const channelsDrawer = reactive({

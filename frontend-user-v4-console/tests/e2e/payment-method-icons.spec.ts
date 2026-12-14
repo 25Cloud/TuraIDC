@@ -12,11 +12,26 @@ const USER_INFO = {
   created_at: '2026-08-20 10:00:00',
 };
 
+/**
+ * 用户端的支付方式只认展示目录下发的 name / label / icon，
+ * 不再由插件拼「渠道名 - 支付方式」。mock 里刻意只给展示名，
+ * 断言页面不出现任何渠道或支付系统名。
+ */
 const GATEWAYS = [
-  { key: 'alipay', option_key: 'epay:alipay', name: '支付宝', label: '扫码支付', payment_type: 'alipay' },
-  { key: 'wechat', option_key: 'epay:wxpay', name: '微信支付', label: '扫码支付', payment_type: 'wxpay' },
+  { key: 'epay', option_key: 'epay:alipay', name: '支付宝', label: '推荐使用', payment_type: 'alipay', icon: 'alipay' },
+  { key: 'epay', option_key: 'epay:wxpay', name: '微信支付', label: '扫码支付', payment_type: 'wxpay', icon: 'wxpay' },
+  {
+    key: 'epay',
+    option_key: 'epay:unionpay',
+    name: '云闪付',
+    label: '银联二维码',
+    payment_type: 'unionpay',
+    icon: 'https://cdn.example.test/unionpay.png',
+  },
   { key: 'demo_pay', option_key: 'demo_pay', name: '测试网关', label: '通用渠道' },
 ];
+
+const CHANNEL_NAMES = ['易支付', 'GorixPay'];
 
 async function mockRechargeApi(page: Page) {
   await page.addInitScript(() => {
@@ -72,9 +87,20 @@ test.describe('支付方式渠道图标', () => {
     // 无 payment_type 的通用渠道不染品牌色（无 tone class）
     expect(await page.locator('.pay-method .pay-channel-tone--alipay').count()).toBe(1);
     expect(await page.locator('.pay-method .pay-channel-tone--wechat').count()).toBe(1);
+
+    // http(s) 图标地址用 <img> 渲染，不进 v-html
+    await expect(page.locator('.pay-method img.pay-method-icon-image')).toHaveAttribute(
+      'src',
+      'https://cdn.example.test/unionpay.png',
+    );
+
+    // 用户端不允许出现渠道 / 支付系统名
+    for (const name of CHANNEL_NAMES) {
+      await expect(page.locator('body')).not.toContainText(name);
+    }
   });
 
-  test('移动端支付方式卡片图标渲染官方品牌色', async ({ page }) => {
+  test('移动端支付方式卡片图标渲染官方品牌色，第二行放目录说明', async ({ page }) => {
     await mockRechargeApi(page);
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto('/client/recharge', { waitUntil: 'domcontentloaded' });
@@ -86,5 +112,14 @@ test.describe('支付方式渠道图标', () => {
 
     await expect(alipayCard.locator('.pay-channel-tone--alipay')).toHaveCSS('color', 'rgb(22, 119, 255)');
     await expect(wechatCard.locator('.pay-channel-tone--wechat')).toHaveCSS('color', 'rgb(7, 193, 96)');
+
+    // 说明只出现在第二行，名称不再重复
+    await expect(alipayCard.locator('.pay-method-card__text small')).toHaveText('推荐使用');
+    await expect(alipayCard.locator('.pay-method-card__text')).toContainText('支付宝');
+    await expect(alipayCard.locator('.pay-method-card__text strong')).toHaveText('支付宝');
+
+    for (const name of CHANNEL_NAMES) {
+      await expect(page.locator('body')).not.toContainText(name);
+    }
   });
 });
