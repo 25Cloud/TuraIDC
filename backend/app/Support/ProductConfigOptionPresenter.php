@@ -42,6 +42,31 @@ final class ProductConfigOptionPresenter
     public const RANGE_OPTION_TYPES = [4, 7, 9, 11, 14, 15, 16, 17, 18, 19];
 
     /**
+     * 数量型 option_type 的默认展示单位。
+     *
+     * 魔方财务把单位存为配置项的 unit（后台「高级设置 → 选项尾缀文本」），
+     * 而该输入只在高级设置里出现，绝大多数商品根本没填 —— 上游购物车模板
+     * （public/themes/cart/area/config.tpl）与后台预览（EditConfigurableOption）
+     * 都在 unit 为空时按 option_type 硬编码兜底：4/15→个、7/16→核、
+     * 9/17→GB、11/18→Mbps、14/19→GB。这里收录同一张表，作为呈现层兜底。
+     *
+     * 只对数量型生效：单选/下拉型（6 CPU/8 内存/10 带宽/13 系统盘）
+     * 的单位已经写在子项文案里（「2核」「8G」「100Mbps」），再拼一次会重复。
+     */
+    private const QUANTITY_TYPE_DEFAULT_UNITS = [
+        4 => '个',
+        15 => '个',
+        7 => '核',
+        16 => '核',
+        9 => 'GB',
+        17 => 'GB',
+        11 => 'Mbps',
+        18 => 'Mbps',
+        14 => 'GB',
+        19 => 'GB',
+    ];
+
+    /**
      * 归一化时采用的区间型取值（4=quantity，取自 ZProductService 官方映射）。
      *
      * 历史数据把区间项存成了字符串 'quantity'，而下游（SiteProductDetailResource
@@ -359,7 +384,7 @@ final class ProductConfigOptionPresenter
         $item['qty_minimum'] = $rangeMin;
         $item['qty_maximum'] = $rangeMax;
         $item['qty_step'] = self::resolveRangeStep($item, $subOptions, $isRange);
-        $item['unit'] = trim((string) ($item['unit'] ?? $item['suffix_text'] ?? ''));
+        $item['unit'] = self::resolveUnit($item);
         $item['submit_field'] = trim((string) ($item['submit_field'] ?? $item['field'] ?? ''));
         $item['text_content'] = $isTextNotice
             ? self::resolveTextContent($subOptions, $parameter)
@@ -371,6 +396,27 @@ final class ProductConfigOptionPresenter
         }
 
         return $item;
+    }
+
+    /**
+     * 配置项的展示单位：显式 unit / suffix_text 优先，缺失时按数量型
+     * option_type 取魔方默认单位（见 QUANTITY_TYPE_DEFAULT_UNITS）。
+     *
+     * 呈现侧各消费方（官网滑块、摘要、订单快照 value_label、规格亮点）
+     * 都走这一份兜底，不允许再各自硬编码一张单位表。
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function resolveUnit(array $item): string
+    {
+        $unit = trim((string) ($item['unit'] ?? $item['suffix_text'] ?? ''));
+        if ($unit !== '') {
+            return $unit;
+        }
+
+        $type = (int) ($item['option_type'] ?? 0);
+
+        return self::QUANTITY_TYPE_DEFAULT_UNITS[$type] ?? '';
     }
 
     /**

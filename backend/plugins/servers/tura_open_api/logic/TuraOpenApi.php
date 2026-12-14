@@ -1045,7 +1045,9 @@ class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, Pr
                 'qty_maximum' => $rangeMax,
                 'qty_step' => $this->resolveSiteRangeStep($item, $subOptions, $isRange),
                 'qty_stage' => max(1, (int) ($item['qty_stage'] ?? 1)),
-                'unit' => trim((string) ($item['unit'] ?? $item['suffix_text'] ?? '')),
+                // 远端 TuraIDC 站点的配置项 unit 普遍为空（魔方继承来的历史数据），
+                // 缺失时按数量型 option_type 取魔方默认单位
+                'unit' => ProductConfigOptionPresenter::resolveUnit($item),
                 'parameter' => $parameter,
                 // 回传字段名：本地订购页按 field 提交，滑块提交数量、单选提交子项传参值。
                 'submit_field' => $field !== '' ? $field : 'option_'.($index + 1),

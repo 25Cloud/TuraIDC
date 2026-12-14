@@ -872,6 +872,58 @@ class ZjmfUpstreamApiTest extends TestCase
     }
 
     /**
+     * 数量型配置项下发给魔方下游时必须带 unit 与真实 qty_maximum：
+     * 下游购物车模板按 {$option.unit} 渲染数量单位（空串 = 下游购买页也没单位），
+     * 并对数量型回传值做 min/max 钳制（ConfigOptions::filterConfigOptions）——
+     * qty_maximum 传 0 会把客户选的数量钳成 0，等于白买。
+     */
+    #[Test]
+    public function get_product_config_sends_unit_and_qty_maximum_for_quantity_options(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+
+        $product = Product::query()->create([
+            'name' => 'Zjmf Quantity Options '.$suffix,
+            'product_type' => 'web_hosting',
+            'pricing' => ['monthly' => '30.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [
+                [
+                    'id' => 21,
+                    'field' => 'quotaflow',
+                    'option_type' => 9,
+                    'option_mode' => 'range',
+                    'option_name' => 'quotaflow|每月流量',
+                    'qty_minimum' => 10,
+                    'qty_maximum' => 500,
+                    'qty_stage' => 1,
+                    'hidden' => 0,
+                    // 数量型没有子项，unit 缺失由呈现层按 option_type 兜底
+                    'sub' => [],
+                ],
+            ],
+            'purchase_requires' => [],
+            'stock' => -1,
+            'status' => 1,
+            'auto_setup' => 0,
+        ]);
+        $this->productIds[] = (int) $product->id;
+
+        $response = $this->getJson('/api/v2/zjmf/cart/get_product_config?pid='.(int) $product->id, ['Authorization' => 'Bearer '.$jwt])
+            ->assertOk()
+            ->assertJsonPath('status', 200);
+
+        $options = (array) $response->json('data.config_groups.0.options');
+        $this->assertNotEmpty($options, '数量型配置项必须下发');
+        $this->assertSame(4, (int) ($options[0]['option_type'] ?? 0), '数量型同步为 option_type 4（judgeQuantity）');
+        $this->assertSame(10, (int) ($options[0]['qty_minimum'] ?? 0));
+        $this->assertSame(500, (int) ($options[0]['qty_maximum'] ?? 0), 'qty_maximum 必须透传真实上限，0 会把下游数量钳成 0');
+        $this->assertSame('GB', (string) ($options[0]['unit'] ?? ''), 'unit 缺失时按 option_type 兜底为魔方默认单位');
+    }
+
+    /**
      * 魔方结算回传 configoption[option_id]=sub_id（Host.php:104-111），
      * 单选型子项 id 是本系统内部标识，必须反查为子项真实值落订单配置，
      * 否则开通后 config 里存的是 901 这类内部 id，控制台/供应商拿到无效取值。

@@ -413,6 +413,7 @@
                     v-if="isRangeConfig(cfg)"
                     v-model="configForm[cfg.key + '_num']"
                     :label="cfg.label"
+                    :unit="cfg.unit"
                     :min="cfg.min ?? 1"
                     :max="cfg.max ?? 9999"
                   />
@@ -453,6 +454,7 @@
                       v-if="cfg.isNumber"
                       v-model="configForm[cfg.key + '_num']"
                       :label="cfg.label"
+                      :unit="cfg.unit"
                       :min="cfg.min ?? 1"
                       :max="cfg.max ?? 9999"
                     />
@@ -807,6 +809,7 @@
                     v-if="cfg.isNumber"
                     v-model="configForm[cfg.key + '_num']"
                     :label="cfg.label"
+                    :unit="cfg.unit"
                     :min="cfg.min ?? 1"
                     :max="cfg.max ?? 9999"
                   />
@@ -837,6 +840,7 @@
                     v-if="cfg.isNumber"
                     v-model="configForm[cfg.key + '_num']"
                     :label="cfg.label"
+                    :unit="cfg.unit"
                     :min="cfg.min ?? 1"
                     :max="cfg.max ?? 9999"
                   />
@@ -870,6 +874,7 @@
                   v-if="cfg.isNumber"
                   v-model="configForm[cfg.key + '_num']"
                   :label="cfg.label"
+                  :unit="cfg.unit"
                   :min="cfg.min ?? 1"
                   :max="cfg.max ?? 9999"
                 />
@@ -906,6 +911,7 @@
                   v-if="isMobile && isRangeConfig(cfg)"
                   v-model="configForm[cfg.key + '_num']"
                   :label="cfg.label"
+                  :unit="cfg.unit"
                   :min="cfg.min ?? 1"
                   :max="cfg.max ?? 9999"
                 />
@@ -944,6 +950,7 @@
                   v-else-if="cfg.isNumber"
                   v-model="configForm[cfg.key + '_num']"
                   :label="cfg.label"
+                  :unit="cfg.unit"
                   :min="cfg.min ?? 1"
                   :max="cfg.max ?? 9999"
                 />
@@ -980,6 +987,7 @@
                   v-if="isMobile && isRangeConfig(cfg)"
                   v-model="configForm[cfg.key + '_num']"
                   :label="cfg.label"
+                  :unit="cfg.unit"
                   :min="cfg.min ?? 1"
                   :max="cfg.max ?? 9999"
                 />
@@ -1018,6 +1026,7 @@
                   v-else-if="cfg.isNumber"
                   v-model="configForm[cfg.key + '_num']"
                   :label="cfg.label"
+                  :unit="cfg.unit"
                   :min="cfg.min ?? 1"
                   :max="cfg.max ?? 9999"
                 />

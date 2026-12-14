@@ -123,6 +123,31 @@ const OS_CONFIG = {
   ],
 };
 
+// 弹性数量型配置项（虚拟主机「每月流量」同款）：unit 由后端按魔方默认单位
+// （option_type 9 → GB）兜底下发，前端只负责渲染，不再各自硬编码单位
+const QUOTA_CONFIG = {
+  id: 900003,
+  field: "quotaflow",
+  spec_key: "",
+  form_key: "quotaflow",
+  submit_field: "quotaflow",
+  name: "每月流量",
+  description: "",
+  hidden: 0,
+  required: 0,
+  sort_order: 3,
+  option_type: 9,
+  option_mode: "range",
+  parameter: "",
+  qty_minimum: 10,
+  qty_maximum: 500,
+  qty_step: 1,
+  qty_stage: 1,
+  unit: "GB",
+  suffix_text: "",
+  text_content: "",
+  sub: [],
+};
 const PRICING_ENTRIES = [
   {
     cycle: "monthly",
@@ -140,7 +165,7 @@ const PRICING_ENTRIES = [
   },
 ];
 
-function detailProduct(id: number, name: string) {
+function detailProduct(id: number, name: string, extraConfigs: unknown[] = []) {
   return {
     id,
     name,
@@ -175,7 +200,7 @@ function detailProduct(id: number, name: string) {
     spec_highlights: [],
     spec_highlight_text: "",
     description_html: "<p>测试机型网络与规格说明。</p>",
-    config_options: [AREA_CONFIG, OS_CONFIG],
+    config_options: [AREA_CONFIG, OS_CONFIG, ...extraConfigs],
     group: {
       id: THIRD_GROUP_ID,
       name: "计算型",
@@ -302,7 +327,7 @@ function buildQuote(options: QuoteOptions = {}) {
 
 async function mockSiteApi(
   page: Page,
-  options: { quote?: QuoteOptions; siteConfig?: Record<string, unknown> } = {},
+  options: { quote?: QuoteOptions; siteConfig?: Record<string, unknown>; rangeConfig?: boolean } = {},
 ) {
   await page.route("**/api/v2/site/**", async (route) => {
     const url = new URL(route.request().url());
@@ -341,8 +366,8 @@ async function mockSiteApi(
       const id = Number(detailMatch[1]);
       const product =
         id === SIBLING_PRODUCT_ID
-          ? detailProduct(SIBLING_PRODUCT_ID, "计算型 S2")
-          : detailProduct(PRODUCT_ID, "计算型 S1");
+          ? detailProduct(SIBLING_PRODUCT_ID, "计算型 S2", options.rangeConfig ? [QUOTA_CONFIG] : [])
+          : detailProduct(PRODUCT_ID, "计算型 S1", options.rangeConfig ? [QUOTA_CONFIG] : []);
 
       return respond({ product });
     }
@@ -368,6 +393,32 @@ function regionGroup(page: Page) {
 }
 
 test.describe("独立配置页选配与报价", () => {
+  test("弹性数量配置：输入框、摘要与移动端滑块都带单位", async ({ page }) => {
+    const shot = (name: string) =>
+      `${process.env.TEMP || "."}\\turaidc-shot-${name}.png`;
+
+    await mockSiteApi(page, { rangeConfig: true });
+    await page.goto(detailPath);
+    await expect(page.locator(".pd-body")).toBeVisible();
+
+    // 桌面：数量输入框右侧带单位（unit 由后端下发，前端只渲染）
+    const numberUnit = page.locator(".number-input-unit .number-unit");
+    await expect(numberUnit).toHaveText("GB");
+
+    // 配置摘要：数量值拼上单位（此前是裸数字「10」）
+    const summaryRow = page.locator(".cost-detail .cost-item", { hasText: "每月流量" });
+    await expect(summaryRow).toContainText("10GB");
+
+    await page.screenshot({ path: shot("unit-desktop"), fullPage: true });
+
+    // 移动端：滑块步进器数值旁同样带单位
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".pd-body")).toBeVisible();
+    const stepperUnit = page.locator(".mrange-unit").first();
+    await expect(stepperUnit).toHaveText("GB");
+    await page.screenshot({ path: shot("unit-mobile"), fullPage: true });
+  });
+
   test("切换地区后报价带的是所选地区的传参值", async ({ page }) => {
       test.skip(test.info().project.name === "mobile", "断言桌面列表式配置布局，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page);

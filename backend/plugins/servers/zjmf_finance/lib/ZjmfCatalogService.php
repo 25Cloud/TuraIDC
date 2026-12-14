@@ -6,6 +6,7 @@ namespace TuraIDC\Plugins\Servers\ZjmfFinance\Lib;
 
 use App\Exceptions\BusinessException;
 use App\Models\Supplier;
+use App\Support\ProductConfigOptionPresenter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -1041,7 +1042,8 @@ final class ZjmfCatalogService
                     'qty_minimum' => $isRange ? (int) ($item['qty_minimum'] ?? 0) : 0,
                     'qty_maximum' => $isRange ? (int) ($item['qty_maximum'] ?? 0) : 0,
                     'qty_stage' => max(1, (int) ($item['qty_stage'] ?? 1)),
-                    'unit' => (string) ($item['unit'] ?? ''),
+                    // 上游普遍不填 unit，缺失时按数量型 option_type 取魔方默认单位
+                    'unit' => ProductConfigOptionPresenter::resolveUnit($item),
                     'parameter' => trim((string) ($item['parameter'] ?? $this->buildRemoteConfigOptionParameter($subOptions, $type))),
                     'sub' => $subOptions,
                 ]);

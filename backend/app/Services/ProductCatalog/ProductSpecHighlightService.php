@@ -528,7 +528,7 @@ class ProductSpecHighlightService
 
         $minimum = $option['qty_minimum'] ?? null;
         if (is_numeric($minimum) && (float) $minimum > 0) {
-            $unit = trim((string) ($option['suffix_text'] ?? $option['unit'] ?? ''));
+            $unit = ProductConfigOptionPresenter::resolveUnit($option);
 
             return $this->normalizeNumeric((string) $minimum).($unit !== '' ? $unit : '');
         }

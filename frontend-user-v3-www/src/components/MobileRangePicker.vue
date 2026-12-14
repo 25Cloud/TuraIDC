@@ -19,7 +19,10 @@
             />
           </svg>
         </button>
-        <span class="mrange-value">{{ modelValue }}</span>
+        <span class="mrange-value">
+          {{ modelValue
+          }}<span v-if="unit" class="mrange-unit">{{ unit }}</span>
+        </span>
         <button
           type="button"
           class="mrange-btn"
@@ -66,6 +69,8 @@ import { t } from "@/locales";
 const props = defineProps({
   modelValue: { type: Number, default: 1 },
   label: { type: String, default: "" },
+  // 数量单位（GB / Mbps / 个…）：后端按配置项 unit 下发，缺失为空不渲染
+  unit: { type: String, default: "" },
   min: { type: Number, default: 1 },
   max: { type: Number, default: 9999 },
   stepSize: { type: Number, default: 1 },
@@ -148,6 +153,13 @@ function step(delta) {
   border-left: 1px solid $color-primary-border;
   border-right: 1px solid $color-primary-border;
   padding: 0 4px;
+}
+
+.mrange-unit {
+  margin-left: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: $text-color-placeholder;
 }
 
 .mrange-track-wrap {

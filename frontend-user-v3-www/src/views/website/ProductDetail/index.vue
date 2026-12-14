@@ -503,6 +503,7 @@
                         v-if="cfg.isNumber"
                         v-model="configForm[cfg.key + '_num']"
                         :label="cfg.label"
+                        :unit="cfg.unit"
                         :min="cfg.min ?? 1"
                         :max="cfg.max ?? 9999"
                       />
@@ -562,14 +563,21 @@
                       <div class="spec-label">{{ cfg.label }}</div>
                       <div class="spec-ctrl">
                         <template v-if="cfg.isNumber">
-                          <el-input-number
-                            v-model="configForm[cfg.key + '_num']"
-                            :min="cfg.min ?? 1"
-                            :max="cfg.max ?? undefined"
-                            controls-position="right"
-                            :aria-label="cfg.label"
-                            @change="fetchQuote"
-                          />
+                          <div class="number-input-unit">
+                            <el-input-number
+                              v-model="configForm[cfg.key + '_num']"
+                              :min="cfg.min ?? 1"
+                              :max="cfg.max ?? undefined"
+                              controls-position="right"
+                              :aria-label="cfg.label"
+                              @change="fetchQuote"
+                            />
+                            <!-- 单位来自配置项 unit（后端按魔方默认单位兜底），
+                                 没有就只渲染输入框，与旧行为一致 -->
+                            <span v-if="cfg.unit" class="number-unit">{{
+                              cfg.unit
+                            }}</span>
+                          </div>
                         </template>
                         <div
                           class="opt-wrap"
@@ -2841,6 +2849,19 @@ onBeforeUnmount(() => {
 .spec-ctrl {
   flex: 1;
   min-width: 0;
+}
+
+/* 数量输入 + 单位：输入框与单位同一条基线（如 [100] GB） */
+.number-input-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.number-unit {
+  color: $text-color-placeholder;
+  font-size: 13px;
+  line-height: 1;
 }
 
 /* ===== 操作系统卡片（与列表式配置区同一套样式）===== */

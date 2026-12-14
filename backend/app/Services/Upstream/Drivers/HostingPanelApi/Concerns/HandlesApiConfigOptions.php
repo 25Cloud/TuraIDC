@@ -6,6 +6,7 @@ namespace App\Services\Upstream\Drivers\HostingPanelApi\Concerns;
 
 use App\Exceptions\BusinessException;
 use App\Models\Supplier;
+use App\Support\ProductConfigOptionPresenter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -417,7 +418,10 @@ trait HandlesApiConfigOptions
                     'qty_minimum' => $isRange ? (int) ($item['qty_minimum'] ?? 0) : 0,
                     'qty_maximum' => $isRange ? (int) ($item['qty_maximum'] ?? 0) : 0,
                     'qty_stage' => max(1, (int) ($item['qty_stage'] ?? 1)),
-                    'unit' => (string) ($item['unit'] ?? ''),
+                    // 上游普遍不填 unit（魔方只有高级设置里有这个输入框），
+                    // 缺失时按数量型 option_type 取魔方默认单位，否则购买页
+                    // 滑块与摘要全都没有单位。
+                    'unit' => ProductConfigOptionPresenter::resolveUnit($item),
                     'parameter' => trim((string) ($item['parameter'] ?? $this->buildRemoteConfigOptionParameter($subOptions, $type))),
                     'sub' => $subOptions,
                 ]);

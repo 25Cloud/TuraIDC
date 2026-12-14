@@ -7,6 +7,7 @@ namespace App\Services\ZjmfUpstream;
 use App\Constants\BillingCycle;
 use App\Models\Product;
 use App\Models\ThirdProductGroup;
+use App\Support\ProductConfigOptionPresenter;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -621,12 +622,17 @@ class ProductService
                 'option_name' => (string) ($item['option_name'] ?? $item['name'] ?? '配置项 #'.$optionId),
                 'option_type' => $this->mapConfigOptionType($item),
                 'qty_minimum' => (int) ($item['qty_minimum'] ?? 0),
-                'qty_maximum' => 0,
+                // 下游魔方购物车对数量型回传值做 qty_maximum 收口（ConfigOptions::filterConfigOptions
+                // 的 min/max 钳制），传 0 会把客户选的数量钳成 0；必须透传真实上限。
+                // 数量型 option_type 也带 qty_maximum，单选型为 0 属正常（无钳制语义）。
+                'qty_maximum' => (int) ($item['qty_maximum'] ?? 0),
                 'order' => $sortOrder++,
                 'hidden' => 0,
                 'is_rebate' => 1,
                 'qty_stage' => max((int) ($item['qty_stage'] ?? 1), 1),
-                'unit' => '',
+                // 下游模板按 {$option.unit} 渲染数量单位；空串等于让下游购买页
+                // 也没有单位（与官网同一问题）。缺失时按 option_type 取魔方默认。
+                'unit' => ProductConfigOptionPresenter::resolveUnit($item),
                 'senior' => 0,
                 'auto' => 1,
                 'upgrade' => 1,
