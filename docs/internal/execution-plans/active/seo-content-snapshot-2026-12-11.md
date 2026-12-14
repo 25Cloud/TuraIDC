@@ -1,6 +1,6 @@
 ---
 status: completed
-updated: 2026-12-11
+updated: 2026-12-13
 owner: backend
 ---
 
@@ -61,6 +61,8 @@ meta 与结构化数据再规范也压不上排名。
 不再输出「该页面内容由前端应用交互呈现，正文请以页面实际展示为准」。
 
 ### 二、精简结构
+
+> 2026-12-13 更正：下述剥离方案与字节数是当时的上线记录。后续 `fcde4a1e` 为避免首屏裸文字闪现，已改为保留骨架 DOM、将骨架样式移入 head、去掉说明注释；现行行为以 `SeoRenderService::normalizeSplashSkeleton()` 为准。
 
 渲染产物剥离 `#app-splash` 首屏骨架及其内联 `<style>` 与说明注释：实测它们把真实正文
 稀释成 6486 字节噪声（骨架 CSS 会被算进正文文本）。剥离后仍保留 `<div id="app">`

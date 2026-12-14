@@ -265,11 +265,8 @@ HTML);
         $this->assertSame(1, substr_count($html, '<h1>'));
     }
 
-    /**
-     * 渲染产物不应再包含首屏骨架：它的内联 <style> 与说明注释会混进 body
-     * 被计入正文文本，把真实正文稀释成噪声。
-     */
-    public function test_rendered_page_strips_app_splash_skeleton(): void
+    /** 保留首屏占位以免正文闪现，但不能让样式和说明混入可采集的正文。 */
+    public function test_rendered_page_keeps_splash_and_moves_its_styles_to_head(): void
     {
         $shellWithSplash = (string) tempnam(sys_get_temp_dir(), 'seo-shell-splash-');
         file_put_contents($shellWithSplash, <<<'HTML'
@@ -293,13 +290,15 @@ HTML);
             config(['idc.seo.frontend_shell_url' => 'file://'.$shellWithSplash]);
             $html = $this->app->make(SeoRenderService::class)->render('about')['html'];
 
-            $this->assertStringNotContainsString('#app-splash', $html, '骨架样式未剥离');
-            $this->assertStringNotContainsString('id="app-splash"', $html, '骨架容器未剥离');
-            $this->assertStringNotContainsString('初始加载骨架', $html, '骨架说明注释未剥离');
-
-            // 剥离骨架不能误伤真正的挂载点与脚本
-            $this->assertStringContainsString('<div id="app">', $html);
-            $this->assertStringContainsString('type="module"', $html);
+            $this->assertSame(1, preg_match('~<head[^>]*>(.*?)</head>.*<body[^>]*>(.*?)</body>~is', $html, $parts));
+            [, $head, $body] = $parts;
+            $this->assertStringContainsString('#app-splash { position: fixed;', $head);
+            $this->assertStringContainsString('#app-splash .sk', $head);
+            $this->assertStringNotContainsString('#app-splash', $body);
+            $this->assertStringNotContainsString('初始加载骨架', $html);
+            $this->assertStringContainsString('<div id="app-splash"><div class="sk"></div></div>', $body);
+            $this->assertStringContainsString('<div id="app">', $body);
+            $this->assertStringContainsString('<script type="module" src="/assets/index.js"></script>', $body);
         } finally {
             @unlink($shellWithSplash);
         }
