@@ -940,7 +940,7 @@
     "listLoadFailed": "API 密钥列表加载失败",
     "createFailed": "创建失败",
     "updateFailed": "更新失败",
-    "disableSuccess": "密钥已停用",
+    "disableSuccess": "两步验证已关闭，当前登录状态已失效，请重新登录",
     "enableSuccess": "密钥已启用",
     "actionFailed": "操作失败",
     "deleteFailed": "删除失败",
@@ -1551,7 +1551,20 @@
       "heroDescription": "登录后可继续查看实例、支付账单、提交工单，并维护账户安全与实名认证。",
       "heroTitle": "进入控制台，\n继续处理实例与账单",
       "codeRequired": "请输入验证码",
-      "failed": "登录失败"
+      "failed": "登录失败",
+      "twoFactorHint": "该账号已开启两步验证，请输入验证器 App 当前显示的 6 位验证码",
+      "twoFactorCodeLabel": "验证码",
+      "twoFactorCodePlaceholder": "请输入 6 位验证码",
+      "twoFactorCodeRequired": "请输入验证码",
+      "twoFactorCodeLength": "验证码为 6 位数字",
+      "twoFactorRecoveryLabel": "恢复码",
+      "twoFactorRecoveryPlaceholder": "请输入一个未使用的恢复码",
+      "twoFactorRecoveryRequired": "请输入恢复码",
+      "twoFactorUseCode": "改用验证码",
+      "twoFactorUseRecovery": "用恢复码登录",
+      "twoFactorSubmit": "验证并登录",
+      "twoFactorBack": "返回重新登录",
+      "twoFactorExpired": "验证会话已过期，请重新登录"
     },
     "codeSentSms": "短信验证码已发送",
     "codeSentEmail": "邮箱验证码已发送",
@@ -1842,9 +1855,15 @@
     "cdn": {
       "trafficUsage": "流量用量",
       "overview": "CDN 总览",
-      "panel": "套餐与面板"
-    },
-    "breadcrumb": {
+      "panel": "套餐与面板",
+      "panelLogin": "面板登录",
+      "panelUrl": "面板地址",
+      "panelAccount": "面板账号",
+      "panelPassword": "面板密码",
+      "panelEnter": "进入面板",
+      "panelUrlHint": "面板地址可能带一次性登录态，建议在新标签页打开；打不开可回到「套餐与面板」重新进入。"
+      },
+      "breadcrumb": {
       "userCenter": "用户中心",
       "instanceService": "实例",
       "instanceHash": "实例 #{id}"
@@ -2501,7 +2520,14 @@
       "security": "账户安全",
       "notification": "消息提醒",
       "settings": "账户设置"
-    }
+    },
+    "twoFactorName": "两步验证",
+    "twoFactorDisabledDesc": "开启后登录除密码外还需验证器 App 的验证码",
+    "twoFactorEnabledDesc": "已启用，登录时需要二次验证",
+    "twoFactorManage": "管理",
+    "passkeyName": "通行密钥",
+    "passkeyHint": "即将上线",
+    "passkeyDesc": "用指纹或人脸替代密码登录，即将上线"
   },
   "tickets": {
     "searchPlaceholder": "搜索工单标题",
@@ -2776,5 +2802,52 @@
       "remarkSaveFailed": "备注保存失败",
       "ipCopied": "公网 IP 已复制"
     }
+  },
+  "twoFactor": {
+    "entry": "两步验证",
+    "title": "两步验证",
+    "statusLabel": "当前状态",
+    "statusEnabled": "已开启",
+    "statusDisabled": "未开启",
+    "description": "开启后，登录时除密码外还需输入验证器 App 生成的 6 位验证码。",
+    "enabledAt": "开启时间",
+    "lastUsedAt": "最近验证",
+    "remaining": "剩余恢复码",
+    "startSetup": "开始绑定验证器",
+    "scanHint": "用验证器 App（如 Google Authenticator）扫描二维码，或手动输入下方密钥。",
+    "secretLabel": "密钥",
+    "copySecret": "复制密钥",
+    "recoveryTitle": "恢复码",
+    "recoveryHint": "仅显示一次。手机丢失时，每个恢复码可代替验证码使用一次。",
+    "copyRecovery": "复制恢复码",
+    "downloadRecovery": "下载",
+    "codeLabel": "验证码",
+    "codePlaceholder": "请输入验证器 App 上的 6 位验证码",
+    "codeRequired": "请输入 6 位验证码",
+    "passwordLabel": "登录密码",
+    "passwordPlaceholder": "请输入当前登录密码",
+    "passwordRequired": "请输入登录密码",
+    "recoveryLabel": "恢复码",
+    "recoveryPlaceholder": "请输入一个未使用的恢复码",
+    "recoveryRequired": "请输入恢复码",
+    "useCode": "改用验证码",
+    "useRecovery": "使用恢复码",
+    "savedConfirm": "我已妥善保存恢复码",
+    "savedRequired": "请先确认已保存恢复码",
+    "savedDone": "我已保存",
+    "enableSubmit": "确认开启",
+    "enableSuccess": "两步验证已开启",
+    "enableFailed": "开启失败，请检查验证码",
+    "disableTitle": "关闭两步验证",
+    "disableHint": "关闭后仅凭密码即可登录。需要输入登录密码和当前验证码。",
+    "disableSubmit": "关闭两步验证",
+    "disableSuccess": "两步验证已关闭，其他设备已退出登录",
+    "disableFailed": "关闭失败，请检查密码与验证码",
+    "regenerateTitle": "重新生成恢复码",
+    "regenerateHint": "需要输入登录密码和当前验证码，旧恢复码将立即失效。",
+    "regenerateSubmit": "重新生成",
+    "regenerateSuccess": "新的恢复码已生成，请立即保存，旧恢复码已全部失效。",
+    "regenerateFailed": "重新生成失败，请检查密码与验证码",
+    "loadFailed": "加载两步验证状态失败"
   }
 }
