@@ -900,8 +900,18 @@ class ZjmfUpstreamApiTest extends TestCase
                     'qty_maximum' => 500,
                     'qty_stage' => 1,
                     'hidden' => 0,
-                    // 数量型没有子项，unit 缺失由呈现层按 option_type 兜底
-                    'sub' => [],
+                    // 数量型的单价挂在唯一子项上（与魔方一致）；unit 缺失由呈现层兜底
+                    'sub' => [
+                        [
+                            'id' => 210,
+                            'config_id' => 21,
+                            'option_name' => '流量',
+                            'qty_minimum' => 10,
+                            'qty_maximum' => 500,
+                            'hidden' => 0,
+                            'pricing' => ['monthly' => '0.10'],
+                        ],
+                    ],
                 ],
             ],
             'purchase_requires' => [],

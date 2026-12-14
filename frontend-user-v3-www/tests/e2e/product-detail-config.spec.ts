@@ -394,6 +394,8 @@ function regionGroup(page: Page) {
 
 test.describe("独立配置页选配与报价", () => {
   test("弹性数量配置：输入框、摘要与移动端滑块都带单位", async ({ page }) => {
+      // 窄屏项目无桌面数量输入框；移动端滑块断言在本用例内通过视口缩放覆盖
+      test.skip(test.info().project.name === "mobile", "移动端滑块单位由桌面项目的窄视口段覆盖");
     const shot = (name: string) =>
       `${process.env.TEMP || "."}\\turaidc-shot-${name}.png`;
 
