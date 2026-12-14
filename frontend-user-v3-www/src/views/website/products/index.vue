@@ -695,17 +695,19 @@
                   >
                   <span class="machine-spec-cell machine-spec-cell--price">
                     <template v-if="row.agentDiscount">
-                      <span class="agent-price-original"
-                        >¥{{ row.agentOriginalPrice }}</span
-                      >
-                      <em
-                        v-if="row.agentDiscountPercent"
-                        class="discount-tag"
-                        >{{ row.agentDiscountPercent }}</em
-                      >
                       <span class="agent-price-current"
                         >¥{{ row.agentPrice }}</span
                       >
+                      <span class="agent-price-meta">
+                        <em
+                          v-if="row.agentDiscountPercent"
+                          class="discount-tag"
+                          >{{ row.agentDiscountPercent }}</em
+                        >
+                        <span class="agent-price-original"
+                          >¥{{ row.agentOriginalPrice }}</span
+                        >
+                      </span>
                     </template>
                     <template v-else>{{ row.basePriceText }}</template>
                   </span>
@@ -1733,15 +1735,17 @@
               class="mobile-product-sheet-price"
             >
               <template v-if="p?.has_agent_discount">
-                <span class="agent-price-original"
-                  >¥{{ formatMoneyText(p.primary_price) }}</span
-                >
-                <em v-if="p?.agent_discount_percent" class="discount-tag">{{
-                  p.agent_discount_percent
-                }}</em>
                 <span class="agent-price-current"
                   >¥{{ p.agent_primary_price }}</span
                 >
+                <span class="agent-price-meta">
+                  <em v-if="p?.agent_discount_percent" class="discount-tag">{{
+                    p.agent_discount_percent
+                  }}</em>
+                  <span class="agent-price-original"
+                    >¥{{ formatMoneyText(p.primary_price) }}</span
+                  >
+                </span>
               </template>
               <template v-else>{{ formatProductListPrice(p) }}</template>
             </span>

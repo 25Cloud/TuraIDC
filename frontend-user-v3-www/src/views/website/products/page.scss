@@ -915,13 +915,23 @@
 }
 
 .machine-spec-cell--price {
+  // 折扣价改两行式：第一行折后价，第二行「折扣 + 原价」小字。
+  // 原来三者挤一行，窄卡片上折扣标签和划线原价容易被截断看不见。
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 2px;
   color: $text-color-primary;
   font-weight: 600;
+}
+
+.agent-price-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 .machine-spec-cell--highlight {
@@ -1679,7 +1689,6 @@
   font-size: 12px;
   font-weight: 500;
   text-decoration: line-through;
-  margin-right: 4px;
 }
 
 .agent-price-current {
@@ -2136,6 +2145,11 @@
   color: $text-color-secondary;
   font-size: 13px;
   white-space: nowrap;
+  // 与桌面卡片同款两行式：折后价在上，折扣与原价小字在下。
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
 .mobile-product-sheet-meta {
