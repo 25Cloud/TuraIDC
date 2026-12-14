@@ -85,7 +85,9 @@ class V2ServiceDetailApiTest extends TestCase
             ->assertJsonPath('data.service.actions.power', false);
 
         $this->assertSame($this->serviceDetailWhitelist(), array_keys($response->json('data.service')));
-        $this->assertNoSensitiveKeys($response->json());
+        // panel_password 是客户自己的面板密码，属于该实例必须展示给归属用户的信息；
+        // 其余任何含 password/secret 的键仍然必须缺席。
+        $this->assertNoSensitiveKeys($response->json(), ['panel_password']);
         $this->assertLessThan(100 * 1024, strlen((string) $response->getContent()));
     }
 
@@ -461,10 +463,14 @@ class V2ServiceDetailApiTest extends TestCase
             'has_custom_service_name',
             'custom_hostname',
             'has_custom_hostname',
-            'console_template',
-            'console_mode',
-            'is_nat_console',
-            'product',
+              'console_template',
+              'console_mode',
+              'is_nat_console',
+              // 实例分类与面板登录信息：ServiceDetailResource 之前漏登记这两个键，
+              // 前端 panel 恒为 undefined，虚拟主机与 CDN 的「面板登录」卡一直是空的。
+              'machine_category',
+              'panel',
+              'product',
             'invoice',
             'upstream',
             'runtime',
