@@ -950,7 +950,11 @@ trait HandlesOrderCalculation
             $tier = $this->resolveGapFallbackTier($pricedTiers, $value);
 
             if ($tier !== null) {
-                $steps = $this->calculateRangeChargeSteps(max($value, $tier['min']), $tier['min'], $rangeStep);
+                // 空隙值无法对应档位内的真实数量（比如「131 起每 G 0.8」的 125G），
+                // 按紧邻档位的最小一步兜底。这里不能用 calculateRangeChargeSteps 的
+                // 「数量 × 单价」口径——那是给覆盖当前值的正常档位用的，对空隙值
+                // 会算出 ceil(125)=125 步（104.8 元）这种天文数字。
+                $steps = 1;
 
                 return [
                     'amount' => Money::multiply($tier['price'], $steps),
