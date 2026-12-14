@@ -93,10 +93,12 @@ class ProductSpecHighlightService
 
     /**
      * 一行式规格亮点摘要。CPU/内存有独立列，不重复进摘要。
+     *
+     * @param  array<int, array{key: string, label: string, value: string}>  $highlights
      */
-    public function resolveHighlightText(Product $product): string
+    public function highlightText(array $highlights): string
     {
-        return collect($this->resolveHighlightsForProduct($product))
+        return collect($highlights)
             ->reject(fn (array $item): bool => in_array($item['key'], ['cpu', 'memory'], true))
             ->map(fn (array $item): string => $item['label'].' '.$item['value'])
             ->implode('，');

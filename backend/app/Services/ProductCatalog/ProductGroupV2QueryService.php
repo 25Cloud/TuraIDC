@@ -301,7 +301,7 @@ class ProductGroupV2QueryService
             ->orderBy('id')
             ->paginate($this->perPage($filters, 20, 50), ['*'], 'page', $this->page($filters));
 
-        return $this->attachCpuModelPayloads($paginator);
+        return $this->siteProducts->prepareSiteProductPage($paginator);
     }
 
     private function visibleSecondProductGroupQuery(?string $firstGroupCode = null): Builder
@@ -377,21 +377,6 @@ class ProductGroupV2QueryService
         return $model->newQuery()
             ->whereRaw('1 = 0')
             ->paginate($this->perPage($filters, $default, $max), ['*'], 'page', $this->page($filters));
-    }
-
-    private function attachCpuModelPayloads(LengthAwarePaginator $paginator): LengthAwarePaginator
-    {
-        foreach ($paginator->items() as $item) {
-            if (! $item instanceof Product) {
-                continue;
-            }
-
-            foreach ($this->siteProducts->cpuModelPayloadForProduct($item) as $key => $value) {
-                $item->setAttribute($key, $value);
-            }
-        }
-
-        return $paginator;
     }
 
     private function productTreeCountSubquery(string $outerColumn, int $level): Builder

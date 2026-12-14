@@ -17,6 +17,7 @@ use App\Support\ProductConfigOptionPresenter;
 use App\Support\ProductGroupHierarchyFields;
 use App\Support\ProductGroupIcon;
 use App\Support\SiteProductGroupQuery;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -36,7 +37,7 @@ class ProductSiteService
     public function __construct(
         private readonly CpuModelCatalogService $cpuModelCatalogService,
         private readonly InstanceSpecCatalogService $instanceSpecCatalogService,
-        private readonly ?ProductDisplayNameResolver $productDisplayNameResolver = null,
+        private ?ProductDisplayNameResolver $productDisplayNameResolver = null,
         private ?PluginBindingResolver $bindingResolver = null,
         private readonly ?ProductStartingPriceResolver $startingPriceResolver = null,
     ) {}
@@ -265,6 +266,20 @@ class ProductSiteService
         );
     }
 
+    /** 普通列表与分组列表共用展示数据，分页与可见性仍由各自查询决定。 */
+    public function prepareSiteProductPage(LengthAwarePaginator $paginator): LengthAwarePaginator
+    {
+        $products = $paginator->items();
+        $this->resolveProductDisplayNameResolver()->preloadProducts($products);
+        foreach ($products as $product) {
+            foreach ($this->cpuModelPayloadForProduct($product) as $key => $value) {
+                $product->setAttribute($key, $value);
+            }
+        }
+
+        return $paginator;
+    }
+
     public function siteProductsByGroupIds(array $groupIds): array
     {
         $normalizedGroupIds = $this->normalizeSiteGroupIds($groupIds);
@@ -280,7 +295,7 @@ class ProductSiteService
             return [];
         }
 
-        $productsByGroup = Product::query()
+        $products = Product::query()
             ->onSale()
             ->whereIn('product_group_id', $visibleGroupIds['third'])
             ->with([
@@ -312,16 +327,11 @@ class ProductSiteService
             ])
             ->orderBy('sort_order')
             ->orderByDesc('id')
-            ->get()
-            ->groupBy(fn (Product $product) => (int) $product->product_group_id);
+            ->get();
 
-        $instanceSpecMap = $this->instanceSpecCatalogService->resolveProductSpecMap(
-            collect($productsByGroup)
-                ->flatten(1)
-                ->map(fn (Product $product) => (int) $product->id)
-                ->values()
-                ->all()
-        );
+        $productsByGroup = $products->groupBy(fn (Product $product) => (int) $product->product_group_id);
+        $instanceSpecMap = $this->instanceSpecCatalogService->resolveProductSpecMap($products->modelKeys());
+        $this->resolveProductDisplayNameResolver()->preloadProducts($products->all(), $instanceSpecMap);
 
         return collect($normalizedGroupIds)
             ->filter(fn (int $groupId) => in_array($groupId, $visibleGroupIds['third'], true))
@@ -554,7 +564,7 @@ class ProductSiteService
             'instance_spec_note' => (string) ($instanceSpec['instance_spec_note'] ?? ''),
             'cpu_display' => $cpuDisplay,
             'memory_display' => $memoryDisplay,
-            ...$this->resolveCpuModelPayload($product),
+            ...$this->cpuModelPayloadForProduct($product),
             'product_type' => $productType,
             'type' => $productType,
             'type_label' => ProductType::businessLabelOf($productType),
@@ -612,9 +622,8 @@ class ProductSiteService
                 'config_options',
             ]);
 
-        $siblingsSpecMap = $this->instanceSpecCatalogService->resolveProductSpecMap(
-            $siblings->pluck('id')->map(fn ($item) => (int) $item)->all()
-        );
+        $siblingsSpecMap = $this->instanceSpecCatalogService->resolveProductSpecMap($siblings->modelKeys());
+        $this->resolveProductDisplayNameResolver()->preloadProducts($siblings->all(), $siblingsSpecMap);
 
         return [
             'id' => (int) $product->id,
@@ -630,7 +639,7 @@ class ProductSiteService
             'instance_spec_note' => (string) ($instanceSpecItem['instance_spec_note'] ?? ''),
             'cpu_display' => $cpuDisplay,
             'memory_display' => $memoryDisplay,
-            ...$this->resolveCpuModelPayload($product),
+            ...$this->cpuModelPayloadForProduct($product),
             'product_type' => $productType,
             'type' => $productType,
             'type_label' => ProductType::businessLabelOf($productType),
@@ -693,11 +702,7 @@ class ProductSiteService
 
     private function resolveProductDisplayNameResolver(): ProductDisplayNameResolver
     {
-        if ($this->productDisplayNameResolver instanceof ProductDisplayNameResolver) {
-            return $this->productDisplayNameResolver;
-        }
-
-        return new ProductDisplayNameResolver($this->instanceSpecCatalogService);
+        return $this->productDisplayNameResolver ??= new ProductDisplayNameResolver($this->instanceSpecCatalogService);
     }
 
     private function normalizeSiteGroupIds(array $groupIds): array
@@ -881,14 +886,6 @@ class ProductSiteService
      */
     public function cpuModelPayloadForProduct(Product $product): array
     {
-        return $this->resolveCpuModelPayload($product);
-    }
-
-    /**
-     * @return array{cpu_model_name: string, cpu_base_frequency: string, cpu_turbo_frequency: string}
-     */
-    private function resolveCpuModelPayload(Product $product): array
-    {
         $productId = (int) $product->id;
         if ($productId <= 0) {
             return $this->emptyCpuModelPayload();
@@ -949,7 +946,7 @@ class ProductSiteService
         }
 
         $payloads = [];
-        foreach ($this->cpuModelCatalogService->getCatalog() as $group) {
+        foreach ($this->cpuModelCatalogService->getCatalog(withBindingDisplays: false) as $group) {
             $models = is_array($group['models'] ?? null) ? $group['models'] : [];
 
             foreach ($models as $model) {

@@ -75,7 +75,7 @@ class SiteProductCardResource extends JsonResource
             'auto_setup' => (int) ($product->auto_setup ?? 0),
             'spec_highlights' => $highlights,
             'description_html' => $description['html'],
-            'spec_highlight_text' => $specHighlight->resolveHighlightText($product),
+            'spec_highlight_text' => $specHighlight->highlightText($highlights),
             ...$agentDiscount,
         ];
     }

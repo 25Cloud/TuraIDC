@@ -19,6 +19,18 @@ use Tests\TestCase;
  */
 class ProductSpecHighlightServiceTest extends TestCase
 {
+    public function test_highlight_text_reuses_ordered_values_without_cpu_and_memory(): void
+    {
+        $service = new ProductSpecHighlightService;
+        $this->assertSame('线路 BGP，硬盘 30G SSD', $service->highlightText([
+            ['key' => 'cpu', 'label' => 'CPU', 'value' => '2核'],
+            ['key' => 'route', 'label' => '线路', 'value' => 'BGP'],
+            ['key' => 'memory', 'label' => '内存', 'value' => '4G'],
+            ['key' => 'disk', 'label' => '硬盘', 'value' => '30G SSD'],
+        ]));
+        $this->assertSame('', $service->highlightText([]));
+    }
+
     public function test_it_decodes_escaped_upstream_remark_html(): void
     {
         $service = new ProductSpecHighlightService;

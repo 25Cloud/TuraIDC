@@ -64,7 +64,7 @@ class SiteProductSummaryResource extends JsonResource
             'stock' => (int) ($product->stock ?? -1),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
             'spec_highlights' => $highlights,
-            'spec_highlight_text' => $specHighlight->resolveHighlightText($product),
+            'spec_highlight_text' => $specHighlight->highlightText($highlights),
             // 只下发 HTML：前台两种形态都只渲染它。source 是后台编辑器的概念，
             // 站点接口带出去没有消费方，列表一次 50 条时不白付这个字段。
             'description_html' => $description['html'],

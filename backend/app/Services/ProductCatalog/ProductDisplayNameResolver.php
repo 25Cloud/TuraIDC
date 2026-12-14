@@ -68,6 +68,46 @@ class ProductDisplayNameResolver
     }
 
     /**
+     * 复用列表已选出的自定义名与规格；缺列时按批补齐，空值也要记住，避免逐行回查。
+     *
+     * @param  array<int, Product>  $products
+     * @param  array<int, array<string, mixed>>|null  $specs
+     */
+    public function preloadProducts(array $products, ?array $specs = null): void
+    {
+        $ids = [];
+        $missingNames = [];
+        foreach ($products as $product) {
+            $id = (int) $product->id;
+            if ($id <= 0) {
+                continue;
+            }
+            $ids[$id] = $id;
+            $attributes = $product->getAttributes();
+            if (array_key_exists('custom_display_name', $attributes)) {
+                $this->customDisplayNameCache[$id] = trim((string) $attributes['custom_display_name']);
+            } else {
+                $missingNames[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return;
+        }
+
+        if ($missingNames !== [] && Product::optionalSelectColumns(['custom_display_name']) !== []) {
+            $names = Product::query()->whereKey(array_values($missingNames))->pluck('custom_display_name', 'id');
+            foreach ($missingNames as $id) {
+                $this->customDisplayNameCache[$id] = trim((string) ($names[$id] ?? ''));
+            }
+        }
+
+        $specs ??= $this->resolveInstanceSpecCatalogService()->resolveProductSpecMap(array_values($ids));
+        foreach ($ids as $id) {
+            $this->instanceSpecTextCache[$id] = trim((string) ($specs[$id]['instance_spec_text'] ?? ''));
+        }
+    }
+
+    /**
      * @return array{
      *     product_display_name: string,
      *     product_spec_display: string,

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Finance\AdminAgentDiscountService;
 use App\Services\Finance\AgentDiscountService;
 use App\Services\Site\SiteProductQuoteService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -31,44 +32,17 @@ use Tests\TestCase;
  */
 class CustomerGroupDiscountTest extends TestCase
 {
+    use DatabaseTransactions;
+
     private AgentDiscountService $service;
-
-    /** @var list<int> */
-    private array $customerGroupIds = [];
-
-    /** @var list<int> */
-    private array $agentGroupIds = [];
-
-    /** @var list<int> */
-    private array $productGroupIds = [];
-
-    /** @var list<int> */
-    private array $productIds = [];
-
-    /** @var list<int> */
-    private array $userIds = [];
 
     protected function setUp(): void
     {
         parent::setUp();
 
+        // 迁移已预置默认组。每个用例在事务中独立指定默认组，结束后恢复原有配置。
+        CustomerGroup::query()->where('is_default', true)->update(['is_default' => false]);
         $this->service = new AgentDiscountService;
-    }
-
-    protected function tearDown(): void
-    {
-        // 共享测试库：残留行会污染既有列表类断言，结束时清理本类 fixture
-        DB::connection()->table('customer_group_discounts')->whereIn('customer_group_id', $this->customerGroupIds)->delete();
-        DB::connection()->table('customer_groups')->whereIn('id', $this->customerGroupIds)->update(['is_default' => false]);
-        DB::connection()->table('customer_groups')->whereIn('id', $this->customerGroupIds)->delete();
-        DB::connection()->table('users')->whereIn('id', $this->userIds)->update(['customer_group_id' => null]);
-        DB::connection()->table('services')->whereIn('product_id', $this->productIds)->delete();
-        DB::connection()->table('products')->whereIn('id', $this->productIds)->delete();
-        DB::connection()->table('users')->whereIn('id', $this->userIds)->delete();
-        DB::connection()->table('agent_groups')->whereIn('id', $this->agentGroupIds)->delete();
-        DB::connection()->table('product_discount_groups')->whereIn('id', $this->productGroupIds)->delete();
-
-        parent::tearDown();
     }
 
     #[Test]
@@ -138,7 +112,6 @@ class CustomerGroupDiscountTest extends TestCase
             'sort_order' => 0,
             'remark' => '',
         ]);
-        $this->agentGroupIds[] = (int) $agentGroup->id;
         $product = $this->createProduct($suffix, null);
         $user = $this->createUser($suffix, agentGroupId: (int) $agentGroup->id);
 
@@ -165,7 +138,6 @@ class CustomerGroupDiscountTest extends TestCase
             'sort_order' => 0,
             'remark' => '',
         ]);
-        $this->agentGroupIds[] = (int) $agentGroup->id;
         $product = $this->createProduct($suffix, null);
         $user = $this->createUser($suffix, agentGroupId: (int) $agentGroup->id);
 
@@ -245,7 +217,6 @@ class CustomerGroupDiscountTest extends TestCase
             'sort_order' => 0,
             'remark' => '',
         ]);
-        $this->customerGroupIds[] = (int) CustomerGroup::query()->where('code', (string) $second->code.'-d')->value('id');
 
         // is_default 是单选：新组设默认后，旧组必须被清掉
         $this->assertFalse((bool) $first->fresh()->is_default);
@@ -277,7 +248,7 @@ class CustomerGroupDiscountTest extends TestCase
         ?string $defaultRate = null,
         int $status = 1,
     ): CustomerGroup {
-        $group = CustomerGroup::query()->create([
+        return CustomerGroup::query()->create([
             'name' => '客户组 '.$suffix,
             'code' => 'cg-'.$suffix,
             'status' => $status,
@@ -286,14 +257,11 @@ class CustomerGroupDiscountTest extends TestCase
             'sort_order' => 0,
             'remark' => '',
         ]);
-        $this->customerGroupIds[] = (int) $group->id;
-
-        return $group;
     }
 
     private function createProductDiscountGroup(string $suffix, string $minRate = '50.00'): ProductDiscountGroup
     {
-        $group = ProductDiscountGroup::query()->create([
+        return ProductDiscountGroup::query()->create([
             'name' => '商品折扣组 '.$suffix,
             'code' => 'dg-cg-'.$suffix,
             'min_discount_rate' => $minRate,
@@ -301,9 +269,6 @@ class CustomerGroupDiscountTest extends TestCase
             'status' => 1,
             'sort_order' => 0,
         ]);
-        $this->productGroupIds[] = (int) $group->id;
-
-        return $group;
     }
 
     private function createCustomerMatrixEntry(int $customerGroupId, int $productGroupId, float $rate): void
@@ -336,8 +301,6 @@ class CustomerGroupDiscountTest extends TestCase
             );
         }
 
-        $this->productIds[] = (int) $product->id;
-
         return $product->refresh();
     }
 
@@ -358,8 +321,6 @@ class CustomerGroupDiscountTest extends TestCase
                 'agent_group_id' => $agentGroupId,
             ], static fn (?int $value): bool => $value !== null),
         );
-
-        $this->userIds[] = (int) $user->id;
 
         return $user->refresh();
     }

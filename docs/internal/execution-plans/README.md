@@ -17,6 +17,7 @@
 | [管理端与用户端体验整改](active/admin-console-and-user-experience-batch-2026-10-15.md)                                 | active | 补齐管理端可点击链接、登录验证码首屏、实例台预加载与遮罩、实例详情信息架构、上游跳转与语言自适应。 |
 | [管理端设置信息架构与字段排版整改](active/admin-settings-ux-audit-2026-10-26.md)                                       | active | 设置页分组重组、死 tab 清理、命名自解释、字段「标签/说明/控件」三行排版与保存位置统一。            |
 | [AI 助手与 AI 导购](active/ai-assistant-2026-10-26.md)                                                                 | active | 模型接入与工具调用、写操作确认协议、全局浮窗与控制台独立页。                                       |
+| [系统性能与重复实现治理](active/system-performance-and-reuse-2026-12-13.md)                                            | active | 多端与后端性能基线、重复实现调用链审计、按行为契约分批优化与复测。                                 |
 | [后端专家团审查修复计划](active/backend-expert-review-remediation-2026-08-13.md)                                       | active | 6 功能域 × 5 视角专家团审查结论的分批修复计划，P0 资金与账号安全优先。                             |
 | [绑定表写入放大治理](active/binding-table-write-amplification-2026-09-16.md)                                           | active | 绑定表与快照表的无变化重写治理：改为变更感知写入，收敛生产 binlog 写入放大。                       |
 | [工单上游 CodeRabbit 安全修复](active/coderabbit-security-remediation-ticket-upstream-2026-08-21.md)                   | active | 按 PR #20 CodeRabbit 审查修复工单上游传递安全与一致性问题，含上游 zjmfv376 配套改动。              |

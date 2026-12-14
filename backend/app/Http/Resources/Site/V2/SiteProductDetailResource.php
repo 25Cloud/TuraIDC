@@ -81,7 +81,7 @@ class SiteProductDetailResource extends JsonResource
             'config_options' => $this->trimConfigOptions($product->config_options),
             'siblings' => [],
             'spec_highlights' => $highlights,
-            'spec_highlight_text' => $specHighlight->resolveHighlightText($product),
+            'spec_highlight_text' => $specHighlight->highlightText($highlights),
             'description_html' => $description['html'],
         ];
     }

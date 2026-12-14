@@ -93,9 +93,7 @@ export default [
         ],
       },
       {
-        // 分组路由只做菜单归类，不带 redirect：它有一个同名子路径 /client/services，
-        // 若父级 redirect 到同一个地址，Vue Router 会「匹配父级 → 重定向 → 再匹配父级」无限循环。
-        // 子路由写成相对路径（services / catalog），由父级前缀拼出完整地址。
+        // 父级只做菜单归类，不重定向。子路由与官网、仪表盘链接一致，别名保留已发布的菜单地址。
         path: '/client/products',
         meta: {
           title: title('商品与服务', 'Products', '商品與服務'),
@@ -105,7 +103,8 @@ export default [
         },
         children: [
           {
-            path: 'services',
+            path: '/client/services',
+            alias: '/client/products/services',
             name: 'ClientServices',
             component: () => import('@/pages/client/services/index.vue'),
             meta: {
@@ -116,7 +115,8 @@ export default [
             },
           },
           {
-            path: 'catalog',
+            path: '/client/catalog',
+            alias: '/client/products/catalog',
             name: 'ClientCatalog',
             component: () => import('@/pages/client/catalog/index.vue'),
             meta: {

@@ -71,9 +71,8 @@ const SERVICES: Record<string, Array<Record<string, unknown>>> = {
   ],
 };
 
-const listRequests: URLSearchParams[] = [];
-
-async function mockServicesApi(page: Page) {
+async function mockServicesApi(page: Page, total?: number) {
+  const listRequests: URLSearchParams[] = [];
   await page.addInitScript(() => {
     window.localStorage.setItem('client_token', 'services-group-tabs-token');
     window.localStorage.setItem('client_last_active_at', String(Date.now()));
@@ -101,16 +100,20 @@ async function mockServicesApi(page: Page) {
       listRequests.push(url.searchParams);
       const catalogType = url.searchParams.get('catalog_type') || '';
       const list = catalogType ? SERVICES[catalogType] || [] : [...(SERVICES.vps || []), ...(SERVICES.dedicated || [])];
-      return respond({ list, total: list.length, page: 1, page_size: 10 });
+      const current = Number(url.searchParams.get('page') || 1);
+      const pageSize = Number(url.searchParams.get('page_size') || 10);
+      const rows = total ? [{ ...list[0], name: `第 ${current} 页，每页 ${pageSize} 条` }] : list;
+      return respond({ list: rows, total: total ?? rows.length, page: current, page_size: pageSize });
     }
 
     return respond({});
   });
+  return listRequests;
 }
 
 test.describe('服务实例按一级分组切分', () => {
   test('桌面端一级分组 tab 带实例数，切换后地址与列表同步', async ({ page }) => {
-    await mockServicesApi(page);
+    const listRequests = await mockServicesApi(page);
     await page.goto('/client/services');
 
     const tabs = page.locator('.service-group-tabs');
@@ -130,7 +133,7 @@ test.describe('服务实例按一级分组切分', () => {
     // 切到「云服务器」：地址带上 catalog_type，请求带上，列表只剩这一组
     await tabItems.nth(1).click();
     await expect.poll(() => new URL(page.url()).searchParams.get('catalog_type')).toBe('vps');
-    await expect.poll(() => listRequests[listRequests.length - 1].get('catalog_type')).toBe('vps');
+    await expect.poll(() => listRequests.at(-1)?.get('catalog_type')).toBe('vps');
     await expect(page.locator('.service-row-card')).toHaveCount(2);
     await expect(page.locator('.service-row-card').filter({ hasText: '香港云服务器 2C4G' })).toHaveCount(1);
     await expect(page.locator('.service-row-card').filter({ hasText: 'NAT 游戏云 EGS' })).toHaveCount(0);
@@ -147,21 +150,70 @@ test.describe('服务实例按一级分组切分', () => {
     await expect(page.locator('.service-row-card')).toHaveCount(3);
   });
 
-  test('带 catalog_type 进入时选中对应 tab', async ({ page }) => {
-    await mockServicesApi(page);
-    await page.goto('/client/services?catalog_type=dedicated');
+  for (const path of ['/client/services', '/client/products/services']) {
+    test(`${path} 带 catalog_type 时选中对应分组并加载实例`, async ({ page }) => {
+      await mockServicesApi(page);
+      await page.goto(`${path}?catalog_type=dedicated`);
 
-    const tabItems = page.locator('.service-group-tabs .service-group-tab');
-    await expect(tabItems.nth(2)).toHaveClass(/is-active/);
-    await expect(page.locator('.service-row-card')).toHaveCount(1);
+      const tabItems = page.locator('.service-group-tabs .service-group-tab');
+      await expect(tabItems.nth(2)).toHaveClass(/is-active/);
+      await expect(page.locator('.service-row-card')).toHaveCount(1);
+      await expect(page.locator('.service-row-card')).toContainText('NAT 游戏云 EGS');
+    });
+  }
+
+  for (const path of ['/client/catalog', '/client/products/catalog']) {
+    test(`${path} 跳转到官网选购页`, async ({ page }) => {
+      await mockServicesApi(page);
+      await page.route('**/products', (route) =>
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '官网选购页' }),
+      );
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL((url) => url.pathname === '/products');
+      await expect(page.getByText('官网选购页')).toBeVisible();
+    });
+  }
+
+  test('修改每页条数只请求一次并回到第一页', async ({ page }) => {
+    const listRequests = await mockServicesApi(page, 43);
+    await page.goto('/client/services');
+    const pagination = page.locator('.service-pagination');
+    await pagination.getByText('2', { exact: true }).click();
+    const card = page.locator('.service-row-card');
+    await expect(card).toContainText('第 2 页，每页 10 条');
+    const before = listRequests.length;
+    await pagination.locator('.t-select').click();
+    await page.locator('.t-select-option:visible', { hasText: '20' }).click();
+    await expect(card).toContainText('第 1 页，每页 20 条');
+    expect(listRequests.at(-1)?.get('page_size')).toBe('20');
+    expect(listRequests.at(-1)?.get('page')).toBe('1');
+    expect(listRequests).toHaveLength(before + 1);
   });
 
-  test('窄屏用下拉而不是 tab，两者同源', async ({ page }) => {
-    await page.setViewportSize({ width: 480, height: 900 });
-    await mockServicesApi(page);
-    await page.goto('/client/services');
+  test('窄屏切换分组只请求一次，刷新保留选择，回到全部后清除分组参数', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const listRequests = await mockServicesApi(page);
+    await page.goto('/client/products/services?catalog_type=dedicated&quick_filter=auto_renew_enabled');
 
+    const select = page.locator('.service-filter-bar__catalog');
+    const cards = page.locator('.service-row-card');
     await expect(page.locator('.service-group-tabs')).toBeHidden();
-    await expect(page.locator('.service-filter-bar__catalog')).toBeVisible();
+    await expect(select).toBeVisible();
+    await expect(cards).toHaveCount(1);
+    const before = listRequests.length;
+    await select.click();
+    await page.locator('.t-select-option:visible', { hasText: '云服务器' }).click();
+    await expect(cards).toHaveCount(2);
+    expect(listRequests).toHaveLength(before + 1);
+    expect(listRequests[before].get('catalog_type')).toBe('vps');
+    await expect(page).toHaveURL((url) => url.searchParams.get('catalog_type') === 'vps');
+    await page.reload();
+    await expect(cards).toHaveCount(2);
+    await select.click();
+    await page.locator('.t-select-option:visible', { hasText: '全部商品' }).click();
+    await expect(cards).toHaveCount(3);
+    await expect(page).toHaveURL(
+      (url) => !url.searchParams.has('catalog_type') && url.searchParams.get('quick_filter') === 'auto_renew_enabled',
+    );
   });
 });

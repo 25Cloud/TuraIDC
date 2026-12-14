@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -206,14 +207,22 @@ class SiteProductStockGateTest extends TestCase
         $this->assertSame(2, $catalog->stockCalls);
     }
 
-    /**
-     * 陈旧命中要「立刻返回 + 推一次后台刷新」：响应不等上游，任务走队列。
-     */
-    public function test_stock_endpoint_serving_stale_dispatches_exactly_one_refresh_job(): void
+    public static function stockRefreshTasks(): array
+    {
+        return [
+            '未接管' => [[], 'supplier-product-stock-sync'],
+            '其他供应商' => [['other' => 'other-sync'], 'supplier-product-stock-sync'],
+            '插件接管' => [[ProviderKey::ZJMF_FINANCE_API => 'plugin-inventory-sync'], 'plugin-inventory-sync'],
+        ];
+    }
+
+    /** 陈旧命中要「立刻返回 + 推一次后台刷新」：响应不等上游，任务走队列。 */
+    #[DataProvider('stockRefreshTasks')]
+    public function test_stock_endpoint_serving_stale_dispatches_exactly_one_refresh_job(array $tasks, string $expected): void
     {
         $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 5]);
         $this->bindUpstreamCatalog($catalog);
-        $this->fakeHeartbeatRegistry();
+        $this->fakeHeartbeatRegistry($tasks);
 
         [$productId] = $this->createSaleProduct(stock: 5);
 
@@ -238,7 +247,7 @@ class SiteProductStockGateTest extends TestCase
         Queue::assertPushed(RunHeartbeatTaskJob::class, 1);
         Queue::assertPushed(
             RunHeartbeatTaskJob::class,
-            fn (RunHeartbeatTaskJob $job): bool => $job->taskKey === 'supplier-product-stock-sync'
+            fn (RunHeartbeatTaskJob $job): bool => $job->taskKey === $expected
         );
     }
 
@@ -418,9 +427,10 @@ class SiteProductStockGateTest extends TestCase
      * 真实的 HeartbeatTaskRegistry 会去装配核心任务 Provider，那需要 settings / automation
      * 一整套表；本用例只关心「浏览路径要不要推、推几次」，任务键是否注册用替身表达。
      */
-    private function fakeHeartbeatRegistry(): void
+    private function fakeHeartbeatRegistry(array $tasks = []): void
     {
         $registry = Mockery::mock(HeartbeatTaskRegistry::class);
+        $registry->shouldReceive('upstreamSyncTasks')->andReturn($tasks);
         $registry->shouldReceive('supports')
             ->andReturnUsing(fn (string $taskKey): bool => $taskKey === 'supplier-product-stock-sync');
 

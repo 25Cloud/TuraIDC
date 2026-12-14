@@ -551,6 +551,12 @@
       "review_by": "2026-12-25"
     },
     {
+      "path": "internal/execution-plans/active/system-performance-and-reuse-2026-12-13.md",
+      "status": "active",
+      "summary": "多端与后端性能基线、重复实现调用链审计、按行为契约分批优化与复测。",
+      "review_by": "2027-03-13"
+    },
+    {
       "path": "internal/execution-plans/active/ticket-pre-reply-2026-08-23.md",
       "status": "active",
       "summary": "工单预回复：用户建单后以配置管理员名义自动回复，管理端预回复设置页与独立权限。",

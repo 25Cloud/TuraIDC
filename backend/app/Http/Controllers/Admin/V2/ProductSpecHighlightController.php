@@ -22,11 +22,12 @@ class ProductSpecHighlightController extends Controller
     public function show(Product $product): JsonResponse
     {
         $productId = (int) $product->id;
+        $highlights = $this->specHighlightService->resolveHighlightsForProduct($product);
 
         return $this->success([
             'product_id' => $productId,
-            'spec_highlights' => $this->specHighlightService->resolveHighlightsForProduct($product),
-            'spec_highlight_text' => $this->specHighlightService->resolveHighlightText($product),
+            'spec_highlights' => $highlights,
+            'spec_highlight_text' => $this->specHighlightService->highlightText($highlights),
             'overrides' => (object) $this->specHighlightService->overridesFor($productId),
             'dimensions' => $this->specHighlightService->dimensionOptions(),
         ]);

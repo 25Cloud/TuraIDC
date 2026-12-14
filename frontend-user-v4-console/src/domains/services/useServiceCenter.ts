@@ -641,22 +641,16 @@ export function useServiceCenter() {
     void loadList();
   }
 
-  function handlePageSizeChange() {
-    filters.page = 1;
-    void loadList();
-  }
-
   /**
    * 切换一级分组（tab / 下拉共用）。
    *
    * 同时把选择写回地址：仪表盘的「我的产品」磁贴就是靠 ?catalog_type= 跳进来的，
    * tab 切换后地址跟着变，刷新和分享才能停在同一个分组。
    */
-  function pickCategory(value: string) {
+  function pickCategory(value: unknown) {
     const next = String(value ?? '');
     if (filters.catalog_type === next) return;
     filters.catalog_type = next;
-    filters.page = 1;
     const query = { ...(route.query || {}) };
     if (next === '') {
       delete query.catalog_type;
@@ -664,7 +658,7 @@ export function useServiceCenter() {
       query.catalog_type = next;
     }
     void router.replace({ path: route.path, query });
-    void loadList();
+    handleSearch();
   }
 
   function openDetail(id: number) {
@@ -816,7 +810,6 @@ export function useServiceCenter() {
     loadOverview,
     loadList,
     handleSearch,
-    handlePageSizeChange,
     pickCategory,
     setViewMode,
     openDetail,

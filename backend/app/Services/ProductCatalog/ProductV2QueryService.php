@@ -82,7 +82,7 @@ class ProductV2QueryService
             ->orderBy('id')
             ->paginate($this->perPage($filters, 20, 50), ['*'], 'page', $this->page($filters));
 
-        return $this->attachCpuModelPayloads($paginator);
+        return $this->siteProducts->prepareSiteProductPage($paginator);
     }
 
     public function findSiteProduct(int $productId): Product
@@ -253,20 +253,5 @@ class ProductV2QueryService
         $pageSize = (int) ($filters['page_size'] ?? $default);
 
         return min(max($pageSize, 1), $max);
-    }
-
-    private function attachCpuModelPayloads(LengthAwarePaginator $paginator): LengthAwarePaginator
-    {
-        foreach ($paginator->items() as $item) {
-            if (! $item instanceof Product) {
-                continue;
-            }
-
-            foreach ($this->siteProducts->cpuModelPayloadForProduct($item) as $key => $value) {
-                $item->setAttribute($key, $value);
-            }
-        }
-
-        return $paginator;
     }
 }

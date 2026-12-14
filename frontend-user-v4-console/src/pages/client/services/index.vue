@@ -49,11 +49,11 @@
         </t-input>
 
         <t-select
-          v-model="filters.catalog_type"
+          :value="filters.catalog_type"
           clearable
           class="service-filter-bar__catalog"
           :placeholder="$t('client.services.catalogTypePlaceholder')"
-          @change="handleSearch"
+          @change="pickCategory"
         >
           <t-option :label="$t('client.services.allProducts')" value="" />
           <t-option
@@ -455,6 +455,7 @@
     </section>
 
     <div v-if="total > 0" class="service-pagination">
+      <!-- 改变每页条数后 TDesign 还会触发 change，只在 change 加载一次。 -->
       <t-pagination
         v-model="filters.page"
         v-model:page-size="filters.page_size"
@@ -462,7 +463,7 @@
         :total="total"
         show-total
         @change="loadList"
-        @page-size-change="handlePageSizeChange"
+        @page-size-change="filters.page = 1"
       />
     </div>
 
@@ -644,7 +645,6 @@ const {
   availableRenewCoupons,
   loadList,
   handleSearch,
-  handlePageSizeChange,
   setViewMode,
   openDetail,
   handleRenewCycleChange,
