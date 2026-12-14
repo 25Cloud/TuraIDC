@@ -51,20 +51,25 @@
       <footer class="product-card-foot">
         <div class="product-card-price">
           <template v-if="card.price.hasAgentPrice">
-            <!-- 两行式与目录页同款：折后价在上，折扣标签 + 划线原价收进第二行小字，
-                 避免窄卡片上折扣标签与划线原价被截断（b52271b9 漏了这个组件）。 -->
-            <span class="agent-price-original"
-              >¥{{ card.price.agentOriginal }}</span
-            >
-            <span class="price-symbol">¥</span>
-            <strong class="price-amount">{{ card.price.agentAmount }}</strong>
-            <span class="agent-price-meta">
-              <em v-if="card.price.agentPercent" class="discount-tag">{{
-                card.price.agentPercent
-              }}</em>
-              <span class="agent-price-original"
-                >¥{{ card.price.agentOriginal }}</span
-              >
+            <!-- 两行式与目录页同款：折后价在上，折扣标签 + 划线原价收进第二行小字。
+                 外层用 stack 承载两行，main 里再排 ¥ 与金额 —— 容器保持单行
+                 baseline，让无折扣分支（symbol/amount/cycle 同行）不受影响。
+                 划线原价只出现在 agent-price-meta 里：重复一份 = 原价显示两次。 -->
+            <span class="agent-price-stack">
+              <span class="agent-price-main">
+                <span class="price-symbol">¥</span>
+                <strong class="price-amount">{{
+                  card.price.agentAmount
+                }}</strong>
+              </span>
+              <span class="agent-price-meta">
+                <em v-if="card.price.agentPercent" class="discount-tag">{{
+                  card.price.agentPercent
+                }}</em>
+                <span class="agent-price-original"
+                  >¥{{ card.price.agentOriginal }}</span
+                >
+              </span>
             </span>
           </template>
           <template v-else-if="card.price.listAmount">

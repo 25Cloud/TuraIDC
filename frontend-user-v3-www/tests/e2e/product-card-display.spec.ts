@@ -267,6 +267,8 @@ interface MockOptions {
   productDetailDelayMs?: number;
   /** 模拟后端 product_type 映射缺失：product_type_label 回落成「其他」 */
   genericTypeLabel?: boolean;
+  /** 模拟命中代理折扣矩阵：卡片走 agent-price 两行式分支 */
+  agentDiscount?: boolean;
 }
 
 function sleep(ms: number) {
@@ -275,6 +277,17 @@ function sleep(ms: number) {
 
 /** 模拟接口里的商品数据；genericTypeLabel 用于复现「其他」标签的回退场景 */
 function productPayloads(options: MockOptions) {
+  if (options.agentDiscount) {
+    return PRODUCTS.map((product) => ({
+      ...product,
+      has_agent_discount: true,
+      agent_discount_percent: "8.5折",
+      // 折后价与原价错开，断言才分得出哪个是哪个
+      agent_primary_price: "2.55",
+      primary_price: product.pricing.monthly,
+    }));
+  }
+
   if (!options.genericTypeLabel) {
     return PRODUCTS;
   }
@@ -978,6 +991,51 @@ test.describe("选购页统一路由与展示方式", () => {
 
     await page.locator(".back-btn").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(childPath);
+  });
+
+  test("折扣卡片：折后价一行、折扣标签与划线原价收进第二行小字，原价只出现一次", async ({ page }) => {
+    const shot = (name: string) =>
+      `${process.env.TEMP || "."}\\turaidc-shot-${name}.png`;
+
+    await mockSiteApi(page, "card", {}, { agentDiscount: true });
+    await page.goto(childPath);
+    const card = page.locator(".product-card").first();
+
+    // 结构断言：划线原价只允许出现一次（历史上曾把旧结构留在原位，原价渲染两遍）
+    const price = card.locator(".product-card-price");
+    await expect(price.locator(".agent-price-stack")).toHaveCount(1);
+    await expect(price.locator(".agent-price-meta")).toHaveCount(1);
+    await expect(price.locator(".agent-price-original")).toHaveCount(1);
+    await expect(price.locator(".discount-tag")).toHaveCount(1);
+    await expect(price.locator(".price-amount")).toHaveText("2.55");
+    await expect(price.locator(".agent-price-original")).toHaveText("¥3.00");
+    await expect(price.locator(".discount-tag")).toContainText("折");
+
+    // 布局断言：meta 第二行在折后价下方，两行不重叠
+    const mainBox = await price.locator(".agent-price-main").boundingBox();
+    const metaBox = await price.locator(".agent-price-meta").boundingBox();
+    expect(mainBox).not.toBeNull();
+    expect(metaBox).not.toBeNull();
+    expect(metaBox!.y).toBeGreaterThan(mainBox!.y);
+
+    // 容器本身仍是单行 baseline：无折扣分支不受影响
+    const flexDir = await price.evaluate((el) => getComputedStyle(el).flexDirection);
+    expect(flexDir).toBe("row");
+
+    await page.screenshot({ path: shot("discount-card-desktop"), fullPage: true });
+
+    // 移动端窄卡：同一套两行式，meta 不得被截断
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".product-card-grid")).toBeVisible();
+    const mobilePrice = page.locator(".product-card-price").first();
+    await expect(mobilePrice.locator(".agent-price-original")).toHaveCount(1);
+    const mobileMeta = await mobilePrice.locator(".agent-price-meta").boundingBox();
+    const mobileCard = await page.locator(".product-card").first().boundingBox();
+    expect(mobileMeta).not.toBeNull();
+    expect(mobileCard).not.toBeNull();
+    // meta 右边缘不超出卡片右边缘（截断回归）
+    expect(mobileMeta!.x + mobileMeta!.width).toBeLessThanOrEqual(mobileCard!.x + mobileCard!.width + 1);
+    await page.screenshot({ path: shot("discount-card-mobile"), fullPage: true });
   });
 
   test("卡片式：鼠标悬停轻微上浮，售罄卡片保持静止", async ({ page }) => {
