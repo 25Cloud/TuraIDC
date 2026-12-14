@@ -9,7 +9,9 @@ use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\InvoiceService;
+use App\Services\Finance\PaymentService;
 use App\Services\Site\SiteProductQuoteService;
+use Illuminate\Support\Facades\Log;
 
 /**
  * 后台代客下单。
@@ -106,13 +108,29 @@ class AdminOrderService
         // 线下已收款：标记账单已支付（与后台「手动入账」同一个方法）。
         //
         // 这里刻意不传 sync_business_flow：该开关会要求「同步开通成功」，开通走的是上游接口，
-        // 一旦上游慢/失败就会把整笔代客下单回滚成 500。账单入账与开通应当解耦——
-        // 入账照常完成，开通交给既有异步履约链路重试（后台手动入账页也是这个口径）。
+        // 一旦上游慢/失败就会把整笔代客下单回滚成 500。账单入账与开通因此解耦。
         $paid = $this->invoiceService->markPaidManually($invoice, [
             'amount' => (string) $invoice->amount,
             'payment_gateway' => 'manual',
             'remark' => $remark !== '' ? $remark : '后台代客下单，线下已收款',
         ], $context);
+
+        // markPaidManually 只在 sync_business_flow=true 时才派发履约，而上面按设计传了 false；
+        // 若不在这里单独补一次，标记已付的订单会永远停在「未开通」（实测正是如此）。
+        // handlePaidInvoice 默认走队列（ProcessPaidOrderFulfillmentJob），不会阻塞本次请求；
+        // 派发失败也不回滚入账，由后台在订单详情重新触发开通。
+        try {
+            app(PaymentService::class)->handlePaidInvoice(
+                $paid,
+                'admin-order:'.$idempotencyKey
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('[代客下单] 账单已入账但履约派发失败，需人工重新开通', [
+                'invoice_id' => (int) $paid->id,
+                'order_id' => (int) ($paid->order_id ?? 0),
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
         return ['invoice' => $paid->refresh(), 'settled' => true];
     }
