@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Client\V2;
 
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\V2\OAuth\ExchangeOAuthCodeRequest;
 use App\Http\Requests\Client\V2\OAuth\StartOAuthRequest;
@@ -29,28 +30,19 @@ class OAuthController extends Controller
      */
     public function providers(): JsonResponse
     {
-        try {
-            $list = OAuthProvider::query()
-                ->enabled()
-                ->ordered()
-                ->get()
-                ->filter(fn (OAuthProvider $provider): bool => $provider->isConfigured())
-                ->values()
-                ->map(fn (OAuthProvider $provider): array => [
-                    'code' => $provider->code,
-                    'name' => $provider->name,
-                    'driver' => $provider->driver,
-                    'icon' => $provider->icon,
-                    'auto_register' => (bool) $provider->auto_register,
-                ])->all();
-        } catch (\Throwable $exception) {
-            // 临时诊断：CI 冒烟测试报告这条路由 500，但本地无库无法复现。
-            // 把真实异常带回响应体定位后即移除。
-            return $this->success([
-                'list' => [],
-                'debug_error' => $exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine(),
-            ]);
-        }
+        $list = OAuthProvider::query()
+            ->enabled()
+            ->ordered()
+            ->get()
+            ->filter(fn (OAuthProvider $provider): bool => $provider->isConfigured())
+            ->values()
+            ->map(fn (OAuthProvider $provider): array => [
+                'code' => $provider->code,
+                'name' => $provider->name,
+                'driver' => $provider->driver,
+                'icon' => $provider->icon,
+                'auto_register' => (bool) $provider->auto_register,
+            ])->all();
 
         return $this->success(['list' => $list]);
     }
@@ -73,14 +65,10 @@ class OAuthController extends Controller
                 ],
                 $this->oauthLoginService->callbackUrl(),
             );
-        } catch (\Throwable $exception) {
-            // 临时诊断（同 providers）：定位后移除
-            error_log('[oauth-debug-start] '.$exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine());
-
-            return $this->success([
-                'url' => '',
-                'debug_error' => $exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine(),
-            ]);
+        } catch (BusinessException $exception) {
+            // 未配置/已禁用的提供商：422 让前端提示「该方式暂不可用」，
+            // 而不是把服务端故障（真异常）混进来。
+            return $this->error(42200, $exception->getMessage());
         }
 
         return $this->success($result);
