@@ -120,6 +120,51 @@ class LoginChallengeService
     }
 
     /**
+     * 只读读取挑战（不消费）。
+     *
+     * 唯一用途：两步验证恢复流程（邮箱/手机验证码找回）需要核对「挑战对应的
+     * 账号绑定邮箱/手机」来发送恢复验证码。恢复验证成功走 forget() 显式作废，
+     * 恢复失败不消费——挑战本身不构成任何访问能力，重放只有在成功后才可能。
+     *
+     * UA 绑定同样校验：恢复入口的攻击面与登录第二步一致。
+     */
+    public function peek(string $token, string $userType, ?string $userAgent = null): ?array
+    {
+        $token = trim($token);
+        if ($token === '' || strlen($token) > 128) {
+            return null;
+        }
+
+        $payload = Cache::store(self::STORE)->get($this->cacheKey($token));
+        if (! is_array($payload)) {
+            return null;
+        }
+
+        if ((string) ($payload['user_type'] ?? '') !== $userType) {
+            return null;
+        }
+
+        $userId = (int) ($payload['user_id'] ?? 0);
+        if ($userId <= 0) {
+            return null;
+        }
+
+        $issuedUaHash = trim((string) ($payload['ua_hash'] ?? ''));
+        if ($issuedUaHash !== '') {
+            $currentUaHash = $this->hashUserAgent($userAgent);
+            if ($currentUaHash === '' || ! hash_equals($issuedUaHash, $currentUaHash)) {
+                return null;
+            }
+        }
+
+        return [
+            'user_type' => $userType,
+            'user_id' => $userId,
+            'login_method' => (string) ($payload['login_method'] ?? 'password'),
+        ];
+    }
+
+    /**
      * 作废挑战。只有在验证通过、即将签发正式 token 时调用：
      * 这之后同一个 challenge_token 的任何请求都拿不到第二次机会。
      */

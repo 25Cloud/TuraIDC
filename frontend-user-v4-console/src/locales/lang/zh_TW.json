@@ -2858,6 +2858,25 @@
     "regenerateSubmit": "重新生成",
     "regenerateSuccess": "新的恢復碼已生成，請立即儲存，舊恢復碼已全部失效。",
     "regenerateFailed": "重新生成失敗，請檢查密碼與驗證碼",
-    "loadFailed": "載入兩步驗證狀態失敗"
+    "loadFailed": "載入兩步驗證狀態失敗",
+    "recoveryLostTitle": "驗證器丟了？",
+    "recoveryUsePhone": "用綁定手機找回",
+    "recoveryUseEmail": "用綁定信箱找回",
+    "recoveryPhoneLabel": "綁定手機號",
+    "recoveryEmailLabel": "綁定信箱",
+    "recoveryPhonePlaceholder": "請輸入綁定的手機號",
+    "recoveryEmailPlaceholder": "請輸入綁定的信箱",
+    "recoveryPhoneRequired": "請輸入綁定的手機號",
+    "recoveryEmailRequired": "請輸入綁定的信箱",
+    "recoveryCodeSentLabel": "恢復驗證碼",
+    "recoveryCodeSentPlaceholder": "請輸入收到的 6 位驗證碼",
+    "recoverySendCode": "發送驗證碼",
+    "recoveryCodeSent": "恢復驗證碼已發送",
+    "recoverySendFailed": "發送失敗，請稍後重試",
+    "recoveryCodeRequired": "請輸入 6 位恢復驗證碼",
+    "recoverySubmit": "驗證並重置兩步驗證",
+    "recoverySuccess": "兩步驗證已重置，請重新登入",
+    "recoveryFailed": "恢復失敗，請核對資訊後重試",
+    "recoveryBackToTwoFactor": "返回兩步驗證"
   }
 }

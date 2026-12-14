@@ -2858,6 +2858,25 @@
     "regenerateSubmit": "Regenerate",
     "regenerateSuccess": "New recovery codes generated. Save them now; the old codes no longer work.",
     "regenerateFailed": "Could not regenerate recovery codes",
-    "loadFailed": "Could not load two-factor status"
+    "loadFailed": "Could not load two-factor status",
+    "recoveryLostTitle": "Lost your authenticator?",
+    "recoveryUsePhone": "Recover with your phone",
+    "recoveryUseEmail": "Recover with your email",
+    "recoveryPhoneLabel": "Bound phone number",
+    "recoveryEmailLabel": "Bound email",
+    "recoveryPhonePlaceholder": "Enter the phone number bound to your account",
+    "recoveryEmailPlaceholder": "Enter the email bound to your account",
+    "recoveryPhoneRequired": "Enter the phone number bound to your account",
+    "recoveryEmailRequired": "Enter the email bound to your account",
+    "recoveryCodeSentLabel": "Recovery code",
+    "recoveryCodeSentPlaceholder": "Enter the 6-digit code you received",
+    "recoverySendCode": "Send code",
+    "recoveryCodeSent": "Recovery code sent",
+    "recoverySendFailed": "Failed to send, please try again later",
+    "recoveryCodeRequired": "Enter the 6-digit recovery code",
+    "recoverySubmit": "Verify and reset two-factor",
+    "recoverySuccess": "Two-factor authentication has been reset. Please sign in again",
+    "recoveryFailed": "Recovery failed. Check your information and try again",
+    "recoveryBackToTwoFactor": "Back to two-factor"
   }
 }

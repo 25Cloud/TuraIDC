@@ -43,6 +43,18 @@ Route::post('/auth/login-by-code', [AuthController::class, 'loginByCode'])->midd
 // 命名限流器 client-auth-2fa（5/分钟/IP）在 AppServiceProvider 注册。
 Route::post('/login/2fa', [TwoFactorController::class, 'verifyLogin'])
     ->middleware('throttle:client-auth-2fa');
+
+// 两步验证自助恢复（邮箱/手机验证码找回）：同样在未登录态。三道闸与登录
+// 第二步同口径：挑战一次性 + UA 绑定 + 与账号绑定邮箱/手机比对。发码与
+// 验证分开限流，防止对同一邮箱/手机的短信轰炸。
+Route::post('/auth/2fa/recover/email', [TwoFactorController::class, 'sendEmailRecoveryCode'])
+    ->middleware('throttle:3,1,client-2fa-recover');
+Route::post('/auth/2fa/recover/email/verify', [TwoFactorController::class, 'verifyEmailRecovery'])
+    ->middleware('throttle:10,1,client-2fa-recover');
+Route::post('/auth/2fa/recover/phone', [TwoFactorController::class, 'sendPhoneRecoveryCode'])
+    ->middleware('throttle:3,1,client-2fa-recover');
+Route::post('/auth/2fa/recover/phone/verify', [TwoFactorController::class, 'verifyPhoneRecovery'])
+    ->middleware('throttle:10,1,client-2fa-recover');
 Route::match(['GET', 'POST'], '/verification/callback', [VerificationController::class, 'callback'])->middleware('verify.callback');
 Route::get('/verification/scan', [VerificationController::class, 'scan']);
 // 支付回调为未认证入口：限流放在验签之前，避免高频请求打穿验签与 DB 写入。

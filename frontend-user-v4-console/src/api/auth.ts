@@ -94,6 +94,31 @@ export const clientAuthApi = {
       ...(redirectTo ? { redirect_to: redirectTo } : {}),
     }),
   oauthExchange: (code: string) => postEnvelope<OAuthExchangeResult>('/v2/client/auth/social/oauth/exchange', { code }),
+
+  // 两步验证自助恢复（邮箱/手机验证码找回）：挑战一次性 + UA 绑定，
+  // 核验通过即重置 2FA 并吊销全部会话，用户重新用密码登录。
+  twoFactorSendEmailRecovery: (challengeToken: string, email: string) =>
+    postEnvelope<{ recovered?: boolean }>('/v2/client/auth/2fa/recover/email', {
+      challenge_token: challengeToken,
+      email,
+    }),
+  twoFactorVerifyEmailRecovery: (challengeToken: string, email: string, code: string) =>
+    postEnvelope<{ recovered: boolean }>('/v2/client/auth/2fa/recover/email/verify', {
+      challenge_token: challengeToken,
+      email,
+      code,
+    }),
+  twoFactorSendPhoneRecovery: (challengeToken: string, phone: string) =>
+    postEnvelope<{ recovered?: boolean }>('/v2/client/auth/2fa/recover/phone', {
+      challenge_token: challengeToken,
+      phone,
+    }),
+  twoFactorVerifyPhoneRecovery: (challengeToken: string, phone: string, code: string) =>
+    postEnvelope<{ recovered: boolean }>('/v2/client/auth/2fa/recover/phone/verify', {
+      challenge_token: challengeToken,
+      phone,
+      code,
+    }),
 };
 
 /** 两步验证登录第二步的请求体：身份由 challenge_token 在服务端解出，不接受账号标识 */

@@ -217,6 +217,81 @@
         </button>
       </div>
 
+      <!-- 自助恢复：验证器应用与恢复码全部丢失时，用绑定邮箱/手机收验证码
+           重置两步验证。与上方「恢复码登录」是两条不同的路。 -->
+      <t-divider v-if="recoveryMode === ''" align="center" class="client-auth-2fa__divider">
+        {{ $t('twoFactor.recoveryLostTitle') }}
+      </t-divider>
+
+      <div v-if="recoveryMode === ''" class="client-auth-form__links">
+        <button
+          type="button"
+          class="client-auth-2fa__link"
+          :disabled="twoFactorLoading"
+          @click="recoveryMode = hasBoundPhone ? 'phone' : 'email'"
+        >
+          {{ hasBoundPhone ? $t('twoFactor.recoveryUsePhone') : $t('twoFactor.recoveryUseEmail') }}
+        </button>
+        <button
+          v-if="hasBoundPhone"
+          type="button"
+          class="client-auth-2fa__link"
+          :disabled="twoFactorLoading"
+          @click="recoveryMode = 'email'"
+        >
+          {{ $t('twoFactor.recoveryUseEmail') }}
+        </button>
+      </div>
+
+      <template v-if="recoveryMode !== ''">
+        <div class="client-auth-field">
+          <label class="client-auth-label is-required" :for="`2fa-recover-${recoveryMode}`">
+            {{ recoveryMode === 'phone' ? $t('twoFactor.recoveryPhoneLabel') : $t('twoFactor.recoveryEmailLabel') }}
+          </label>
+          <t-input
+            :id="`2fa-recover-${recoveryMode}`"
+            v-model="recoveryForm.account"
+            size="large"
+            :placeholder="
+              recoveryMode === 'phone'
+                ? $t('twoFactor.recoveryPhonePlaceholder')
+                : $t('twoFactor.recoveryEmailPlaceholder')
+            "
+          />
+        </div>
+        <div class="client-auth-field">
+          <label class="client-auth-label is-required" for="2fa-recover-code">
+            {{ $t('twoFactor.recoveryCodeSentLabel') }}
+          </label>
+          <div class="client-auth-code-row">
+            <t-input
+              id="2fa-recover-code"
+              v-model="recoveryForm.code"
+              size="large"
+              maxlength="6"
+              :placeholder="$t('twoFactor.recoveryCodeSentPlaceholder')"
+              @enter="submitRecovery"
+            />
+            <t-button
+              variant="outline"
+              :disabled="recoveryCountdown > 0 || recoverySending"
+              :loading="recoverySending"
+              @click="sendRecoveryCode"
+            >
+              {{ recoveryCountdown > 0 ? `${recoveryCountdown}s` : $t('twoFactor.recoverySendCode') }}
+            </t-button>
+          </div>
+        </div>
+        <t-button block size="large" theme="primary" :loading="recoverySubmitting" @click="submitRecovery">
+          {{ $t('twoFactor.recoverySubmit') }}
+        </t-button>
+        <div class="client-auth-form__links">
+          <button type="button" class="client-auth-2fa__link" @click="backToTwoFactorStep">
+            {{ $t('twoFactor.recoveryBackToTwoFactor') }}
+          </button>
+        </div>
+      </template>
+
       <t-button block size="large" theme="primary" :loading="twoFactorLoading" @click="submitTwoFactor">
         {{ $t('clientAuth.login.twoFactorSubmit') }}
       </t-button>
@@ -393,6 +468,100 @@ async function submitTwoFactor() {
     }
   } finally {
     twoFactorLoading.value = false;
+  }
+}
+
+// ── 两步验证自助恢复（邮箱/手机验证码找回）────────────────────────────
+// 与上方「恢复码登录」不同：恢复码是启用 2FA 时下发的一次性备用码，
+// 这里是验证码器丢失后的找回通道。恢复成功会重置 2FA 并吊销全部会话，
+// 用户重新用密码登录。
+const recoveryMode = ref<'' | 'email' | 'phone'>('');
+const recoverySending = ref(false);
+const recoverySubmitting = ref(false);
+const recoveryCountdown = ref(0);
+const recoveryForm = reactive({ account: '', code: '' });
+const hasBoundPhone = ref(true);
+
+let recoveryTimer: ReturnType<typeof setInterval> | null = null;
+
+function startRecoveryCountdown() {
+  recoveryCountdown.value = 60;
+  recoveryTimer && clearInterval(recoveryTimer);
+  recoveryTimer = setInterval(() => {
+    recoveryCountdown.value -= 1;
+    if (recoveryCountdown.value <= 0 && recoveryTimer) {
+      clearInterval(recoveryTimer);
+      recoveryTimer = null;
+    }
+  }, 1000);
+}
+
+function backToTwoFactorStep() {
+  recoveryMode.value = '';
+  recoveryForm.account = '';
+  recoveryForm.code = '';
+}
+
+async function sendRecoveryCode() {
+  const account = recoveryForm.account.trim();
+  if (!account) {
+    MessagePlugin.warning(
+      recoveryMode.value === 'phone' ? t('twoFactor.recoveryPhoneRequired') : t('twoFactor.recoveryEmailRequired'),
+    );
+    return;
+  }
+
+  recoverySending.value = true;
+  try {
+    if (recoveryMode.value === 'phone') {
+      await clientAuthApi.twoFactorSendPhoneRecovery(twoFactorChallenge.value, account);
+    } else {
+      await clientAuthApi.twoFactorSendEmailRecovery(twoFactorChallenge.value, account);
+    }
+    MessagePlugin.success(t('twoFactor.recoveryCodeSent'));
+    startRecoveryCountdown();
+  } catch (error: unknown) {
+    MessagePlugin.error(toUserMessage(error, t('twoFactor.recoverySendFailed')));
+  } finally {
+    recoverySending.value = false;
+  }
+}
+
+async function submitRecovery() {
+  if (!recoveryForm.account.trim()) {
+    MessagePlugin.warning(
+      recoveryMode.value === 'phone' ? t('twoFactor.recoveryPhoneRequired') : t('twoFactor.recoveryEmailRequired'),
+    );
+    return;
+  }
+  if (!/^\d{6}$/.test(recoveryForm.code.trim())) {
+    MessagePlugin.warning(t('twoFactor.recoveryCodeRequired'));
+    return;
+  }
+
+  recoverySubmitting.value = true;
+  try {
+    if (recoveryMode.value === 'phone') {
+      await clientAuthApi.twoFactorVerifyPhoneRecovery(
+        twoFactorChallenge.value,
+        recoveryForm.account.trim(),
+        recoveryForm.code.trim(),
+      );
+    } else {
+      await clientAuthApi.twoFactorVerifyEmailRecovery(
+        twoFactorChallenge.value,
+        recoveryForm.account.trim(),
+        recoveryForm.code.trim(),
+      );
+    }
+    // 重置成功：挑战已作废、会话全部吊销，回到登录第一步重新登录
+    MessagePlugin.success(t('twoFactor.recoverySuccess'));
+    backToLoginForm();
+    recoveryMode.value = '';
+  } catch (error: unknown) {
+    MessagePlugin.error(toUserMessage(error, t('twoFactor.recoveryFailed')));
+  } finally {
+    recoverySubmitting.value = false;
   }
 }
 

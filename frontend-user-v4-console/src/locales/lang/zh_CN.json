@@ -2858,6 +2858,25 @@
     "regenerateSubmit": "重新生成",
     "regenerateSuccess": "新的恢复码已生成，请立即保存，旧恢复码已全部失效。",
     "regenerateFailed": "重新生成失败，请检查密码与验证码",
-    "loadFailed": "加载两步验证状态失败"
+    "loadFailed": "加载两步验证状态失败",
+    "recoveryLostTitle": "验证器丢了？",
+    "recoveryUsePhone": "用绑定手机找回",
+    "recoveryUseEmail": "用绑定邮箱找回",
+    "recoveryPhoneLabel": "绑定手机号",
+    "recoveryEmailLabel": "绑定邮箱",
+    "recoveryPhonePlaceholder": "请输入绑定的手机号",
+    "recoveryEmailPlaceholder": "请输入绑定的邮箱",
+    "recoveryPhoneRequired": "请输入绑定的手机号",
+    "recoveryEmailRequired": "请输入绑定的邮箱",
+    "recoveryCodeSentLabel": "恢复验证码",
+    "recoveryCodeSentPlaceholder": "请输入收到的 6 位验证码",
+    "recoverySendCode": "发送验证码",
+    "recoveryCodeSent": "恢复验证码已发送",
+    "recoverySendFailed": "发送失败，请稍后重试",
+    "recoveryCodeRequired": "请输入 6 位恢复验证码",
+    "recoverySubmit": "验证并重置两步验证",
+    "recoverySuccess": "两步验证已重置，请重新登录",
+    "recoveryFailed": "恢复失败，请核对信息后重试",
+    "recoveryBackToTwoFactor": "返回两步验证"
   }
 }

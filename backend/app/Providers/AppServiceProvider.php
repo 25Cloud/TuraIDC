@@ -220,6 +220,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-auth-2fa', function (Request $request) {
             return Limit::perMinute(5)->by('admin-2fa:'.$request->ip());
         });
+
+        // 两步验证自助恢复：发码 3/分钟/IP（短信轰炸防护），验证 10/分钟/IP
+        // （用户手误有富余，又远低于爆破 6 位码所需的速率）。
+        RateLimiter::for('client-2fa-recover', function (Request $request) {
+            return Limit::perMinute(10)->by('2fa-recover:'.$request->ip());
+        });
     }
 
     /**

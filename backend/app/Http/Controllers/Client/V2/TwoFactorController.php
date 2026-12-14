@@ -11,6 +11,7 @@ use App\Http\Requests\Client\V2\TwoFactor\RegenerateRecoveryCodesRequest;
 use App\Http\Requests\Client\V2\TwoFactor\VerifyLoginRequest;
 use App\Models\UserTwoFactor;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\TwoFactor\TwoFactorRecoveryService;
 use App\Services\Auth\TwoFactor\TwoFactorService;
 use Illuminate\Http\Request;
 
@@ -25,6 +26,7 @@ class TwoFactorController extends Controller
     public function __construct(
         private readonly TwoFactorService $twoFactorService,
         private readonly AuthService $authService,
+        private readonly TwoFactorRecoveryService $recoveryService,
     ) {}
 
     /**
@@ -119,6 +121,87 @@ class TwoFactorController extends Controller
      * 免鉴权（此时还没有正式 token）。challenge_token 是一次性凭证，
      * 服务端从缓存里解出 user_id，绝不接受请求体传入的身份。
      */
+
+    /**
+     * 两步验证恢复：向账号绑定邮箱发送一次性验证码。
+     *
+     * 挑战有效期 + UA 绑定 + 与绑定邮箱比对，三道闸与登录第二步同口径。
+     */
+    public function sendEmailRecoveryCode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'max:128'],
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+
+        $this->recoveryService->sendEmailRecoveryCode(
+            (string) $validated['challenge_token'],
+            (string) $validated['email'],
+            (string) $request->ip(),
+            $request->userAgent(),
+        );
+
+        return $this->success(null, '恢复验证码已发送');
+    }
+
+    public function verifyEmailRecovery(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'max:128'],
+            'email' => ['required', 'email', 'max:255'],
+            'code' => ['required', 'digits:6'],
+        ]);
+
+        $this->recoveryService->verifyEmailRecovery(
+            (string) $validated['challenge_token'],
+            (string) $validated['email'],
+            (string) $validated['code'],
+            (string) $request->ip(),
+            $request->userAgent(),
+        );
+
+        return $this->success(['recovered' => true], '两步验证已重置，请重新登录');
+    }
+
+    /**
+     * 两步验证恢复：向账号绑定手机发送一次性短信验证码。
+     */
+    public function sendPhoneRecoveryCode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'max:128'],
+            'phone' => ['required', 'string', 'max:32'],
+        ]);
+
+        $this->recoveryService->sendPhoneRecoveryCode(
+            (string) $validated['challenge_token'],
+            (string) $validated['phone'],
+            (string) $request->ip(),
+            $request->userAgent(),
+        );
+
+        return $this->success(null, '恢复验证码已发送');
+    }
+
+    public function verifyPhoneRecovery(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'max:128'],
+            'phone' => ['required', 'string', 'max:32'],
+            'code' => ['required', 'digits:6'],
+        ]);
+
+        $this->recoveryService->verifyPhoneRecovery(
+            (string) $validated['challenge_token'],
+            (string) $validated['phone'],
+            (string) $validated['code'],
+            (string) $request->ip(),
+            $request->userAgent(),
+        );
+
+        return $this->success(['recovered' => true], '两步验证已重置，请重新登录');
+    }
+
     public function verifyLogin(VerifyLoginRequest $request)
     {
         $result = $this->authService->verifyTwoFactorLogin(
