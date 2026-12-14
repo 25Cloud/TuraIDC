@@ -469,6 +469,9 @@ class DatabaseEngineeringService
             'notice_reads.user_id' => $candidate('users', 'CASCADE', '阅读记录随用户删除清理'),
             'notice_reads.article_id' => $candidate('content_articles', 'CASCADE', '阅读记录随文章删除清理'),
             'notification_templates.provider_template_id' => $snapshot('供应商模板 ID 是外部平台标识'),
+            // 第三方登录配置：client_id 是服务商侧的 OAuth 客户端标识（字符串凭据），
+            // 与数据库里的 *_id 关系字段无关，按快照声明避免被审计当成漏登记的关系列。
+            'oauth_providers.client_id' => $snapshot('OAuth 客户端标识是服务商侧字符串凭据，不是本站关系字段'),
             'operation_logs.user_id' => $snapshot('user_type/user_id 是用户、管理员、系统等混合操作者'),
             'operation_logs.subject_id' => $snapshot('subject_type/subject_id 是多业务对象类型'),
             'orders.user_id' => $candidate('users', 'RESTRICT', '订单作为交易审计记录必须保留用户归属'),
