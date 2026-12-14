@@ -138,7 +138,8 @@ class ClientTwoFactorLoginTest extends TestCase
     public function test_recovery_code_is_single_use(): void
     {
         $user = $this->createClient();
-        $fixture = $this->enableTwoFactor($user);
+        // enableTwoFactor 只返回 secret 字符串，拿恢复码列表要走完整 capture
+        $fixture = $this->enableAndCapture($user);
         $recoveryCode = (string) $fixture['recovery_codes'][0];
 
         $this->postJson('/api/v2/client/login/2fa', [
