@@ -75,6 +75,8 @@ class OAuthController extends Controller
             );
         } catch (\Throwable $exception) {
             // 临时诊断（同 providers）：定位后移除
+            error_log('[oauth-debug-start] '.$exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine());
+
             return $this->success([
                 'url' => '',
                 'debug_error' => $exception->getMessage().' @ '.$exception->getFile().':'.$exception->getLine(),
