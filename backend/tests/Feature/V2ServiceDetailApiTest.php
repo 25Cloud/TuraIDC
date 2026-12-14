@@ -463,14 +463,14 @@ class V2ServiceDetailApiTest extends TestCase
             'has_custom_service_name',
             'custom_hostname',
             'has_custom_hostname',
-              'console_template',
-              'console_mode',
-              'is_nat_console',
-              // 实例分类与面板登录信息：ServiceDetailResource 之前漏登记这两个键，
-              // 前端 panel 恒为 undefined，虚拟主机与 CDN 的「面板登录」卡一直是空的。
-              'machine_category',
-              'panel',
-              'product',
+            'console_template',
+            'console_mode',
+            'is_nat_console',
+            // 实例分类与面板登录信息：ServiceDetailResource 之前漏登记这两个键，
+            // 前端 panel 恒为 undefined，虚拟主机与 CDN 的「面板登录」卡一直是空的。
+            'machine_category',
+            'panel',
+            'product',
             'invoice',
             'upstream',
             'runtime',

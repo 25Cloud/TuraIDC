@@ -7,8 +7,10 @@ namespace Tests\Feature;
 use App\Exceptions\BusinessException;
 use App\Models\User;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\Contracts\TwoFactorAuthenticator;
 use App\Services\Auth\LegacyPasswordVerifier;
 use App\Services\Auth\LoginRiskControlService;
+use App\Services\Auth\TwoFactor\LoginChallengeService;
 use App\Services\Referral\ReferralService;
 use App\Services\System\NotificationService;
 use App\Services\System\OperationLogService;
@@ -198,6 +200,10 @@ class AdminLoginAsRedirectUrlTest extends TestCase
             $this->createMock(AdminRoleBridgeService::class),
             $this->createMock(LoginRiskControlService::class),
             new LegacyPasswordVerifier,
+            // 两步验证改造后构造多两个依赖：验证器契约与登录挑战缓存。
+            // 这组用例只关心代登码与跳转地址，两者都用空实现即可。
+            $this->createMock(TwoFactorAuthenticator::class),
+            new LoginChallengeService,
         );
     }
 }
