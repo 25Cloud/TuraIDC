@@ -63,7 +63,7 @@ class OAuthProviderController extends Controller
         });
 
         $this->operationLogService->write(
-            userId: (int) ($request->user()?->id ?? 0),
+            userId: (int) ($request->user()->id ?? 0),
             userType: 'admin',
             action: 'admin.oauth_provider.create',
             module: 'auth',
@@ -86,7 +86,7 @@ class OAuthProviderController extends Controller
         });
 
         $this->operationLogService->write(
-            userId: (int) ($request->user()?->id ?? 0),
+            userId: (int) ($request->user()->id ?? 0),
             userType: 'admin',
             action: 'admin.oauth_provider.update',
             module: 'auth',
@@ -108,7 +108,7 @@ class OAuthProviderController extends Controller
         $provider->delete();
 
         $this->operationLogService->write(
-            userId: (int) ($request->user()?->id ?? 0),
+            userId: (int) ($request->user()->id ?? 0),
             userType: 'admin',
             action: 'admin.oauth_provider.delete',
             module: 'auth',

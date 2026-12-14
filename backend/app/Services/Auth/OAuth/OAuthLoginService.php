@@ -52,7 +52,8 @@ class OAuthLoginService
         $provider = $this->resolveEnabledProvider($providerCode);
         $driver = $this->driverFactory->make($provider);
 
-        $intent = (string) ($context['intent'] ?? 'login');
+        // intent 是契约里的必填项，由调用方（控制器）固定传入
+        $intent = (string) $context['intent'];
 
         // GitHub 不支持 PKCE，此时 verifier 留空，驱动自行忽略
         $codeVerifier = Str::random(64);
@@ -80,7 +81,9 @@ class OAuthLoginService
     /**
      * 处理回调：换令牌、取资料、决定 登录/注册/绑定，最后发一次性 exchange code。
      *
-     * @return array{action: string, code: string, token?: string, requires_2fa?: bool, challenge_token?: string, profile?: array<string, string>}
+     * redirect_to 只在绑定流程出现（回调 302 落回发起页），登录流程固定回登录页。
+     *
+     * @return array{action: string, code: string, token?: string, requires_2fa?: bool, challenge_token?: string, profile?: array<string, string>, redirect_to?: string}
      */
     public function handleCallback(string $code, string $state, string $ip, ?string $userAgent): array
     {
