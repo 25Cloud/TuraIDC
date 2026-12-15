@@ -272,6 +272,15 @@
           :target-count="descriptionSyncTargetCount"
           @success="loadProducts"
         />
+        <!-- 商品目录「同步上游」：二级分组 / 三级分组 / 商品三个入口共用 -->
+        <catalog-sync-dialog
+          v-model:visible="catalogSyncDialogVisible"
+          :scope="catalogSyncScope"
+          :scope-id="catalogSyncScopeId"
+          :scope-label="catalogSyncScopeLabel"
+          :product-count="catalogSyncProductCount"
+          @success="loadProducts"
+        />
 
         <!-- 错误块只替换商品数据区：分类树、筛选、批量操作条与分页器都留在外面 -->
         <data-state
@@ -1611,6 +1620,7 @@ import {
   providerTypeLabel,
   toPlainRecord,
 } from '../composables/useProductShared';
+import CatalogSyncDialog from './CatalogSyncDialog.vue';
 import DescriptionSyncSettingsDialog from './DescriptionSyncSettingsDialog.vue';
 
 type ProvisionHostnameMode = 'system' | 'fixed' | 'prefix';
@@ -2216,6 +2226,7 @@ function productRowMenuOptions(row: ProductRecord): DropdownOption[] {
   return [
     { content: t('products.catalog.edit'), value: 'edit', theme: 'default' },
     { content: t('products.catalog.syncUpstreamDescription'), value: 'sync-description', theme: 'default' },
+    { content: t('products.catalog.syncFromUpstream'), value: 'catalog-sync', theme: 'default' },
     { content: t('products.catalog.specHighlightTitle'), value: 'spec-highlight', theme: 'default' },
     { content: t('products.catalog.consoleType'), value: 'console-template', theme: 'default' },
     { content: t('products.catalog.agentDiscountGroup'), value: 'discount-group', theme: 'default' },
@@ -2237,6 +2248,9 @@ function handleProductRowMenuClick(row: ProductRecord, dropdownItem: DropdownOpt
       break;
     case 'sync-description':
       void syncProductDescription([row]);
+      break;
+    case 'catalog-sync':
+      openCatalogSyncDialog('product', row.id, productSpecDisplayName(row));
       break;
     case 'spec-highlight':
       openSpecHighlightDialog(row);
@@ -2581,6 +2595,7 @@ function categoryMenuOptions(row: ProductCategoryRecord): DropdownOption[] {
     { content: t('products.catalog.syncUpstreamDescription'), value: 'batch-sync-description' },
     { content: t('products.catalog.descriptionSyncSettings'), value: 'batch-sync-settings' },
   );
+  options.push({ content: t('products.catalog.syncFromUpstream'), value: 'catalog-sync' });
   options.push(
     { content: t('products.catalog.edit'), value: 'edit', divider: true },
     { content: t('products.catalog.delete'), value: 'delete', theme: 'error' } as DropdownOption,
@@ -2617,6 +2632,15 @@ function handleCategoryMenuClick(row: ProductCategoryRecord, option: DropdownOpt
   }
   if (action === 'batch-sync-settings') {
     openDescriptionSyncDialog('group', row);
+    return;
+  }
+  if (action === 'catalog-sync') {
+    openCatalogSyncDialog(
+      productGroupLevel(row) === 2 ? 'second_group' : 'third_group',
+      productGroupEffectiveId(row),
+      categoryDisplayName(row),
+      row,
+    );
     return;
   }
   if (action === 'batch-discount' || action === 'batch-console' || action === 'batch-cpu') {
@@ -3441,6 +3465,31 @@ function handleCategoryMenuVisible(
   categoryMenuKey.value = visible ? categoryMenuVisibleKey(scope, item) : null;
 }
 
+// --- 商品目录「同步上游」（价格 / 配置 / 描述三选，默认全选） ---
+const catalogSyncDialogVisible = ref(false);
+const catalogSyncScope = ref<'product' | 'third_group' | 'second_group'>('product');
+const catalogSyncScopeId = ref(0);
+const catalogSyncScopeLabel = ref('');
+const catalogSyncProductCount = ref(0);
+
+/**
+ * 打开同步弹窗。scope 直接使用后端的 scope_type 取值；
+ * 分组入口带分组下商品数（与描述同步弹窗同一套计数口径）。
+ */
+function openCatalogSyncDialog(
+  scope: 'product' | 'third_group' | 'second_group',
+  scopeId: number | string,
+  scopeLabel: string,
+  group?: ProductCategoryRecord,
+) {
+  const id = Number(scopeId);
+  if (!Number.isFinite(id) || id <= 0) return;
+  catalogSyncScope.value = scope;
+  catalogSyncScopeId.value = id;
+  catalogSyncScopeLabel.value = scopeLabel;
+  catalogSyncProductCount.value = scope === 'product' ? 1 : categoryTotalProductCount(group as ProductCategoryRecord);
+  catalogSyncDialogVisible.value = true;
+}
 // --- 商品描述同步上游 ---
 const descriptionSyncLoading = ref(false);
 const descriptionSyncDialogVisible = ref(false);

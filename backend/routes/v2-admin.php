@@ -370,6 +370,8 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::post('/products/traffic-package-pulls', [ProductController::class, 'pullTrafficPackageCatalog']);
         // 一键拉取已改异步：提交只拿 task_id，进度与结果由这条查询，避免上游慢把请求挂死
         Route::get('/products/traffic-package-pulls/{task}', [ProductController::class, 'trafficPackagePullStatus']);
+        // 商品目录树的「同步上游」：按范围（商品 / 三级分组 / 二级分组）同步价格、配置与描述
+        Route::post('/products/catalog-sync', [ProductController::class, 'catalogSync']);
         Route::post('/products/description/sync-batch', [ProductDescriptionSyncController::class, 'syncBatch']);
         Route::post('/products/description/auto-sync', [ProductDescriptionSyncController::class, 'autoSync']);
         Route::get('/products/description/sync-settings', [ProductDescriptionSyncController::class, 'settings']);

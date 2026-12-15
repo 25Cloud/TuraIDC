@@ -13,6 +13,7 @@ use App\Http\Requests\Admin\V2\Product\ProductBatchDeleteRequest;
 use App\Http\Requests\Admin\V2\Product\ProductBatchUpdateCategoryRequest;
 use App\Http\Requests\Admin\V2\Product\ProductBatchUpdateProvisionHostnameRequest;
 use App\Http\Requests\Admin\V2\Product\ProductBatchUpdateRequest;
+use App\Http\Requests\Admin\V2\Product\ProductCatalogSyncRequest;
 use App\Http\Requests\Admin\V2\Product\ProductPullTrafficPackageCatalogRequest;
 use App\Http\Requests\Admin\V2\Product\ProductReorderRequest;
 use App\Http\Requests\Admin\V2\Product\ProductSortOrderRequest;
@@ -32,6 +33,7 @@ use App\Http\Resources\Admin\V2\AdminProductSummaryStatsResource;
 use App\Jobs\PullTrafficPackageCatalogJob;
 use App\Models\Product;
 use App\Services\Admin\V2\AdminCatalogActionV2Service;
+use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductPricingSyncService;
 use App\Services\ProductCatalog\ProductV2QueryService;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +45,16 @@ class ProductController extends Controller
         private readonly ProductV2QueryService $products,
         private readonly AdminCatalogActionV2Service $actions,
         private readonly ProductPricingSyncService $pricingSync,
+        private readonly ProductCatalogService $catalogService,
     ) {}
+
+    /**
+     * 商品目录「同步上游」：从目录树的二级分组 / 三级分组 / 商品节点发起。
+     */
+    public function catalogSync(ProductCatalogSyncRequest $request): JsonResponse
+    {
+        return $this->success($this->catalogService->catalogSync($request->validated()));
+    }
 
     public function index(ListProductsRequest $request): JsonResponse
     {

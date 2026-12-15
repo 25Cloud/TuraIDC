@@ -595,6 +595,17 @@ export const productApi = {
       data,
       timeout: UPSTREAM_SYNC_TIMEOUT,
     }),
+  /**
+   * 商品目录树的「同步上游」：按范围（商品 / 三级分组 / 二级分组）一次性同步
+   * 描述 / 价格 / 配置。涉及回源拉上游目录，用上游同步的超时且不开自动重试
+   * （与描述同步同一口径，重试会重复触发上游拉取）。
+   */
+  catalogSync: (data: Record<string, unknown>) =>
+    request.post({
+      url: '/v2/admin/products/catalog-sync',
+      data,
+      timeout: UPSTREAM_SYNC_TIMEOUT,
+    }),
   updateDescriptionAutoSync: (data: Record<string, unknown>) =>
     request.post({ url: '/v2/admin/products/description/auto-sync', data }),
   syncGroupDescription: (id: number | string, data: Record<string, unknown>) =>
