@@ -116,6 +116,16 @@ final class ZjmfFinanceAdapter implements ProvidesBatchStatusSync, ProvidesConso
         return $this->catalogService->hydrateSelectedPricing($supplier, $products, $selectedIds);
     }
 
+    /**
+     * 给选中商品补试用配置（/cart/all 不含 ontrial，逐商品从 get_product_config 取）。
+     * 与 hydrateSelectedPricing 同语义：能力端口在 Adapter 上转发，ProductSyncService
+     * 通过 method_exists 探测后调用。
+     */
+    public function hydrateSelectedTrial(Supplier $supplier, array $products, array $selectedIds): array
+    {
+        return $this->catalogService->hydrateSelectedTrial($supplier, $products, $selectedIds);
+    }
+
     public function fetchRealConfigOptions(Supplier $supplier, int $productId): array
     {
         return $this->catalogService->fetchRealConfigOptions($supplier, $productId);
