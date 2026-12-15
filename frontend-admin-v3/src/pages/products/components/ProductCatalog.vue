@@ -92,6 +92,7 @@
             }"
             :style="{ '--category-level': level }"
             role="treeitem"
+            :data-flip-id="`cat-${productGroupLevel(item)}-${categoryIdKey(item)}`"
             :aria-level="level + 1"
             :aria-expanded="isCategoryExpanded(item) ? 'true' : 'false'"
             :aria-selected="isCategoryRowActive(item) ? 'true' : 'false'"
@@ -241,12 +242,8 @@
             <t-button variant="outline" @click="openProvisionHostnameDialog">
               {{ $t('products.catalog.batchHostname') }}
             </t-button>
-            <t-button
-              variant="outline"
-              :loading="descriptionSyncLoading"
-              @click="syncProductDescription(selectedProductRows())"
-            >
-              {{ $t('products.catalog.syncUpstreamDescription') }}
+            <t-button variant="outline" @click="openProductsSyncDialog">
+              {{ $t('products.catalog.syncFromUpstream') }}
             </t-button>
             <t-button variant="outline" @click="openDescriptionSyncDialog('products')">
               {{ $t('products.catalog.descriptionAutoSync') }}
@@ -276,6 +273,7 @@
         <catalog-sync-dialog
           v-model:visible="catalogSyncDialogVisible"
           :scope="catalogSyncScope"
+          :product-ids="catalogSyncProductIds"
           :scope-id="catalogSyncScopeId"
           :scope-label="catalogSyncScopeLabel"
           :product-count="catalogSyncProductCount"
@@ -295,6 +293,7 @@
             <t-card
               v-for="row in products"
               :key="row.id"
+              :data-flip-id="`product-${row.id}`"
               :bordered="false"
               class="product-record-card"
               :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
@@ -1582,7 +1581,7 @@ import {
 } from 'tdesign-icons-vue-next';
 import type { DropdownOption, FormRules, PageInfo, PrimaryTableCol, SelectValue, TableRowData } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { productDiscountGroupsApi } from '@/api/admin/agentDiscount';
@@ -1596,9 +1595,7 @@ import { resolveProductGroupIcon } from '@/components/localIcons';
 import { useAdminViewMode } from '@/composables/useAdminViewMode';
 import { AdminPermissions, hasPermissionInList } from '@/constants/permissions';
 import { t } from '@/locales';
-import { useUserStore } from '@/store';
-import type { DescriptionSyncResult } from '@/utils/descriptionSyncResult';
-import { describeDescriptionSyncResult } from '@/utils/descriptionSyncResult';
+import { useListInvalidation, useUserStore } from '@/store';
 import { goProductEdit, isEntityId } from '@/utils/route/adminEntityLink';
 
 import {
@@ -1852,9 +1849,59 @@ const creatingThirdCategoryParent = ref<ProductCategoryRecord | null>(null);
 const categoryFormRef = ref();
 const categorySubmitting = ref(false);
 const categorySortLoadingId = ref('');
+const listInvalidation = useListInvalidation();
 const productRowMenuKey = ref<string | number | null>(null);
 const categoryMenuKey = ref<string | null>(null);
 const categoryDragState = ref<{ key: string; level: number; scopeKey: string } | null>(null);
+
+/**
+ * FLIP 重排动画：记录拖拽宿主里各行位置 → 执行顺序变更 → 反向平移 → 过渡归零。
+ *
+ * dragover 是高频事件，只在顺序真正变化时播放；记录的是当前实际位置
+ * （getBoundingClientRect 含未完成的 transform），连续换位动画自然衔接。
+ * 三处宿主（卡片网格 / 分类树 / 一级分组）的行元素上标 data-flip-id。
+ */
+function animateReorderFlip(container: HTMLElement | null | undefined, mutate: () => void) {
+  if (!container) {
+    mutate();
+    return;
+  }
+
+  const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'));
+  const before = new Map<string, DOMRect>();
+  const beforeOrder: string[] = [];
+  for (const el of rows) {
+    const id = el.dataset.flipId as string;
+    before.set(id, el.getBoundingClientRect());
+    beforeOrder.push(id);
+  }
+
+  mutate();
+
+  const afterRows = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'));
+  const afterOrder = afterRows.map((el) => el.dataset.flipId as string);
+  if (afterOrder.join('|') === beforeOrder.join('|')) return; // 顺序未变（贴边经过），不播动画
+
+  for (const el of afterRows) {
+    const id = el.dataset.flipId as string;
+    const rect = before.get(id);
+    if (!rect) continue;
+    const dx = rect.left - el.getBoundingClientRect().left;
+    const dy = rect.top - el.getBoundingClientRect().top;
+    if (!dx && !dy) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+      el.style.transform = '';
+      const cleanup = () => {
+        el.style.transition = '';
+        el.removeEventListener('transitionend', cleanup);
+      };
+      el.addEventListener('transitionend', cleanup);
+    });
+  }
+}
 // 实时让位会先改本地顺序，取消拖拽时靠这份快照还原；提交过的以接口结果为准。
 let categoryDragCommitted = false;
 let categoryDragOriginal: ProductCategoryRecord[] | null = null;
@@ -2225,7 +2272,6 @@ function productRowMenuOptions(row: ProductRecord): DropdownOption[] {
   }
   return [
     { content: t('products.catalog.edit'), value: 'edit', theme: 'default' },
-    { content: t('products.catalog.syncUpstreamDescription'), value: 'sync-description', theme: 'default' },
     { content: t('products.catalog.syncFromUpstream'), value: 'catalog-sync', theme: 'default' },
     { content: t('products.catalog.specHighlightTitle'), value: 'spec-highlight', theme: 'default' },
     { content: t('products.catalog.consoleType'), value: 'console-template', theme: 'default' },
@@ -2245,9 +2291,6 @@ function handleProductRowMenuClick(row: ProductRecord, dropdownItem: DropdownOpt
   switch (value) {
     case 'edit':
       goProductEditPage(row);
-      break;
-    case 'sync-description':
-      void syncProductDescription([row]);
       break;
     case 'catalog-sync':
       openCatalogSyncDialog('product', row.id, productSpecDisplayName(row));
@@ -2591,10 +2634,7 @@ function categoryMenuOptions(row: ProductCategoryRecord): DropdownOption[] {
   options.push({ content: t('products.catalog.discountGroup'), value: 'batch-discount', divider: true });
   options.push({ content: t('products.catalog.consoleType'), value: 'batch-console' });
   options.push({ content: t('products.catalog.batchCpu'), value: 'batch-cpu', divider: true });
-  options.push(
-    { content: t('products.catalog.syncUpstreamDescription'), value: 'batch-sync-description' },
-    { content: t('products.catalog.descriptionSyncSettings'), value: 'batch-sync-settings' },
-  );
+  options.push({ content: t('products.catalog.descriptionSyncSettings'), value: 'batch-sync-settings' });
   options.push({ content: t('products.catalog.syncFromUpstream'), value: 'catalog-sync' });
   options.push(
     { content: t('products.catalog.edit'), value: 'edit', divider: true },
@@ -2624,10 +2664,6 @@ function handleCategoryMenuClick(row: ProductCategoryRecord, option: DropdownOpt
   }
   if (action === 'force-delete') {
     void handleForceDeleteCategory(row);
-    return;
-  }
-  if (action === 'batch-sync-description') {
-    void syncGroupDescription(row);
     return;
   }
   if (action === 'batch-sync-settings') {
@@ -2757,7 +2793,9 @@ function handleProductTypeDragOver(item: ProductTypeRecord, event: DragEvent) {
     return;
   }
   next.splice(pastMidline ? insertIndex + 1 : insertIndex, 0, moved);
-  productTypes.value = next;
+  animateReorderFlip(document.querySelector('.type-strip'), () => {
+    productTypes.value = next;
+  });
 }
 
 async function handleProductTypeDrop(item: ProductTypeRecord, event: DragEvent) {
@@ -3160,7 +3198,9 @@ function handleCategoryDragOver(targetRow: ProductCategoryRecord, event: DragEve
     return;
   }
   all.splice(belowMidline ? globalTarget + 1 : globalTarget, 0, moved);
-  categoryOptions.value = all;
+  animateReorderFlip(document.querySelector('.category-tree'), () => {
+    categoryOptions.value = all;
+  });
 }
 
 function handleCategoryDrop(targetRow: ProductCategoryRecord, event: DragEvent) {
@@ -3240,7 +3280,16 @@ function handleProductDragOver(targetRow: TableRowData, event: DragEvent) {
     return;
   }
   next.splice(belowMidline ? insertIndex + 1 : insertIndex, 0, moved);
-  products.value = next;
+  const applyReorder = () => {
+    products.value = next;
+  };
+  if (isProductCardView.value) {
+    animateReorderFlip(document.querySelector('.product-card-view'), applyReorder);
+  } else {
+    // 列表式表格行由 t-table 内部渲染（拿不到 tr），让位瞬时完成；
+    // 移动行的 name cell 上已有 is-drop-target 高亮作视觉反馈。
+    applyReorder();
+  }
 }
 
 function handleProductDrop(targetRow: TableRowData, event: DragEvent) {
@@ -3467,7 +3516,8 @@ function handleCategoryMenuVisible(
 
 // --- 商品目录「同步上游」（价格 / 配置 / 描述三选，默认全选） ---
 const catalogSyncDialogVisible = ref(false);
-const catalogSyncScope = ref<'product' | 'third_group' | 'second_group'>('product');
+const catalogSyncScope = ref<'product' | 'third_group' | 'second_group' | 'products'>('product');
+const catalogSyncProductIds = ref<number[]>([]);
 const catalogSyncScopeId = ref(0);
 const catalogSyncScopeLabel = ref('');
 const catalogSyncProductCount = ref(0);
@@ -3490,8 +3540,23 @@ function openCatalogSyncDialog(
   catalogSyncProductCount.value = scope === 'product' ? 1 : categoryTotalProductCount(group as ProductCategoryRecord);
   catalogSyncDialogVisible.value = true;
 }
+
+/** 批量条入口：对勾选的商品集合同步（products scope，需先勾选商品） */
+function openProductsSyncDialog() {
+  const rows = selectedProductRows();
+  const ids = rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id) && id > 0);
+  if (!ids.length) {
+    MessagePlugin.warning(t('products.catalog.selectProductFirst'));
+    return;
+  }
+  catalogSyncScope.value = 'products';
+  catalogSyncScopeId.value = 0;
+  catalogSyncScopeLabel.value = t('products.catalog.selectedProducts', { count: ids.length });
+  catalogSyncProductCount.value = ids.length;
+  catalogSyncProductIds.value = ids;
+  catalogSyncDialogVisible.value = true;
+}
 // --- 商品描述同步上游 ---
-const descriptionSyncLoading = ref(false);
 const descriptionSyncDialogVisible = ref(false);
 const descriptionSyncDialogScope = ref<'products' | 'group'>('products');
 const descriptionSyncProductIds = ref<number[]>([]);
@@ -3522,59 +3587,6 @@ function openDescriptionSyncDialog(scope: 'products' | 'group', group?: ProductC
     }
   }
   descriptionSyncDialogVisible.value = true;
-}
-
-/** 立即从上游同步描述：逐条结果里有跳过原因，成功后只提示数量 */
-async function syncProductDescription(rows: ProductRecord[]) {
-  const productIds = rows.map((row) => Number(row.id)).filter((id) => id > 0);
-  if (!productIds.length) {
-    MessagePlugin.warning(t('products.catalog.selectProductFirst'));
-    return;
-  }
-
-  descriptionSyncLoading.value = true;
-  try {
-    const response = (await productApi.syncDescriptionBatch({
-      product_ids: productIds,
-    })) as DescriptionSyncResult;
-    notifyDescriptionSyncResult(response);
-    await loadProducts();
-  } catch (error) {
-    MessagePlugin.error(errorMessage(error, t('products.catalog.descriptionSyncFailed')));
-  } finally {
-    descriptionSyncLoading.value = false;
-  }
-}
-
-/** 分组批量同步：该分组（含其下三级分组）下的商品 */
-async function syncGroupDescription(group: ProductCategoryRecord) {
-  descriptionSyncLoading.value = true;
-  try {
-    const response = (await productApi.syncGroupDescription(productGroupEffectiveId(group), {
-      level: productGroupLevel(group),
-    })) as DescriptionSyncResult;
-    notifyDescriptionSyncResult(response);
-    await loadProducts();
-  } catch (error) {
-    MessagePlugin.error(errorMessage(error, t('products.catalog.descriptionSyncFailed')));
-  } finally {
-    descriptionSyncLoading.value = false;
-  }
-}
-
-/**
- * 描述同步的提示必须反映真实结果：全部跳过、拉取失败、以及「上游与本地一致」
- * 此前都弹成功，管理员只能判断成同步坏了。口径见 descriptionSyncResult。
- */
-function notifyDescriptionSyncResult(result: DescriptionSyncResult) {
-  const notice = describeDescriptionSyncResult(result);
-  if (notice.tone === 'error') {
-    MessagePlugin.error(notice.message);
-  } else if (notice.tone === 'warning') {
-    MessagePlugin.warning(notice.message);
-  } else {
-    MessagePlugin.success(notice.message);
-  }
 }
 
 function openProductBatchDialog(
@@ -4950,6 +4962,13 @@ async function loadCatalog() {
   await loadProductTypes();
   await Promise.all([loadCategories(), loadProducts()]);
 }
+
+onActivated(() => {
+  // 编辑页保存后登记的脏标记：返回目录时重拉列表
+  if (listInvalidation.take('AdminProducts')) {
+    void loadProducts();
+  }
+});
 
 onMounted(() => {
   void loadCatalog();

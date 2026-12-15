@@ -424,7 +424,7 @@ import './index.less';
 import { SearchIcon } from 'tdesign-icons-vue-next';
 import type { PrimaryTableCol, TableRowData, TagProps } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import type { NotificationTemplateItem, NotificationTemplateTestSendResponse, SettingItem } from '@/api/admin';
@@ -434,6 +434,7 @@ import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminV
 import apiCatalogData from '@/data/apiCatalog.generated.json';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
+import { useListInvalidation } from '@/store';
 import { errorMessage } from '@/utils/userMessage';
 
 defineOptions({ name: 'AdminNotifications' });
@@ -921,6 +922,13 @@ watch(
     if (isTemplateTab.value) loadTemplates();
   },
 );
+
+onActivated(() => {
+  // 模板详情保存后登记的脏标记：返回通知中心时刷新当前 tab
+  if (useListInvalidation().take('AdminNotifications')) {
+    refreshCurrentTab();
+  }
+});
 
 onMounted(() => {
   refreshCurrentTab();

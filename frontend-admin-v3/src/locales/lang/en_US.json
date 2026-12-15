@@ -2855,13 +2855,13 @@
             "productTypeNameRequired": "Enter the level 1 group name",
             "productTypeUpdated": "Level 1 group updated",
             "productTypeCreated": "Level 1 group created",
-            "productTypeSorted": "Product type order updated",
+            "productTypeSorted": "Product type order saved",
             "confirmDelete": "Confirm delete",
             "productTypeDeleted": "Level 1 group deleted",
             "deletedProductsVisibleTip": "Deleted products are still listed while the \"All products\" filter is active",
-            "categorySorted": "Category order updated",
+            "categorySorted": "Category order saved",
             "productTypeSortFailed": "Failed to update product type order",
-            "productSorted": "Product order updated",
+            "productSorted": "Product order saved",
             "switchedToAllProducts": "The current category only holds deleted products; switched to \"All products\"",
             "selectProductFirst": "Select a product first",
             "confirmForceDelete": "Force delete",
@@ -3003,7 +3003,8 @@
             "descriptionAutoSync": "Auto sync description",
             "descriptionSyncSettings": "Sync settings",
             "descriptionSyncFailed": "Failed to sync description",
-            "syncFromUpstream": "Sync from upstream"
+            "syncFromUpstream": "Sync from upstream",
+            "selectedProducts": "{count} selected"
         },
         "coupons": {
             "add": "Add",
@@ -3548,7 +3549,8 @@
             "selectOne": "Select at least one item to sync",
             "failed": "Upstream sync failed, please try again later",
             "pricingResult": "Price & config sync finished: {synced} succeeded, {skipped} skipped",
-            "descriptionResult": "Description sync finished: {changed} updated, {skipped} unchanged/skipped, {failed} failed"
+            "descriptionResult": "Description sync finished: {changed} updated, {skipped} unchanged/skipped, {failed} failed",
+            "trial": "Sync trial"
         }
     },
     "result": {

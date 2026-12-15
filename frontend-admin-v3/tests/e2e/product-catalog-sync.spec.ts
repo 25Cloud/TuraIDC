@@ -151,7 +151,7 @@ test.describe('商品目录同步上游', () => {
     });
   });
 
-  test('弹窗默认三个同步项全选，商品入口提交 scope_type=product', async ({ page }) => {
+  test('弹窗默认四个同步项全选，商品入口提交 scope_type=product', async ({ page }) => {
     const syncRequest = page.waitForRequest(
       (request) =>
         request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v2/admin/products/catalog-sync'),
@@ -172,8 +172,8 @@ test.describe('商品目录同步上游', () => {
     await expect(dialog).toContainText('同步上游');
     await expect(dialog).toContainText('标准云服务器');
 
-    // 默认全选：三个复选框都处于选中态
-    for (const label of ['同步描述', '同步价格', '同步配置']) {
+    // 默认全选：四个复选框都处于选中态
+    for (const label of ['同步描述', '同步价格', '同步配置', '同步试用']) {
       await expect(dialog.locator('.t-checkbox').filter({ hasText: label })).toHaveClass(/t-is-checked/);
     }
 
@@ -187,6 +187,7 @@ test.describe('商品目录同步上游', () => {
       sync_pricing: true,
       sync_config_options: true,
       sync_config_pricing: true,
+      sync_trial: true,
     });
 
     // 成功提示带数量（mock 返回 1 成功 0 跳过）
@@ -243,7 +244,7 @@ test.describe('商品目录同步上游', () => {
       .click();
 
     const dialog = page.locator('.t-dialog:visible');
-    for (const label of ['同步描述', '同步价格', '同步配置']) {
+    for (const label of ['同步描述', '同步价格', '同步配置', '同步试用']) {
       await dialog.locator('.t-checkbox').filter({ hasText: label }).click();
     }
     await dialog.getByRole('button', { name: '开始同步' }).click();

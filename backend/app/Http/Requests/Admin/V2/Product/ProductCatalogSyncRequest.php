@@ -26,12 +26,16 @@ class ProductCatalogSyncRequest extends AdminFormRequest
     public function rules(): array
     {
         return [
-            'scope_type' => ['required', 'string', Rule::in(['product', 'third_group', 'second_group'])],
-            'scope_id' => ['required', 'integer', 'min:1'],
+            // products：批量条入口，按勾选的商品集合同步
+            'scope_type' => ['required', 'string', Rule::in(['product', 'third_group', 'second_group', 'products'])],
+            'scope_id' => ['required_unless:scope_type,products', 'integer', 'min:1'],
+            'product_ids' => ['required_if:scope_type,products', 'array', 'min:1'],
+            'product_ids.*' => ['required', 'integer', 'min:1'],
             'sync_description' => ['nullable', 'boolean'],
             'sync_pricing' => ['nullable', 'boolean'],
             'sync_config_options' => ['nullable', 'boolean'],
             'sync_config_pricing' => ['nullable', 'boolean'],
+            'sync_trial' => ['nullable', 'boolean'],
         ];
     }
 
@@ -44,6 +48,7 @@ class ProductCatalogSyncRequest extends AdminFormRequest
             'sync_pricing' => $this->flagWithDefault('sync_pricing'),
             'sync_config_options' => $this->flagWithDefault('sync_config_options'),
             'sync_config_pricing' => $this->flagWithDefault('sync_config_pricing'),
+            'sync_trial' => $this->flagWithDefault('sync_trial'),
         ]);
     }
 

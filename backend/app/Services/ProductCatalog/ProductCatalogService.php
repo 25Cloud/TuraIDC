@@ -252,6 +252,8 @@ class ProductCatalogService
 
         $productIds = collect(match ($scopeType) {
             'product' => [$scopeId],
+            // 批量条入口：按勾选的商品集合同步
+            'products' => (array) ($data['product_ids'] ?? []),
             // 二级分组：含其下全部三级分组（scope 与描述同步的 inSecondProductGroup 同口径）
             'second_group' => Product::query()->inSecondProductGroup($scopeId)->pluck('id'),
             default => Product::query()->inCurrentProductGroup($scopeId)->pluck('id'),
@@ -268,9 +270,10 @@ class ProductCatalogService
         $syncPricing = (bool) ($data['sync_pricing'] ?? true);
         $syncConfigOptions = (bool) ($data['sync_config_options'] ?? true);
         $syncConfigPricing = (bool) ($data['sync_config_pricing'] ?? true);
+        $syncTrial = (bool) ($data['sync_trial'] ?? true);
 
         throw_if(
-            ! $syncDescription && ! $syncPricing && ! $syncConfigOptions && ! $syncConfigPricing,
+            ! $syncDescription && ! $syncPricing && ! $syncConfigOptions && ! $syncConfigPricing && ! $syncTrial,
             new BusinessException('请至少选择一个同步项')
         );
 
@@ -281,12 +284,13 @@ class ProductCatalogService
             'product_ids' => $productIds,
         ];
 
-        if ($syncPricing || $syncConfigOptions || $syncConfigPricing) {
+        if ($syncPricing || $syncConfigOptions || $syncConfigPricing || $syncTrial) {
             $result['pricing_config'] = $this->syncService->batchSyncProducts([
                 'product_ids' => $productIds,
                 'sync_pricing' => $syncPricing ? 1 : 0,
                 'sync_config_options' => $syncConfigOptions ? 1 : 0,
                 'sync_config_pricing' => $syncConfigPricing ? 1 : 0,
+                'sync_trial' => $syncTrial ? 1 : 0,
             ]);
         }
 

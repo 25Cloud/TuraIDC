@@ -2855,13 +2855,13 @@
             "productTypeNameRequired": "請輸入一級分組名稱",
             "productTypeUpdated": "一級分組已更新",
             "productTypeCreated": "一級分組已建立",
-            "productTypeSorted": "一級分組排序已更新",
+            "productTypeSorted": "一級分組排序修改成功",
             "confirmDelete": "確認刪除",
             "productTypeDeleted": "一級分組已刪除",
             "deletedProductsVisibleTip": "當前篩選為“全部商品”，已刪除商品仍會顯示在列表中",
-            "categorySorted": "分類排序已更新",
+            "categorySorted": "分類排序修改成功",
             "productTypeSortFailed": "一級分組排序失敗",
-            "productSorted": "商品排序已更新",
+            "productSorted": "商品排序修改成功",
             "switchedToAllProducts": "當前分類僅包含已刪除商品，已自動切換到“全部商品”",
             "selectProductFirst": "請先選擇商品",
             "confirmForceDelete": "確認強制刪除",
@@ -3003,7 +3003,8 @@
             "descriptionAutoSync": "描述自動同步",
             "descriptionSyncSettings": "同步設定",
             "descriptionSyncFailed": "描述同步失敗",
-            "syncFromUpstream": "同步上游"
+            "syncFromUpstream": "同步上游",
+            "selectedProducts": "已選 {count} 個商品"
         },
         "coupons": {
             "add": "新增",
@@ -3548,7 +3549,8 @@
             "selectOne": "請至少選擇一個同步項",
             "failed": "同步上游失敗，請稍後重試",
             "pricingResult": "價格與配置同步完成：成功 {synced} 個，跳過 {skipped} 個",
-            "descriptionResult": "描述同步完成：更新 {changed} 個，一致/跳過 {skipped} 個，失敗 {failed} 個"
+            "descriptionResult": "描述同步完成：更新 {changed} 個，一致/跳過 {skipped} 個，失敗 {failed} 個",
+            "trial": "同步試用"
         }
     },
     "result": {

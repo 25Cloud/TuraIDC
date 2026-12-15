@@ -221,6 +221,10 @@ import {
 import type { FormInstanceFunctions, FormRule } from 'tdesign-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
+
+import { useListInvalidation } from '@/store';
+
+const listInvalidation = useListInvalidation();
 import { useRoute, useRouter } from 'vue-router';
 
 import type { ContentArticlePayload, ContentArticleRecord, ContentCategoryRecord, MediaFileRecord } from '@/api/admin';
@@ -333,6 +337,7 @@ const isEditing = computed(() => !!form.id);
 const articleId = computed(() => route.params.id || route.query.id || null);
 
 function goBack() {
+  listInvalidation.invalidate('AdminContentNotices');
   const basePath = contentType.value === 'help' ? '/admin/content/help' : '/admin/content/notices';
   router.push(basePath);
 }
@@ -402,9 +407,11 @@ async function submit() {
   try {
     if (form.id) {
       await adminApi.content.articles.update(form.id, payload);
+      listInvalidation.invalidate('AdminContentNotices');
       MessagePlugin.success(t('content.edit.updated', { label: articleLabel.value }));
     } else {
       await adminApi.content.articles.create(payload);
+      listInvalidation.invalidate('AdminContentNotices');
       MessagePlugin.success(t('content.edit.created', { label: articleLabel.value }));
     }
     goBack();

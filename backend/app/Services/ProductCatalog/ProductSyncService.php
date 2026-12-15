@@ -91,9 +91,12 @@ class ProductSyncService
         $syncPricing = (int) ($data['sync_pricing'] ?? 0) === 1;
         $syncConfigOptions = (int) ($data['sync_config_options'] ?? 0) === 1;
         $syncConfigPricing = (int) ($data['sync_config_pricing'] ?? 0) === 1;
+        // 试用独立开关（默认开，与弹窗默认全选一致）：试用价/时长/资格随上游
+        // catalog 的 ontrial_* 一起更新，上游关了本地不再白送
+        $syncTrial = (int) ($data['sync_trial'] ?? 1) === 1;
 
         throw_if(
-            ! $syncPricing && ! $syncConfigOptions && ! $syncConfigPricing,
+            ! $syncPricing && ! $syncConfigOptions && ! $syncConfigPricing && ! $syncTrial,
             new BusinessException('请至少选择一个同步项')
         );
 
@@ -150,27 +153,34 @@ class ProductSyncService
                 $remoteConfigOptions = [];
                 $catalogCapability = $this->resolveCatalogCapability($supplier);
 
-                if ($syncPricing) {
+                if ($syncPricing || $syncTrial) {
                     $catalog = $catalogCapability->getProductCatalog($supplier);
                     $catalogProducts = $catalog['products'] ?? [];
+
+                    $selectedIds = collect($supplierProducts)
+                        ->map(fn (Product $product) => $this->resolveProductUpstreamProductId($product))
+                        ->filter(fn (int $supplierProductId) => $supplierProductId > 0)
+                        ->values()
+                        ->all();
 
                     // ZJMF 等上游的列表接口不返回价格，价格要按选中的商品单独补充；
                     // 少了这一步，buildImportedPricing() 会因「上游商品缺少可导入价格」
                     // 把整批同步全部跳过（对接重上架后的供应商时实测）。
-                    if (method_exists($catalogCapability, 'hydrateSelectedPricing')) {
-                        $selectedIds = collect($supplierProducts)
-                            ->map(fn (Product $product) => $this->resolveProductUpstreamProductId($product))
-                            ->filter(fn (int $supplierProductId) => $supplierProductId > 0)
-                            ->values()
-                            ->all();
+                    if ($syncPricing && method_exists($catalogCapability, 'hydrateSelectedPricing') && $selectedIds !== []) {
+                        $catalogProducts = $catalogCapability->hydrateSelectedPricing(
+                            $supplier,
+                            $catalogProducts,
+                            $selectedIds,
+                        );
+                    }
 
-                        if ($selectedIds !== []) {
-                            $catalogProducts = $catalogCapability->hydrateSelectedPricing(
-                                $supplier,
-                                $catalogProducts,
-                                $selectedIds,
-                            );
-                        }
+                    // 试用同理：/cart/all 不含 ontrial，需要逐商品从 get_product_config 补充
+                    if ($syncTrial && method_exists($catalogCapability, 'hydrateSelectedTrial') && $selectedIds !== []) {
+                        $catalogProducts = $catalogCapability->hydrateSelectedTrial(
+                            $supplier,
+                            $catalogProducts,
+                            $selectedIds,
+                        );
                     }
 
                     $catalogProducts = collect($catalogProducts)
@@ -197,7 +207,8 @@ class ProductSyncService
                         $remoteConfigOptions,
                         $syncPricing,
                         $syncConfigOptions,
-                        $syncConfigPricing
+                        $syncConfigPricing,
+                        $syncTrial
                     );
 
                     $items[] = array_merge($syncResult, [
@@ -411,6 +422,18 @@ class ProductSyncService
         // 避免批量对接时因缺少可导入价格而全部跳过。
         if (method_exists($catalogCapability, 'hydrateSelectedPricing')) {
             $catalog['products'] = $catalogCapability->hydrateSelectedPricing(
+                $supplier,
+                $catalog['products'] ?? [],
+                $supplierProductIds->all(),
+            );
+            $catalogProducts = collect($catalog['products'] ?? [])
+                ->filter(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) > 0)
+                ->keyBy(fn (array $item) => (int) ($item['id'] ?? 0));
+        }
+
+        // 试用随导入落库：/cart/all 不含 ontrial，与价格一样逐商品补充
+        if (method_exists($catalogCapability, 'hydrateSelectedTrial')) {
+            $catalog['products'] = $catalogCapability->hydrateSelectedTrial(
                 $supplier,
                 $catalog['products'] ?? [],
                 $supplierProductIds->all(),
@@ -2046,6 +2069,7 @@ class ProductSyncService
         bool $syncPricing,
         bool $syncConfigOptions,
         bool $syncConfigPricing,
+        bool $syncTrial = false,
     ): array {
         $supplierProductId = $this->resolveProductUpstreamProductId($product);
         $supplier = $this->resolveProductSupplier($product);
@@ -2082,10 +2106,14 @@ class ProductSyncService
                 $updatedFields[] = 'stock';
             }
 
-            // 试用随「同步价格」一起走：试用价/时长/资格是上游卖法的一部分，
-            // 与魔方下游同步 pay_type 整体覆盖同语义。上游没开试用时会把
-            // 本地试用一并关掉——上游关了，本地不该继续白送。
-            $trialPayload = $this->buildImportedTrialPayload($remoteProduct);
+        }
+
+        // 试用独立开关：试用价/时长/资格随上游 catalog 的 ontrial_* 一起更新，
+        // 上游关了试用本地不再白送。条件判断放分支内：/cart/all 类上游的
+        // catalog 条目没有 ontrial 字段时 buildImportedTrialPayload 返回全关，
+        // 勾了同步试用却拉不到试用信息的上游（如旧版魔方）不会误关本地试用。
+        if ($syncTrial && array_key_exists('ontrial', $catalogProducts[$supplierProductId] ?? [])) {
+            $trialPayload = $this->buildImportedTrialPayload($catalogProducts[$supplierProductId] ?? []);
             $localTrial = [
                 'trial_enabled' => (int) ($product->trial_enabled ?? 0),
                 'trial_days' => (int) ($product->trial_days ?? 0),

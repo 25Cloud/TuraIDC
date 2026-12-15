@@ -449,6 +449,199 @@ final class ZjmfCatalogService
     }
 
     /**
+     * 给选中商品补充试用配置（catalog /cart/all 不含 ontrial，需要逐商品拉）。
+     *
+     * 上游试用信息在 /cart/get_product_config 里：data.products.pay_type（JSON，
+     * 含 pay_ontrial_status/cycle/cycle_type/num/num_rule/condition）与
+     * data.product_pricings 的 ontrial 价格行。这里按批并发拉取并归一成
+     * 与 HostingPanelApi catalog 相同的 ontrial_* 字段名，试用导入/同步
+     * （buildImportedTrialPayload）零改动即可消费。
+     *
+     * 版本兼容（实测 3.7.6 与 3.8.0 解密源）：两版该接口的 data.products
+     * 都含 pay_type——3.7.6 是 find() 整行直出；3.8.0 过了
+     * UpstreamProductExposurePolicy::forSync() 白名单，但 SYNC_FIELDS 显式
+     * 包含 pay_type。product_pricings 两版都是 pricing 整行（含 ontrial /
+     * ontrialfee）。pay_type JSON 内部键名两版一致。因此无需按版本分支；
+     * pay_type 缺试用键（上游从未配置）时按「未开试用」归一，属正确语义。
+     *
+     * @param  array<int, array<string, mixed>>  $products
+     * @param  array<int, int>  $selectedIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function hydrateSelectedTrial(Supplier $supplier, array $products, array $selectedIds): array
+    {
+        $selectedIdSet = collect($selectedIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->flip();
+
+        if ($selectedIdSet->isEmpty()) {
+            return $products;
+        }
+
+        $productsById = collect($products)
+            ->filter(fn (array $product): bool => $selectedIdSet->has((int) ($product['id'] ?? 0)))
+            ->keyBy(fn (array $product): int => (int) ($product['id'] ?? 0))
+            ->all();
+
+        if ($productsById === []) {
+            return $products;
+        }
+
+        $trialMap = $this->fetchBatchProductTrial($supplier, array_keys($productsById));
+
+        if ($trialMap === []) {
+            return $products;
+        }
+
+        return collect($products)
+            ->map(function (array $product) use ($trialMap): array {
+                $productId = (int) ($product['id'] ?? 0);
+                $trial = $trialMap[$productId] ?? null;
+
+                if (! is_array($trial) || $trial === []) {
+                    return $product;
+                }
+
+                return array_replace($product, $trial);
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 批量拉取试用配置（并发 + WAF 回退，与价格批量同一套通道）。
+     *
+     * @param  array<int, int>  $productIds
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchBatchProductTrial(Supplier $supplier, array $productIds, int $chunkSize = 8): array
+    {
+        $ids = collect($productIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $chunkSize = max(1, min($chunkSize, 12));
+        $results = [];
+
+        foreach (array_chunk($ids, $chunkSize) as $chunk) {
+            try {
+                $responses = $this->productConfig()->fetchMany($supplier, $chunk);
+            } catch (\Throwable $exception) {
+                Log::warning('[ZJMF 财务接口] 批量试用并发拉取失败，回退串行', [
+                    'supplier_id' => $supplier->id,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                $responses = [];
+            }
+
+            foreach ($chunk as $productId) {
+                $response = $responses[$productId] ?? null;
+
+                if (is_array($response)) {
+                    $trial = $this->extractTrialFromResponse($response);
+
+                    if ($trial !== []) {
+                        $results[$productId] = $trial;
+
+                        continue;
+                    }
+                }
+
+                // 并行通道未拿到（如 WAF 挑战页），回退串行（含挑战页 cookie 自动重试）
+                try {
+                    $response = $this->productConfig()->fetch($supplier, $productId);
+                    $trial = $this->extractTrialFromResponse($response);
+
+                    if ($trial !== []) {
+                        $results[$productId] = $trial;
+                    }
+                } catch (\Throwable $exception) {
+                    Log::warning('[ZJMF 财务接口] 单个商品试用补充失败', [
+                        'supplier_id' => $supplier->id,
+                        'product_id' => $productId,
+                        'message' => $exception->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * 从 /cart/get_product_config 响应中提取试用配置。
+     *
+     * pay_type JSON 的 pay_ontrial_status=1 且时长 > 0 且 pay_ontrial_num != 0
+     * 才视为提供试用（与本地 Product::hasTrial 同口径）；试用价取默认币种
+     * pricing 行的 ontrial（>= 0 有效），试用设置费（ontrialfee）本地无对应
+     * 语义，忽略不计。
+     *
+     * @return array<string, mixed>
+     */
+    private function extractTrialFromResponse(array $response): array
+    {
+        $data = is_array($response['data'] ?? null) ? $response['data'] : $response;
+        $productRow = is_array($data['products'] ?? null) ? $data['products'] : [];
+
+        if ($productRow === []) {
+            return [];
+        }
+
+        $payType = (array) json_decode((string) ($productRow['pay_type'] ?? ''), true);
+        $status = (int) ($payType['pay_ontrial_status'] ?? 0) === 1;
+        $cycle = max((int) ($payType['pay_ontrial_cycle'] ?? 0), 0);
+        $cycleType = strtolower(trim((string) ($payType['pay_ontrial_cycle_type'] ?? 'day')));
+        $cycleType = $cycleType === 'hour' ? 'hour' : 'day';
+        $maxPerUser = (int) ($payType['pay_ontrial_num'] ?? 1);
+        $numRule = (int) ($payType['pay_ontrial_num_rule'] ?? 0) === 1 ? 1 : 0;
+        $conditions = array_values(array_intersect(
+            ['email', 'phone', 'wechat', 'realname'],
+            array_map('strval', (array) ($payType['pay_ontrial_condition'] ?? []))
+        ));
+
+        $enabled = $status && $cycle > 0 && $maxPerUser !== 0;
+
+        $trialPrice = '0.00';
+        $pricings = is_array($data['product_pricings'] ?? null) ? $data['product_pricings'] : [];
+        foreach ($pricings as $pricing) {
+            if (! is_array($pricing)) {
+                continue;
+            }
+
+            $type = trim((string) ($pricing['type'] ?? ''));
+            if ($type !== '' && $type !== 'product') {
+                continue;
+            }
+
+            if (is_numeric($pricing['ontrial'] ?? null) && (float) $pricing['ontrial'] >= 0) {
+                $trialPrice = number_format((float) $pricing['ontrial'], 2, '.', '');
+            }
+
+            break;
+        }
+
+        return [
+            'ontrial' => $enabled ? 1 : 0,
+            'ontrial_cycle' => $enabled ? min($cycle, $cycleType === 'hour' ? 8760 : 3650) : 0,
+            'ontrial_cycle_type' => $cycleType,
+            'ontrial_price' => $enabled ? $trialPrice : '0.00',
+            'ontrial_max_per_user' => $enabled ? $maxPerUser : 0,
+            'ontrial_num_rule' => $enabled ? $numRule : 0,
+            'ontrial_conditions' => $enabled ? $conditions : [],
+        ];
+    }
+
+    /**
      * @param  array<int, int>  $productIds
      * @return array<int, array<string, mixed>>
      */

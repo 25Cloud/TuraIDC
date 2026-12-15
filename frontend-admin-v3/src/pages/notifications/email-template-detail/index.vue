@@ -213,6 +213,10 @@ import './index.less';
 import { ChevronLeftIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, ref } from 'vue';
+
+import { useListInvalidation } from '@/store';
+
+const listInvalidation = useListInvalidation();
 import { useRoute, useRouter } from 'vue-router';
 
 import { adminApi } from '@/api/admin';
@@ -439,6 +443,7 @@ async function saveCurrentTemplate() {
       group: 'notification',
       settings,
     });
+    listInvalidation.invalidate('AdminNotifications');
     MessagePlugin.success(t('notifications.emailTemplate.saved'));
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('notifications.emailTemplate.saveFailed')));

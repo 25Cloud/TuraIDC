@@ -609,6 +609,7 @@ import { productApi } from '@/api/product';
 import type { SupplierRecord } from '@/api/supplier';
 import { supplierApi } from '@/api/supplier';
 import { t } from '@/locales';
+import { useListInvalidation } from '@/store';
 import type { DescriptionSyncResult } from '@/utils/descriptionSyncResult';
 import { describeDescriptionSyncResult } from '@/utils/descriptionSyncResult';
 
@@ -669,6 +670,7 @@ const sections = [
 ];
 
 // --- Form ---
+const listInvalidation = useListInvalidation();
 const formRef = ref();
 const submitting = ref(false);
 const form = reactive({
@@ -1756,6 +1758,10 @@ async function submit() {
       await productApi.create(payload);
       MessagePlugin.success(t('products.edit.created'));
     }
+    // 目录列表与编辑页自身都被 keep-alive 缓存：登记脏标记，
+    // 返回列表时重拉；再次进入同一编辑路径时重新加载详情
+    listInvalidation.invalidate('AdminProducts');
+    listInvalidation.invalidate('AdminProductEdit');
     goBack();
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('products.catalog.saveProductFailed')));

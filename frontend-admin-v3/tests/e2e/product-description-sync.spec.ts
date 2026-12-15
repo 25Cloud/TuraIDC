@@ -152,30 +152,67 @@ test.describe('商品描述同步上游', () => {
       if (url.pathname.endsWith('/products/101')) {
         return respond({ product: productDetail() });
       }
+      if (url.pathname.endsWith('/products/catalog-sync')) {
+        return respond({
+          scope_type: 'product',
+          scope_id: 101,
+          product_count: 1,
+          product_ids: [101],
+          pricing_config: {
+            requested_count: 1,
+            synced_count: 1,
+            skipped_count: 0,
+            sync_pricing: true,
+            sync_config_options: true,
+            sync_config_pricing: true,
+            items: [],
+          },
+          description: { items: [], summary: { total: 1, synced: 1, changed: 0, skipped: 0, failed: 0 } },
+        });
+      }
       return respond({});
     });
   });
 
-  test('分组菜单提供同步上游描述入口并调用分组同步接口', async ({ page }, testInfo) => {
+  test('分组菜单的描述同步已合并进「同步上游」弹窗', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', '分组菜单入口在窄屏渲染为卡片/抽屉形态，桌面端菜单结构更稳定');
     const syncRequest = page.waitForRequest(
       (request) =>
-        request.method() === 'POST' &&
-        new URL(request.url()).pathname.endsWith('/v2/admin/product-groups/52/description/sync'),
+        request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v2/admin/products/catalog-sync'),
     );
 
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
-    await clickGroupMenuItem(page, secondGroupName, '同步上游描述');
+
+    // 旧的一键「同步上游描述」入口已删：菜单里不再出现，描述随「同步上游」弹窗提交
+    const tree = page.locator('.catalog-layout > .category-panel .category-tree');
+    await tree
+      .locator('.category-tree-row')
+      .filter({ hasText: secondGroupName })
+      .locator('.category-menu-trigger')
+      .click();
+    await expect(page.locator('.t-popup:visible .t-dropdown__item').filter({ hasText: '同步上游描述' })).toHaveCount(0);
+    await page
+      .locator('.t-popup:visible .t-dropdown__item')
+      .filter({ hasText: /^同步上游$/ })
+      .click();
+
+    const dialog = page.locator('.t-dialog:visible');
+    // 弹窗默认全选（含「同步描述」），直接确认即等价于旧的分组描述同步 + 价格/配置
+    await dialog.getByRole('button', { name: '开始同步' }).click();
 
     const request = await syncRequest;
-    expect(request.postDataJSON()).toMatchObject({ level: 2 });
+    expect(request.postDataJSON()).toMatchObject({
+      scope_type: 'second_group',
+      scope_id: 52,
+      sync_description: true,
+      sync_trial: true,
+    });
   });
 
-  test('商品行操作提供同步上游描述入口并调用批量同步接口', async ({ page }) => {
+  test('商品行菜单的描述同步已合并进「同步上游」弹窗', async ({ page }) => {
     const syncRequest = page.waitForRequest(
       (request) =>
-        request.method() === 'POST' &&
-        new URL(request.url()).pathname.endsWith('/v2/admin/products/description/sync-batch'),
+        request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v2/admin/products/catalog-sync'),
     );
 
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
@@ -184,10 +221,24 @@ test.describe('商品描述同步上游', () => {
     const row = page.locator('tr').filter({ hasText: '标准云服务器' }).first();
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: /更多/ }).first().click();
-    await page.locator('.t-popup:visible .t-dropdown__item').filter({ hasText: '同步上游描述' }).click();
+
+    // 旧的「同步上游描述」项已删：行菜单只剩「同步上游」
+    await expect(page.locator('.t-popup:visible .t-dropdown__item').filter({ hasText: '同步上游描述' })).toHaveCount(0);
+    await page
+      .locator('.t-popup:visible .t-dropdown__item')
+      .filter({ hasText: /^同步上游$/ })
+      .click();
+
+    const dialog = page.locator('.t-dialog:visible');
+    await expect(dialog).toContainText('标准云服务器');
+    await dialog.getByRole('button', { name: '开始同步' }).click();
 
     const request = await syncRequest;
-    expect(request.postDataJSON()).toMatchObject({ product_ids: [101] });
+    expect(request.postDataJSON()).toMatchObject({
+      scope_type: 'product',
+      scope_id: 101,
+      sync_description: true,
+    });
   });
 
   test('批量描述自动同步开关保存后调用商品级自动同步接口', async ({ page }) => {

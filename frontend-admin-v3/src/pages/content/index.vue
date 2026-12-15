@@ -265,7 +265,7 @@ import './index.less';
 import { AddIcon, FolderIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import type { DropdownOption, FormInstanceFunctions, FormRule, PrimaryTableCol, TableRowData } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import type { ContentArticleRecord, ContentCategoryPayload, ContentCategoryRecord } from '@/api/admin';
@@ -275,7 +275,7 @@ import { ADMIN_CARD_GRID_STYLE, useAdminViewMode } from '@/composables/useAdminV
 import { AdminPermissions, hasPermissionInList } from '@/constants/permissions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { t } from '@/locales';
-import { useUserStore } from '@/store';
+import { useListInvalidation, useUserStore } from '@/store';
 import { fieldValue, formatDateTime } from '@/utils/format';
 import { required } from '@/utils/formRules';
 import { isEntityId } from '@/utils/route/adminEntityLink';
@@ -571,5 +571,13 @@ function contentStatusTheme(status: unknown) {
 
 onMounted(() => {
   loadAll();
+});
+
+// keep-alive 缓存列表页：从编辑/创建页返回时组件不会重新 mounted，
+// 编辑页保存后登记的脏标记在这里消费，命中才重拉（不是每次切 tab 都请求）
+onActivated(() => {
+  if (useListInvalidation().take('AdminContentNotices')) {
+    void loadAll();
+  }
 });
 </script>

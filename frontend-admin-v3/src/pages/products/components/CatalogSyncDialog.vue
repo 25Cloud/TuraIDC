@@ -18,6 +18,7 @@
       <t-checkbox value="description" :label="$t('products.catalogSync.description')" />
       <t-checkbox value="price" :label="$t('products.catalogSync.price')" />
       <t-checkbox value="config" :label="$t('products.catalogSync.config')" />
+      <t-checkbox value="trial" :label="$t('products.catalogSync.trial')" />
     </t-checkbox-group>
     <p class="catalog-sync-hint">{{ $t('products.catalogSync.priceHint') }}</p>
   </t-dialog>
@@ -44,7 +45,9 @@ import { errorMessage } from '../composables/useProductShared';
  */
 const props = defineProps<{
   visible: boolean;
-  scope: 'product' | 'third_group' | 'second_group';
+  scope: 'product' | 'third_group' | 'second_group' | 'products';
+  /** products 批量 scope：勾选的商品集合（scope_id 不适用） */
+  productIds?: number[];
   scopeId: number;
   scopeLabel: string;
   productCount?: number;
@@ -61,7 +64,7 @@ const visibleProxy = computed({
 });
 
 // 默认全选：每次打开弹窗都重置为全选态
-const selected = ref<string[]>(['description', 'price', 'config']);
+const selected = ref<string[]>(['description', 'price', 'config', 'trial']);
 const submitting = ref(false);
 
 watch(
@@ -69,7 +72,7 @@ watch(
   (visible) => {
     if (!visible) return;
     submitting.value = false;
-    selected.value = ['description', 'price', 'config'];
+    selected.value = ['description', 'price', 'config', 'trial'];
   },
 );
 
@@ -84,11 +87,15 @@ async function submit() {
     const response = await productApi.catalogSync({
       scope_type: props.scope,
       scope_id: props.scopeId,
+      // products 批量 scope：按勾选的商品集合同步，不带 scope_id
+      ...(props.scope === 'products' ? { product_ids: props.productIds || [] } : {}),
       sync_description: selected.value.includes('description'),
       // 「同步价格」同时覆盖商品价格与配置项价格
       sync_pricing: selected.value.includes('price'),
       sync_config_pricing: selected.value.includes('price'),
       sync_config_options: selected.value.includes('config'),
+      // 「同步试用」：开关/时长/单位/试用价/每人台数/资格条件随上游更新
+      sync_trial: selected.value.includes('trial'),
     });
 
     notifyResult(response);
