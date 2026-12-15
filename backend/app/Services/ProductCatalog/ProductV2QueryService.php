@@ -189,6 +189,11 @@ class ProductV2QueryService
                 'description',
                 'description_sync_enabled',
                 'description_synced_at',
+                // 试用四列：后台编辑页的试用块回填依赖它们
+                'trial_enabled',
+                'trial_days',
+                'trial_price',
+                'trial_once_per_user',
             ]),
             'created_at',
             'updated_at',
@@ -215,6 +220,11 @@ class ProductV2QueryService
                 // 详情页/列表只能退化成按规格拼出来的自动描述。
                 'description',
                 'remark',
+                // 试用：站点资源要按这几列算 hasTrial()，不选就是恒 false
+                'trial_enabled',
+                'trial_days',
+                'trial_price',
+                'trial_once_per_user',
             ]),
             'pricing',
             'setup_fee',
