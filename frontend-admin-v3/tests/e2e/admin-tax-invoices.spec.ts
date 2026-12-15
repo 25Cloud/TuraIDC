@@ -129,7 +129,11 @@ test.describe('开票管理', () => {
     await mockAdminApi(page, posted);
 
     await page.goto('/admin/finance/tax-invoices');
-    await page.getByText('IV20261215100001001').click();
+
+    // 申请单号列没有点击处理，只有操作列的「详情」链接会调 openDetail。
+    // 直接点单号文本不会打开抽屉，后续查找「审核通过」必然超时。
+    const row = page.getByRole('row').filter({ hasText: 'IV20261215100001001' });
+    await row.getByText('详情').click();
 
     // pending 状态：应出现「审核通过」与「驳回」，不应出现「开具发票」
     await expect(page.getByRole('button', { name: '审核通过' })).toBeVisible();
@@ -146,7 +150,11 @@ test.describe('开票管理', () => {
     await mockAdminApi(page, posted);
 
     await page.goto('/admin/finance/tax-invoices');
-    await page.getByText('IV20261215100001001').click();
+
+    // 申请单号列没有点击处理，只有操作列的「详情」链接会调 openDetail。
+    // 直接点单号文本不会打开抽屉，后续查找「审核通过」必然超时。
+    const row = page.getByRole('row').filter({ hasText: 'IV20261215100001001' });
+    await row.getByText('详情').click();
 
     await page.getByRole('button', { name: '审核通过' }).click();
 

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\CreditRecord;
+use App\Constants\InvoiceStatus;
+use App\Exceptions\BusinessException;
 use App\Models\EnterpriseVerification;
 use App\Models\Invoice;
 use App\Models\TeamMember;
@@ -14,8 +15,6 @@ use App\Services\Auth\EnterpriseVerificationService;
 use App\Services\Finance\CreditService;
 use App\Services\User\TeamMemberService;
 use App\Services\User\TeamScopeService;
-use App\Exceptions\BusinessException;
-use App\Constants\InvoiceStatus;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -374,11 +373,46 @@ class EnterpriseCapabilitiesTest extends TestCase
         return $user;
     }
 
+    /**
+     * 授予信用额度。
+     *
+     * 必须同时建一条已通过的企业认证：consumeForInvoice() 会先检查
+     * isEnterpriseVerified()，未认证时直接抛「信用额度仅对企业客户开放」，
+     * 根本走不到额度校验——六个消费相关用例会全部卡在这里。
+     *
+     * 这里不放宽生产校验（那是安全边界），只是把夹具补完整。
+     */
     private function grantCredit(User $user, string $limit): void
     {
         UserAccount::query()->updateOrCreate(
             ['user_id' => (int) $user->id],
             ['credit_limit' => $limit]
+        );
+
+        $this->grantEnterpriseVerification($user);
+    }
+
+    /**
+     * 为用户建一条已通过的企业实名记录。
+     *
+     * 信用代码全局唯一，用 user_id 派生后缀避免多用户撞键。
+     * 清理由 tearDown 按 user_id 统一处理（enterprise_verifications 已在那份清单里）。
+     */
+    private function grantEnterpriseVerification(User $user): EnterpriseVerification
+    {
+        return EnterpriseVerification::query()->updateOrCreate(
+            ['user_id' => (int) $user->id],
+            [
+                'company_name' => '信用测试企业'.$user->id,
+                'credit_code' => str_pad((string) (100000000000000000 + (int) $user->id), 18, '0', STR_PAD_LEFT),
+                'legal_person' => '测试法人',
+                'legal_person_id' => '110101199001011234',
+                'contact_name' => '测试联系人',
+                'contact_phone' => '13800000000',
+                'status' => EnterpriseVerification::STATUS_APPROVED,
+                'reviewed_at' => now(),
+                'verified_at' => now(),
+            ]
         );
     }
 

@@ -7,7 +7,9 @@ namespace Tests\Feature;
 use App\Constants\InvoiceApplicationStatus;
 use App\Constants\InvoiceKind;
 use App\Constants\InvoiceStatus;
+use App\Exceptions\BusinessException;
 use App\Models\AdminUser;
+use App\Models\EnterpriseVerification;
 use App\Models\Invoice;
 use App\Models\InvoiceApplication;
 use App\Models\InvoiceTitle;
@@ -95,7 +97,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_apply_recalculates_amount_from_server_side(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 88.88, InvoiceStatus::PAID, 'new');
 
@@ -113,7 +115,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_same_invoice_cannot_be_applied_twice(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 100.00, InvoiceStatus::PAID, 'new');
 
@@ -126,7 +128,7 @@ class TaxInvoiceTest extends TestCase
         ]);
 
         // 第二次提交同一账单必须被拒：发票开出去只能红冲，不能重开
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/已提交开票申请/');
 
         $service->apply($user, [
@@ -138,7 +140,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_rejected_application_releases_invoice_for_reapply(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 100.00, InvoiceStatus::PAID, 'new');
 
@@ -177,7 +179,7 @@ class TaxInvoiceTest extends TestCase
         $invoice = $this->createInvoice($owner, 100.00, InvoiceStatus::PAID, 'new');
 
         // 越权：用自己的抬头去开别人的账单，必须被拒
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/不存在或不属于当前账号/');
 
         app(TaxInvoiceService::class)->apply($attacker, [
@@ -194,7 +196,7 @@ class TaxInvoiceTest extends TestCase
         $ownerTitle = $this->createTitle($owner);
         $invoice = $this->createInvoice($attacker, 100.00, InvoiceStatus::PAID, 'new');
 
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/发票抬头不存在/');
 
         app(TaxInvoiceService::class)->apply($attacker, [
@@ -206,7 +208,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_special_invoice_requires_full_title(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         // 只填了名称和税号，缺开户行/账号/地址/电话
         $title = $this->createTitle($user, [
             'bank_name' => '',
@@ -216,7 +218,7 @@ class TaxInvoiceTest extends TestCase
         ]);
         $invoice = $this->createInvoice($user, 100.00, InvoiceStatus::PAID, 'new');
 
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/抬头信息不完整/');
 
         app(TaxInvoiceService::class)->apply($user, [
@@ -239,7 +241,7 @@ class TaxInvoiceTest extends TestCase
         ]);
 
         // 未审核直接开具必须被拒（状态机不允许 pending → issued）
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/不允许开具/');
 
         app(AdminTaxInvoiceService::class)->issue(
@@ -251,7 +253,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_full_flow_pending_to_issued(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 66.00, InvoiceStatus::PAID, 'new');
         $admin = $this->createAdmin([AdminPermissions::INVOICE_MANAGE]);
@@ -284,7 +286,7 @@ class TaxInvoiceTest extends TestCase
         $adminService = app(AdminTaxInvoiceService::class);
         $service = app(TaxInvoiceService::class);
 
-        $firstUser = $this->createUser();
+        $firstUser = $this->createUser(true);
         $firstTitle = $this->createTitle($firstUser);
         $firstInvoice = $this->createInvoice($firstUser, 10.00, InvoiceStatus::PAID, 'new');
         $firstApp = $service->apply($firstUser, [
@@ -308,7 +310,7 @@ class TaxInvoiceTest extends TestCase
         ]);
         $adminService->approve((int) $secondApp->id, (int) $admin->id);
 
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/发票号码已存在/');
 
         $adminService->issue((int) $secondApp->id, (int) $admin->id, ['tax_invoice_no' => $taxNo]);
@@ -316,7 +318,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_void_keeps_record_and_marks_status(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 50.00, InvoiceStatus::PAID, 'new');
         $admin = $this->createAdmin([AdminPermissions::INVOICE_MANAGE]);
@@ -348,7 +350,7 @@ class TaxInvoiceTest extends TestCase
 
     public function test_user_cancel_only_allowed_when_pending(): void
     {
-        $user = $this->createUser();
+        $user = $this->createUser(true);
         $title = $this->createTitle($user);
         $invoice = $this->createInvoice($user, 70.00, InvoiceStatus::PAID, 'new');
         $admin = $this->createAdmin([AdminPermissions::INVOICE_MANAGE]);
@@ -365,7 +367,7 @@ class TaxInvoiceTest extends TestCase
         // 已审核后不允许用户取消：只能走作废或客服处理
         $adminService->approve((int) $application->id, (int) $admin->id);
 
-        $this->expectException(\App\Exceptions\BusinessException::class);
+        $this->expectException(BusinessException::class);
         $this->expectExceptionMessageMatches('/不允许取消/');
 
         $service->cancel($user, (int) $application->id);
@@ -451,7 +453,18 @@ class TaxInvoiceTest extends TestCase
         $this->getJson('/api/v2/admin/tax-invoices/applications')->assertStatus(403);
     }
 
-    private function createUser(): User
+    /**
+     * 建测试用户。
+     *
+     * $enterpriseVerified 为 true 时同时建一条已通过的企业实名：
+     * 企业抬头的开票申请会先检查 isEnterpriseVerified()，未认证时
+     * 直接抛「企业抬头需要先完成企业实名认证」，走不到金额重算、
+     * 重复申请、作废等目标断言。
+     *
+     * 默认 false：越权与个人抬头用例不需要这条记录，
+     * 建了反而掩盖「个人抬头不该要求企业认证」这条语义。
+     */
+    private function createUser(bool $enterpriseVerified = false): User
     {
         $suffix = bin2hex(random_bytes(4));
 
@@ -463,6 +476,24 @@ class TaxInvoiceTest extends TestCase
         ]);
 
         $this->createdUserIds[] = (int) $user->id;
+
+        if ($enterpriseVerified) {
+            EnterpriseVerification::query()->create([
+                'user_id' => (int) $user->id,
+                'company_name' => '开票测试企业'.$user->id,
+                'credit_code' => str_pad((string) (200000000000000000 + (int) $user->id), 18, '0', STR_PAD_LEFT),
+                'legal_person' => '测试法人',
+                'legal_person_id' => '110101199001011234',
+                'contact_name' => '测试联系人',
+                'contact_phone' => '13800000000',
+                'status' => EnterpriseVerification::STATUS_APPROVED,
+                'reviewed_at' => now(),
+                'verified_at' => now(),
+            ]);
+
+            // 企业客户的下单/开票链路都看 users 上的实名标记
+            $user->forceFill(['is_verified' => 1, 'verification_status' => 2])->save();
+        }
 
         return $user;
     }
