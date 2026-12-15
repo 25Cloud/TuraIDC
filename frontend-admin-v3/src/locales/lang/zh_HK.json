@@ -6011,6 +6011,7 @@
         "previewCount": "當前篩選條件下將發送給 {count} 人",
         "sendAction": "確認發送",
         "sendResult": "群發完成：成功 {sent} / 目標 {total}",
-        "careLoadRequired": "設定尚未載入成功，請重新整理後重試"
+        "careLoadRequired": "設定尚未載入成功，請重新整理後重試",
+        "careRunDisabled": "客戶關懷總開關未開啟，本輪未執行"
     }
 }

@@ -6011,6 +6011,7 @@
         "previewCount": "This filter will reach {count} users",
         "sendAction": "Send",
         "sendResult": "Broadcast done: {sent} sent / {total} targeted",
-        "careLoadRequired": "Configuration not loaded yet, please refresh and retry"
+        "careLoadRequired": "Configuration not loaded yet, please refresh and retry",
+        "careRunDisabled": "Customer care is disabled; nothing was sent"
     }
 }

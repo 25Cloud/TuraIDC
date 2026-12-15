@@ -87,7 +87,11 @@ class CustomerCareService
         $config = $this->config();
 
         if (! $config['enabled']) {
-            return ['status' => 'skipped', 'reason' => 'disabled'];
+            // 用 disabled 而不是 skipped：调度器把 skipped 理解为「任务被跳过」
+            // （通常是前置条件不满足、本次不执行），而这里的情况是
+            // 「任务正常执行了，但业务开关关着，本轮无事可做」。
+            // 混用会让定时任务面板长期显示"跳过"，掩盖真正的前置失败。
+            return ['status' => 'disabled', 'reason' => 'config_disabled'];
         }
 
         $summary = [

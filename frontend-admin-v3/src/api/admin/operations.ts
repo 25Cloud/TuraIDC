@@ -64,7 +64,22 @@ export const operationsApi = {
   saveCustomerCareConfig: (data: Record<string, unknown>) =>
     request.put<CustomerCareConfig>({ url: '/v2/admin/customer-care/config', data }),
 
-  runCustomerCare: () => request.post<{ summary: Record<string, number> }>({ url: '/v2/admin/customer-care/run' }),
+  // 返回结构随业务开关变化：
+  //   - 关闭时：{ status: 'disabled', reason: 'config_disabled' }
+  //   - 启用时：{ status: 'ok', expiring: n, low_balance: n, inactive: n, skipped: n }
+  // 用宽松的联合类型而不是 Record<string, number>：后者会让 status 字段
+  // 被当成数字，调用方写 result.status === 'disabled' 时类型检查通不过。
+  runCustomerCare: () =>
+    request.post<{
+      summary: {
+        status?: 'ok' | 'disabled';
+        reason?: string;
+        expiring?: number;
+        low_balance?: number;
+        inactive?: number;
+        skipped?: number;
+      };
+    }>({ url: '/v2/admin/customer-care/run' }),
 
   // ── 站内信群发 ──
   broadcastPreview: (params?: Record<string, unknown>) =>

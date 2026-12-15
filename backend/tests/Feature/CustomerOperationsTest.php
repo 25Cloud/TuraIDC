@@ -6,8 +6,10 @@ namespace Tests\Feature;
 
 use App\Exceptions\BusinessException;
 use App\Models\BroadcastBatch;
+use App\Models\Setting;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\Automation\CustomerCareService;
 use App\Services\Notification\BroadcastService;
 use App\Services\Ticket\TicketSatisfactionService;
 use Illuminate\Support\Facades\DB;
@@ -134,17 +136,22 @@ class CustomerOperationsTest extends TestCase
     {
         $user = $this->createUser();
 
+        // 用 registered_after 把受众收窄到本用例刚创建的用户：
+        // 传空筛选会向**整个测试库**所有用户群发，产生大量通知，
+        // 既污染其他用例的数据，也让执行时间随库大小线性增长。
         $batch = app(BroadcastService::class)->send(
             ['title' => '系统维护通知', 'content' => '今晚 23:00 维护'],
-            [],
+            ['registered_after' => now()->subMinute()->toDateTimeString()],
             1
         );
+        $this->createdBatchIds[] = (int) $batch->id;
 
         $this->assertSame(BroadcastBatch::STATUS_DONE, (string) $batch->status);
         $this->assertGreaterThan(0, (int) $batch->target_count);
         $this->assertNotNull($batch->finished_at);
         // 批次必须留下筛选条件快照，事后能复现"发给了谁"
         $this->assertIsArray($batch->target_user_ids);
+        $this->assertContains((int) $user->id, (array) $batch->target_user_ids);
     }
 
     public function test_broadcast_rejects_empty_content(): void
@@ -181,10 +188,16 @@ class CustomerOperationsTest extends TestCase
 
     public function test_customer_care_skips_when_disabled(): void
     {
-        $result = app(\App\Services\Automation\CustomerCareService::class)->run();
+        // 显式关闭，不依赖「默认值就是关」这条隐含前提：
+        // 同一进程里其他用例可能开过关怀，残留设置会让本用例误判。
+        Setting::setValues('customer_care', ['enabled' => '0']);
+        Setting::forgetCachedGroup('customer_care');
 
-        // 默认关闭：关怀消息发错对象比不发更伤客户关系
-        $this->assertSame('skipped', $result['status']);
+        $result = app(CustomerCareService::class)->run();
+
+        // 关闭时返回 disabled 而不是 skipped：任务正常执行了，
+        // 只是业务开关关着，与调度器的「跳过」语义不同
+        $this->assertSame('disabled', $result['status']);
     }
 
     private function createUser(): User

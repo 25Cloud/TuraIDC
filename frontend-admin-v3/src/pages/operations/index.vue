@@ -317,6 +317,15 @@ async function runCare(): Promise<void> {
   try {
     const result = await operationsApi.runCustomerCare();
     const summary = result.summary ?? {};
+
+    // 业务开关关着时后端返回 status=disabled 且没有计数。
+    // 直接展示「0 人」会让运营以为「跑了但没人符合条件」，
+    // 实际是压根没跑。
+    if (summary.status === 'disabled') {
+      MessagePlugin.warning(t('operations.careRunDisabled'));
+      return;
+    }
+
     MessagePlugin.success(
       t('operations.careRunResult', {
         expiring: summary.expiring ?? 0,
