@@ -3789,7 +3789,7 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/admin\/login/);
     await expect(page.getByRole('heading', { name: '管理后台' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /登录|sign in/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(登录|sign in)/i })).toBeVisible();
   });
 
   test('submits admin login and opens dashboard', async ({ page }) => {
@@ -3798,10 +3798,15 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     await mockDashboard(page);
 
     await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
-    await page.getByPlaceholder('请输入管理员账号').fill('cerbo');
-    await page.getByPlaceholder('请输入密码').fill('Temp@123456');
+    const accountInput = page.getByPlaceholder('请输入管理员账号');
+    const passwordInput = page.getByPlaceholder('请输入密码');
+    await accountInput.fill('cerbo');
+    await passwordInput.fill('Temp@123456');
+    // 提交前确认 v-model 已同步，否则表单校验会拦住请求（整批 smoke 并发时偶发）
+    await expect(accountInput).toHaveValue('cerbo');
+    await expect(passwordInput).toHaveValue('Temp@123456');
     const loginRequest = page.waitForRequest('**/api/v2/admin/login');
-    await page.getByRole('button', { name: '登录' }).click();
+    await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect((await loginRequest).postDataJSON()).toMatchObject({
       username: 'cerbo',
       password: 'Temp@123456',

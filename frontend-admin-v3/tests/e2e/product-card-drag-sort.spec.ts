@@ -88,5 +88,7 @@ test('卡片视图有拖拽手柄，拖动后按新顺序提交排序', async ({
 
   const body = (await sortRequest).postDataJSON() as { product_ids?: number[] };
   expect(body.product_ids).toEqual([12, 13, 11]);
-  expect(payloads).toHaveLength(1);
+  // onSort 在 route handler 里异步执行，waitForRequest 只等到请求发出；
+  // 并行跑多个 spec 时 handler 还没跑完就断言会拿到空数组
+  await expect.poll(() => payloads.length).toBe(1);
 });
