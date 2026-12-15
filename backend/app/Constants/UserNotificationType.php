@@ -42,6 +42,12 @@ class UserNotificationType
     /** 机房/节点维护公告 */
     public const MAINTENANCE_NOTICE = 'maintenance_notice';
 
+    /** 余额不足关怀（客户关怀自动触达） */
+    public const BALANCE_LOW_REMINDER = 'balance_low_reminder';
+
+    /** 沉默用户唤醒（营销类，受用户通知偏好约束） */
+    public const INACTIVE_RECALL = 'inactive_recall';
+
     /**
      * 类型对应的中文标签，用于前端展示分组/图标。
      */
@@ -57,6 +63,8 @@ class UserNotificationType
         self::TICKET_AUTO_CLOSED => '工单自动关闭',
         self::TICKET_REOPENED => '工单重新开启',
         self::MAINTENANCE_NOTICE => '维护公告',
+        self::BALANCE_LOW_REMINDER => '余额提醒',
+        self::INACTIVE_RECALL => '关怀提醒',
     ];
 
     public static function label(string $type): string

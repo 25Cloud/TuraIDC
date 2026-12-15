@@ -422,6 +422,11 @@ const clientApi = {
     getEnvelope<PagedList<InvoiceRecord>>('/v2/client/invoices', { params }),
   invoicesSummary: (params?: ClientFinanceListParams) =>
     getEnvelope<InvoiceListSummary>('/v2/client/invoices/summary', { params }),
+  // 工单满意度评价：关闭后可评一次
+  ticketPendingRatings: () => getEnvelope<{ pending?: number }>('/v2/client/tickets/pending-ratings'),
+  rateTicket: (id: number | string, data: Record<string, unknown>) =>
+    postEnvelope<{ rating?: number; rated_at?: string }>(`/v2/client/tickets/${id}/rating`, data),
+
   createInvoice: (data: Record<string, unknown>, config?: Record<string, unknown>) =>
     postEnvelope<InvoiceCreatePayload>('/v2/client/invoices', data, config),
   invoiceDetail: (id: number | string) => v2InvoiceDetail(id),

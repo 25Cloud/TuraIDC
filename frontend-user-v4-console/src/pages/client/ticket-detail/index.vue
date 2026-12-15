@@ -207,6 +207,32 @@
               </section>
 
               <div v-else class="ticket-closed-notice">{{ $t('client.ticketDetail.closedNotice') }}</div>
+
+              <!-- 工单已关闭：邀请评价（每单一次，已评价则展示结果） -->
+              <div v-if="detail.status === 3" class="ticket-rating">
+                <template v-if="detail.satisfaction_rating">
+                  <p class="ticket-rating__done">
+                    {{ $t('client.ticketDetail.ratedTip', { rating: detail.satisfaction_rating }) }}
+                  </p>
+                  <p v-if="detail.satisfaction_comment" class="ticket-rating__comment">
+                    {{ detail.satisfaction_comment }}
+                  </p>
+                </template>
+
+                <template v-else-if="detail.rating_invited_at">
+                  <p class="ticket-rating__invite">{{ $t('client.ticketDetail.rateInvite') }}</p>
+                  <t-rate v-model="ratingForm.rating" :max="5" />
+                  <t-textarea
+                    v-model="ratingForm.comment"
+                    class="ticket-rating__input"
+                    :placeholder="$t('client.ticketDetail.ratePlaceholder')"
+                    :autosize="{ minRows: 2, maxRows: 4 }"
+                  />
+                  <t-button theme="primary" :loading="ratingSubmitting" @click="submitRating">
+                    {{ $t('client.ticketDetail.rateSubmit') }}
+                  </t-button>
+                </template>
+              </div>
             </div>
           </section>
         </div>
@@ -228,8 +254,11 @@ import type { RichTextContent } from '@shared/content';
 import { resolveRichTextContent } from '@shared/content';
 import LoadingState from '@shared/user-v3/components/LoadingState.vue';
 import { AddIcon } from 'tdesign-icons-vue-next';
-import { computed, onMounted } from 'vue';
+import { MessagePlugin } from 'tdesign-vue-next';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+import clientApi from '@/api/client';
 import {
   formatTicketTime,
   parseAttachments,
@@ -269,6 +298,33 @@ const {
   closeTicket,
   goBack,
 } = useTicketDetail();
+
+const { t } = useI18n();
+
+// ── 满意度评价 ──
+const ratingForm = reactive({ rating: 0, comment: '' });
+const ratingSubmitting = ref(false);
+
+async function submitRating() {
+  if (ratingForm.rating < 1) {
+    MessagePlugin.warning(t('client.ticketDetail.rateRequired'));
+    return;
+  }
+
+  ratingSubmitting.value = true;
+  try {
+    await clientApi.rateTicket(Number(detail.value?.id), {
+      rating: ratingForm.rating,
+      comment: ratingForm.comment,
+    });
+    MessagePlugin.success(t('client.ticketDetail.rateThanks'));
+    await loadDetail();
+  } catch {
+    // 拦截器已提示
+  } finally {
+    ratingSubmitting.value = false;
+  }
+}
 
 async function handleReplyUpload(event: Event) {
   const input = event.target as HTMLInputElement;

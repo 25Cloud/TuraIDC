@@ -1,0 +1,115 @@
+.operations-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  .operations-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+
+    &__title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--td-text-color-primary);
+    }
+
+    &__desc {
+      margin: 6px 0 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--td-text-color-secondary);
+    }
+  }
+
+  .operations-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+
+    .metric-label {
+      display: block;
+      font-size: 13px;
+      color: var(--td-text-color-secondary);
+    }
+
+    .metric-value {
+      display: block;
+      margin-top: 8px;
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--td-text-color-primary);
+    }
+  }
+
+  // 星级分布条：用横向条直观展示分布，比纯数字表更易读
+  .rating-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+
+    &__label {
+      width: 40px;
+      font-size: 13px;
+      color: var(--td-text-color-secondary);
+    }
+
+    &__track {
+      flex: 1;
+      height: 10px;
+      overflow: hidden;
+      background: var(--td-bg-color-component);
+      border-radius: 5px;
+    }
+
+    &__fill {
+      height: 100%;
+      background: var(--td-brand-color);
+      border-radius: 5px;
+      transition: width 0.3s;
+    }
+
+    &__count {
+      width: 60px;
+      font-size: 13px;
+      text-align: right;
+      color: var(--td-text-color-primary);
+    }
+  }
+
+  .care-form {
+    max-width: 560px;
+  }
+
+  .form-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--td-text-color-secondary);
+  }
+
+  .broadcast-filters {
+    width: 100%;
+  }
+
+  .broadcast-failed {
+    color: var(--td-error-color);
+  }
+}
+
+@media (max-width: 768px) {
+  .operations-page {
+    .operations-metrics {
+      grid-template-columns: 1fr;
+    }
+
+    .operations-head {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+}

@@ -50,6 +50,10 @@ class TicketAutomationService
         foreach ($tickets as $ticket) {
             $this->ticketService->autoClose($ticket);
 
+            // 自动关闭后发出评价邀请：用户侧「待评价」红点靠 rating_invited_at 判定，
+            // 不邀请的话用户不知道该来评价，满意度统计永远是空的。
+            $ticket->forceFill(['rating_invited_at' => now()])->save();
+
             Log::info('[定时任务] 工单自动关闭', [
                 'ticket_id' => $ticket->id,
                 'subject' => $ticket->subject,

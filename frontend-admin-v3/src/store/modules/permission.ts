@@ -231,6 +231,8 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
       },
       // 代理折扣只有一个页面：提成策略单独一项，不再套「代理折扣」子分组。
       { path: '/admin/agent-discounts', title: { zh_CN: '代理折扣', en_US: 'Discounts' } },
+      // 客户运营：满意度 / 关怀 / 群发三个 tab 收进一页，侧栏只留 1 个入口。
+      { path: '/admin/operations', title: { zh_CN: '客户运营', en_US: 'Operations' } },
     ],
   },
   {
