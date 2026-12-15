@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 
 import type { AdminTwoFactorVerifyLoginPayload } from '@/api/auth';
-import { adminAuthApi, adminTwoFactorApi } from '@/api/auth';
+import { adminAuthApi, adminPasskeyApi, adminTwoFactorApi } from '@/api/auth';
 import { getAdminToken, removeAdminToken, setAdminToken } from '@/app/runtime/session';
 import { t } from '@/locales';
 import { usePermissionStore } from '@/store';
@@ -57,6 +57,19 @@ export const useUserStore = defineStore('user', {
      */
     async verifyTwoFactorLogin(data: AdminTwoFactorVerifyLoginPayload) {
       const res = (await adminTwoFactorApi.verifyLogin(data)) as AdminLoginResponse;
+      this.applySession(res);
+      return res;
+    },
+    /** Passkey 无密码登录：断言通过后与密码直登同构地落地会话 */
+    async loginWithPasskey(data: {
+      challenge_token: string;
+      user_id: number;
+      credential_id: string;
+      client_data_json: string;
+      authenticator_data: string;
+      signature: string;
+    }) {
+      const res = (await adminPasskeyApi.login(data)) as AdminLoginResponse;
       this.applySession(res);
       return res;
     },

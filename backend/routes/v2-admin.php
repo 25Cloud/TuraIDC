@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OAuthProviderController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
 use App\Http\Controllers\Admin\V2\OrderController;
+use App\Http\Controllers\Admin\V2\PasskeyController;
 use App\Http\Controllers\Admin\V2\PaymentChannelController;
 use App\Http\Controllers\Admin\V2\PaymentMethodController;
 use App\Http\Controllers\Admin\V2\PaymentReconciliationController;
@@ -63,6 +64,13 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 Route::post('/login/2fa', [TwoFactorController::class, 'verifyLogin'])
     ->middleware('throttle:admin-auth-2fa');
 
+// Passkey（WebAuthn）无密码登录：全部免鉴权（此时还没有 token），
+// challenge 一次性 + 限流；断言通过即签发会话（Passkey 是强因子，不叠加 TOTP）。
+Route::prefix('auth/passkey')->middleware('throttle:admin-auth-2fa')->group(function (): void {
+    Route::post('/login/options', [PasskeyController::class, 'loginOptions']);
+    Route::post('/login', [PasskeyController::class, 'login']);
+});
+
 Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::get('/auth/info', [AuthController::class, 'info']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
@@ -76,6 +84,14 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::post('/enable', [TwoFactorController::class, 'enable']);
         Route::post('/disable', [TwoFactorController::class, 'disable']);
         Route::post('/recovery-codes', [TwoFactorController::class, 'regenerate']);
+    });
+
+    // 个人安全设置：Passkey 自助管理（添加 / 列表 / 删除，不限权限）
+    Route::prefix('auth/passkey')->group(function (): void {
+        Route::get('/', [PasskeyController::class, 'index']);
+        Route::post('/register/options', [PasskeyController::class, 'registerOptions']);
+        Route::post('/register', [PasskeyController::class, 'register']);
+        Route::delete('/{credential}', [PasskeyController::class, 'destroy'])->whereNumber('credential');
     });
 
     Route::middleware(['permission:'.AdminPermissions::DASHBOARD_VIEW])->group(function (): void {

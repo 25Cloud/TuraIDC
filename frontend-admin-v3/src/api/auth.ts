@@ -110,3 +110,55 @@ export const adminTwoFactorApi = {
   /** 超管重置某个管理员的两步验证（staff.manage 权限） */
   resetStaff: (staffId: number) => request.delete({ url: `/v2/admin/staff/${staffId}/2fa` }),
 };
+
+/**
+ * Passkey（WebAuthn）接口。
+ *
+ * 登录两步（loginOptions / login）免鉴权且不重试：与 /login 共用限流，
+ * 自动重试会烧掉用户自己的配额。
+ */
+export interface AdminPasskeyCredential {
+  id: number;
+  label: string;
+  transports: string[];
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface AdminPasskeyPublicKeyOptions {
+  publicKey: Record<string, unknown>;
+  challenge_token: string;
+  user_id?: number;
+}
+
+export const adminPasskeyApi = {
+  list: () => request.get({ url: '/v2/admin/auth/passkey' }),
+  registerOptions: () => request.post({ url: '/v2/admin/auth/passkey/register/options' }),
+  register: (data: {
+    challenge_token: string;
+    client_data_json: string;
+    attestation_object: string;
+    label?: string;
+    transports?: string[];
+  }) => request.post({ url: '/v2/admin/auth/passkey/register', data }),
+  remove: (credentialId: number) => request.delete({ url: `/v2/admin/auth/passkey/${credentialId}` }),
+  loginOptions: (username: string) =>
+    request.post({
+      url: '/v2/admin/auth/passkey/login/options',
+      data: { username },
+      requestOptions: { retry: { count: 0, delay: 1000 }, withToken: false },
+    }),
+  login: (data: {
+    challenge_token: string;
+    user_id: number;
+    credential_id: string;
+    client_data_json: string;
+    authenticator_data: string;
+    signature: string;
+  }) =>
+    request.post({
+      url: '/v2/admin/auth/passkey/login',
+      data,
+      requestOptions: { retry: { count: 0, delay: 1000 }, withToken: false },
+    }),
+};

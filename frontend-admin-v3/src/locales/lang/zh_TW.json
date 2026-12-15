@@ -4862,7 +4862,11 @@
         "twoFactorUseCode": "改用驗證碼",
         "twoFactorUseRecovery": "用恢復碼登入",
         "twoFactorSubmit": "驗證並登入",
-        "twoFactorBack": "返回重新登入"
+        "twoFactorBack": "返回重新登入",
+        "passkeyLogin": "用 Passkey 登入",
+        "passkeyNeedAccount": "請先填寫帳號，再用 Passkey 登入",
+        "passkeyUnsupported": "目前瀏覽器不支援 Passkey",
+        "passkeyFailed": "Passkey 登入失敗"
     },
     "twoFactor": {
         "entry": "兩步驗證",
@@ -5409,6 +5413,30 @@
             "nicknameRequired": "請輸入暱稱",
             "nicknameMaxLength": "暱稱最多 30 個字元",
             "updated": "資料已更新"
+        },
+        "security": {
+            "title": "帳號安全",
+            "twoFactorDesc": "用驗證器 App 產生的一次性驗證碼保護登入（TOTP 兩步驗證與復原碼）。",
+            "enabled": "已開啟",
+            "disabled": "未開啟",
+            "manageTwoFactor": "管理兩步驗證",
+            "passkeyTitle": "Passkey（通行金鑰）",
+            "passkeyDesc": "用裝置生物辨識或安全金鑰免密登入管理端。",
+            "addPasskey": "新增 Passkey",
+            "unsupported": "目前瀏覽器不支援 Passkey（WebAuthn）。",
+            "securityKeyHint": "未偵測到本機平台認證器，可插入 USB 安全金鑰。",
+            "passkeyUnnamed": "未命名裝置",
+            "createdAt": "綁定於",
+            "lastUsedAt": "最近使用",
+            "deleteConfirm": "刪除後該裝置將不能再使用 Passkey 登入，確定刪除？",
+            "delete": "刪除",
+            "passkeyEmpty": "尚未綁定 Passkey。",
+            "loadFailed": "載入 Passkey 清單失敗",
+            "cancelled": "已取消 Passkey 綁定",
+            "addSuccess": "Passkey 已新增",
+            "addFailed": "新增 Passkey 失敗",
+            "deleteSuccess": "Passkey 已刪除",
+            "deleteFailed": "刪除 Passkey 失敗"
         }
     },
     "recordDetail": {

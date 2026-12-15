@@ -4862,7 +4862,11 @@
         "twoFactorUseCode": "改用验证码",
         "twoFactorUseRecovery": "用恢复码登录",
         "twoFactorSubmit": "验证并登录",
-        "twoFactorBack": "返回重新登录"
+        "twoFactorBack": "返回重新登录",
+        "passkeyLogin": "用 Passkey 登录",
+        "passkeyNeedAccount": "请先填写账号，再用 Passkey 登录",
+        "passkeyUnsupported": "当前浏览器不支持 Passkey，请换用新版浏览器或用密码登录",
+        "passkeyFailed": "Passkey 登录失败"
     },
     "twoFactor": {
         "entry": "两步验证",
@@ -5409,6 +5413,30 @@
             "nicknameRequired": "请输入昵称",
             "nicknameMaxLength": "昵称最多 30 个字符",
             "updated": "资料已更新"
+        },
+        "security": {
+            "title": "账号安全",
+            "twoFactorDesc": "用验证器 App 生成的一次性验证码保护登录（TOTP 两步验证与恢复码）。",
+            "enabled": "已开启",
+            "disabled": "未开启",
+            "manageTwoFactor": "管理两步验证",
+            "passkeyTitle": "Passkey（通行密钥）",
+            "passkeyDesc": "用设备生物识别（触控 ID / Windows Hello）或安全密钥免密登录管理端，不会再被钓鱼。",
+            "addPasskey": "添加 Passkey",
+            "unsupported": "当前浏览器不支持 Passkey（WebAuthn）。请换用新版 Chrome / Edge / Safari。",
+            "securityKeyHint": "未检测到本机平台认证器，可以插入 USB 安全密钥完成绑定。",
+            "passkeyUnnamed": "未命名设备",
+            "createdAt": "绑定于",
+            "lastUsedAt": "最近使用",
+            "deleteConfirm": "删除后该设备将不能再用于 Passkey 登录，确定删除？",
+            "delete": "删除",
+            "passkeyEmpty": "还没有绑定 Passkey。",
+            "loadFailed": "加载 Passkey 列表失败",
+            "cancelled": "已取消 Passkey 绑定",
+            "addSuccess": "Passkey 已添加",
+            "addFailed": "添加 Passkey 失败",
+            "deleteSuccess": "Passkey 已删除",
+            "deleteFailed": "删除 Passkey 失败"
         }
     },
     "recordDetail": {

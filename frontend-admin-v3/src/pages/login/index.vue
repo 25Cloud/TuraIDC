@@ -66,6 +66,16 @@
           <t-button block theme="primary" size="large" type="submit" :loading="loading || captchaLoading">
             {{ $t('login.submit') }}
           </t-button>
+          <t-button
+            block
+            variant="outline"
+            size="large"
+            class="login-passkey-button"
+            :loading="passkeyLoading"
+            @click="handlePasskeyLogin"
+          >
+            {{ $t('login.passkeyLogin') }}
+          </t-button>
           <span class="sr-only" role="alert" aria-live="assertive">{{ errorMessage }}</span>
         </t-form-item>
       </t-form>
@@ -125,15 +135,18 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { adminPasskeyApi } from '@/api/auth';
 import { useGeeTestCaptcha } from '@/hooks/useGeeTestCaptcha';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { resolveAdminHomePath } from '@/utils/route/adminHome';
+import { bufferToBase64Url, isWebAuthnSupported, prepareRequestOptions } from '@/utils/webauthn';
 
 const router = useRouter();
 const userStore = useUserStore();
 const formRef = ref<FormInstanceFunctions>();
 const loading = ref(false);
+const passkeyLoading = ref(false);
 const errorMessage = ref('');
 const currentYear = computed(() => new Date().getFullYear());
 
@@ -269,6 +282,50 @@ function goAfterLogin() {
   // 无 redirect 时落当前角色可访问的首页：仅持非视图权限的角色（如只有 ticket.manage）
   // 不应落到无权限的 /admin/dashboard，否则守卫会反复重定向导致页面卡死。
   router.push(resolveAdminHomePath(userStore.userInfo?.permissions ?? []));
+}
+
+async function handlePasskeyLogin() {
+  const username = formData.value.account.trim();
+  if (!username) {
+    MessagePlugin.warning(t('login.passkeyNeedAccount'));
+    return;
+  }
+  if (!isWebAuthnSupported()) {
+    MessagePlugin.warning(t('login.passkeyUnsupported'));
+    return;
+  }
+
+  passkeyLoading.value = true;
+  try {
+    const options = (await adminPasskeyApi.loginOptions(username)) as {
+      publicKey: Parameters<typeof prepareRequestOptions>[0];
+      challenge_token: string;
+      user_id: number;
+    };
+    const assertion = (await navigator.credentials.get({
+      publicKey: prepareRequestOptions(options.publicKey),
+    })) as PublicKeyCredential | null;
+    if (!assertion) return;
+
+    const response = assertion.response as AuthenticatorAssertionResponse;
+    await userStore.loginWithPasskey({
+      challenge_token: options.challenge_token,
+      user_id: options.user_id,
+      credential_id: bufferToBase64Url(assertion.rawId),
+      client_data_json: bufferToBase64Url(response.clientDataJSON),
+      authenticator_data: bufferToBase64Url(response.authenticatorData),
+      signature: bufferToBase64Url(response.signature),
+    });
+    persistRememberedAccount(username);
+    MessagePlugin.success(t('login.loginSuccess'));
+    goAfterLogin();
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : t('login.passkeyFailed');
+    errorMessage.value = msg;
+    MessagePlugin.error(msg);
+  } finally {
+    passkeyLoading.value = false;
+  }
 }
 
 async function handleLogin() {

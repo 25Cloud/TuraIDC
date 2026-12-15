@@ -43,6 +43,9 @@
         </t-form>
       </t-loading>
     </t-card>
+
+    <!-- 账号安全：2FA 与 Passkey 的管理入口内嵌在个人中心，与右上角菜单双入口 -->
+    <account-security-card />
   </div>
 </template>
 <script setup lang="ts">
@@ -54,6 +57,8 @@ import { adminAuthApi } from '@/api/auth';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { errorMessage } from '@/utils/userMessage';
+
+import AccountSecurityCard from './components/AccountSecurityCard.vue';
 
 const userStore = useUserStore();
 

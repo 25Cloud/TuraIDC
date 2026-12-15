@@ -825,6 +825,28 @@ class AuthService
     }
 
     /**
+     * Passkey 登录的会话收尾（管理端）。
+     *
+     * 断言已在 WebAuthnService 校验通过（设备私钥签名 + 用户验证），这里只做
+     * 与密码登录完全相同的收尾：last_login、角色同步、登录日志、签发 token。
+     * 不叠加 TOTP 第二步——Passkey 本身是强因子，两条登录路径并存。
+     */
+    public function adminLoginWithPasskey(int $adminId, string $ip): array
+    {
+        $admin = AdminUser::query()->with('role')->find($adminId);
+
+        if (! $admin instanceof AdminUser) {
+            throw new BusinessException('账号不存在', 40400, 404);
+        }
+
+        if ((int) $admin->status !== 1) {
+            throw new BusinessException('账号已被禁用', 40300, 403);
+        }
+
+        return $this->completeAdminLogin($admin, $ip);
+    }
+
+    /**
      * 管理员登录的收尾：last_login 落库、角色同步、登录日志、签发正式 token。
      *
      * 密码直登与两步验证第二步共用这一段——两处都意味着「密码 + （如启用的）第二因素」

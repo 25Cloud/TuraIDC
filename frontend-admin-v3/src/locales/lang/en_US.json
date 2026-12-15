@@ -4862,7 +4862,11 @@
         "twoFactorUseCode": "Use verification code",
         "twoFactorUseRecovery": "Use a recovery code",
         "twoFactorSubmit": "Verify and sign in",
-        "twoFactorBack": "Back to sign in"
+        "twoFactorBack": "Back to sign in",
+        "passkeyLogin": "Sign in with Passkey",
+        "passkeyNeedAccount": "Enter your account first, then sign in with a Passkey",
+        "passkeyUnsupported": "This browser does not support Passkeys. Use a newer browser or sign in with a password",
+        "passkeyFailed": "Passkey sign-in failed"
     },
     "twoFactor": {
         "entry": "Two-factor authentication",
@@ -5409,6 +5413,30 @@
             "nicknameRequired": "Enter a nickname",
             "nicknameMaxLength": "Nickname can be at most 30 characters",
             "updated": "Profile updated"
+        },
+        "security": {
+            "title": "Account security",
+            "twoFactorDesc": "Protect sign-in with one-time codes from an authenticator app (TOTP two-factor and recovery codes).",
+            "enabled": "Enabled",
+            "disabled": "Not enabled",
+            "manageTwoFactor": "Manage two-factor",
+            "passkeyTitle": "Passkeys",
+            "passkeyDesc": "Sign in without a password using device biometrics (Touch ID / Windows Hello) or a security key. Phishing-resistant.",
+            "addPasskey": "Add Passkey",
+            "unsupported": "This browser does not support Passkeys (WebAuthn). Use a recent Chrome / Edge / Safari.",
+            "securityKeyHint": "No platform authenticator detected; you can plug in a USB security key.",
+            "passkeyUnnamed": "Unnamed device",
+            "createdAt": "Added",
+            "lastUsedAt": "Last used",
+            "deleteConfirm": "After deletion this device can no longer sign in with a Passkey. Delete it?",
+            "delete": "Delete",
+            "passkeyEmpty": "No Passkeys yet.",
+            "loadFailed": "Failed to load Passkeys",
+            "cancelled": "Passkey registration cancelled",
+            "addSuccess": "Passkey added",
+            "addFailed": "Failed to add Passkey",
+            "deleteSuccess": "Passkey deleted",
+            "deleteFailed": "Failed to delete Passkey"
         }
     },
     "recordDetail": {
