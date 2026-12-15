@@ -8,6 +8,7 @@ use App\Models\Service;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Notification\UserNotificationService;
+use App\Support\Money;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,8 +37,20 @@ class CustomerCareService
     /** 去重窗口（天）：同一场景同一用户在该窗口内只触达一次 */
     private const DEDUPE_DAYS = 7;
 
-    /** 单轮最多处理的用户数：防止一次任务跑太久 */
+    /** 单轮最多发送的用户数：防止一次任务跑太久，也是触达配额 */
     private const BATCH_LIMIT = 500;
+
+    /**
+     * 单轮最多扫描的候选数。
+     *
+     * 必须显著大于 BATCH_LIMIT：去重命中的候选会被跳过，若扫描范围与发送配额
+     * 相同，一旦前 500 条全在去重期内，这一轮就发出 0 条，第 501 个用户永远
+     * 轮不到（下一轮又从头扫同一批）。
+     *
+     * 取 10 倍是折中：足够覆盖「大部分候选仍在去重期」的常见情况，
+     * 又不会让单轮查询拉回过多行。
+     */
+    private const SCAN_LIMIT = 5000;
 
     public function __construct(
         private readonly UserNotificationService $notifications,
@@ -109,19 +122,37 @@ class CustomerCareService
         $deadline = now()->addDays((int) $config['expiring_days']);
         $count = 0;
 
+        // 排除流失用户：超过 churn_days 未登录的人发也大概率不看。
+        // 三个场景都要这道过滤——只在沉默场景做的话，
+        // 「200 天没登录但服务即将到期」的用户仍会收到通知。
+        $churnBefore = now()->subDays((int) $config['churn_days']);
+
         $services = Service::query()
-            ->select(['id', 'user_id', 'name', 'expires_at', 'status'])
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '>', now())
-            ->where('expires_at', '<=', $deadline)
-            ->where('status', 1)
-            ->orderBy('expires_at')
-            ->limit(self::BATCH_LIMIT)
+            ->join('users', 'users.id', '=', 'services.user_id')
+            ->select(['services.id', 'services.user_id', 'services.name', 'services.expires_at', 'services.status'])
+            ->where('users.status', 1)
+            // 从未登录过的（last_login_at 为 null）不排除：那是新注册用户
+            ->where(function ($q) use ($churnBefore): void {
+                $q->whereNull('users.last_login_at')->orWhere('users.last_login_at', '>', $churnBefore);
+            })
+            ->whereNotNull('services.expires_at')
+            ->where('services.expires_at', '>', now())
+            ->where('services.expires_at', '<=', $deadline)
+            ->where('services.status', 1)
+            ->orderBy('services.expires_at')
+            ->limit(self::SCAN_LIMIT)
             ->get();
 
         foreach ($services as $service) {
+            // 发够配额就停：扫描范围远大于配额，靠这里截断
+            if ($count >= self::BATCH_LIMIT) {
+                break;
+            }
+
             $userId = (int) $service->user_id;
 
+            // 去重命中时继续扫描后续候选，而不是 break——
+            // 否则前 N 条都在去重期内就整轮发不出去。
             if (! $this->acquireDedupe('expiring', $userId, (int) $config['dedupe_days'])) {
                 continue;
             }
@@ -161,6 +192,7 @@ class CustomerCareService
     private function careLowBalance(array $config): int
     {
         $threshold = (float) $config['low_balance_threshold'];
+        $churnBefore = now()->subDays((int) $config['churn_days']);
         $count = 0;
 
         $accounts = DB::table('user_accounts')
@@ -168,11 +200,19 @@ class CustomerCareService
             ->where('user_accounts.cash_balance', '>', 0)
             ->where('user_accounts.cash_balance', '<', $threshold)
             ->where('users.status', 1)
+            // 同样排除流失用户：与到期场景保持一致的触达口径
+            ->where(function ($q) use ($churnBefore): void {
+                $q->whereNull('users.last_login_at')->orWhere('users.last_login_at', '>', $churnBefore);
+            })
             ->select(['user_accounts.user_id', 'user_accounts.cash_balance'])
-            ->limit(self::BATCH_LIMIT)
+            ->limit(self::SCAN_LIMIT)
             ->get();
 
         foreach ($accounts as $account) {
+            if ($count >= self::BATCH_LIMIT) {
+                break;
+            }
+
             $userId = (int) $account->user_id;
 
             if (! $this->acquireDedupe('low_balance', $userId, (int) $config['dedupe_days'])) {
@@ -184,7 +224,9 @@ class CustomerCareService
                 'balance_low_reminder',
                 '账户余额不足提醒',
                 sprintf('您的账户余额仅剩 ¥%s，建议及时充值以免影响自动续费与服务开通。',
-                    number_format((float) $account->cash_balance, 2, '.', '')
+                    // 走 Money::format 而不是 (float) 转换：余额是 decimal 字段，
+                    // 转 float 会在极小金额（如 0.01）上出现表示误差
+                    Money::format($account->cash_balance)
                 ),
                 '/client/recharge',
                 [],
@@ -216,17 +258,23 @@ class CustomerCareService
             // 超过流失阈值的不再触达
             ->where('last_login_at', '>', $churnBefore)
             ->orderBy('last_login_at')
-            ->limit(self::BATCH_LIMIT)
+            ->limit(self::SCAN_LIMIT)
             ->get();
 
         foreach ($users as $user) {
+            if ($count >= self::BATCH_LIMIT) {
+                break;
+            }
+
             $userId = (int) $user->id;
 
             if (! $this->acquireDedupe('inactive', $userId, (int) $config['dedupe_days'])) {
                 continue;
             }
 
-            $days = (int) now()->diffInDays($user->last_login_at);
+            // 取绝对值：Carbon 3 的 diffInDays 在「过去时间」上可能返回负数，
+            // 直接格式化会输出「您已 -45 天未登录」。
+            $days = (int) abs(now()->diffInDays($user->last_login_at, false));
 
             $this->notifications->create(
                 $userId,

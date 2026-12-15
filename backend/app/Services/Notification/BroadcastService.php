@@ -8,7 +8,6 @@ use App\Exceptions\BusinessException;
 use App\Models\BroadcastBatch;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -82,7 +81,9 @@ class BroadcastService
         );
 
         $batch = BroadcastBatch::query()->create([
-            'title' => mb_substr($title, 0, 200),
+            // 191 而不是 200：UserNotificationService 写入时按 191 截断，
+            // 这里放宽到 200 会让批次存下完整标题、实际通知却被静默截短。
+            'title' => mb_substr($title, 0, 191),
             'content' => $content,
             'filters' => $filters,
             'target_user_ids' => $userIds,
@@ -94,35 +95,29 @@ class BroadcastService
         ]);
 
         $sent = 0;
+        $skipped = 0;
         $failed = 0;
 
         try {
             foreach (array_chunk($userIds, self::CHUNK_SIZE) as $chunk) {
                 foreach ($chunk as $userId) {
-                    try {
-                        $result = $this->notifications->create(
-                            $userId,
-                            'maintenance_notice',
-                            $batch->title,
-                            $batch->content,
-                            null,
-                            ['broadcast_batch_id' => (int) $batch->id],
-                            (bool) $batch->marketing
-                        );
+                    // 用 deliver() 而不是 create()：后者返回 null 无法区分
+                    // 「用户拒收营销」与「写库失败」，会让批次把真实失败记成已完成。
+                    $result = $this->notifications->deliver(
+                        $userId,
+                        'maintenance_notice',
+                        $batch->title,
+                        $batch->content,
+                        null,
+                        ['broadcast_batch_id' => (int) $batch->id],
+                        (bool) $batch->marketing
+                    );
 
-                        // create() 返回 null 有两种情况：用户不接受营销，或表未就绪。
-                        // 前者是正常跳过，不记为失败。
-                        if ($result !== null) {
-                            $sent++;
-                        }
-                    } catch (\Throwable $exception) {
-                        $failed++;
-                        Log::warning('[群发] 单个用户发送失败', [
-                            'batch_id' => (int) $batch->id,
-                            'user_id' => $userId,
-                            'message' => $exception->getMessage(),
-                        ]);
-                    }
+                    match ($result['status']) {
+                        UserNotificationService::DELIVERY_SENT => $sent++,
+                        UserNotificationService::DELIVERY_SKIPPED => $skipped++,
+                        default => $failed++,
+                    };
                 }
 
                 // 每批之间让出时间片：避免单请求长时间占用，
@@ -134,6 +129,9 @@ class BroadcastService
                 'status' => BroadcastBatch::STATUS_DONE,
                 'sent_count' => $sent,
                 'failed_count' => $failed,
+                // 跳过数没有独立字段，写进 error_message 供运营查看：
+                // 「发出 100 / 跳过 30 / 失败 2」比只看到「发出 100」清楚得多。
+                'error_message' => $skipped > 0 ? '有 '.$skipped.' 位用户拒收营销通知，已跳过' : null,
                 'finished_at' => now(),
             ])->save();
         } catch (\Throwable $exception) {
@@ -201,7 +199,14 @@ class BroadcastService
 
         $verified = $filters['verified'] ?? null;
         if ($verified !== null && $verified !== '') {
-            $query->where('verification_status', (int) $verified);
+            // 「未实名」要包含 0（未认证）、1（认证中）、3（认证失败），
+            // 不能只等值匹配 0——那会漏掉正在审核与被驳回的用户。
+            // 与用户列表的既有口径一致（UserService 用 <> 2 判未实名）。
+            if ((int) $verified === 1) {
+                $query->where('verification_status', 2);
+            } else {
+                $query->where('verification_status', '<>', 2);
+            }
         }
 
         $memberLevelId = (int) ($filters['member_level_id'] ?? 0);

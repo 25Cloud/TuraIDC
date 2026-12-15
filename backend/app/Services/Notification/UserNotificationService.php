@@ -15,6 +15,15 @@ use Illuminate\Support\Facades\Schema;
  */
 class UserNotificationService
 {
+    /** 投递结果：已写入 */
+    public const DELIVERY_SENT = 'sent';
+
+    /** 投递结果：业务跳过（用户拒收营销通知，或通知表尚未就绪） */
+    public const DELIVERY_SKIPPED = 'skipped';
+
+    /** 投递结果：写入失败（数据库异常） */
+    public const DELIVERY_FAILED = 'failed';
+
     private ?bool $tableReady = null;
 
     /**
@@ -27,6 +36,58 @@ class UserNotificationService
      * @var array<int, bool>
      */
     private array $marketingPreferences = [];
+
+    /**
+     * 创建一条站内信，并返回可区分的结果。
+     *
+     * `create()` 返回 null 有三种原因，调用方（群发）无法区分：
+     * 表未就绪、营销拒收、写入异常。前两种是正常的业务跳过，
+     * 第三种是真失败——混在一起会让群发批次把「写库失败」记成「已完成」。
+     *
+     * 这里把结果显式化，调用方据此分别累计 sent / skipped / failed。
+     *
+     * @param  array<string,mixed>  $data
+     * @return array{status: string, notification: UserNotification|null}
+     *                                                                    status ∈ sent（已写入）| skipped（用户拒收或表未就绪）| failed（写入异常）
+     */
+    public function deliver(
+        int $userId,
+        string $type,
+        string $title,
+        ?string $content = null,
+        ?string $link = null,
+        array $data = [],
+        bool $marketing = false
+    ): array {
+        if ($userId <= 0 || ! $this->tableReady()) {
+            return ['status' => self::DELIVERY_SKIPPED, 'notification' => null];
+        }
+
+        if ($marketing && ! $this->userAcceptsMarketing($userId)) {
+            return ['status' => self::DELIVERY_SKIPPED, 'notification' => null];
+        }
+
+        try {
+            $notification = UserNotification::create([
+                'user_id' => $userId,
+                'type' => $type,
+                'title' => mb_substr(trim($title), 0, 191),
+                'content' => $content !== null ? trim($content) : null,
+                'link' => $link,
+                'data' => $data === [] ? null : $data,
+            ]);
+
+            return ['status' => self::DELIVERY_SENT, 'notification' => $notification];
+        } catch (\Throwable $exception) {
+            Log::warning('[站内信] 写入失败', [
+                'user_id' => $userId,
+                'type' => $type,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return ['status' => self::DELIVERY_FAILED, 'notification' => null];
+        }
+    }
 
     /**
      * 创建一条站内信。
