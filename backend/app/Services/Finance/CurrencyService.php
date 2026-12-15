@@ -8,7 +8,9 @@ use App\Exceptions\BusinessException;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
 use App\Models\Setting;
+use App\Support\Money;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -134,45 +136,110 @@ class CurrencyService
         $cacheKey = 'currency:rate:v'.$this->rateCacheVersion().':'.$base.':'.$quote;
 
         return Cache::remember($cacheKey, now()->addSeconds(self::RATE_CACHE_TTL), function () use ($base, $quote): string {
-            // 先查直接汇率
-            $direct = $this->latestRate($base, $quote);
-            if ($direct !== null) {
-                return $direct;
-            }
-
-            // 再查反向汇率，取倒数。多数 API 只提供单向报价。
-            $reverse = $this->latestRate($quote, $base);
-            if ($reverse !== null && (float) $reverse > 0) {
-                return $this->formatRate(1 / (float) $reverse);
-            }
-
-            throw new BusinessException(
-                sprintf('缺少 %s → %s 的汇率，请先在「币种与汇率」中同步或手工录入', $base, $quote)
-            );
+            return $this->resolveRateRecord($base, $quote)['rate'];
         });
+    }
+
+    /**
+     * 解析实际采用的汇率记录（直接、反向、缓存一致）。
+     *
+     * 单独抽出来是为了让 rate() 与 lockSnapshot() 走**同一条**解析路径：
+     * 之前 lockSnapshot 另查一次「最新来源」，而 rate() 可能用的是反向汇率，
+     * 于是快照里 source 为空——审计时无法说明这个汇率从哪来。
+     *
+     * @return array{rate: string, source: string}
+     */
+    private function resolveRateRecord(string $base, string $quote): array
+    {
+        // 先查直接汇率
+        $direct = $this->latestRate($base, $quote);
+        if ($direct !== null) {
+            return ['rate' => $direct, 'source' => $this->latestRateSource($base, $quote)];
+        }
+
+        // 再查反向汇率，取倒数。多数 API 只提供单向报价。
+        $reverse = $this->latestRate($quote, $base);
+        if ($reverse !== null && (float) $reverse > 0) {
+            return [
+                'rate' => $this->formatRate(1 / (float) $reverse),
+                // 来源记反向那条记录的来源：这个汇率确实由它推算而来
+                'source' => $this->latestRateSource($quote, $base),
+            ];
+        }
+
+        throw new BusinessException(
+            sprintf('缺少 %s → %s 的汇率，请先在「币种与汇率」中同步或手工录入', $base, $quote)
+        );
     }
 
     /**
      * 换算金额。
      *
      * 返回字符串金额，精度按目标币种小数位。
-     * 全程走字符串 → 整数运算，不进 float 累加。
+     *
+     * 用「整数分 × 汇率（百万分之一为单位）」做大整数运算，
+     * 全程不进浮点：float 在 1234567890123.45 这类大额上会丢末位，
+     * 而账单金额要与支付网关逐分核对。
      */
     public function convert(mixed $amount, string $fromCode, string $toCode): string
     {
         $from = strtoupper(trim($fromCode));
         $to = strtoupper(trim($toCode));
-
-        if ($from === $to) {
-            // 同币种也必须按目标币种小数位格式化：JPY 是 0 位，
-            // 硬编码 2 位会输出 1000.00，而日元没有小数。
-            return number_format((float) $amount, $this->decimalsOf($to), '.', '');
-        }
-
-        $rate = (float) $this->rate($from, $to);
         $decimals = $this->decimalsOf($to);
 
-        return number_format((float) $amount * $rate, $decimals, '.', '');
+        if ($from === $to) {
+            return Money::formatWithDecimals($amount, $decimals);
+        }
+
+        $rate = $this->rate($from, $to);
+
+        // 汇率固定 6 位小数 → 转成百万分之一整数
+        $rateMicro = (int) str_replace('.', '', $rate);
+
+        // 金额转整数分（两位小数）
+        $amountCents = Money::toCents($amount);
+
+        // 统一在「1e-6 目标单位」这个刻度上运算，最后再折回目标币种最小单位。
+        //
+        //   amountCents（源币种分） × rateMicro / 1e6 = 目标币种的「分」
+        //
+        // 目标币种 2 位小数时，这个结果就是目标分，直接输出。
+        // 目标币种 0 位小数（JPY）时，目标最小单位是「元」而不是「分」，
+        // 所以要把结果再乘 100（1 元 = 100 分）才是日元整数。
+        $scaled = $amountCents * $rateMicro;
+
+        if ($decimals >= 2) {
+            $targetMinor = intdiv($scaled, 10 ** 6);
+            // 四舍五入：余数过半则进一
+            if (($scaled % (10 ** 6)) * 2 >= 10 ** 6) {
+                $targetMinor++;
+            }
+
+            return Money::fromCents($targetMinor);
+        }
+
+        // decimals < 2：目标最小单位比「分」大。
+        //
+        // scaled 的单位是「源币种分 × 1e6」。折到目标最小单位要除以
+        // 1e6 再乘以「1 分等于多少个目标最小单位」：
+        //   - 目标 0 位小数（JPY）：1 分 = 0.01 元 → 除 1e6 再除 100 = 除 1e8
+        //   - 目标 1 位小数：1 分 = 0.1 角 → 除 1e6 再除 10 = 除 1e7
+        // 统一写成 10 ** (6 + (2 - decimals))。
+        $minorScale = 10 ** (6 + (2 - $decimals));
+        $targetMinor = intdiv($scaled, $minorScale);
+        if (($scaled % $minorScale) * 2 >= $minorScale) {
+            $targetMinor++;
+        }
+
+        if ($decimals === 0) {
+            return (string) $targetMinor;
+        }
+
+        // 1 位小数：targetMinor 是「角」，需要还原成带小数点的金额
+        return Money::formatWithDecimals(
+            $targetMinor / (10 ** $decimals),
+            $decimals
+        );
     }
 
     /**
@@ -195,15 +262,18 @@ class CurrencyService
         $from = strtoupper(trim($fromCode));
         $to = strtoupper(trim($toCode));
 
-        $rate = $this->rate($from, $to);
+        // 与 rate() 走同一条解析路径，拿到的 rate 与 source 必然一致。
+        // 之前另查一次「最新来源」：rate() 可能用了反向汇率，
+        // 而 source 查的是正向，于是快照里 source 为空，审计无法追溯。
+        $resolved = $this->resolveRateRecord($from, $to);
 
         return [
             'from' => $from,
             'to' => $to,
-            'rate' => $rate,
+            'rate' => $resolved['rate'],
             'locked_at' => now()->toDateTimeString(),
             // 记录来源便于审计：这张账单的汇率是 API 拉的还是手工录的
-            'source' => $this->latestRateSource($from, $to),
+            'source' => $resolved['source'],
         ];
     }
 
@@ -390,6 +460,12 @@ class CurrencyService
             $code = strtoupper(trim((string) $payload['base_code']));
             throw_if(strlen($code) !== 3, new BusinessException('币种代码必须是 3 位字母'));
             $values['base_code'] = $code;
+
+            // 同步维护 currencies.is_base：这张表才是「哪个币种是本位币」的真源，
+            // 而 settings.base_code 只是缓存了它。只改设置不建记录的话，
+            // 全新库里 is_base 全为 false，isMultiCurrencyEnabled() 会把本位币
+            // 当成普通币种，依赖 is_base 的保护（不可改代码/不可停用）全部失效。
+            $this->ensureBaseCurrencyRecord($code);
         }
 
         if (array_key_exists('provider', $payload)) {
@@ -417,6 +493,40 @@ class CurrencyService
                 $this->flushRateCache();
             }
         }
+    }
+
+    /**
+     * 确保本位币在 currencies 表里存在且被标记为 is_base。
+     *
+     * 全表只允许一条 is_base=true：切换本位币时先把旧的清掉再置新的，
+     * 两步放在同一事务里，避免中间态出现「零个本位币」。
+     */
+    private function ensureBaseCurrencyRecord(string $code): void
+    {
+        DB::transaction(function () use ($code): void {
+            // 先把所有旧的 is_base 清掉（正常情况下只有一条）
+            Currency::query()->where('is_base', true)->where('code', '!=', $code)->update(['is_base' => false]);
+
+            $currency = Currency::query()->where('code', $code)->first();
+
+            if ($currency instanceof Currency) {
+                // 本位币必须启用：它不在前台可选列表里也照样参与换算
+                $currency->forceFill(['is_base' => true, 'enabled' => true])->save();
+
+                return;
+            }
+
+            // 新库里连币种记录都没有：建一条最小可用的
+            Currency::query()->create([
+                'code' => $code,
+                'name' => $code,
+                'symbol' => '',
+                'decimals' => 2,
+                'is_base' => true,
+                'enabled' => true,
+                'sort_order' => 0,
+            ]);
+        });
     }
 
     /**
@@ -510,9 +620,16 @@ class CurrencyService
             throw new BusinessException('汇率接口返回失败：'.(string) ($payload['error']['info'] ?? '未知原因'));
         }
 
-        $rates = $payload['rates'] ?? [];
-        if (! is_array($rates)) {
-            throw new BusinessException('汇率接口返回格式异常');
+        // 成功响应必须带 rates 数组：缺字段说明接口契约变了，
+        // 静默当成「0 条汇率」会让 syncRates 更新 last_synced_at 并报成功，
+        // 而实际汇率一条没更新——运维看到「同步成功」却不知道数据是旧的。
+        if (! array_key_exists('rates', $payload) || ! is_array($payload['rates'])) {
+            throw new BusinessException('汇率接口返回缺少 rates 字段，可能接口契约已变更');
+        }
+
+        $rates = $payload['rates'];
+        if ($rates === []) {
+            throw new BusinessException('汇率接口返回的 rates 为空，未获取到任何汇率');
         }
 
         $out = [];
