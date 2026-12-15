@@ -21,33 +21,33 @@
  * 值解析：能 JSON.parse 就按结构写（数字/布尔/对象/数组），否则按字符串。
  * 多语言批量写请在外层循环调用本脚本（每种语言一条），失败立即中断。
  */
-import fs from "node:fs";
-import path from "node:path";
-import process from "node:process";
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 
 const args = process.argv.slice(2);
 const [lang, dotPath, valueArg] = args;
 
 if (!lang || !dotPath || valueArg === undefined) {
-  console.error("用法: node scripts/i18n-set.mjs <lang> <dotted.path> <jsonValue>");
-  console.error("示例: node scripts/i18n-set.mjs zh_CN products.catalog.syncFromUpstream \"同步上游\"");
+  console.error('用法: node scripts/i18n-set.mjs <lang> <dotted.path> <jsonValue>');
+  console.error('示例: node scripts/i18n-set.mjs zh_CN products.catalog.syncFromUpstream "同步上游"');
   process.exit(1);
 }
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
-const filePath = path.join(root, "src", "locales", "lang", `${lang}.json`);
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1')), '..');
+const filePath = path.join(root, 'src', 'locales', 'lang', `${lang}.json`);
 
 if (!fs.existsSync(filePath)) {
   console.error(`语言包不存在: ${filePath}`);
   process.exit(1);
 }
 
-const raw = fs.readFileSync(filePath, "utf8");
+const raw = fs.readFileSync(filePath, 'utf8');
 const json = JSON.parse(raw);
 
 // 探测原文件缩进（2 或 4），保证 round-trip 不重排
-const secondLine = raw.split(/\r?\n/)[1] ?? "";
-const indent = secondLine.startsWith("    ") ? 4 : 2;
+const secondLine = raw.split(/\r?\n/)[1] ?? '';
+const indent = secondLine.startsWith('    ') ? 4 : 2;
 
 let value;
 try {
@@ -56,11 +56,11 @@ try {
   value = valueArg; // 不是合法 JSON 就按字符串写
 }
 
-const segments = dotPath.split(".");
+const segments = dotPath.split('.');
 let cursor = json;
 for (let i = 0; i < segments.length - 1; i += 1) {
   const key = segments[i];
-  if (typeof cursor[key] !== "object" || cursor[key] === null) {
+  if (typeof cursor[key] !== 'object' || cursor[key] === null) {
     cursor[key] = {};
   }
   cursor = cursor[key];
@@ -70,8 +70,8 @@ cursor[segments[segments.length - 1]] = value;
 // 写回前先序列化校验，再落盘再复读校验 —— 两道门，绝不留半损坏文件
 const output = `${JSON.stringify(json, null, indent)}\n`;
 JSON.parse(output);
-fs.writeFileSync(filePath, output, "utf8");
-const verify = JSON.parse(fs.readFileSync(filePath, "utf8"));
+fs.writeFileSync(filePath, output, 'utf8');
+const verify = JSON.parse(fs.readFileSync(filePath, 'utf8'));
 
 let probe = verify;
 for (const segment of segments) {

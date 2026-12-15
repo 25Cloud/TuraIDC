@@ -246,8 +246,9 @@ class ProductCatalogService
      */
     public function catalogSync(array $data): array
     {
-        $scopeType = (string) ($data['scope_type'] ?? 'product');
-        $scopeId = (int) ($data['scope_id'] ?? 0);
+        // FormRequest 保证 scope_type / scope_id 必有且合法，这里不再兜底（PHPStan 对必有键的 ?? 会报冗余）
+        $scopeType = (string) $data['scope_type'];
+        $scopeId = (int) $data['scope_id'];
 
         $productIds = collect(match ($scopeType) {
             'product' => [$scopeId],
