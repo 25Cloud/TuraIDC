@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Constants\BillingCycle;
 use App\Constants\InvoiceStatus;
 use App\Constants\OrderStatus;
+use App\Exceptions\BusinessException;
 use App\Http\Resources\Site\V2\SiteProductCardResource;
 use App\Http\Resources\Site\V2\SiteProductDetailResource;
 use App\Models\AdminUser;
@@ -197,7 +198,7 @@ class V2ProductTrialTest extends TestCase
             'auto_renew' => 0,
         ]);
 
-        $this->expectExceptionMessage('该商品每人仅可试用一次');
+        $this->expectExceptionMessage('每人最多试用 1 台');
         app(CheckoutService::class)->create((int) $user->id, [
             'product_id' => (int) $product->id,
             'billing_cycle' => BillingCycle::ON_TRIAL,
@@ -211,11 +212,10 @@ class V2ProductTrialTest extends TestCase
     {
         $user = $this->createUser();
         $product = $this->createProduct(trial: true);
-        Product::query()->whereKey((int) $product->id)->update([
-            'trial_conditions' => ['realname', 'phone'],
-        ]);
+        $product->forceFill(['trial_conditions' => ['realname', 'phone']])->save();
 
-        $quote = app(CheckoutService::class)->quote($product->fresh(), BillingCycle::ON_TRIAL);
+        $product->refresh();
+        $quote = app(CheckoutService::class)->quote($product, BillingCycle::ON_TRIAL);
         $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
             (int) $product->id,
             BillingCycle::ON_TRIAL,
@@ -245,7 +245,7 @@ class V2ProductTrialTest extends TestCase
     {
         $user = $this->createUser();
         $product = $this->createProduct(trial: true);
-        Product::query()->whereKey((int) $product->id)->update(['trial_max_per_user' => 1]);
+        $product->forceFill(['trial_max_per_user' => 1])->save();
 
         Service::query()->create([
             'user_id' => (int) $user->id,
@@ -279,10 +279,7 @@ class V2ProductTrialTest extends TestCase
     public function test_trial_hour_unit_advances_by_hours(): void
     {
         $product = $this->createProduct(trial: true);
-        Product::query()->whereKey((int) $product->id)->update([
-            'trial_days' => 6,
-            'trial_cycle_type' => 'hour',
-        ]);
+        $product->forceFill(['trial_days' => 6, 'trial_cycle_type' => 'hour'])->save();
 
         $fresh = Product::query()->findOrFail((int) $product->id);
         $this->assertSame('hour', $fresh->trialCycleType());

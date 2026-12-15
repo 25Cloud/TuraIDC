@@ -433,7 +433,7 @@ class Product extends Model
     {
         return (int) ($this->trial_enabled ?? 0) === 1
             && (int) ($this->trial_days ?? 0) > 0
-            && (int) ($this->trial_max_per_user ?? 1) !== 0;
+            && $this->trialMaxPerUser() !== 0;
     }
 
     /**
@@ -451,14 +451,16 @@ class Product extends Model
      */
     public function trialMaxPerUser(): int
     {
-        $max = $this->trial_max_per_user;
+        // 直接读原始属性：限列查询可能没带上这一列，cast 之后 PHPStan 认为恒为 int，
+        // 但运行时确实可能是 null（未选列），这里按「未配置」处理。
+        $raw = $this->attributes['trial_max_per_user'] ?? null;
 
         // 旧数据只有 trial_once_per_user（1/0）：未填新列时按它换算
-        if ($max === null) {
+        if ($raw === null) {
             return (int) ($this->trial_once_per_user ?? 1) === 1 ? 1 : -1;
         }
 
-        return (int) $max;
+        return (int) $raw;
     }
 
     /**
