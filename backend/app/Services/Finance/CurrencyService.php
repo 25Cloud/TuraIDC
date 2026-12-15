@@ -191,7 +191,22 @@ class CurrencyService
             return Money::formatWithDecimals($amount, $decimals);
         }
 
-        $rate = $this->rate($from, $to);
+        return $this->convertWithRate($amount, $this->rate($from, $to), $to);
+    }
+
+    /**
+     * 用指定汇率换算金额。
+     *
+     * 锁汇场景专用：调用方已经拿到锁定时的汇率，
+     * 再走 convert() 会重新读一次 rate()，两次之间缓存过期或汇率更新时，
+     * 快照里的 rate 与 settle_amount 会来自不同汇率——账单自相矛盾。
+     *
+     * @param  string  $rate  已量化的 6 位小数汇率
+     */
+    public function convertWithRate(mixed $amount, string $rate, string $toCode): string
+    {
+        $to = strtoupper(trim($toCode));
+        $decimals = $this->decimalsOf($to);
 
         // 汇率固定 6 位小数 → 转成百万分之一整数
         $rateMicro = (int) str_replace('.', '', $rate);

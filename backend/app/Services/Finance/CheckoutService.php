@@ -130,8 +130,18 @@ class CheckoutService
                     }
 
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
+
+                    // 币种必须在指纹之前解析：否则同一用户先请求 CNY 再请求 USD 时，
+                    // 指纹相同会直接复用第一张账单，第二次的币种选择被静默忽略。
+                    $checkoutCurrency = $this->resolveCheckoutCurrency($context);
+
                     $fingerprint = $this->checkoutSecurityService->buildCheckoutFingerprint(
-                        $product->id, $billingCycle, $quantity, $normalizedConfig, $userCouponId
+                        $product->id,
+                        $billingCycle,
+                        $quantity,
+                        $normalizedConfig,
+                        $userCouponId,
+                        $checkoutCurrency
                     );
 
                     $recentInvoiceId = $this->checkoutSecurityService->resolveFingerprintInvoiceId($userId, $fingerprint);
@@ -212,7 +222,8 @@ class CheckoutService
                     // 之后汇率怎么变都不影响这张账单的应付金额——否则用户看到
                     // 100 USD 下单、付款时变成 105 USD，是资金纠纷。
                     // 本位币（未启用多币种）时不写快照，保持与既有数据一致。
-                    $currencyCode = $this->resolveCheckoutCurrency($context);
+                    // 币种已在指纹之前解析过（$checkoutCurrency），这里直接复用。
+                    $currencyCode = $checkoutCurrency;
                     $currencySnapshot = $this->buildCurrencySnapshot($currencyCode, $payableAmount);
 
                     $invoice = Invoice::query()->create([
@@ -771,12 +782,22 @@ class CheckoutService
 
         $snapshot = $service->lockSnapshot($base, $currencyCode);
 
+        // 用**已锁定的汇率**算结算金额，不再调 convert()。
+        // convert() 内部会重新读一次 rate()：两次读取之间缓存过期或被重写时，
+        // 快照里的 rate 与 settle_amount 会来自不同汇率——账单自相矛盾，
+        // 对账时无法判断该以哪个为准。
+        $settleAmount = $service->convertWithRate(
+            $payableAmount,
+            (string) $snapshot['rate'],
+            $currencyCode
+        );
+
         // 本位币金额与结算币种金额都记下来：
         // 报表按本位币汇总时用 base_amount，对账时用 settle_amount，
         // 不需要再按汇率重算（汇率精度损失会在重算中累积）。
         return $snapshot + [
             'base_amount' => $this->formatAmount($payableAmount),
-            'settle_amount' => $service->convert($payableAmount, $base, $currencyCode),
+            'settle_amount' => $settleAmount,
         ];
     }
 

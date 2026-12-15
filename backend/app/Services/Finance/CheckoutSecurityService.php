@@ -145,14 +145,23 @@ class CheckoutSecurityService
         return $payload;
     }
 
-    public function buildCheckoutFingerprint(int $productId, string $billingCycle, int $quantity, array $config, int $couponId = 0): string
-    {
+    public function buildCheckoutFingerprint(
+        int $productId,
+        string $billingCycle,
+        int $quantity,
+        array $config,
+        int $couponId = 0,
+        string $currency = '',
+    ): string {
         return hash('sha256', implode('|', [
             $productId,
             $billingCycle,
             max($quantity, 1),
             $this->hashPayload($config),
             (int) $couponId,
+            // 币种必须进指纹：同一用户先请求 CNY、再请求 USD 时，
+            // 指纹相同会直接复用第一张账单，第二次请求的币种选择被静默忽略。
+            strtoupper(trim($currency)),
         ]));
     }
 
