@@ -80,7 +80,7 @@ final class WebAuthnService
     /**
      * 校验 attestation 并落库。
      *
-     * @param  array{challenge_token: string, client_data_json: string, attestation_object: string, label?: string|null, transports?: array<int, string>|null}  $payload
+     * @param  array<string, mixed>  $payload
      */
     public function register(string $userType, int $userId, array $payload): WebAuthnCredential
     {
@@ -178,7 +178,7 @@ final class WebAuthnService
     /**
      * 校验 assertion。通过后返回凭证（其 user_id 即登录账号），并回写计数器。
      *
-     * @param  array{challenge_token: string, user_id: int, credential_id: string, client_data_json: string, authenticator_data: string, signature: string}  $payload
+     * @param  array<string, mixed>  $payload
      */
     public function verifyLogin(string $userType, array $payload): WebAuthnCredential
     {

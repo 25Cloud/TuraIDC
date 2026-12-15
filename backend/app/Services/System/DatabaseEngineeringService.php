@@ -542,6 +542,7 @@ class DatabaseEngineeringService
             // 无法建单一外键；删除账号时由服务层清理绑定。
             'user_two_factor_recovery_codes.user_id' => $snapshot('user_type/user_id 多态指向用户或管理员'),
             'user_two_factors.user_id' => $snapshot('user_type/user_id 多态指向用户或管理员'),
+            'webauthn_credentials.user_id' => $snapshot('user_type/user_id 多态指向用户或管理员（Passkey 凭证）'),
             // 同 products.product_discount_group_id：迁移漏了 ->constrained()，实际无外键约束。
             'users.agent_group_id' => $candidate('agent_groups', 'SET NULL', '用户保留，代理组删除后回到无代理组语义'),
             'users.customer_group_id' => $candidate('customer_groups', 'SET NULL', '用户保留，客户组删除后回到默认客户组语义'),

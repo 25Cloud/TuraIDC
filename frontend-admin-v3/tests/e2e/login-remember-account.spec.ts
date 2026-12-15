@@ -37,7 +37,7 @@ async function signIn(page: Page, options: { remember: boolean }) {
   if (options.remember) {
     await page.getByText('记住账号', { exact: true }).click();
   }
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).not.toHaveURL(/\/admin\/login/);
 }
 
@@ -87,7 +87,7 @@ test('不勾选时不留存账号，且会清掉旧的记录', async ({ page }) 
   await expect(page.locator('.login-remember input[type="checkbox"]')).not.toBeChecked();
   await page.getByPlaceholder('请输入管理员账号').fill(ACCOUNT);
   await page.getByPlaceholder('请输入密码').fill(PASSWORD);
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).not.toHaveURL(/\/admin\/login/);
 
   expect(await storedAccount(page, REMEMBER_KEY)).toBeNull();

@@ -72,8 +72,15 @@ async function mockAuthApi(page: Page, options: MockOptions) {
 
 async function submitCredentials(page: Page) {
   await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
-  await page.getByPlaceholder('请输入管理员账号').fill(ACCOUNT);
-  await page.getByPlaceholder('请输入密码').fill(PASSWORD);
+
+  const accountInput = page.getByPlaceholder('请输入管理员账号');
+  const passwordInput = page.getByPlaceholder('请输入密码');
+  await accountInput.fill(ACCOUNT);
+  await passwordInput.fill(PASSWORD);
+  // 多个 spec 并发时 dev server 编译忙，fill 之后 v-model 可能还没同步：
+  // 先确认两个输入框真的带值再提交，否则表单校验会拦住请求、用例随机变红。
+  await expect(accountInput).toHaveValue(ACCOUNT);
+  await expect(passwordInput).toHaveValue(PASSWORD);
   await page.getByRole('button', { name: '登录', exact: true }).click();
 }
 
