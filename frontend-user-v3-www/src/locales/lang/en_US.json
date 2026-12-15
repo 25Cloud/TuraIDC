@@ -225,7 +225,8 @@
         },
         "price": {
             "cycleMonthly": "month",
-            "cycleFrom": "from"
+            "cycleFrom": "from",
+            "trialBadge": "{days}-day trial"
         },
         "unnamedSpec": "Unconfigured plan #{id}",
         "machineSpec": {

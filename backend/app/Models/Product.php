@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class Product extends Model
@@ -67,6 +68,7 @@ class Product extends Model
         'setup_fee', 'config_options', 'purchase_requires', 'stock', 'status',
         'sort_order', 'auto_setup',
         'product_discount_group_id',
+        'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user',
     ];
 
     protected function casts(): array
@@ -84,6 +86,10 @@ class Product extends Model
             'description_sync_enabled' => 'integer',
             'description_synced_at' => 'datetime',
             'product_discount_group_id' => 'integer',
+            'trial_enabled' => 'integer',
+            'trial_days' => 'integer',
+            'trial_price' => 'decimal:2',
+            'trial_once_per_user' => 'integer',
         ];
     }
 
@@ -409,6 +415,44 @@ class Product extends Model
         }
 
         return round((float) $monthly * $months, 2);
+    }
+
+    /**
+     * 是否提供试用：开关打开且时长 > 0 才算。
+     *
+     * 两个条件缺一不可，是因为 `trial_days` 为 0 时试用服务会立刻到期、
+     * 开通即被暂停，比不提供试用更糟。
+     */
+    public function hasTrial(): bool
+    {
+        return (int) ($this->trial_enabled ?? 0) === 1 && (int) ($this->trial_days ?? 0) > 0;
+    }
+
+    /**
+     * 试用价（试用周期的应付金额），未配置试用返回 0。
+     */
+    public function trialPrice(): float
+    {
+        if (! $this->hasTrial()) {
+            return 0;
+        }
+
+        return round((float) ($this->trial_price ?? 0), 2);
+    }
+
+    /**
+     * 试用到期时间：从给定时间推进 trial_days 天；不可试用返回 null。
+     *
+     * 不走 BillingCycle::advance（试用不属于自然月周期，月数为 0 会返回 null），
+     * 这里按天推进——与魔方财务 pay_ontrial_cycle_type=day 的语义一致。
+     */
+    public function trialExpiry(?Carbon $from = null): ?Carbon
+    {
+        if (! $this->hasTrial()) {
+            return null;
+        }
+
+        return ($from ?? now())->copy()->addDays((int) $this->trial_days);
     }
 
     public function getTypeAttribute(): ?string

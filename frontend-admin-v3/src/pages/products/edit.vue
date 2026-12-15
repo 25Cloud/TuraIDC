@@ -78,6 +78,33 @@
                     />
                   </t-select>
                 </t-form-item>
+                <t-form-item :label="$t('products.edit.stockLabel')" name="stock">
+                  <t-input-number v-model="form.stock" :min="-1" style="width: 100%" />
+                  <span class="product-edit-field-hint">{{ $t('products.edit.stockHint') }}</span>
+                </t-form-item>
+                <t-form-item :label="$t('products.edit.sortOrderLabel')" name="sort_order">
+                  <t-input-number v-model="form.sort_order" :min="0" :max="999999" style="width: 100%" />
+                </t-form-item>
+              </div>
+
+              <!-- 试用：前台购买页会多出「试用 N 天」的周期按钮，卡片也会显示试用价 -->
+              <div class="product-edit-trial-block">
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.trialTitle') }}</strong>
+                  <t-switch v-model="form.trial_enabled" :custom-value="[1, 0]" />
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.trialHint') }}</p>
+                <div v-if="form.trial_enabled" class="product-edit-grid">
+                  <t-form-item :label="$t('products.edit.trialDays')" name="trial_days">
+                    <t-input-number v-model="form.trial_days" :min="1" :max="365" style="width: 100%" />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.trialPrice')" name="trial_price">
+                    <t-input-number v-model="form.trial_price" :min="0" style="width: 100%" />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.trialOncePerUser')" name="trial_once_per_user">
+                    <t-switch v-model="form.trial_once_per_user" :custom-value="[1, 0]" />
+                  </t-form-item>
+                </div>
               </div>
             </section>
 
@@ -154,6 +181,10 @@
                 </t-form-item>
                 <t-form-item :label="$t('products.catalog.annualPrice')" name="annually_price">
                   <t-input-number v-model="form.annually_price" :min="0" style="width: 100%" />
+                </t-form-item>
+                <t-form-item :label="$t('products.edit.setupFee')" name="setup_fee">
+                  <t-input-number v-model="form.setup_fee" :min="0" style="width: 100%" />
+                  <span class="product-edit-field-hint">{{ $t('products.edit.setupFeeHint') }}</span>
                 </t-form-item>
               </div>
             </section>
@@ -637,6 +668,13 @@ const form = reactive({
   config_options: [] as ConfigOptionRecord[],
   product_discount_group_id: null as number | null,
   description: '',
+  stock: -1,
+  setup_fee: 0,
+  sort_order: 0,
+  trial_enabled: 0,
+  trial_days: 7,
+  trial_price: 0,
+  trial_once_per_user: 1,
 });
 
 // --- Discount groups ---
@@ -895,6 +933,15 @@ async function loadProductDetail() {
       config_options: normalizeConfigOptions(detail.config_options),
       product_discount_group_id: resolveDiscountGroupId(detail),
       description: String(detail.description ?? ''),
+      // 库存 / 设置费 / 排序 / 试用：这几项在详情里可能缺省，
+      // 缺省时沿用「不限库存 / 0 设置费 / 排序 0 / 不试用」的既有语义
+      stock: Number(detail.stock ?? -1),
+      setup_fee: Number(detail.setup_fee ?? 0),
+      sort_order: Number(detail.sort_order ?? 0),
+      trial_enabled: Number(toPlainRecord(detail.trial).enabled ? 1 : 0),
+      trial_days: Number(toPlainRecord(detail.trial).days ?? 7) || 7,
+      trial_price: Number(toPlainRecord(detail.trial).price ?? 0),
+      trial_once_per_user: Number(toPlainRecord(detail.trial).once_per_user === false ? 0 : 1),
     });
     // 记住库里的价格：同步到其他周期只按这份价格换算，表单里的未保存改动要先保存
     snapshotLoadedPricing();
@@ -1659,6 +1706,15 @@ async function submit() {
       product_discount_group_id: form.product_discount_group_id || null,
       // 留空提交空串，后端落库为 null 并回落到按规格自动生成
       description: form.description,
+      // 后端对这几列是「无条件写默认值」，编辑页必须原样回传，
+      // 否则保存一次就把库存/设置费/排序/试用全部重置
+      stock: Number(form.stock),
+      setup_fee: Number(form.setup_fee),
+      sort_order: Number(form.sort_order),
+      trial_enabled: Number(form.trial_enabled),
+      trial_days: Number(form.trial_days),
+      trial_price: Number(form.trial_price),
+      trial_once_per_user: Number(form.trial_once_per_user),
     };
     if (isEdit.value) {
       await productApi.update(productId.value, payload);
@@ -1707,6 +1763,38 @@ function goBack() {
 }
 </script>
 <style lang="less" scoped>
+.product-edit-field-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--td-text-color-placeholder);
+  font-size: 12px;
+}
+
+.product-edit-trial-block {
+  margin-top: var(--td-comp-margin-l);
+  padding-top: var(--td-comp-margin-l);
+  border-top: 1px dashed var(--td-component-stroke);
+}
+
+.product-edit-trial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--td-comp-margin-s);
+  margin-bottom: 4px;
+
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+.product-edit-trial-hint {
+  margin: 0 0 var(--td-comp-margin-m);
+  color: var(--td-text-color-placeholder);
+  font-size: 12px;
+}
+
 .product-edit-page {
   display: flex;
   flex-direction: column;

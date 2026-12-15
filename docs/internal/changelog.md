@@ -1,11 +1,24 @@
 # 变更记录
 
-> **AI 不要通读本文件**：152KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
+> **AI 不要通读本文件**：154KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
 >
 > 用法：`grep` 功能名、模块名或日期定位到对应版本小节，读那一节即可。
 > 当前版本状态与待办看 [执行计划索引](execution-plans/README.md)，不要从变更记录推断现状。
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [未发布]
+
+### 新增
+
+- **商品试用（配置 / 展示 / 下单 / 上游透传）**：商品新增 `trial_enabled` / `trial_days` / `trial_price` / `trial_once_per_user` 四个列，后台编辑页「详情」分区多了试用块（开关、天数、试用价、每人限一次）。站点详情与卡片接口下发 `trial` 块，`pricing_entries` 追加 `cycle=ontrial` 条目（金额=试用价、设置费恒 0），所以购买页周期里自动出现「试用 N 天」，卡片显示「试用 N 天 · ¥X」角标；选中试用周期时合计区显示「试用 N 天 ¥0.00」而不是「¥0.00 / 月」。
+- **试用下单与履约**：试用周期报价只收试用价（不计配置项价格与设置费），0 元试用单走既有的「零元账单直接收口」链路结算并开通；服务记为 `billing_cycle=ontrial`、`expires_at=now+trial_days`、`auto_renew=0`（不进续费白名单，试用到期由既有的到期暂停/终止巡检接管）。「每人限一次」在结算前校验，未开放试用商品的试用单直接拒绝。
+- **试用上游对接**：上游 catalog（魔方财务 `api/product/proList` 口径）的 `ontrial` / `ontrial_cycle` / `ontrial_cycle_type` / `ontrial_price` 会被归一并在批量对接商品时落到本地 `trial_*`（小时制向上折算为天）；我们作为上游时 `pay_type` 合成 `pay_ontrial_*`、`cart/ontrialmax` 返回真实 `ontrial`，下游魔方财务能直接识别试用。
+
+### 修复
+
+- **编辑页保存一次就把库存/设置费/购买要求/排序/试用重置**：`ProductAdminService::updateProduct()` 的 payload 组装对 `stock`、`setup_fee`、`purchase_requires`、`sort_order`（本期新增 `trial_*`）是无条件写默认值，而编辑页与「最小字段集」脚本都不传它们——保存一次就把库存改成不限、设置费清 0、实名/手机/主机名要求丢失、目录排序归零。现在更新路径按「未传即保持原值」回填（与 `console_template` 同一口径），编辑页也把五项原样回传并补上了库存、排序、设置费的输入入口。
+- **admin 端 i18n 脚本可写多端语言包**：`frontend-admin-v3/scripts/i18n-set.mjs` 增加 `--root` 参数，www / console 的语言包也能用同一个脚本写，不再因为脚本固定 admin 根目录而写错文件。
 
 ## [v0.5.2] - 2026-12-15
 

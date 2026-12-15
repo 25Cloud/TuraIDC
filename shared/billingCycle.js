@@ -25,6 +25,8 @@ export const BILLING_CYCLE = {
   TRIENNIALLY: 'triennially',
   ONE_TIME: 'one_time',
   FREE: 'free',
+  // 试用周期：与后端 BillingCycle::ON_TRIAL 一一对应。只用于展示与下单，不进续费白名单。
+  ON_TRIAL: 'ontrial',
 }
 
 /**
@@ -47,6 +49,7 @@ export const BILLING_CYCLE_LABELS = {
   [BILLING_CYCLE.TRIENNIALLY]: '三年付',
   [BILLING_CYCLE.ONE_TIME]: '一次性',
   [BILLING_CYCLE.FREE]: '免费',
+  [BILLING_CYCLE.ON_TRIAL]: '试用',
 }
 
 /** 周期对应的自然月数。一次性与免费不产生续期，记 0。 */
@@ -59,10 +62,13 @@ export const BILLING_CYCLE_MONTHS = {
   [BILLING_CYCLE.TRIENNIALLY]: 36,
   [BILLING_CYCLE.ONE_TIME]: 0,
   [BILLING_CYCLE.FREE]: 0,
+  [BILLING_CYCLE.ON_TRIAL]: 0,
 }
 
 /** 展示与排序用的规范顺序，由短到长。 */
 export const BILLING_CYCLE_ORDER = [
+  // 试用排最前：它是「先体验」入口，不该排在年付后面
+  BILLING_CYCLE.ON_TRIAL,
   BILLING_CYCLE.MONTHLY,
   BILLING_CYCLE.QUARTERLY,
   BILLING_CYCLE.SEMIANNUALLY,

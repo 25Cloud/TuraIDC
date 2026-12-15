@@ -44,6 +44,12 @@ class StoreProductRequest extends AdminFormRequest
             'purchase_requires.provision_hostname.length' => ['nullable', 'integer', 'min:4', 'max:63'],
             'stock' => ['nullable', 'integer', 'min:-1'],
             'status' => ['nullable', 'in:0,1'],
+            // 试用：开关 + 天数 + 试用价 + 每人限一次。
+            // 天数为 0 时后端视为不提供试用（Product::hasTrial 要求两者同时成立）。
+            'trial_enabled' => ['nullable', 'boolean'],
+            'trial_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'trial_price' => ['nullable', 'numeric', 'min:0'],
+            'trial_once_per_user' => ['nullable', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'auto_setup' => ['nullable', 'in:0,1'],
             'upstream_binding' => ['nullable', 'array'],

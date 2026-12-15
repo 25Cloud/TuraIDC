@@ -3489,7 +3489,17 @@
             "markupUnitPriceRange": "自定义单价（元/GB）",
             "markupUnitPrice": "自定义单价（元）",
             "markupMultiplierLabel": "加价倍率",
-            "markupExtraAmount": "每单固定附加费（元）"
+            "markupExtraAmount": "每单固定附加费（元）",
+            "stockLabel": "库存",
+            "stockHint": "填 -1 表示不限库存；上游同步会覆盖此值",
+            "sortOrderLabel": "排序",
+            "setupFee": "设置费",
+            "setupFeeHint": "一次性收取，计入首笔账单",
+            "trialTitle": "提供试用",
+            "trialHint": "开启后前台购买页多出「试用 N 天」周期，卡片显示试用价；试用到期自动暂停且不自动续费",
+            "trialDays": "试用天数",
+            "trialPrice": "试用价",
+            "trialOncePerUser": "每人限一次"
         },
         "bindingTree": {
             "typeCloudServer": "云服务器",

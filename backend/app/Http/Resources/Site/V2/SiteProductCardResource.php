@@ -73,6 +73,13 @@ class SiteProductCardResource extends JsonResource
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             'stock' => (int) ($product->stock ?? -1),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
+            // 试用：卡片上要显示「试用价 + 天数」的角标，没有这组字段前端只能靠猜
+            'trial' => [
+                'enabled' => $product->hasTrial(),
+                'days' => (int) ($product->trial_days ?? 0),
+                'price' => number_format($product->trialPrice(), 2, '.', ''),
+                'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
+            ],
             'spec_highlights' => $highlights,
             'description_html' => $description['html'],
             'spec_highlight_text' => $specHighlight->highlightText($highlights),

@@ -273,7 +273,14 @@ export function buildPricingEntries(product) {
     const allZero = !hasPositiveAmount(entries.map((item) => item?.amount));
     return (
       entries
-        .filter((item) => allZero || Number(item?.amount || 0) > 0)
+        // 试用条目金额可以是 0（免费试用），不能跟着「非零金额」一起被过滤掉，
+        // 否则有正价周期的商品永远看不到试用按钮。
+        .filter(
+          (item) =>
+            allZero ||
+            Number(item?.amount || 0) > 0 ||
+            item?.cycle === "ontrial",
+        )
         // 原用 CYCLE_ORDER.indexOf()，未知周期得到 -1 会被排到最前；
         // billingCycleSortRank() 把未知周期排到末尾，更符合展示预期
         .sort(

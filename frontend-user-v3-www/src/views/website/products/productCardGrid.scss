@@ -266,6 +266,16 @@
   background: linear-gradient(180deg, #fff 0%, $bg-color-soft 100%);
 }
 
+/* 试用角标：价格下方一行小字，不参与价格 baseline 单行布局 */
+.product-card-trial {
+  display: block;
+  margin-top: 2px;
+  color: $color-accent-orange;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
 .product-card-price {
   display: inline-flex;
   align-items: baseline;

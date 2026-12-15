@@ -26,15 +26,31 @@ import path from 'node:path';
 import process from 'node:process';
 
 const args = process.argv.slice(2);
-const [lang, dotPath, valueArg] = args;
+// 支持 --root <dir>：脚本住在 frontend-admin-v3/scripts，但语言包不只 admin 一处
+// （www / console 各有自己的 src/locales/lang）。不给 --root 时回退到脚本所在前端根。
+let rootOverride = '';
+const argList = [];
+for (let i = 0; i < args.length; i += 1) {
+  const arg = args[i];
+  if (arg === '--root' && args[i + 1]) {
+    rootOverride = args[i + 1];
+    i += 1;
+  } else if (arg.startsWith('--root=')) {
+    rootOverride = arg.slice('--root='.length);
+  } else {
+    argList.push(arg);
+  }
+}
+const [lang, dotPath, valueArg] = argList;
 
 if (!lang || !dotPath || valueArg === undefined) {
-  console.error('用法: node scripts/i18n-set.mjs <lang> <dotted.path> <jsonValue>');
+  console.error('用法: node scripts/i18n-set.mjs [--root <前端根目录>] <lang> <dotted.path> <jsonValue>');
   console.error('示例: node scripts/i18n-set.mjs zh_CN products.catalog.syncFromUpstream "同步上游"');
   process.exit(1);
 }
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1')), '..');
+const scriptRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/i, '$1')), '..');
+const root = rootOverride ? path.resolve(rootOverride) : scriptRoot;
 const filePath = path.join(root, 'src', 'locales', 'lang', `${lang}.json`);
 
 if (!fs.existsSync(filePath)) {

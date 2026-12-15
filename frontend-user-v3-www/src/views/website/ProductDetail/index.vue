@@ -917,11 +917,18 @@
                         >
                       </span>
                     </template>
+                    <template v-else-if="isTrialCycle">
+                      <span class="cost-cycle">{{
+                        $t("product.price.trialBadge", { days: trialCycleDays })
+                      }}</span>
+                      <span class="cost-currency">¥</span>
+                      <span class="cost-amount">{{ totalAmount }}</span>
+                    </template>
                     <template v-else>
                       <span class="cost-currency">¥</span>
                       <span class="cost-amount">{{ totalAmount }}</span>
                     </template>
-                    <span class="cost-cycle"
+                    <span v-if="!isTrialCycle" class="cost-cycle"
                       >/{{
                         selectedCycleLabel || $t("product.list.monthly")
                       }}</span
@@ -965,11 +972,18 @@
                       >
                     </span>
                   </template>
+                  <template v-else-if="isTrialCycle">
+                    <span class="allocation-footer-cycle">{{
+                      $t("product.price.trialBadge", { days: trialCycleDays })
+                    }}</span>
+                    <span class="allocation-footer-symbol">¥</span>
+                    <span class="allocation-footer-num">{{ totalAmount }}</span>
+                  </template>
                   <template v-else>
                     <span class="allocation-footer-symbol">¥</span>
                     <span class="allocation-footer-num">{{ totalAmount }}</span>
                   </template>
-                  <span class="allocation-footer-cycle"
+                  <span v-if="!isTrialCycle" class="allocation-footer-cycle"
                     >/{{
                       selectedCycleLabel || $t("product.list.monthly")
                     }}</span
@@ -1649,6 +1663,12 @@ const selectedPricingEntry = computed(
 );
 const selectedCycleLabel = computed(
   () => selectedPricingEntry.value?.label || "",
+);
+/** 当前选中的是不是试用周期（后端 pricing_entries 用 ontrial 标识） */
+const isTrialCycle = computed(() => selectedCycle.value === "ontrial");
+/** 试用天数：后端在试用条目里带 trial_days，优先用它而不是再去猜 */
+const trialCycleDays = computed(() =>
+  Number(selectedPricingEntry.value?.trial_days || 0),
 );
 const baseAmount = computed(
   () =>

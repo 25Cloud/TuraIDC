@@ -59,7 +59,12 @@ trait HandlesOrderCalculation
     public function quote(Product $product, string $billingCycle, array $config = [], int $quantity = 1): array
     {
         $config = $this->normalizeConfig($product, $config);
-        $baseAmount = (float) $product->getPriceByBillingCycle($billingCycle);
+        // 试用周期：金额取商品的试用价（默认 0），且不叠加配置项价格与设置费——
+        // 试用是「先体验 N 天」的统一套餐，配置项只用于校验与库存占用，不计价。
+        $isTrial = $billingCycle === BillingCycle::ON_TRIAL;
+        $baseAmount = $isTrial
+            ? $product->trialPrice()
+            : (float) $product->getPriceByBillingCycle($billingCycle);
         $quantity = max($quantity, 1);
 
         $quote = $this->buildQuoteBreakdown($product, $billingCycle, $config);
@@ -69,16 +74,22 @@ trait HandlesOrderCalculation
             $quote['items'] = $this->mapUpstreamQuoteItems((array) ($upstreamQuote['items'] ?? []));
         }
 
+        if ($isTrial) {
+            $quote['config_amount'] = 0.0;
+            $quote['items'] = [];
+        }
+
         // 弹性商品（虚拟主机这类）上游没有基础月价，价格全在配置项里：
         // 此时 baseAmount 为 0 是正常状态，不能当成「无效的计费周期」拒掉，
         // 否则这类商品在站点上根本下不了单。真正无效的只有
-        // 「基础价与配置项都没有价格」这一种。
+        // 「基础价与配置项都没有价格」这一种。试用价可以是 0（免费试用），
+        // 所以试用周期不受这条限制——是否有试点由 CheckoutService 校验。
         throw_if(
-            $baseAmount <= 0 && (float) ($quote['config_amount'] ?? 0) <= 0,
+            ! $isTrial && $baseAmount <= 0 && (float) ($quote['config_amount'] ?? 0) <= 0,
             new BusinessException('无效的计费周期')
         );
 
-        $setupFee = (float) $product->setup_fee;
+        $setupFee = $isTrial ? 0.0 : (float) $product->setup_fee;
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledBaseAmount = Money::multiply($baseAmount, $quantity);
         $scaledConfigAmount = Money::multiply($quote['config_amount'] ?? 0, $quantity);
@@ -113,14 +124,22 @@ trait HandlesOrderCalculation
     public function buildConfigPricingSnapshot(Product $product, string $billingCycle, array $config = [], int $quantity = 1): array
     {
         $config = $this->normalizeConfig($product, $config);
-        $baseAmount = (float) $product->getPriceByBillingCycle($billingCycle);
+        // 与 quote() 同一口径：试用只收试用价、不计配置项价格与设置费
+        $isTrial = $billingCycle === BillingCycle::ON_TRIAL;
+        $baseAmount = $isTrial
+            ? $product->trialPrice()
+            : (float) $product->getPriceByBillingCycle($billingCycle);
         $quote = $this->buildConfigPricingBreakdown($product, $billingCycle, $config);
         $upstreamQuote = $this->resolveUpstreamConfigQuote($product, $config, $billingCycle);
         if ($upstreamQuote !== null) {
             $quote['config_amount'] = (float) ($upstreamQuote['config_amount'] ?? 0);
             $quote['items'] = $this->mapUpstreamQuoteItems((array) ($upstreamQuote['items'] ?? []));
         }
-        $setupFee = (float) $product->setup_fee;
+        if ($isTrial) {
+            $quote['config_amount'] = 0.0;
+            $quote['items'] = [];
+        }
+        $setupFee = $isTrial ? 0.0 : (float) $product->setup_fee;
         $quantity = max($quantity, 1);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledItems = collect($quote['items'])

@@ -72,6 +72,11 @@ export function resolveCardPrice(product) {
   const parts = formatProductListPriceParts(product);
   const agentPrice = Number(product?.agent_primary_price || 0);
 
+  // 试用：后端已经给了 trial 块，卡片在这里一次性取出「试用价 + 天数」，
+  // 不在模板里拼字符串（列表式与卡片式共用同一个口径）
+  const trialEnabled = Boolean(product?.trial?.enabled);
+  const trialDays = Number(product?.trial?.days || 0);
+
   return {
     hasAgentPrice: Boolean(product?.has_agent_discount) && agentPrice > 0,
     agentPrice,
@@ -81,5 +86,9 @@ export function resolveCardPrice(product) {
     listAmount: parts?.amount || "",
     listCycle: parts?.cycle || "",
     listPrice: parts ? `¥${parts.amount}/${parts.cycle}` : "",
+    trialEnabled: trialEnabled && trialDays > 0,
+    trialDays,
+    trialAmount: formatMoneyText(product?.trial?.price),
+    trialText: t("product.price.trialBadge", { days: trialDays }),
   };
 }

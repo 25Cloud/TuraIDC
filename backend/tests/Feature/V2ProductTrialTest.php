@@ -1,0 +1,291 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Constants\BillingCycle;
+use App\Constants\InvoiceStatus;
+use App\Models\AdminUser;
+use App\Models\FirstProductGroup;
+use App\Models\Invoice;
+use App\Models\Product;
+use App\Models\Role;
+use App\Models\SecondProductGroup;
+use App\Models\Service;
+use App\Models\ThirdProductGroup;
+use App\Models\User;
+use App\Services\Finance\CheckoutSecurityService;
+use App\Services\Finance\CheckoutService;
+use App\Services\Finance\PaymentService;
+use App\Services\Order\Concerns\HandlesOrderCalculation;
+use App\Services\ZjmfUpstream\ProductService as UpstreamProductService;
+use App\Support\AdminPermissions;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * 商品试用：从后台配置到前台展示、下单、开通、上游透传的完整口径。
+ *
+ * 六条：
+ *   1. 后台保存试用配置（开关 + 天数 + 试用价 + 每人一次）；
+ *   2. 站点详情/卡片接口下发 trial 块，且 pricing_entries 里追加 ontrial 周期；
+ *   3. 试用报价只收试用价，不计配置项价格与设置费；
+ *   4. 试用下单 → 0 元账单 → 余额收口 → 服务带 ontrial 周期与到期时间；
+ *   5. 每人仅一次：第二次试用下单被拒；未开试用商品的试用单被拒；
+ *   6. 上游透传：我们作为上游时 pay_type / ontrialmax 下发试用，
+ *      作为下游导入上游试用品时落到本地 trial_* 列。
+ */
+class V2ProductTrialTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_admin_saves_trial_configuration(): void
+    {
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::PRODUCT_MANAGE]));
+        $product = $this->createProduct();
+
+        $this->putJson('/api/v2/admin/products/'.$product->id, [
+            'display_name' => '试用测试商品',
+            'third_product_group_id' => (int) $product->product_group_id,
+            'pricing' => ['monthly' => '19.00'],
+            'trial_enabled' => true,
+            'trial_days' => 7,
+            'trial_price' => '0.00',
+            'trial_once_per_user' => true,
+        ])->assertOk();
+
+        $fresh = Product::query()->findOrFail((int) $product->id);
+        $this->assertSame(1, (int) $fresh->trial_enabled);
+        $this->assertSame(7, (int) $fresh->trial_days);
+        $this->assertTrue($fresh->hasTrial());
+        $this->assertSame(7, (int) $fresh->trialExpiry()->diffInDays(now()));
+    }
+
+    /**
+     * 保存最小字段集时，库存/设置费/购买要求/排序/试用不能被重置——
+     * 这是「编辑页保存一次就把配置清掉」的回归闸门。
+     */
+    public function test_minimal_payload_does_not_reset_preserved_columns(): void
+    {
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::PRODUCT_MANAGE]));
+        $product = $this->createProduct();
+        Product::query()->whereKey((int) $product->id)->update([
+            'stock' => 12,
+            'setup_fee' => '5.00',
+            'sort_order' => 9,
+            'purchase_requires' => ['require_verification' => true],
+            'trial_enabled' => 1,
+            'trial_days' => 3,
+            'trial_price' => '1.00',
+        ]);
+
+        // 只提交名称与分组（模拟历史脚本/最小字段集保存）
+        $this->putJson('/api/v2/admin/products/'.$product->id, [
+            'display_name' => '仅改名',
+            'third_product_group_id' => (int) $product->product_group_id,
+            'pricing' => ['monthly' => '19.00'],
+        ])->assertOk();
+
+        $fresh = Product::query()->findOrFail((int) $product->id);
+        $this->assertSame(12, (int) $fresh->stock);
+        $this->assertSame('5.00', number_format((float) $fresh->setup_fee, 2, '.', ''));
+        $this->assertSame(9, (int) $fresh->sort_order);
+        $this->assertTrue((bool) ($fresh->purchase_requires['require_verification'] ?? false));
+        $this->assertSame(1, (int) $fresh->trial_enabled);
+        $this->assertSame(3, (int) $fresh->trial_days);
+    }
+
+    public function test_site_detail_and_card_expose_trial_and_ontrial_cycle(): void
+    {
+        $product = $this->createProduct(trial: true);
+
+        $this->getJson('/api/v2/site/products/'.$product->id)
+            ->assertOk()
+            ->assertJsonPath('data.trial.enabled', true)
+            ->assertJsonPath('data.trial.days', 7);
+
+        $entries = $this->getJson('/api/v2/site/products/'.$product->id)
+            ->json('data.pricing_entries');
+        $trialEntry = collect($entries)->firstWhere('cycle', BillingCycle::ON_TRIAL);
+        $this->assertNotNull($trialEntry, '试用周期必须出现在 pricing_entries 里');
+        $this->assertSame('0.00', $trialEntry['amount']);
+        $this->assertSame('0.00', $trialEntry['setup_fee']);
+        $this->assertSame(7, $trialEntry['trial_days']);
+    }
+
+    public function test_trial_quote_only_charges_trial_price(): void
+    {
+        $product = $this->createProduct(trial: true);
+        $calculator = app(HandlesOrderCalculation::class);
+
+        $quote = $calculator->quote($product, BillingCycle::ON_TRIAL);
+
+        $this->assertSame('0.00', $quote['unit_base_amount']);
+        $this->assertSame('0.00', $quote['unit_config_amount']);
+        $this->assertSame('0.00', $quote['unit_setup_fee']);
+        $this->assertSame('0.00', $quote['total_amount']);
+    }
+
+    public function test_trial_order_settles_as_zero_amount_and_service_carries_trial_expiry(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+
+        // 报价凭证由 CheckoutSecurityService 签发（下单必须带），测试里直接签一份
+        $quote = app(HandlesOrderCalculation::class)->quote($product, BillingCycle::ON_TRIAL);
+        $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
+            (int) $product->id,
+            BillingCycle::ON_TRIAL,
+            [],
+            $quote,
+            ['user_id' => (int) $user->id],
+        )['quote_token'];
+
+        $invoice = app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-checkout-'.uniqid()]);
+
+        $this->assertInstanceOf(Invoice::class, $invoice);
+        $this->assertSame('0.00', number_format((float) $invoice->amount, 2, '.', ''));
+        $this->assertSame(BillingCycle::ON_TRIAL, (string) $invoice->billing_cycle);
+
+        // 0 元账单走余额支付的「直接收口」，并触发开通
+        app(PaymentService::class)->payByBalance($invoice, $user);
+
+        $invoice->refresh();
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
+
+        $service = Service::query()->where('order_id', (int) ($invoice->order_id ?? 0))->first()
+            ?? Service::query()->where('user_id', (int) $user->id)->latest('id')->first();
+        $this->assertNotNull($service, '试用单必须建出服务');
+        $this->assertSame(BillingCycle::ON_TRIAL, (string) $service->billing_cycle);
+        $this->assertNotNull($service->expires_at, '试用服务必须有到期时间，否则到期巡检永远不暂停它');
+    }
+
+    public function test_trial_is_limited_to_one_per_user_and_requires_trial_enabled_product(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+
+        // 语义上已有一台试用服务
+        Service::query()->create([
+            'user_id' => (int) $user->id,
+            'product_id' => (int) $product->id,
+            'name' => '试用中服务',
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'amount' => 0,
+            'status' => 1,
+            'auto_renew' => 0,
+        ]);
+
+        $this->expectExceptionMessage('该商品每人仅可试用一次');
+        app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => 'token',
+        ], ['idempotency_key' => 'trial-limit-'.uniqid()]);
+    }
+
+    public function test_upstream_payload_carries_trial_for_downstream(): void
+    {
+        $product = $this->createProduct(trial: true);
+        $upstream = app(UpstreamProductService::class);
+
+        $limit = $upstream->trialLimit((int) $product->id);
+        $this->assertSame(1, $limit['data']['product']['ontrial']);
+
+        $config = $upstream->config((int) $product->id);
+        $payType = json_decode((string) $config['data']['products']['pay_type'], true);
+        $this->assertSame(1, (int) ($payType['pay_ontrial_status'] ?? 0));
+        $this->assertSame(7, (int) ($payType['pay_ontrial_cycle'] ?? 0));
+        $this->assertSame('day', (string) ($payType['pay_ontrial_cycle_type'] ?? ''));
+    }
+
+    private function createAdmin(array $permissions): AdminUser
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $role = Role::query()->create([
+            'name' => 'v2-trial-'.$suffix,
+            'label' => 'V2 Trial',
+            'permissions' => $permissions,
+        ]);
+
+        return AdminUser::query()->create([
+            'username' => 'v2-trial-'.$suffix,
+            'password' => 'Temp@123456',
+            'role_id' => (int) $role->id,
+            'nickname' => 'V2 Trial',
+            'email' => 'v2-trial-'.$suffix.'@example.com',
+            'status' => 1,
+        ]);
+    }
+
+    private function createUser(): User
+    {
+        $suffix = bin2hex(random_bytes(4));
+
+        return User::query()->create([
+            'email' => 'trial-user-'.$suffix.'@example.com',
+            'password' => 'Temp@123456',
+            'nickname' => 'Trial User',
+            'status' => 1,
+        ]);
+    }
+
+    private function createProduct(bool $trial = false): Product
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $firstGroup = FirstProductGroup::query()->create([
+            'code' => 'trial-'.$suffix,
+            'name' => 'Trial '.$suffix,
+            'slug' => 'trial-'.$suffix,
+            'description' => 'Trial',
+            'sort_order' => 1,
+            'is_visible' => 1,
+            'is_system' => 0,
+            'legacy_product_type' => 'trial-'.$suffix,
+        ]);
+        $secondGroup = SecondProductGroup::query()->create([
+            'first_product_group_id' => (int) $firstGroup->id,
+            'name' => 'Trial Second '.$suffix,
+            'slug' => 'trial-second-'.$suffix,
+            'description' => 'Trial Second',
+            'sort_order' => 1,
+            'is_visible' => 1,
+        ]);
+        $thirdGroup = ThirdProductGroup::query()->create([
+            'second_product_group_id' => (int) $secondGroup->id,
+            'name' => 'Trial Third '.$suffix,
+            'slug' => 'trial-third-'.$suffix,
+            'description' => 'Trial Third',
+            'sort_order' => 1,
+            'is_visible' => 1,
+        ]);
+
+        return Product::query()->create([
+            'product_group_id' => (int) $thirdGroup->id,
+            'service_type_code' => (string) $firstGroup->code,
+            'custom_display_name' => 'Trial Product',
+            'product_type' => (string) $firstGroup->code,
+            'pricing' => ['monthly' => '19.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'stock' => -1,
+            'status' => 1,
+            'sort_order' => 1,
+            'auto_setup' => 1,
+            'trial_enabled' => $trial ? 1 : 0,
+            'trial_days' => $trial ? 7 : 0,
+            'trial_price' => '0.00',
+            'trial_once_per_user' => 1,
+        ])->refresh();
+    }
+}

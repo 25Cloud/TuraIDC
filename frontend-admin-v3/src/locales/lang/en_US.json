@@ -3489,7 +3489,17 @@
             "markupUnitPriceRange": "Custom unit price (CNY/GB)",
             "markupUnitPrice": "Custom unit price (CNY)",
             "markupMultiplierLabel": "Markup multiplier",
-            "markupExtraAmount": "Fixed surcharge per order (CNY)"
+            "markupExtraAmount": "Fixed surcharge per order (CNY)",
+            "stockLabel": "Stock",
+            "stockHint": "-1 means unlimited; upstream sync may overwrite this",
+            "sortOrderLabel": "Sort order",
+            "setupFee": "Setup fee",
+            "setupFeeHint": "Charged once, added to the first invoice",
+            "trialTitle": "Offer a trial",
+            "trialHint": "Adds a \"N-day trial\" cycle on the purchase page and a trial price on cards; trial services pause at the end and never auto-renew",
+            "trialDays": "Trial days",
+            "trialPrice": "Trial price",
+            "trialOncePerUser": "One trial per user"
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",

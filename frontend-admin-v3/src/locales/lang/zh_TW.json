@@ -3489,7 +3489,17 @@
             "markupUnitPriceRange": "自定義單價（元/GB）",
             "markupUnitPrice": "自定義單價（元）",
             "markupMultiplierLabel": "加價倍率",
-            "markupExtraAmount": "每單固定附加費（元）"
+            "markupExtraAmount": "每單固定附加費（元）",
+            "stockLabel": "庫存",
+            "stockHint": "填 -1 表示不限庫存；上游同步會覆蓋此值",
+            "sortOrderLabel": "排序",
+            "setupFee": "設定費",
+            "setupFeeHint": "一次性收取，計入首筆帳單",
+            "trialTitle": "提供試用",
+            "trialHint": "開啟後前台購買頁多出「試用 N 天」週期，卡片顯示試用價；試用到期自動暫停且不自動續費",
+            "trialDays": "試用天數",
+            "trialPrice": "試用價",
+            "trialOncePerUser": "每人限一次"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

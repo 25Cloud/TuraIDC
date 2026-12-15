@@ -79,6 +79,12 @@
           </template>
           <template v-else>{{ $t("product.card.priceOnRequest") }}</template>
         </div>
+        <!-- 试用角标：可试用时在价格下方补一行「试用 N 天 ¥X」，
+             与购买页的「试用 N 天」周期按钮同一口径（后端 trial 块）。
+             放在 product-card-price 外层：那是单行 baseline flex，塞进去会跟价格挤在一起。 -->
+        <span v-if="card.price.trialEnabled" class="product-card-trial"
+          >{{ card.price.trialText }} · ¥{{ card.price.trialAmount }}</span
+        >
         <!-- 走查 #12：售罄卡不放灰禁用的「立即选购」假按钮（灰色主按钮在整排
              蓝色按钮里语义不清），改为与顶部库存徽标同色的「已售罄」标签。 -->
         <span v-if="card.soldOut" class="product-card-soldout">{{

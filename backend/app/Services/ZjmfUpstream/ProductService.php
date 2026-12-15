@@ -109,6 +109,12 @@ class ProductService
                         'type' => $this->mapType((string) $product->product_type),
                         'name' => $this->productName($product),
                         'description' => (string) ($product->remark ?? ''),
+                        // 试用（对齐魔方财务 api/product/proList 的 catalog 口径）：
+                        // 下游据此在导入商品时带上「试用 N 天」入口与试用价
+                        'ontrial' => $product->hasTrial() ? 1 : 0,
+                        'ontrial_cycle' => (int) ($product->trial_days ?? 0),
+                        'ontrial_cycle_type' => 'day',
+                        'ontrial_price' => number_format($product->trialPrice(), 2, '.', ''),
                     ])
                     ->values()
                     ->all(),
@@ -248,7 +254,9 @@ class ProductService
             'msg' => '请求成功',
             'data' => [
                 'product' => [
-                    'ontrial' => 0,
+                    // 下游（魔方财务）据此显示「试用」入口：1=可试用。
+                    // 具体时长与每人限制在 pay_type（pay_ontrial_cycle / num）里下发。
+                    'ontrial' => $product->hasTrial() ? 1 : 0,
                     'qty' => 0,
                 ],
             ],
@@ -416,7 +424,14 @@ class ProductService
 
         return [
             'pay_type' => $payType,
-            'pay_ontrial_status' => 0,
+            // 试用：下游（魔方财务）读这几个键决定「试用 N 天」入口。
+            // 我们本地用 trial_* 列表达，这里合成魔方口径（时长按天、每人限一次）。
+            'pay_ontrial_status' => $product->hasTrial() ? 1 : 0,
+            'pay_ontrial_cycle' => (int) ($product->trial_days ?? 0),
+            'pay_ontrial_cycle_type' => 'day',
+            'pay_ontrial_num' => (int) ($product->trial_once_per_user ?? 1) === 1 ? 1 : 0,
+            'pay_ontrial_num_rule' => 0,
+            'pay_ontrial_condition' => [],
             'clientscount_rule' => 0,
         ];
     }

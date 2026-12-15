@@ -58,6 +58,13 @@ trait HandlesCatalogNormalization
                         'stock_control' => (int) ($product['stock_control'] ?? 0),
                         'qty' => is_numeric($product['qty'] ?? null) ? max((int) $product['qty'], 0) : null,
                         'stock' => $this->normalizeCatalogStock($product),
+                        // 上游试用（魔方财务 api/product/proList 口径）：
+                        // ontrial=1 表示可试用，ontrial_cycle 是时长、type 是单位
+                        // （day/hour），ontrial_price 是试用价。导入商品时落到本地 trial_*。
+                        'ontrial' => (int) ($product['ontrial'] ?? 0),
+                        'ontrial_cycle' => (int) ($product['ontrial_cycle'] ?? 0),
+                        'ontrial_cycle_type' => trim((string) ($product['ontrial_cycle_type'] ?? 'day')),
+                        'ontrial_price' => $this->normalizeCatalogAmount($product['ontrial_price'] ?? null),
                         'first_group_name' => $firstGroupName,
                         'group_name' => $groupName,
                         'group_label' => $groupLabel,

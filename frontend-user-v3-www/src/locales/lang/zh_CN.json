@@ -225,7 +225,8 @@
         },
         "price": {
             "cycleMonthly": "月",
-            "cycleFrom": "起"
+            "cycleFrom": "起",
+            "trialBadge": "试用 {days} 天"
         },
         "unnamedSpec": "未配置规格 #{id}",
         "machineSpec": {

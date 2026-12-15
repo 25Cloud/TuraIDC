@@ -2762,11 +2762,41 @@ class ProductSyncService
             'status' => $defaultStatus,
             'sort_order' => 0,
             'auto_setup' => $defaultAutoSetup,
+            // 上游试用：catalog 里 ontrial=1 才视为可试用，时长按天/小时归一——
+            // 本地只支持按天（trial_days），上游按小时给的最小折算 1 天。
+            ...$this->buildImportedTrialPayload($supplierProduct),
             'upstream_binding' => [
                 'provider_key' => $providerKey !== null && trim($providerKey) !== '' ? trim($providerKey) : null,
                 'supplier_id' => (int) $supplier->id,
                 'upstream_product_id' => (int) ($supplierProduct['id'] ?? 0),
             ],
+        ];
+    }
+
+    /**
+     * 上游试用 → 本地 trial_* 列。
+     *
+     * 上游（魔方财务 api/product/proList）用 ontrial / ontrial_cycle /
+     * ontrial_cycle_type / ontrial_price 表达试用；本地只按天计，所以：
+     *   - 小时制按 24 小时折 1 天（向上取整，避免 12 小时变成 0 天即不提供）；
+     *   - 上游没给 ontrial=1 时一律关闭，不在导入时「猜」试用。
+     *
+     * @param  array<string, mixed>  $supplierProduct
+     * @return array{trial_enabled:int,trial_days:int,trial_price:string,trial_once_per_user:int}
+     */
+    private function buildImportedTrialPayload(array $supplierProduct): array
+    {
+        $enabled = (int) ($supplierProduct['ontrial'] ?? 0) === 1;
+        $cycle = max((int) ($supplierProduct['ontrial_cycle'] ?? 0), 0);
+        $cycleType = trim((string) ($supplierProduct['ontrial_cycle_type'] ?? 'day'));
+        $days = $cycleType === 'hour' ? (int) ceil($cycle / 24) : $cycle;
+        $price = $this->normalizeImportedAmount($supplierProduct['ontrial_price'] ?? null) ?? '0.00';
+
+        return [
+            'trial_enabled' => $enabled && $days > 0 ? 1 : 0,
+            'trial_days' => $enabled && $days > 0 ? min($days, 365) : 0,
+            'trial_price' => $enabled && $days > 0 ? $price : '0.00',
+            'trial_once_per_user' => 1,
         ];
     }
 

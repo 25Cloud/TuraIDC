@@ -76,6 +76,9 @@ class SiteProductDetailResource extends JsonResource
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             'stock' => (int) ($product->stock ?? -1),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
+            // 试用：前台周期按钮直接读 pricing_entries 里追加的 ontrial 条目；
+            // 这个块给卡片/摘要与「试用 N 天」文案复用，口径唯一
+            'trial' => $this->trialPayload($product),
             ...$agentDiscount,
             'group' => $this->groupPayload($hierarchy, $productType, $display),
             'config_options' => $this->trimConfigOptions($product->config_options),
@@ -157,7 +160,37 @@ class SiteProductDetailResource extends JsonResource
             ];
         }
 
+        // 试用周期：pricing_entries 是前台周期按钮的唯一数据源，
+        // 追加一条 ontrial 就让试用出现在购买页的周期选择里。
+        // 试用不收设置费（total = 试用价），否则「免费试用」会变成付设置费。
+        if ($product->hasTrial()) {
+            $trialPrice = number_format($product->trialPrice(), 2, '.', '');
+            $entries[] = [
+                'cycle' => BillingCycle::ON_TRIAL,
+                'label' => sprintf('试用 %d 天', (int) $product->trial_days),
+                'amount' => $trialPrice,
+                'setup_fee' => '0.00',
+                'total_amount' => $trialPrice,
+                'trial_days' => (int) $product->trial_days,
+            ];
+        }
+
         return $entries;
+    }
+
+    /**
+     * 试用信息（卡片与详情共用）。未开启试用时 enabled=false，前端按此隐藏入口。
+     *
+     * @return array{enabled:bool,days:int,price:string,once_per_user:bool}
+     */
+    private function trialPayload(Product $product): array
+    {
+        return [
+            'enabled' => $product->hasTrial(),
+            'days' => (int) ($product->trial_days ?? 0),
+            'price' => number_format($product->trialPrice(), 2, '.', ''),
+            'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
+        ];
     }
 
     /**

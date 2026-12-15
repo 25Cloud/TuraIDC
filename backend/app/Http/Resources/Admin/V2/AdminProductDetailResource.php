@@ -74,6 +74,13 @@ class AdminProductDetailResource extends JsonResource
                 'stock' => (int) ($product->stock ?? -1),
                 'auto_setup' => (int) ($product->auto_setup ?? 0),
             ],
+            // 试用：编辑页回填与前台展示共用同一份口径（hasTrial 要求开关+天数同时成立）
+            'trial' => [
+                'enabled' => $product->hasTrial(),
+                'days' => (int) ($product->trial_days ?? 0),
+                'price' => number_format($product->trialPrice(), 2, '.', ''),
+                'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
+            ],
             'upstream_binding' => $this->upstreamBinding($product),
             'product_discount_group' => $product->productDiscountGroup ? [
                 'id' => (int) $product->productDiscountGroup->id,

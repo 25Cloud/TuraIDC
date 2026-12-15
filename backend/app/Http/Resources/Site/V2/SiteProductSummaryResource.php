@@ -63,6 +63,12 @@ class SiteProductSummaryResource extends JsonResource
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             'stock' => (int) ($product->stock ?? -1),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
+            'trial' => [
+                'enabled' => $product->hasTrial(),
+                'days' => (int) ($product->trial_days ?? 0),
+                'price' => number_format($product->trialPrice(), 2, '.', ''),
+                'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
+            ],
             'spec_highlights' => $highlights,
             'spec_highlight_text' => $specHighlight->highlightText($highlights),
             // 只下发 HTML：前台两种形态都只渲染它。source 是后台编辑器的概念，

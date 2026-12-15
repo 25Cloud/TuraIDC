@@ -422,6 +422,8 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
         cost_rate?: number | string;
       } | null) || null,
     product_discount_group_id: (product.product_discount_group_id as number | string | null) ?? null,
+    // 试用块（AdminProductDetailResource.trial）：编辑页据此回填开关/天数/试用价
+    trial: toRecord(product.trial),
     orders_count: (statistics.orders_count as number | string) ?? 0,
     services_count: (statistics.services_count as number | string) ?? 0,
     active_services_count: (statistics.active_services_count as number | string) ?? 0,
