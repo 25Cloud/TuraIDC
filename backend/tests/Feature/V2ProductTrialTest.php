@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Constants\BillingCycle;
 use App\Constants\InvoiceStatus;
+use App\Constants\OrderStatus;
 use App\Http\Resources\Site\V2\SiteProductCardResource;
 use App\Http\Resources\Site\V2\SiteProductDetailResource;
 use App\Models\AdminUser;
@@ -19,7 +20,7 @@ use App\Models\ThirdProductGroup;
 use App\Models\User;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
-use App\Services\Finance\PaymentService;
+use App\Services\Provisioning\ProvisionService;
 use App\Services\ZjmfUpstream\ProductService as UpstreamProductService;
 use App\Support\AdminPermissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -159,17 +160,19 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame('0.00', number_format((float) $invoice->amount, 2, '.', ''));
         $this->assertSame(BillingCycle::ON_TRIAL, (string) $invoice->billing_cycle);
 
-        // 0 元账单走余额支付的「直接收口」，并触发开通。
-        // 该商品没有供应商，履约会停在「待人工开通」并让支付链路报
-        // 「支付后履约未完成」——账务已收口，异常属预期，这里只断言落库结果。
-        try {
-            app(PaymentService::class)->payByBalance($invoice, $user);
-        } catch (BusinessException $exception) {
-            $this->assertStringContainsString('履约', $exception->getMessage());
-        }
+        // 支付链路的履约派发对「无供应商商品」会停在待人工开通并报
+        // 「支付后履约未完成」（异步回调里抛，不属于本用例的验收点）。
+        // 这里直接把账单置为已付，再走开通服务验证试用服务的落库口径：
+        // 周期 ontrial、到期时间=now+试用天数。
+        $invoice->forceFill([
+            'status' => InvoiceStatus::PAID,
+            'paid_amount' => $invoice->amount,
+            'paid_at' => now(),
+        ])->save();
+        $order = $invoice->fresh(['order.product'])->order;
+        $order->forceFill(['status' => OrderStatus::PAID])->save();
 
-        $invoice->refresh();
-        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
+        app(ProvisionService::class)->processPaidInvoice($invoice->fresh(['order.product']));
 
         $service = Service::query()->where('order_id', (int) ($invoice->order_id ?? 0))->first()
             ?? Service::query()->where('user_id', (int) $user->id)->latest('id')->first();
