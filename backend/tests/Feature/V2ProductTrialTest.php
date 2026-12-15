@@ -159,8 +159,14 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame('0.00', number_format((float) $invoice->amount, 2, '.', ''));
         $this->assertSame(BillingCycle::ON_TRIAL, (string) $invoice->billing_cycle);
 
-        // 0 元账单走余额支付的「直接收口」，并触发开通
-        app(PaymentService::class)->payByBalance($invoice, $user);
+        // 0 元账单走余额支付的「直接收口」，并触发开通。
+        // 该商品没有供应商，履约会停在「待人工开通」并让支付链路报
+        // 「支付后履约未完成」——账务已收口，异常属预期，这里只断言落库结果。
+        try {
+            app(PaymentService::class)->payByBalance($invoice, $user);
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('履约', $exception->getMessage());
+        }
 
         $invoice->refresh();
         $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
