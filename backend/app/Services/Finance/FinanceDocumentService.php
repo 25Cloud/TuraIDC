@@ -47,7 +47,8 @@ class FinanceDocumentService
             'scene' => $this->businessScene($invoice),
             'direction' => 'in',
             'amount' => $this->money($payment->amount),
-            'currency' => 'CNY',
+            // 跟随账单币种：多币种下流水必须与账单同币种，否则对账口径不一致
+            'currency' => $this->currencyOf($invoice), 
             'entry_type' => 'third_party_payment',
             'remark' => '第三方实付 '.(string) $payment->payment_no,
             'trace_id' => $payment->trace_id ?: $invoice->trace_id,
@@ -94,7 +95,7 @@ class FinanceDocumentService
             'scene' => $scene,
             'direction' => 'in',
             'amount' => $this->money($amount),
-            'currency' => 'CNY',
+            'currency' => $this->currencyFromContext($context), 
             'entry_type' => $scene === 'admin_recharge' ? 'manual_recharge' : 'account_recharge',
             'remark' => (string) ($context['record_remark'] ?? ($scene === 'admin_recharge' ? '管理员手工充值' : '账户充值')),
             'operator_type' => $this->nullableString($context['operator_type'] ?? null),
@@ -129,7 +130,7 @@ class FinanceDocumentService
             'amount' => $this->money($refundAmount),
             'status' => Refund::STATUS_COMPLETED,
             'refund_method' => 'balance',
-            'currency' => 'CNY',
+            'currency' => $this->currencyFromContext($context), 
             'reason' => $reason,
             'operator_type' => $this->nullableString($context['operator_type'] ?? 'admin'),
             'operator_id' => $this->nullableInt($context['operator_id'] ?? null),
@@ -185,7 +186,7 @@ class FinanceDocumentService
                 'scene' => 'refund',
                 'direction' => 'out',
                 'amount' => $this->money(-$offsetAmount),
-                'currency' => 'CNY',
+                'currency' => $this->currencyFromContext($context), 
                 'entry_type' => 'refund_offset',
                 'remark' => '退款冲抵原充值记录 '.(string) $originRechargeRecord->record_no,
                 'operator_type' => $this->nullableString($context['operator_type'] ?? 'admin'),
@@ -287,6 +288,33 @@ class FinanceDocumentService
     private function money(float|string $amount): string
     {
         return number_format(round((float) $amount, 2), 2, '.', '');
+    }
+
+    /**
+     * 账单币种：多币种下流水必须与账单同币种，否则对账口径不一致。
+     */
+    private function currencyOf(Invoice $invoice): string
+    {
+        $code = strtoupper(trim((string) ($invoice->currency ?? '')));
+
+        return $code !== '' ? $code : $this->baseCurrencyCode();
+    }
+
+    /**
+     * 从上下文取币种，缺省回退本位币。
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function currencyFromContext(array $context): string
+    {
+        $code = strtoupper(trim((string) ($context['currency'] ?? '')));
+
+        return $code !== '' ? $code : $this->baseCurrencyCode();
+    }
+
+    private function baseCurrencyCode(): string
+    {
+        return app(CurrencyService::class)->baseCode();
     }
 
     private function nullableString(mixed $value): ?string

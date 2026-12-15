@@ -208,6 +208,13 @@ class CheckoutService
                         $userId
                     );
 
+                    // 多币种锁汇：下单瞬间把汇率定死写进快照。
+                    // 之后汇率怎么变都不影响这张账单的应付金额——否则用户看到
+                    // 100 USD 下单、付款时变成 105 USD，是资金纠纷。
+                    // 本位币（未启用多币种）时不写快照，保持与既有数据一致。
+                    $currencyCode = $this->resolveCheckoutCurrency($context);
+                    $currencySnapshot = $this->buildCurrencySnapshot($currencyCode, $payableAmount);
+
                     $invoice = Invoice::query()->create([
                         'invoice_no' => Invoice::generateInvoiceNo(),
                         'user_id' => $userId,
@@ -219,11 +226,14 @@ class CheckoutService
                         'coupon_code' => $couponPayload['code'] ?? null,
                         'type' => InvoiceType::NEW_PURCHASE,
                         'amount' => $payableAmount,
+                        'currency' => $currencyCode,
                         'discount' => $discountAmount,
                         'billing_cycle' => $billingCycle,
                         'quantity' => $quantity,
                         'config_snapshot' => $invoiceConfigSnapshot,
-                        'config_pricing_snapshot' => $configPricingSnapshot,
+                        'config_pricing_snapshot' => $currencySnapshot === []
+                            ? $configPricingSnapshot
+                            : array_merge($configPricingSnapshot, ['currency_snapshot' => $currencySnapshot]),
                         'coupon_snapshot' => $couponPayload,
                         'status' => InvoiceStatus::UNPAID,
                         'due_date' => now()->addDays(7),
@@ -715,6 +725,50 @@ class CheckoutService
             (new ProductFullPathResolver($this->resolveProductDisplayNameResolver()))
                 ->snapshotForProduct($product, $productDisplayName, $configSnapshot)
         );
+    }
+
+    /**
+     * 结算币种：上下文显式指定优先，否则本位币。
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function resolveCheckoutCurrency(array $context): string
+    {
+        $requested = strtoupper(trim((string) ($context['currency'] ?? '')));
+
+        if ($requested !== '') {
+            return $requested;
+        }
+
+        return app(CurrencyService::class)->baseCode();
+    }
+
+    /**
+     * 构建锁汇快照。
+     *
+     * 本位币不写快照：汇率恒为 1，写了只是冗余，
+     * 且会让既有「无快照即本位币」的读取逻辑多一条分支。
+     *
+     * @return array<string, mixed>
+     */
+    private function buildCurrencySnapshot(string $currencyCode, mixed $payableAmount): array
+    {
+        $service = app(CurrencyService::class);
+        $base = $service->baseCode();
+
+        if ($currencyCode === $base) {
+            return [];
+        }
+
+        $snapshot = $service->lockSnapshot($base, $currencyCode);
+
+        // 本位币金额与结算币种金额都记下来：
+        // 报表按本位币汇总时用 base_amount，对账时用 settle_amount，
+        // 不需要再按汇率重算（汇率精度损失会在重算中累积）。
+        return $snapshot + [
+            'base_amount' => $this->formatAmount($payableAmount),
+            'settle_amount' => $service->convert($payableAmount, $base, $currencyCode),
+        ];
     }
 
     private function safeLog(string $level, string $message, array $context = []): void
