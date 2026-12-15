@@ -1,0 +1,43 @@
+name: EdgeOne 发布部署
+
+# EdgeOne Pages 三个项目（文档站 / 官网 / 演示站）只在**发布**时构建：
+# 平时提交只推 main，不触发任何构建；打版本 tag 时把 tag 指向的提交
+# 同步到 release 分支，三个项目监听 release 分支，各构建一次。
+#
+# 配额被吃光的主因是「三个项目监听默认分支，每次 push 触发三次构建」，
+# 见 docs/internal/governance/edgeone-deploy-budget.md。
+# 注意：EdgeOne 控制台里三个项目的自动部署分支必须改成 release，
+# 否则这里推分支与平台监听 main 两条路会各构一遍。
+
+on:
+  push:
+    tags:
+      - "v*"
+  # 补推出口：限额恢复或漏推时，手动把当前默认分支同步到 release
+  workflow_dispatch:
+
+concurrency:
+  group: edgeone-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-release-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 同步到 release 分支
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            target="${{ github.sha }}"
+          else
+            target="$(git rev-parse origin/main)"
+          fi
+          echo "release 分支将指向 $target"
+          git push origin "${target}:refs/heads/release"
