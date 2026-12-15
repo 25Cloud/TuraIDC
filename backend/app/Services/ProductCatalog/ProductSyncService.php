@@ -2081,6 +2081,29 @@ class ProductSyncService
                 $payload['stock'] = $remoteStock;
                 $updatedFields[] = 'stock';
             }
+
+            // 试用随「同步价格」一起走：试用价/时长/资格是上游卖法的一部分，
+            // 与魔方下游同步 pay_type 整体覆盖同语义。上游没开试用时会把
+            // 本地试用一并关掉——上游关了，本地不该继续白送。
+            $trialPayload = $this->buildImportedTrialPayload($remoteProduct);
+            $localTrial = [
+                'trial_enabled' => (int) ($product->trial_enabled ?? 0),
+                'trial_days' => (int) ($product->trial_days ?? 0),
+                'trial_price' => number_format((float) ($product->trial_price ?? 0), 2, '.', ''),
+                'trial_once_per_user' => (int) ($product->trial_once_per_user ?? 1),
+                'trial_cycle_type' => $product->trialCycleType(),
+                'trial_max_per_user' => $product->trialMaxPerUser(),
+                'trial_num_rule' => (int) ($product->trial_num_rule ?? 0),
+                'trial_conditions' => array_values((array) ($product->trial_conditions ?? [])),
+            ];
+            $sortedLocal = $localTrial;
+            $sortedRemote = $trialPayload;
+            sort($sortedLocal['trial_conditions']);
+            sort($sortedRemote['trial_conditions']);
+            if ($sortedLocal !== $sortedRemote) {
+                $payload = array_merge($payload, $trialPayload);
+                $updatedFields[] = 'trial';
+            }
         }
 
         if ($syncConfigOptions || $syncConfigPricing) {

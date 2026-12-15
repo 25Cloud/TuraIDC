@@ -372,6 +372,95 @@ class SupplierBatchConnectRegressionTest extends TestCase
         $this->assertSame('ecs.g9i.2c2g', $display['product_spec_display'] ?? null);
     }
 
+    public function test_batch_sync_updates_trial_fields_from_upstream_catalog(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $supplier = Supplier::query()->create([
+            'name' => 'Trial Sync Supplier '.$suffix,
+            'code' => 'trial-sync-'.$suffix,
+            'interface_type' => ProviderKey::ZJMF_FINANCE_API,
+            'api_url' => 'https://trial-sync-'.$suffix.'.example.com',
+            'api_username' => 'demo',
+            'api_key' => 'secret',
+            'status' => 1,
+            'sort_order' => 1,
+        ]);
+        $this->bindSupplierToZjmf($supplier);
+
+        $bindingId = (int) DB::table('supplier_plugin_bindings')
+            ->where('supplier_id', (int) $supplier->id)
+            ->value('id');
+        $pluginId = (int) DB::table('integration_plugins')
+            ->where('domain', 'upstream')
+            ->where('plugin_key', ProviderKey::ZJMF_FINANCE_API)
+            ->value('id');
+
+        $supplierProductId = random_int(10000, 99999);
+        $product = Product::query()->create([
+            'name' => 'Trial Sync Product '.$suffix,
+            'product_type' => 'cloud_server',
+            'pricing' => ['monthly' => '99.00'],
+            'trial_enabled' => 0,
+            'trial_days' => 0,
+            'trial_price' => '0.00',
+            'trial_max_per_user' => 1,
+            'trial_conditions' => null,
+            'status' => 1,
+        ]);
+        DB::table('product_upstream_bindings')->insert([
+            'product_id' => (int) $product->id,
+            'supplier_plugin_binding_id' => $bindingId,
+            'plugin_id' => $pluginId,
+            'provider_key' => ProviderKey::ZJMF_FINANCE_API,
+            'upstream_product_id' => (string) $supplierProductId,
+            'status' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $transport = $this->createMock(HostingPanelApiTransport::class);
+        $transport->method('getProductCatalog')->willReturn([
+            'groups' => [],
+            'products' => [[
+                'id' => $supplierProductId,
+                'name' => 'Trial Sync Upstream '.$suffix,
+                'billingcycle' => 'monthly',
+                'product_price' => '99.00',
+                'monthly_price' => '99.00',
+                'setup_fee' => '0.00',
+                'stock' => -1,
+                // 上游开了试用：3 天、每人 1 台、需实名+手机
+                'ontrial' => 1,
+                'ontrial_cycle' => 3,
+                'ontrial_cycle_type' => 'day',
+                'ontrial_price' => '0.00',
+                'ontrial_max_per_user' => 1,
+                'ontrial_conditions' => ['realname', 'phone'],
+            ]],
+        ]);
+
+        $service = new ProductSyncService($this->makeProviderResolver($transport));
+        $result = $service->batchSyncProducts([
+            'product_ids' => [(int) $product->id],
+            'sync_pricing' => 1,
+            'sync_config_options' => 0,
+            'sync_config_pricing' => 0,
+        ]);
+
+        $item = collect($result['items'] ?? [])->firstWhere('product_id', (int) $product->id);
+        $this->assertNotNull($item, '同步结果必须包含目标商品');
+        $this->assertSame('synced', $item['status']);
+        $this->assertContains('trial', (array) ($item['updated_fields'] ?? []));
+
+        $fresh = $product->refresh();
+        $this->assertSame(1, (int) $fresh->trial_enabled);
+        $this->assertSame(3, (int) $fresh->trial_days);
+        $this->assertSame('day', $fresh->trial_cycle_type);
+        $this->assertSame(1, (int) $fresh->trial_max_per_user);
+        $this->assertSame(['phone', 'realname'], array_values((array) $fresh->trial_conditions));
+        $this->assertTrue($fresh->hasTrial());
+    }
+
     /**
      * 构造以 zjmf_finance 为 provider_key 的 ProviderResolver，内部 driver 委托给定 mock transport，
      * 使供应商目录能力（getProductCatalog）走测试可控的返回。

@@ -14,6 +14,7 @@
 - **商品试用（配置 / 展示 / 下单 / 上游透传）**：商品新增 `trial_enabled` / `trial_days` / `trial_price` / `trial_once_per_user` 四个列，后台编辑页「详情」分区多了试用块（开关、天数、试用价、每人限一次）。站点详情与卡片接口下发 `trial` 块，`pricing_entries` 追加 `cycle=ontrial` 条目（金额=试用价、设置费恒 0），所以购买页周期里自动出现「试用 N 天」，卡片显示「试用 N 天 · ¥X」角标；选中试用周期时合计区显示「试用 N 天 ¥0.00」而不是「¥0.00 / 月」。
 - **试用下单与履约**：试用周期报价只收试用价（不计配置项价格与设置费），0 元试用单走既有的「零元账单直接收口」链路结算并开通；服务记为 `billing_cycle=ontrial`、`expires_at=now+trial_days`、`auto_renew=0`（不进续费白名单，试用到期由既有的到期暂停/终止巡检接管）。「每人限一次」在结算前校验，未开放试用商品的试用单直接拒绝。
 - **试用资格（对齐魔方 pay_type 的试用四项）**：新增 `trial_cycle_type`（日/小时）、`trial_max_per_user`（每人最多试用台数，0=不允许、-1=不限）、`trial_num_rule`（只统计已开通状态）、`trial_conditions`（`email` / `phone` / `wechat` / `realname` 四项资格）。后台编辑页试用块可配时长单位、每人台数、统计口径与试用资格（需实名/需绑手机/需填邮箱/需绑微信）；下单时按魔方同口径校验，提示文案为「试用需要实名认证、手机验证」，不满足直接拦住。
+- **同步上游带试用**：目录树的「同步上游」勾选「同步价格」时，试用配置（开关/时长/单位/试用价/每人台数/资格条件）随上游 catalog 的 `ontrial_*` 一起更新——上游开了试用本地跟着开、上游关了本地不再白送；此前试用只在首次批量对接时落库，上游调整后同步按钮不会更新它。
 - **试用上游对接**：上游 catalog（魔方财务 `api/product/proList` 口径）的 `ontrial` / `ontrial_cycle` / `ontrial_cycle_type` / `ontrial_price` / `ontrial_max_per_user` / `ontrial_conditions` 会被归一并在批量对接商品时落到本地 `trial_*`（时长保留日/小时单位）；我们作为上游时 `pay_type` 合成 `pay_ontrial_status` / `cycle` / `cycle_type` / `num` / `num_rule` / `condition` 六项、`cart/ontrialmax` 返回真实 `ontrial`，下游魔方财务能直接识别并执行同样的资格校验。
 
 ### 修复
