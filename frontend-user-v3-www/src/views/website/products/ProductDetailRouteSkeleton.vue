@@ -10,7 +10,12 @@
     ProductCatalogNav 的 --shop-nav-rail-w / --shop-nav-catalog-w 一致），右侧是
     配置页骨架。chunk 到达后换成真实页面，外壳尺寸完全对齐，不产生跳动。
   -->
-  <div class="pd-route-skeleton" aria-busy="true" aria-label="商品配置页加载中">
+  <div
+    class="pd-route-skeleton"
+    role="status"
+    aria-busy="true"
+    :aria-label="$t('common.loading')"
+  >
     <div class="pd-route-skeleton__shell">
       <div class="pd-route-skeleton__nav" aria-hidden="true">
         <div class="pd-route-skeleton__rail">
