@@ -241,7 +241,7 @@ class ProductCatalogService
      * 三个开关默认全开（弹窗默认全选），「同步价格」= 商品价格 + 配置项价格
      * 两项一起同步；「同步配置」只拉配置项结构。
      *
-     * @param  array{scope_type:string, scope_id:int, sync_description?:bool, sync_pricing?:bool, sync_config_options?:bool, sync_config_pricing?:bool}  $data
+     * @param  array{scope_type:string, scope_id:int, product_ids?:list<int>, sync_description?:bool, sync_pricing?:bool, sync_config_options?:bool, sync_config_pricing?:bool, sync_trial?:bool}  $data
      * @return array<string, mixed>
      */
     public function catalogSync(array $data): array

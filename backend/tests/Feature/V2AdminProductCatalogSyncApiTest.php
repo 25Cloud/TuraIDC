@@ -118,6 +118,7 @@ class V2AdminProductCatalogSyncApiTest extends TestCase
             'sync_pricing' => false,
             'sync_config_options' => false,
             'sync_config_pricing' => false,
+            'sync_trial' => false,
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 42200);
