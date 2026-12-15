@@ -107,7 +107,8 @@ class CurrencyService
             return '1.000000';
         }
 
-        $cacheKey = 'currency:rate:'.$base.':'.$quote;
+        // 键里带版本号：切换本位币时递增版本，所有旧键自然失效
+        $cacheKey = 'currency:rate:v'.$this->rateCacheVersion().':'.$base.':'.$quote;
 
         return Cache::remember($cacheKey, now()->addSeconds(self::RATE_CACHE_TTL), function () use ($base, $quote): string {
             // 先查直接汇率
@@ -236,8 +237,7 @@ class CurrencyService
                 'fetched_at' => now(),
             ]);
 
-            Cache::forget('currency:rate:'.$base.':'.strtoupper($quoteCode));
-            Cache::forget('currency:rate:'.strtoupper($quoteCode).':'.$base);
+            $this->forgetRate($base, strtoupper($quoteCode));
             $saved++;
         }
 
@@ -267,8 +267,7 @@ class CurrencyService
             'fetched_at' => now(),
         ]);
 
-        Cache::forget('currency:rate:'.$base.':'.$quote);
-        Cache::forget('currency:rate:'.$quote.':'.$base);
+        $this->forgetRate($base, $quote);
 
         Log::info('[汇率] 手工录入', [
             'base' => $base,
@@ -376,7 +375,53 @@ class CurrencyService
         if ($values !== []) {
             Setting::setValues(self::SETTING_GROUP, $values);
             Setting::forgetCachedGroup(self::SETTING_GROUP);
+
+            // 改本位币后必须清掉全部汇率缓存。
+            // 缓存键虽然含 base/quote（切本位币后键不同、不会直接读到旧值），
+            // 但反向推算的缓存（quote→base 取倒数）会残留：
+            // 例如从 CNY 切到 USD 后，USD→CNY 仍命中旧的「1/0.14」缓存，
+            // 而那个值是按旧本位币算的，换算结果会偏。
+            if (array_key_exists('base_code', $payload)) {
+                $this->flushRateCache();
+            }
         }
+    }
+
+    /**
+     * 清空汇率缓存。
+     *
+     * 用 tag 或扫描不可靠（多数缓存驱动不支持按前缀删除），
+     * 这里直接递增一个「汇率版本号」拼进缓存键：
+     * 版本一变，所有旧键自然失效，无需枚举。
+     */
+    private function flushRateCache(): void
+    {
+        $version = (int) Cache::get('currency:rate_version', 1);
+        Cache::forever('currency:rate_version', $version + 1);
+    }
+
+    /**
+     * 当前汇率缓存版本号，拼进缓存键用于整体失效。
+     */
+    private function rateCacheVersion(): int
+    {
+        $version = Cache::get('currency:rate_version');
+
+        return is_numeric($version) ? (int) $version : 1;
+    }
+
+    /**
+     * 清一对币种的正反向缓存。
+     *
+     * 必须清反向：汇率可能来自「取倒数」的推算路径，
+     * 只清正向会让另一方向继续用旧值。
+     */
+    private function forgetRate(string $base, string $quote): void
+    {
+        $version = $this->rateCacheVersion();
+
+        Cache::forget('currency:rate:v'.$version.':'.$base.':'.$quote);
+        Cache::forget('currency:rate:v'.$version.':'.$quote.':'.$base);
     }
 
     /**
