@@ -197,12 +197,11 @@ test.describe('管理端 Passkey', () => {
     // stub 一个认证器：navigator.credentials.create 返回固定的大端序字节，
     // 验证前端把 ArrayBuffer 正确编码成 base64url 再提交。
     await page.addInitScript(() => {
-      (window as unknown as { PublicKeyCredential: unknown }).PublicKeyCredential = class {};
-      (
-        window as unknown as {
-          PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise<boolean> };
-        }
-      ).PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+      const publicKeyCredential = class {};
+      Object.assign(publicKeyCredential, {
+        isUserVerifyingPlatformAuthenticatorAvailable: async (): Promise<boolean> => true,
+      });
+      Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: publicKeyCredential });
 
       const fakeCredential = {
         rawId: new Uint8Array([1, 2, 3, 4]).buffer,
@@ -216,8 +215,8 @@ test.describe('管理端 Passkey', () => {
       Object.defineProperty(navigator, 'credentials', {
         configurable: true,
         value: {
-          create: async () => fakeCredential,
-          get: async () => null,
+          create: async (): Promise<typeof fakeCredential> => fakeCredential,
+          get: async (): Promise<null> => null,
         },
       });
     });
