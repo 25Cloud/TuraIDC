@@ -9,6 +9,7 @@ use App\Models\Contract;
 use App\Models\ContractTemplate;
 use App\Models\User;
 use App\Services\Finance\ContractService;
+use App\Support\AdminPrivacy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -155,7 +156,11 @@ class ContractController extends Controller
                 'void_reason' => (string) $record->void_reason,
                 'user' => [
                     'id' => $owner instanceof User ? (int) $owner->id : 0,
-                    'email' => $owner instanceof User ? (string) $owner->email : '',
+                    // 与订单列表同口径：无 privacy.view_raw 的角色只能看到脱敏邮箱。
+                    // 合同详情挂 order.manage，但「能管订单」不等于「能看个人信息」。
+                    'email' => $owner instanceof User
+                        ? AdminPrivacy::current()->email((string) $owner->email)
+                        : '',
                     'nickname' => $owner instanceof User ? (string) $owner->nickname : '',
                 ],
             ],

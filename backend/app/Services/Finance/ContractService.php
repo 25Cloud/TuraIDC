@@ -7,11 +7,14 @@ namespace App\Services\Finance;
 use App\Exceptions\BusinessException;
 use App\Models\Contract;
 use App\Models\ContractTemplate;
+use App\Models\Setting;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * 合同管理。
@@ -53,13 +56,19 @@ class ContractService
     public function render(string $template, User $user, array $extra = []): string
     {
         $companyName = '';
-        $verification = DB::table('enterprise_verifications')
-            ->where('user_id', (int) $user->id)
-            ->where('status', 'approved')
-            ->value('company_name');
 
-        if (is_string($verification)) {
-            $companyName = $verification;
+        // 企业实名表可能不存在：合同功能与企业实名是两批迁移，
+        // 只装了合同而没装企业实名的站点会在这里抛「表不存在」，
+        // 导致整份合同渲染失败。公司名只是可选占位符，取不到就留空。
+        if (Schema::hasTable('enterprise_verifications')) {
+            $verification = DB::table('enterprise_verifications')
+                ->where('user_id', (int) $user->id)
+                ->where('status', 'approved')
+                ->value('company_name');
+
+            if (is_string($verification)) {
+                $companyName = $verification;
+            }
         }
 
         $replacements = array_merge([
@@ -69,10 +78,42 @@ class ContractService
             '{{date}}' => now()->format('Y年m月d日'),
             '{{contract_no}}' => (string) ($extra['contract_no'] ?? ''),
             '{{amount}}' => (string) ($extra['amount'] ?? '0.00'),
-            '{{site_name}}' => (string) \App\Models\Setting::getValue('basic', 'site_name', config('app.name')),
-        ], $extra);
+            '{{site_name}}' => (string) Setting::getValue('basic', 'site_name', config('app.name')),
+            // 调用方传入的变量统一包成 {{key}} 再合并。
+            // 直接 array_merge($extra) 会把裸键（如 'user_name'）也塞进替换表，
+            // 合同正文里任何同名普通词都会被替换掉。
+        ], $this->wrapPlaceholders($extra));
 
         return strtr($template, $replacements);
+    }
+
+    /**
+     * 把调用方变量包成 {{key}} 形式。
+     *
+     * 只接受标量，且键名限定为字母数字下划线——模板占位符是白名单机制，
+     * 不能让调用方用任意键名污染替换表。
+     *
+     * @param  array<string, mixed>  $extra
+     * @return array<string, string>
+     */
+    private function wrapPlaceholders(array $extra): array
+    {
+        $wrapped = [];
+
+        foreach ($extra as $key => $value) {
+            $normalized = trim((string) $key);
+            if ($normalized === '' || preg_match('/^[A-Za-z0-9_]+$/', $normalized) !== 1) {
+                continue;
+            }
+
+            if (! is_scalar($value) && $value !== null) {
+                continue;
+            }
+
+            $wrapped['{{'.$normalized.'}}'] = (string) $value;
+        }
+
+        return $wrapped;
     }
 
     /**
@@ -90,7 +131,10 @@ class ContractService
         throw_if(! $template->enabled, new BusinessException('该合同模板已停用'));
 
         $contractNo = Contract::generateContractNo();
-        $amount = (string) ($payload['amount'] ?? '0.00');
+        // 金额先统一到分位再落库与渲染：DB 列是 decimal(12,2)，
+        // 传入 "1000" 会存成 1000.00，但渲染进合同正文时仍是 "1000"——
+        // 同一份合同里金额出现两种写法，对账与法务都不好解释。
+        $amount = Money::format($payload['amount'] ?? 0);
 
         $content = $this->render((string) $template->content, $user, [
             'contract_no' => $contractNo,
@@ -137,8 +181,13 @@ class ContractService
             $updates = ['status' => $target];
 
             if ($target === Contract::STATUS_SIGNED) {
+                // 签署人必填：合同存了正文快照，签署人是谁是这份文件的有效性依据。
+                // 允许为空会让「已签署」状态失去证明力。
+                $signedBy = trim((string) ($payload['signed_by'] ?? ''));
+                throw_if($signedBy === '', new BusinessException('请填写签署人'));
+
                 $updates['signed_at'] = now();
-                $updates['signed_by'] = trim((string) ($payload['signed_by'] ?? ''));
+                $updates['signed_by'] = mb_substr($signedBy, 0, 100);
                 $updates['sign_method'] = (string) ($payload['sign_method'] ?? Contract::SIGN_OFFLINE);
                 $updates['signed_file_path'] = trim((string) ($payload['signed_file_path'] ?? ''));
             }

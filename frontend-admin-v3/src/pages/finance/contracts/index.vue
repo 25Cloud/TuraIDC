@@ -339,15 +339,27 @@ function handlePageChange(pageInfo: { current: number; pageSize: number }): void
   void loadData();
 }
 
+// 详情请求序号：快速切换合同时，先发的请求可能后返回，
+// 把上一份合同的内容覆盖到当前抽屉里。签署动作基于 detail.value，
+// 覆盖错了就会对错误的合同执行签署。
+let detailSeq = 0;
+
 async function openDetail(row: ContractRecord): Promise<void> {
+  const seq = ++detailSeq;
+
   detailVisible.value = true;
   detail.value = null;
 
   try {
     const response = await contractApi.detail(row.id);
-    detail.value = response.contract as ContractRecord & { content: string };
+    // 只接受最后一次请求的结果
+    if (seq === detailSeq) {
+      detail.value = response.contract as ContractRecord & { content: string };
+    }
   } catch {
-    MessagePlugin.error(t('common.listPage.loadFailed'));
+    if (seq === detailSeq) {
+      MessagePlugin.error(t('common.listPage.loadFailed'));
+    }
   }
 }
 
