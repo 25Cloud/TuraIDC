@@ -49,7 +49,7 @@ if (!lang || !dotPath || valueArg === undefined) {
   process.exit(1);
 }
 
-const scriptRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/i, '$1')), '..');
+const scriptRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1')), '..');
 const root = rootOverride ? path.resolve(rootOverride) : scriptRoot;
 const filePath = path.join(root, 'src', 'locales', 'lang', `${lang}.json`);
 

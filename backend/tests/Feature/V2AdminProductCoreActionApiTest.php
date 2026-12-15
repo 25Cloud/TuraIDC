@@ -412,6 +412,8 @@ class V2AdminProductCoreActionApiTest extends TestCase
             'configuration',
             'purchase_requirements',
             'provisioning',
+            // 试用（trial_enabled/days/price/once_per_user）
+            'trial',
             'upstream_binding',
             // 代理折扣组归属面板
             'product_discount_group',

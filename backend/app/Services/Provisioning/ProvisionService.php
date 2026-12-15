@@ -537,8 +537,8 @@ class ProvisionService
             // 试用：服务一创建就带到期时间。自动开通成功后会由 resolveServiceExpiry 覆写
             // （上游给了 nextduedate 就以上游为准）；而待人工开通（markPending）不会走那段，
             // 没有这一行的话试用服务 expires_at 恒为 null，到期巡检永远不会暂停它。
-            'expires_at' => (string) $order->billing_cycle === BillingCycle::ON_TRIAL
-                ? $order->product?->trialExpiry()
+            'expires_at' => (string) $order->billing_cycle === BillingCycle::ON_TRIAL && $order->product instanceof Product
+                ? $order->product->trialExpiry()
                 : null,
             'provision_data' => [
                 'requested_config' => $this->sanitizeRequestedConfig(
@@ -1162,7 +1162,9 @@ class ProvisionService
         // 试用：上游没给 nextduedate 时按本地配置的天数算，上游给了就以上游为准
         // （上游试用时长可能与本地展示不同，实例真实到期时间以别处上游为准）。
         if ((string) $order->billing_cycle === BillingCycle::ON_TRIAL) {
-            $trialExpiry = $order->product?->trialExpiry();
+            $trialExpiry = $order->product instanceof Product
+                ? $order->product->trialExpiry()
+                : null;
 
             return $trialExpiry instanceof Carbon ? $trialExpiry : now()->addDay();
         }

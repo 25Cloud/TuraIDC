@@ -573,6 +573,8 @@ class V2ProductGroupCatalogTest extends TestCase
             'setup_fee',
             'stock',
             'auto_setup',
+            // 试用（卡片角标）
+            'trial',
             'spec_highlights',
             // 卡片式渲染商品描述：与详情页同一份 description_html
             'description_html',

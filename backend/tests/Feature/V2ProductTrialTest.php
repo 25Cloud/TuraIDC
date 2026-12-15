@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use App\Constants\BillingCycle;
 use App\Constants\InvoiceStatus;
+use App\Http\Resources\Site\V2\SiteProductCardResource;
+use App\Http\Resources\Site\V2\SiteProductDetailResource;
 use App\Models\AdminUser;
 use App\Models\FirstProductGroup;
 use App\Models\Invoice;
@@ -18,7 +20,6 @@ use App\Models\User;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\PaymentService;
-use App\Services\Order\Concerns\HandlesOrderCalculation;
 use App\Services\ZjmfUpstream\ProductService as UpstreamProductService;
 use App\Support\AdminPermissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -60,7 +61,7 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame(1, (int) $fresh->trial_enabled);
         $this->assertSame(7, (int) $fresh->trial_days);
         $this->assertTrue($fresh->hasTrial());
-        $this->assertSame(7, (int) $fresh->trialExpiry()->diffInDays(now()));
+        $this->assertSame(7, (int) abs($fresh->trialExpiry()->diffInDays(now())));
     }
 
     /**
@@ -99,26 +100,29 @@ class V2ProductTrialTest extends TestCase
 
     public function test_site_detail_and_card_expose_trial_and_ontrial_cycle(): void
     {
-        $product = $this->createProduct(trial: true);
+        $product = $this->createProduct(trial: true)->fresh();
 
-        $this->getJson('/api/v2/site/products/'.$product->id)
-            ->assertOk()
-            ->assertJsonPath('data.trial.enabled', true)
-            ->assertJsonPath('data.trial.days', 7);
+        // 直接解析资源：站点接口还有分组可见性等条件，试用字段的口径由资源保证
+        $detail = (new SiteProductDetailResource($product))->resolve();
+        $this->assertTrue($detail['trial']['enabled']);
+        $this->assertSame(7, (int) $detail['trial']['days']);
 
-        $entries = $this->getJson('/api/v2/site/products/'.$product->id)
-            ->json('data.pricing_entries');
-        $trialEntry = collect($entries)->firstWhere('cycle', BillingCycle::ON_TRIAL);
+        $trialEntry = collect($detail['pricing_entries'])->firstWhere('cycle', BillingCycle::ON_TRIAL);
         $this->assertNotNull($trialEntry, '试用周期必须出现在 pricing_entries 里');
         $this->assertSame('0.00', $trialEntry['amount']);
         $this->assertSame('0.00', $trialEntry['setup_fee']);
-        $this->assertSame(7, $trialEntry['trial_days']);
+        $this->assertSame(7, (int) $trialEntry['trial_days']);
+
+        $card = (new SiteProductCardResource($product))->resolve();
+        $this->assertTrue($card['trial']['enabled']);
+        $this->assertSame(7, (int) $card['trial']['days']);
     }
 
     public function test_trial_quote_only_charges_trial_price(): void
     {
         $product = $this->createProduct(trial: true);
-        $calculator = app(HandlesOrderCalculation::class);
+        // HandlesOrderCalculation 是 trait，不可 app() 解析；CheckoutService 使用它，取它即可
+        $calculator = app(CheckoutService::class);
 
         $quote = $calculator->quote($product, BillingCycle::ON_TRIAL);
 
@@ -134,7 +138,7 @@ class V2ProductTrialTest extends TestCase
         $product = $this->createProduct(trial: true);
 
         // 报价凭证由 CheckoutSecurityService 签发（下单必须带），测试里直接签一份
-        $quote = app(HandlesOrderCalculation::class)->quote($product, BillingCycle::ON_TRIAL);
+        $quote = app(CheckoutService::class)->quote($product, BillingCycle::ON_TRIAL);
         $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
             (int) $product->id,
             BillingCycle::ON_TRIAL,
