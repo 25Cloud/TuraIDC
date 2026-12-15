@@ -52,6 +52,27 @@ class AdminPasskeyTest extends TestCase
             ->assertJsonPath('data.items', []);
     }
 
+    /**
+     * rpId 必须取「发起认证的页面域名」（Origin 头），不能取 API 域名：
+     * 管理端 admin.25y.cn 与 API api.25y.cn 不同域，按 API 域名下发 rp.id
+     * 会被浏览器拒绝（rp.id 不是页面 origin 的注册域）。
+     */
+    public function test_register_options_uses_page_origin_as_rp_id(): void
+    {
+        $admin = $this->createAdmin();
+        Sanctum::actingAs($admin);
+
+        $this->withHeader('Origin', 'https://admin.example.com')
+            ->postJson('/api/v2/admin/auth/passkey/register/options')
+            ->assertOk()
+            ->assertJsonPath('data.publicKey.rp.id', 'admin.example.com');
+
+        // 没有 Origin（同域部署/命令行）时退回请求 host
+        $this->postJson('/api/v2/admin/auth/passkey/register/options')
+            ->assertOk()
+            ->assertJsonPath('data.publicKey.rp.id', 'localhost');
+    }
+
     public function test_register_options_returns_challenge_and_stores_one_time_token(): void
     {
         $admin = $this->createAdmin();

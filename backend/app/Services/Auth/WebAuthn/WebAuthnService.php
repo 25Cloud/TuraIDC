@@ -288,12 +288,41 @@ final class WebAuthnService
 
     private function makeWebAuthn(): WebAuthn
     {
-        $rpId = (string) request()->getHost();
         $rpName = trim((string) config('app.name')) !== '' ? (string) config('app.name') : 'TuraIDC';
 
         // 第四参数 useBase64UrlEncoding=true：challenge / credentialId 输出
         // base64url，前端 navigator.credentials 直接可用；服务端再按需解码。
-        return new WebAuthn($rpName, $rpId, self::ATTESTATION_FORMATS, true);
+        return new WebAuthn($rpName, $this->resolveRpId(), self::ATTESTATION_FORMATS, true);
+    }
+
+    /**
+     * Passkey 的 rpId 必须是「发起认证的页面所在域名」，不是 API 域名。
+     *
+     * 本站管理端（admin.25y.cn）与 API（api.25y.cn）不同域：若按 request()->getHost()
+     * 取 rpId，浏览器会因为 rp.id 不是当前页面 origin 的注册域而直接拒绝
+     * （create/get 都抛 SecurityError），后端 origin 校验同样不过。
+     * 浏览器的跨域请求一定带 Origin 头，以它的 host 为准；取不到再退回
+     * 请求 host（同域部署或本地 e2e），最后退回 app.url。
+     */
+    private function resolveRpId(): string
+    {
+        $origin = trim((string) request()->headers->get('Origin', ''));
+
+        if ($origin !== '' && $origin !== 'null') {
+            $originHost = parse_url($origin, PHP_URL_HOST);
+            if (is_string($originHost) && $originHost !== '') {
+                return $originHost;
+            }
+        }
+
+        $host = trim((string) request()->getHost());
+        if ($host !== '') {
+            return $host;
+        }
+
+        $fallback = (string) (parse_url((string) config('app.url'), PHP_URL_HOST) ?: '');
+
+        return $fallback !== '' ? $fallback : 'localhost';
     }
 
     private function storeChallenge(ByteBuffer $challenge): string
