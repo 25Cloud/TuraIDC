@@ -93,8 +93,27 @@ class CurrencyController extends Controller
         $code = strtoupper(trim((string) $validated['code']));
 
         // 本位币不可被改代码或停用：全站定价与历史账单都依赖它
-        if ($record->exists && $record->is_base && $code !== (string) $record->code) {
-            return $this->error(42200, '本位币的币种代码不可修改');
+        if ($record->exists && $record->is_base) {
+            if ($code !== (string) $record->code) {
+                return $this->error(42200, '本位币的币种代码不可修改');
+            }
+
+            // 停用本位币会让全站定价失去基准：报价取不到汇率、
+            // 账单无法确定币种。这条注释一直写着但代码没实现。
+            if (array_key_exists('enabled', $validated) && ! (bool) $validated['enabled']) {
+                return $this->error(42200, '本位币不可停用，请先切换本位币');
+            }
+        }
+
+        // 归一化后查重：'usd' 与 'USD' 是同一个币种，
+        // 不做这一步会因大小写差异插入两条同代码记录。
+        $duplicate = Currency::query()
+            ->where('code', $code)
+            ->when($record->exists, static fn ($q) => $q->where('id', '!=', (int) $record->id))
+            ->exists();
+
+        if ($duplicate) {
+            return $this->error(42200, '币种代码已存在：'.$code);
         }
 
         $record->fill([

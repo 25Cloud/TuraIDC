@@ -730,17 +730,26 @@ class CheckoutService
     /**
      * 结算币种：上下文显式指定优先，否则本位币。
      *
+     * 显式指定的币种必须是**已启用**的：否则用户能把 currency 传成
+     * 任意三字母代码，命中一条不存在或已停用的汇率，账单币种与实收对不上。
+     *
      * @param  array<string, mixed>  $context
      */
     private function resolveCheckoutCurrency(array $context): string
     {
         $requested = strtoupper(trim((string) ($context['currency'] ?? '')));
+        $service = app(CurrencyService::class);
 
-        if ($requested !== '') {
-            return $requested;
+        if ($requested === '') {
+            return $service->baseCode();
         }
 
-        return app(CurrencyService::class)->baseCode();
+        throw_if(
+            ! $service->isEnabledCurrency($requested),
+            new BusinessException('不支持的结算币种：'.$requested)
+        );
+
+        return $requested;
     }
 
     /**

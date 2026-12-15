@@ -8,7 +8,6 @@ use App\Exceptions\BusinessException;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
 use App\Models\Setting;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +61,30 @@ class CurrencyService
         return Currency::query()
             ->where('enabled', true)
             ->where('is_base', false)
+            ->exists();
+    }
+
+    /**
+     * 某币种是否可用于结算。
+     *
+     * 本位币永远可用（它是定价基准）；其余币种必须 enabled。
+     * 结算前必须过这道校验，否则用户能传任意三字母代码绕过可选列表。
+     */
+    public function isEnabledCurrency(string $code): bool
+    {
+        $normalized = strtoupper(trim($code));
+
+        if ($normalized === '') {
+            return false;
+        }
+
+        if ($normalized === $this->baseCode()) {
+            return true;
+        }
+
+        return Currency::query()
+            ->where('code', $normalized)
+            ->where('enabled', true)
             ->exists();
     }
 
@@ -141,7 +164,9 @@ class CurrencyService
         $to = strtoupper(trim($toCode));
 
         if ($from === $to) {
-            return number_format((float) $amount, 2, '.', '');
+            // 同币种也必须按目标币种小数位格式化：JPY 是 0 位，
+            // 硬编码 2 位会输出 1000.00，而日元没有小数。
+            return number_format((float) $amount, $this->decimalsOf($to), '.', '');
         }
 
         $rate = (float) $this->rate($from, $to);
@@ -256,12 +281,19 @@ class CurrencyService
 
         throw_if($base === '' || $quote === '', new BusinessException('币种代码不能为空'));
         throw_if($base === $quote, new BusinessException('基准币种与报价币种不能相同'));
-        throw_if((float) $rate <= 0, new BusinessException('汇率必须大于零'));
+
+        // 先量化再校验：0.0000004 通过「> 0」检查，但保留 6 位后变成 0.000000，
+        // 落库就是一条无效汇率，后续换算会除零或得到 0。
+        $quantized = $this->formatRate((float) $rate);
+        throw_if(
+            (float) $quantized <= 0,
+            new BusinessException('汇率过小，保留六位小数后为零；请检查是否填错单位（如把 0.048 填成 0.000048）')
+        );
 
         $record = ExchangeRate::query()->create([
             'base_code' => $base,
             'quote_code' => $quote,
-            'rate' => $this->formatRate((float) $rate),
+            'rate' => $quantized,
             'source' => ExchangeRate::SOURCE_MANUAL,
             'effective_at' => now(),
             'fetched_at' => now(),
