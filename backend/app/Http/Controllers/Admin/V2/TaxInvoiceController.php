@@ -10,9 +10,12 @@ use App\Http\Requests\Admin\V2\TaxInvoice\ListTaxInvoiceApplicationsRequest;
 use App\Http\Requests\Admin\V2\TaxInvoice\RejectTaxInvoiceApplicationRequest;
 use App\Http\Requests\Admin\V2\TaxInvoice\ShipTaxInvoiceRequest;
 use App\Http\Requests\Admin\V2\TaxInvoice\VoidTaxInvoiceRequest;
+use App\Models\Invoice;
 use App\Models\InvoiceApplication;
 use App\Models\TaxInvoice;
+use App\Models\User;
 use App\Services\Finance\AdminTaxInvoiceService;
+use App\Support\AdminPrivacy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -54,9 +57,13 @@ class TaxInvoiceController extends Controller
     /**
      * 申请详情。
      */
-    public function show(int $application): JsonResponse
+    public function show(Request $request, int $application): JsonResponse
     {
         $record = $this->service->detail($application);
+
+        // 邮箱与手机号属隐私字段，与订单列表同口径走 privacy.view_raw。
+        // 开票审核需要看抬头与税号，但不等于能读用户联系方式。
+        $privacy = AdminPrivacy::fromRequest($request);
 
         $owner = $record->user;
 
@@ -65,9 +72,9 @@ class TaxInvoiceController extends Controller
 
             return [
                 'invoice_id' => (int) $item->invoice_id,
-                'invoice_no' => $invoice instanceof \App\Models\Invoice ? (string) $invoice->invoice_no : '',
+                'invoice_no' => $invoice instanceof Invoice ? (string) $invoice->invoice_no : '',
                 'amount' => (string) $item->amount,
-                'paid_at' => $invoice instanceof \App\Models\Invoice
+                'paid_at' => $invoice instanceof Invoice
                     ? optional($invoice->paid_at)->format('Y-m-d H:i:s')
                     : null,
             ];
@@ -92,10 +99,10 @@ class TaxInvoiceController extends Controller
                 'express_company' => (string) $record->express_company,
                 'express_no' => (string) $record->express_no,
                 'user' => [
-                    'id' => $owner instanceof \App\Models\User ? (int) $owner->id : 0,
-                    'email' => $owner instanceof \App\Models\User ? (string) $owner->email : '',
-                    'nickname' => $owner instanceof \App\Models\User ? (string) $owner->nickname : '',
-                    'phone' => $owner instanceof \App\Models\User ? (string) $owner->phone : '',
+                    'id' => $owner instanceof User ? (int) $owner->id : 0,
+                    'email' => $owner instanceof User ? $privacy->email((string) $owner->email) : '',
+                    'nickname' => $owner instanceof User ? (string) $owner->nickname : '',
+                    'phone' => $owner instanceof User ? $privacy->phone((string) $owner->phone) : '',
                 ],
             ],
             'invoices' => $invoices,

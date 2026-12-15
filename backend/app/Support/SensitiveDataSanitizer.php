@@ -72,6 +72,10 @@ final class SensitiveDataSanitizer
         'id_no',
         'id_card_number',
         'idcard_number',
+        // 企业实名的法人身份证号：字段名与上面几个都不同，
+        // 不单独列出来会在日志里明文落盘。
+        'legal_person_id',
+        'legal_person_name',
         'bank_card',
         'bankcard',
         'card_no',
@@ -149,6 +153,7 @@ final class SensitiveDataSanitizer
         'id_no',
         'id_card_number',
         'idcard_number',
+        'legal_person_id',
         'bank_card',
         'bankcard',
         'card_no',

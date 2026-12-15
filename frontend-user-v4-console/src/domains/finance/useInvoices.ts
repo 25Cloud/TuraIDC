@@ -605,16 +605,19 @@ export function useInvoiceDetail() {
    * 与余额支付走同一套支付会话令牌；区别是账单付清后形成欠款，
    * 不扣现金余额。
    */
-  async function executeCreditPayment() {
+  async function executeCreditPayment(lockedInvoiceId?: number | string) {
     const sessionToken = String(paySecurity.value.session_token || '');
-    if (!invoiceId.value || !sessionToken) {
+    // 用对话框打开时锁定的账单 ID：期间用户可能切换了当前账单，
+    // 直接用 invoiceId.value 会把钱付到另一张单上。
+    const targetId = lockedInvoiceId ?? invoiceId.value;
+    if (!targetId || !sessionToken) {
       MessagePlugin.warning(t('finance.invoice.sessionExpired'));
       return;
     }
 
     paying.value = true;
     try {
-      const res = await clientApi.payInvoiceByCredit(invoiceId.value, {
+      const res = await clientApi.payInvoiceByCredit(targetId, {
         payment_session_token: sessionToken,
       });
       MessagePlugin.success(t('finance.invoice.paid'));
@@ -629,16 +632,17 @@ export function useInvoiceDetail() {
     }
   }
 
-  async function executeBalancePayment() {
+  async function executeBalancePayment(lockedInvoiceId?: number | string) {
     const sessionToken = String(paySecurity.value.session_token || '');
-    if (!invoiceId.value || !sessionToken) {
+    const targetId = lockedInvoiceId ?? invoiceId.value;
+    if (!targetId || !sessionToken) {
       MessagePlugin.warning(t('finance.invoice.sessionExpired'));
       return;
     }
 
     paying.value = true;
     try {
-      const res = await clientApi.payInvoiceByBalance(invoiceId.value, {
+      const res = await clientApi.payInvoiceByBalance(targetId, {
         payment_session_token: sessionToken,
       });
       MessagePlugin.success(t('finance.invoice.paid'));
@@ -655,16 +659,21 @@ export function useInvoiceDetail() {
   }
 
   function handlePayByCredit() {
+    // 打开对话框时把账单 ID 与金额快照下来：确认期间用户可能切换账单，
+    // onConfirm 里再读 invoiceId.value 会付到另一张单。
+    const lockedId = invoiceId.value;
+    const lockedAmount = payableAmount.value;
+
     const dialog = DialogPlugin.confirm({
       header: t('finance.messages.creditPayTitle'),
-      body: t('finance.messages.creditPayConfirm', { amount: formatMoney(payableAmount.value) }),
+      body: t('finance.messages.creditPayConfirm', { amount: formatMoney(lockedAmount) }),
       confirmBtn: t('finance.invoice.confirmPay'),
       cancelBtn: t('common.cancel'),
       theme: 'warning',
       async onConfirm() {
         dialog.setConfirmLoading(true);
         try {
-          await executeCreditPayment();
+          await executeCreditPayment(lockedId);
           if (Number(detail.value?.status) === 1) dialog.hide();
         } finally {
           dialog.setConfirmLoading(false);
@@ -674,16 +683,19 @@ export function useInvoiceDetail() {
   }
 
   function handlePayByBalance() {
+    const lockedId = invoiceId.value;
+    const lockedAmount = payableAmount.value;
+
     const dialog = DialogPlugin.confirm({
       header: t('finance.messages.balancePayTitle'),
-      body: t('finance.messages.balancePayConfirm', { amount: formatMoney(payableAmount.value) }),
+      body: t('finance.messages.balancePayConfirm', { amount: formatMoney(lockedAmount) }),
       confirmBtn: t('finance.invoice.confirmPay'),
       cancelBtn: t('common.cancel'),
       theme: 'warning',
       async onConfirm() {
         dialog.setConfirmLoading(true);
         try {
-          await executeBalancePayment();
+          await executeBalancePayment(lockedId);
           if (Number(detail.value?.status) === 1) dialog.hide();
         } finally {
           dialog.setConfirmLoading(false);
