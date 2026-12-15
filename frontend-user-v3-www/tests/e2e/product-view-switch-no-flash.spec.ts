@@ -13,6 +13,9 @@ import { expect, test } from "@playwright/test";
  *    chunk 下载期不再是空注释节点（纯白）。
  */
 
+// 本用例针对桌面两栏目录（`.shop-sidebar` + `.shop-catalog`）。窄屏（<960px）
+// 侧栏整块不渲染、改走底部抽屉（MobileCatalogPicker），所以每个用例开头按
+// project 跳过；抽屉形态由 content-and-catalog-experience 的移动端用例覆盖。
 const TYPE_CODE = "web_hosting";
 const TYPE_SLUG = "web-hosting";
 const GROUP_ID = 501;
@@ -169,7 +172,11 @@ async function mockSite(page: import("@playwright/test").Page) {
 }
 
 test.describe("卡片 → 配置页切换体验", () => {
-  test("切换过程中侧栏始终可见，且不再重拉目录数据", async ({ page }) => {
+  test("切换过程中侧栏始终可见，且不再重拉目录数据", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面两栏目录形态，窄屏侧栏不渲染（改走底部抽屉）",
+    );
     const calls = await mockSite(page);
 
     // 卡片式展示
@@ -222,7 +229,11 @@ test.describe("卡片 → 配置页切换体验", () => {
     ).toBeVisible({ timeout: 20000 });
   });
 
-  test("右侧切换有骨架而不是纯白", async ({ page }) => {
+  test("右侧切换有骨架而不是纯白", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面两栏目录形态，窄屏侧栏不渲染（改走底部抽屉）",
+    );
     await mockSite(page);
     await page.addInitScript(() => {
       window.localStorage.setItem("turaidc:shop-display-mode", "card");
@@ -253,7 +264,11 @@ test.describe("卡片 → 配置页切换体验", () => {
     await expect(content.first()).toBeVisible({ timeout: 20000 });
   });
 
-  test("返回卡片列表时侧栏仍在原位且目录请求不增加", async ({ page }) => {
+  test("返回卡片列表时侧栏仍在原位且目录请求不增加", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面两栏目录形态，窄屏侧栏不渲染（改走底部抽屉）",
+    );
     const calls = await mockSite(page);
     await page.addInitScript(() => {
       window.localStorage.setItem("turaidc:shop-display-mode", "card");

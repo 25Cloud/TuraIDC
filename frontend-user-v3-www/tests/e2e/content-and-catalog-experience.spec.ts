@@ -121,7 +121,12 @@ for (const contentType of CONTENT_TYPES) {
   });
 }
 
-test("选购页侧栏：三级分组骨架条数取 children_count，出数据零跳动", async ({ page }) => {
+test("选购页侧栏：三级分组骨架条数取 children_count，出数据零跳动", async ({ page }, testInfo) => {
+  // 桌面两栏目录专属：窄屏侧栏不渲染，形态由移动端用例覆盖
+  test.skip(
+    testInfo.project.name === "mobile",
+    "桌面两栏目录形态，窄屏侧栏不渲染",
+  );
   const TYPE = {
     id: 3,
     value: "cloud_server",
