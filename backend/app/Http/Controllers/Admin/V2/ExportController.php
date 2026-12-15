@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\System\CsvExporter;
+use App\Support\AdminPrivacy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -120,6 +121,12 @@ class ExportController extends Controller
             });
         }
 
+        // 导出含邮箱/手机号/真实姓名，全是隐私字段。
+        // 路由只要求 user.list（能看列表就行），不加这道判断等于
+        // 用「能看脱敏列表」的权限拿到一份明文全量用户表。
+        $privacy = AdminPrivacy::fromRequest($request);
+        $canViewRaw = $privacy->allowsRaw();
+
         $columns = [
             ['key' => 'id', 'title' => '用户ID'],
             ['key' => 'email', 'title' => '邮箱'],
@@ -133,7 +140,25 @@ class ExportController extends Controller
             ['key' => 'created_at', 'title' => '注册时间'],
         ];
 
-        return $this->exporter->stream('用户导出_'.now()->format('YmdHis'), $columns, $query->cursor());
+        // 无 privacy.view_raw 的角色导出脱敏版本：
+        // 列结构与行数不变，只是邮箱/手机号/真实姓名被打码，
+        // 与列表页看到的一致。
+        $rows = $canViewRaw
+            ? $query->cursor()
+            : $query->cursor()->map(static fn (User $user): array => [
+                'id' => (int) $user->id,
+                'email' => $privacy->email((string) $user->email),
+                'nickname' => (string) $user->nickname,
+                'phone' => $privacy->phone((string) ($user->phone ?? '')),
+                'company' => (string) ($user->company ?? ''),
+                'real_name' => $privacy->name((string) ($user->real_name ?? '')),
+                'verification_status' => $user->verification_status,
+                'status' => $user->status,
+                'last_login_at' => $user->last_login_at,
+                'created_at' => $user->created_at,
+            ]);
+
+        return $this->exporter->stream('用户导出_'.now()->format('YmdHis'), $columns, $rows);
     }
 
     /**

@@ -4,6 +4,7 @@ use App\Http\Controllers\Client\V2\ActionController;
 use App\Http\Controllers\Client\V2\ApiKeyController;
 use App\Http\Controllers\Client\V2\AuthController;
 use App\Http\Controllers\Client\V2\ContentController;
+use App\Http\Controllers\Client\V2\ContractController;
 use App\Http\Controllers\Client\V2\CouponController;
 use App\Http\Controllers\Client\V2\FinanceController;
 use App\Http\Controllers\Client\V2\FinanceLedgerController;
@@ -150,6 +151,10 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::get('/balance-logs', [FinanceController::class, 'balanceLogs']);
     Route::get('/balance-logs/summary', [FinanceController::class, 'balanceLogsSummary']);
     Route::get('/invoices', [InvoiceController::class, 'index']);
+
+    // 合同：用户只能看自己的（控制器内按 user_id 过滤）
+    Route::get('/contracts', [ContractController::class, 'index']);
+    Route::get('/contracts/{contract}', [ContractController::class, 'show'])->whereNumber('contract');
     Route::get('/invoices/summary', [InvoiceWorkflowController::class, 'summary']);
     Route::post('/invoices', [InvoiceWorkflowController::class, 'store'])->middleware('throttle:8,1,client-invoices-store');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);
