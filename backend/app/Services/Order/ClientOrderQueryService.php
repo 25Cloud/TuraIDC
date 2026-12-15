@@ -31,7 +31,7 @@ class ClientOrderQueryService
 
         $query = Order::query()
             ->with($this->relations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->orderByDesc('id');
 
         if (($filters['status'] ?? null) !== null) {
@@ -67,7 +67,7 @@ class ClientOrderQueryService
         $this->orders->cancelExpiredPendingOrdersForUser($userId, $expiredContext);
 
         $row = Order::query()
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending', [OrderStatus::PENDING])
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS paid', [OrderStatus::PAID])
@@ -80,7 +80,7 @@ class ClientOrderQueryService
 
         $now = now();
         $monthAmount = Order::query()
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->whereYear('created_at', $now->year)
             ->whereMonth('created_at', $now->month)
             ->sum('amount');
@@ -110,11 +110,31 @@ class ClientOrderQueryService
         return $this->detailItem($this->findForUser($userId, $orderId));
     }
 
+    /**
+     * 解析可见用户集合（子账户）。
+     *
+     * 传进来的只有 userId，这里回查 User 后交给 TeamScopeService。
+     * 用户不存在时返回原 id，让后续查询自然返回空，
+     * 语义上等价于「看不到任何资源」而不是 500。
+     *
+     * @return array<int, int>
+     */
+    private function visibleUserIdsFor(int $userId): array
+    {
+        $user = \App\Models\User::query()->find($userId);
+
+        if (! $user instanceof \App\Models\User) {
+            return [$userId];
+        }
+
+        return app(\App\Services\User\TeamScopeService::class)->visibleUserIds($user);
+    }
+
     private function findForUser(int $userId, int $orderId): Order
     {
         return Order::query()
             ->with($this->relations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->findOrFail($orderId);
     }
 

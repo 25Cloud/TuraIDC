@@ -99,7 +99,11 @@ class TicketService
 
         $ticket = DB::transaction(function () use ($userId, $data, $subject, $content, $attachments) {
             if (! empty($data['service_id'])) {
-                $svc = Service::where('id', $data['service_id'])->where('user_id', $userId)->first();
+                // 子账户：成员为主账号的实例报障是核心场景（运维发现问题要能提单），
+                // 因此这里按可见集合校验，而不是只允许实例归属者本人。
+                $svc = Service::where('id', $data['service_id'])
+                    ->whereIn('user_id', $this->visibleUserIdsFor($userId))
+                    ->first();
                 throw_if(! $svc, new BusinessException('服务不存在'));
             }
 
@@ -367,7 +371,7 @@ class TicketService
     public function clientTicket(int $userId, int $ticketId): Ticket
     {
         return Ticket::query()
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->findOrFail($ticketId);
     }
 
@@ -380,7 +384,7 @@ class TicketService
         // 原来这里写的是 with(['replies' => fn ($q) => $q->latest()->limit(1)])，
         // 而 limit(1) 作用于**整条 eager load 查询**而不是每个工单——结果是整页里
         // 只有 1 张工单带最后回复、其余全空，纯属白查一次加一个错数据。
-        $query = Ticket::where('user_id', $userId);
+        $query = Ticket::whereIn('user_id', $this->visibleUserIdsFor($userId));
 
         if (isset($filters['status']) && $filters['status'] !== '') {
             $query->where('status', $filters['status']);
@@ -684,7 +688,7 @@ class TicketService
         $query = Service::query()
             ->select(['id', 'user_id', 'product_id', 'name', 'domain', 'status', 'provision_data'])
             ->with(['product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires'])
-            ->where('user_id', $userId);
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId));
 
         $keyword = trim($keyword);
         if ($keyword !== '') {
@@ -1262,6 +1266,25 @@ class TicketService
             'expires_at' => $service->expires_at?->format('Y-m-d H:i:s'),
             'specs' => $specs,
         ];
+    }
+
+    /**
+     * 解析可见用户集合（子账户）。
+     *
+     * 成员要能看到主账号的工单，因此列表与详情都按可见集合过滤。
+     * 用户不存在时返回原 id，让查询自然返回空而不是 500。
+     *
+     * @return array<int, int>
+     */
+    private function visibleUserIdsFor(int $userId): array
+    {
+        $user = \App\Models\User::query()->find($userId);
+
+        if (! $user instanceof \App\Models\User) {
+            return [$userId];
+        }
+
+        return app(\App\Services\User\TeamScopeService::class)->visibleUserIds($user);
     }
 
     private function countReplies(Ticket $ticket): int

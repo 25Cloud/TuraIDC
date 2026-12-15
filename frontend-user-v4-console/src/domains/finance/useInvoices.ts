@@ -599,6 +599,36 @@ export function useInvoiceDetail() {
     });
   }
 
+  /**
+   * 信用额度支付（企业账期）。
+   *
+   * 与余额支付走同一套支付会话令牌；区别是账单付清后形成欠款，
+   * 不扣现金余额。
+   */
+  async function executeCreditPayment() {
+    const sessionToken = String(paySecurity.value.session_token || '');
+    if (!invoiceId.value || !sessionToken) {
+      MessagePlugin.warning(t('finance.invoice.sessionExpired'));
+      return;
+    }
+
+    paying.value = true;
+    try {
+      const res = await clientApi.payInvoiceByCredit(invoiceId.value, {
+        payment_session_token: sessionToken,
+      });
+      MessagePlugin.success(t('finance.invoice.paid'));
+      resetPaymentPayload();
+      await refreshClientInfo();
+      detail.value = (res.data?.invoice as typeof detail.value) || detail.value;
+      await loadDetail();
+    } catch (error: unknown) {
+      reportRequestError(error, t('finance.messages.creditPayFailed'));
+    } finally {
+      paying.value = false;
+    }
+  }
+
   async function executeBalancePayment() {
     const sessionToken = String(paySecurity.value.session_token || '');
     if (!invoiceId.value || !sessionToken) {
@@ -622,6 +652,25 @@ export function useInvoiceDetail() {
     } finally {
       paying.value = false;
     }
+  }
+
+  function handlePayByCredit() {
+    const dialog = DialogPlugin.confirm({
+      header: t('finance.messages.creditPayTitle'),
+      body: t('finance.messages.creditPayConfirm', { amount: formatMoney(payableAmount.value) }),
+      confirmBtn: t('finance.invoice.confirmPay'),
+      cancelBtn: t('common.cancel'),
+      theme: 'warning',
+      async onConfirm() {
+        dialog.setConfirmLoading(true);
+        try {
+          await executeCreditPayment();
+          if (Number(detail.value?.status) === 1) dialog.hide();
+        } finally {
+          dialog.setConfirmLoading(false);
+        }
+      },
+    });
   }
 
   function handlePayByBalance() {
@@ -651,6 +700,14 @@ export function useInvoiceDetail() {
     }
 
     const gateway = selectedGatewayKey.value;
+
+    // 信用额度支付（企业账期）：走独立分支，不进第三方网关流程。
+    // 放在最前判断，因为它的 option_key 与余额/网关都不同。
+    if (gateway === 'credit') {
+      handlePayByCredit();
+      return;
+    }
+
     if (!gateway || ['balance', 'free'].includes(gateway)) {
       MessagePlugin.warning(t('finance.invoice.selectPaymentMethod'));
       return;

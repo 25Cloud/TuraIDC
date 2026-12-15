@@ -46,6 +46,28 @@ class InvoiceWorkflowController extends Controller
         );
     }
 
+    /**
+     * 信用额度支付（企业账期）。
+     *
+     * 与余额支付共用同一套支付会话令牌校验：令牌防的是伪造账单归属，
+     * 与用哪种方式付款无关。
+     */
+    public function payByCredit(PayByBalanceRequest $request, int $id)
+    {
+        $this->accountPolicy->assertSatisfied($request->user(), 'payment');
+
+        return $this->success(
+            $this->workflow->payByCredit(
+                $request->user(),
+                $id,
+                (string) $request->validated('payment_session_token'),
+                $this->operationContext($request),
+                $this->expiredContext($request),
+            ),
+            '支付成功',
+        );
+    }
+
     public function payByBalance(PayByBalanceRequest $request, int $id)
     {
         $this->accountPolicy->assertSatisfied($request->user(), 'payment');

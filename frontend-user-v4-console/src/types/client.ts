@@ -1825,3 +1825,59 @@ export interface AutoRefundCandidatesPayload {
   upstream_error?: string | null;
   [key: string]: unknown;
 }
+
+// ─── 开票中心（税务发票）───────────────────────────────────────────────
+// 注意与 InvoiceRecord（账单）区分：这里是「把已付账单开成税务发票」。
+
+/** 发票抬头 */
+export interface TaxInvoiceTitle {
+  id: number;
+  title_type: 'personal' | 'company' | string;
+  title_type_label?: string;
+  company_name: string;
+  tax_no?: string;
+  bank_name?: string;
+  bank_account?: string;
+  registered_address?: string;
+  registered_phone?: string;
+  receiver_email?: string;
+  is_default?: boolean;
+}
+
+/** 可开票账单 */
+export interface TaxInvoiceAvailableInvoice {
+  id: number;
+  invoice_no: string;
+  type?: string;
+  type_label?: string;
+  product_spec?: string;
+  amount: string;
+  paid_at?: string | null;
+  billing_cycle?: string;
+}
+
+/** 可开票账单汇总 */
+export interface TaxInvoiceAvailablePayload {
+  list?: TaxInvoiceAvailableInvoice[];
+  total_amount?: string;
+  count?: number;
+}
+
+/** 开票申请 */
+export interface TaxInvoiceApplication {
+  id: number;
+  application_no: string;
+  invoice_kind?: string;
+  invoice_kind_label?: string;
+  amount: string;
+  status: string;
+  status_label?: string;
+  reject_reason?: string;
+  created_at?: string | null;
+  issued_at?: string | null;
+  title_snapshot?: Record<string, unknown>;
+  invoice_ids?: number[];
+  remark?: string;
+  express_company?: string;
+  express_no?: string;
+}

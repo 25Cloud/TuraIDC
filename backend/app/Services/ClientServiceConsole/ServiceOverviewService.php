@@ -54,6 +54,7 @@ class ServiceOverviewService
     public function __construct(
         private readonly ServiceTransformService $transformService,
         private readonly ServiceResolverService $resolverService,
+        private readonly \App\Services\User\TeamScopeService $teamScope,
     ) {}
 
     public function paginateForUser(User $user, array $filters = []): array
@@ -71,7 +72,9 @@ class ServiceOverviewService
                 'order:id,order_no,status,paid_at',
                 'invoice:id,invoice_no',
             ])
-            ->where('user_id', $user->id);
+            // 子账户：成员要能看到主账号的资源，因此按「可见用户集合」过滤而不是单值。
+            // 主账号场景下集合只有一个元素，行为与原来完全一致。
+            ->whereIn('user_id', $this->teamScope->visibleUserIds($user));
 
         $keyword = trim((string) ($filters['keyword'] ?? ''));
         if ($keyword !== '') {
@@ -210,7 +213,7 @@ class ServiceOverviewService
                 'product:id,product_type,service_type_code,product_group_id,console_template,config_options,purchase_requires',
                 'product.productGroup.secondProductGroup.firstProductGroup',
             ])
-            ->where('user_id', $user->id)
+            ->whereIn('user_id', $this->teamScope->visibleUserIds($user))
             ->orderByDesc('id')
             ->get();
 
@@ -343,7 +346,7 @@ class ServiceOverviewService
 
     private function buildSummary(User $user): array
     {
-        $counts = Service::where('user_id', $user->id)
+        $counts = Service::whereIn('user_id', $this->teamScope->visibleUserIds($user))
             ->selectRaw('status, COUNT(*) as cnt')
             ->groupBy('status')
             ->pluck('cnt', 'status')

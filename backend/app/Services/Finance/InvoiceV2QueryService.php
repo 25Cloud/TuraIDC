@@ -40,9 +40,13 @@ class InvoiceV2QueryService
      */
     public function paginateClientInvoices(int $userId, array $filters): LengthAwarePaginator
     {
+        // 子账户：成员要能看到主账号的账单，因此按可见用户集合过滤。
+        // 主账号场景下集合只有一个元素，与原来的单值查询等价。
+        $visibleUserIds = $this->visibleUserIdsFor($userId);
+
         $query = Invoice::query()
             ->with($this->invoiceRelations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $visibleUserIds)
             ->orderByDesc('id');
 
         $this->applyClientFilters($query, $filters);
@@ -59,8 +63,28 @@ class InvoiceV2QueryService
     {
         return Invoice::query()
             ->with($this->invoiceRelations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->findOrFail($id);
+    }
+
+    /**
+     * 解析可见用户集合。
+     *
+     * 传进来的只有 userId（调用方从登录态拿），这里回查 User 后交给 TeamScopeService。
+     * 不用 User::find 抛异常：用户不存在时返回原 id，让后续查询自然返回空，
+     * 语义上等价于「看不到任何资源」而不是 500。
+     *
+     * @return array<int, int>
+     */
+    private function visibleUserIdsFor(int $userId): array
+    {
+        $user = \App\Models\User::query()->find($userId);
+
+        if (! $user instanceof \App\Models\User) {
+            return [$userId];
+        }
+
+        return app(\App\Services\User\TeamScopeService::class)->visibleUserIds($user);
     }
 
     /**

@@ -71,6 +71,71 @@ class PaymentService
     /**
      * 余额支付（不产生 Payment 记录）
      */
+    /**
+     * 用信用额度支付账单（企业账期）。
+     *
+     * 与余额支付的关键区别：
+     * - 余额是「已收进来的钱」，扣的是 cash_balance；
+     * - 信用是「先赊账」，不动余额，占的是授信额度，账单付清但形成欠款。
+     *
+     * 与余额支付相同的地方：账单状态、订单状态、履约触发、其他待支付单关闭
+     * 全部走同一套逻辑，不另建第二条支付链路。
+     *
+     * 信用额度占用的幂等与并发由 CreditService 内部保证（锁 + 事务 + 流水查重）。
+     */
+    public function payByCredit(Invoice $invoice, User $user, array $context = []): Invoice
+    {
+        // 0 元账单没有赊账的意义，走既有直接收口
+        if ($this->invoiceNeedsZeroAmountSettlement($invoice)) {
+            return $this->settleZeroAmountInvoice($invoice, $user, $context);
+        }
+
+        $traceId = trim((string) ($context['trace_id'] ?? ''));
+        $lockKey = "lock:pay:invoice:{$invoice->id}";
+
+        $paidInvoice = $this->withLock($lockKey, 30, function () use ($invoice, $user, $traceId) {
+            return DB::transaction(function () use ($invoice, $user, $traceId) {
+                $lockedInvoice = Invoice::query()
+                    ->lockForUpdate()
+                    ->with('order')
+                    ->findOrFail($invoice->id);
+
+                throw_if(
+                    ! in_array((int) $lockedInvoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true),
+                    new BusinessException('账单状态异常，无法支付')
+                );
+
+                $amount = round((float) $lockedInvoice->amount - (float) ($lockedInvoice->paid_amount ?? 0), 2);
+                throw_if($amount <= 0, new BusinessException('当前账单无需支付'));
+
+                // 占用信用额度：超额、重复占用都会在服务内抛业务异常，
+                // 事务随之回滚，账单保持未付状态，不会出现「额度没占上但账单已付」。
+                app(CreditService::class)->consumeForInvoice($user, $lockedInvoice, ['trace_id' => $traceId]);
+                $lockedInvoice->forceFill([
+                    'status' => InvoiceStatus::PAID,
+                    'paid_amount' => $lockedInvoice->amount,
+                    'paid_at' => now(),
+                    'trace_id' => $traceId !== '' ? $traceId : $lockedInvoice->trace_id,
+                ])->save();
+
+                $lockedInvoice->order?->forceFill([
+                    'status' => OrderStatus::PAID,
+                    'paid_amount' => $lockedInvoice->amount,
+                    'paid_at' => now(),
+                ])->save();
+
+                // 与余额支付同口径：账单已付，其他待支付单关闭且不退预扣余额
+                $this->closeOtherPendingPayments($lockedInvoice, 0, 'invoice_paid_by_credit', false);
+
+                return $lockedInvoice;
+            });
+        }, '支付请求处理中，请勿重复提交');
+
+        $this->handlePaidInvoice($invoice, $traceId !== '' ? 'credit:'.$traceId : 'credit:'.$invoice->id);
+
+        return $paidInvoice->fresh() ?? $paidInvoice;
+    }
+
     public function payByBalance(Invoice $invoice, User $user, array $context = []): Invoice
     {
         // 0 元账单走「直接收口」：余额支付对 0 元永远算不出可付金额，
