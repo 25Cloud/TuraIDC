@@ -357,11 +357,16 @@ export function useContentDetail(contentType: ContentType) {
       currentArticle.value?.operator ||
       '官方客服',
   );
+  /**
+   * 发布时间遵循站长在后台配置的 publish_at（留空才由后端落当前时间）。
+   * 不能用 updated_at 优先：编辑一次正文就把发布时间挪到编辑时刻，
+   * 站长配置的时间等于白填。兜底：publish_at → last_published_at → created_at。
+   * 与 www 端 ContentDetailPage 保持同一口径。
+   */
   const currentPublishTime = computed(
     () =>
-      currentArticle.value?.updated_at ||
-      currentArticle.value?.last_published_at ||
       currentArticle.value?.publish_at ||
+      currentArticle.value?.last_published_at ||
       currentArticle.value?.created_at ||
       '--',
   );

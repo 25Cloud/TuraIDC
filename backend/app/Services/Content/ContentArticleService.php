@@ -185,13 +185,43 @@ class ContentArticleService
 
         throw_if(! $article, new BusinessException('内容不存在或未发布'));
 
-        $article->increment('view_count');
+        // 阅读数去重：同一 IP + UA 在 30 分钟内只计一次。
+        //
+        // 为什么需要：api.25y.cn 走腾讯 EdgeOne 加速（CNAME 到 mpaid.cn），
+        // 一次页面访问可能回源两次（边缘预热/回源合并），后端直接 increment
+        // 就表现为「刷新一次阅读数 +2」；用户手动刷新、浏览器预取同样会虚增。
+        // 计数只影响展示，不值得为它做数据库级唯一约束，用缓存占位足够；
+        // 拿不到 IP（CLI/内部调用）时不去重，保持既有行为。
+        $viewerKey = $this->publishedViewDedupeKey($articleId);
+
+        if ($viewerKey === null || Cache::add($viewerKey, 1, now()->addMinutes(30))) {
+            $article->increment('view_count');
+        }
 
         return $article->fresh([
             'contentCategory',
             'creator:id,username,nickname',
             'updater:id,username,nickname',
         ]);
+    }
+
+    /**
+     * 阅读数去重键：同 IP + UA 视为同一访客。
+     *
+     * 30 分钟窗口：足够覆盖「刷新几次」「CDN 双回源」「同一个人连续点开」，
+     * 又不至于把不同访客合并。没有 IP 的环境（队列、CLI）返回 null 表示不计。
+     */
+    private function publishedViewDedupeKey(int $articleId): ?string
+    {
+        $ip = trim((string) request()->ip());
+
+        if ($ip === '') {
+            return null;
+        }
+
+        $fingerprint = hash('sha256', $ip.'|'.(string) request()->userAgent());
+
+        return 'content:view:'.$articleId.':'.$fingerprint;
     }
 
     /**

@@ -502,6 +502,14 @@ onBeforeUnmount(() => {
 .content-list-page {
   display: flex;
   flex-direction: column;
+  /*
+   * 与站点 .container 同口径（1200px 上限 + 左右各 24px 留白）。
+   * 列表与详情（ContentDetailPage）用同一套内容页布局，宽度约束必须一致：
+   * 之前两者都没有容器，宽屏下铺满视口，列表 → 详情切换时宽度还会来回跳。
+   */
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding-top: 8px;
 }
 
 .content-list-layout {

@@ -31,7 +31,11 @@
         aria-hidden="true"
       >
         <div class="m-cat__skeleton">
-          <span v-for="index in 4" :key="index" class="m-cat__skeleton-row">
+          <span
+            v-for="index in skeletonRowCount()"
+            :key="index"
+            class="m-cat__skeleton-row"
+          >
             <span class="m-cat__skeleton-line" />
           </span>
         </div>
@@ -195,6 +199,25 @@ function isActiveChild(child) {
 
 function hasChildren(group) {
   return Number(group?.children_count ?? 0) > 0;
+}
+
+/**
+ * 抽屉骨架条数与真实列表同数量，避免数据回来时高度突变。
+ *
+ * - 已钻取到某个二级分组（正在加载它的三级分组）→ 用该分组的 children_count；
+ * - 否则是首次加载二级分组列表 → 用已知的 groups 条数。
+ * 两者都拿不到时退回 4 行（与旧行为一致）。
+ */
+function skeletonRowCount() {
+  const drilled = drilledGroup.value;
+  if (drilled) {
+    const childCount = Number(drilled?.children_count ?? 0);
+    if (childCount > 0) {
+      return childCount;
+    }
+  }
+
+  return props.groups.length > 0 ? props.groups.length : 4;
 }
 
 function showCount(group) {

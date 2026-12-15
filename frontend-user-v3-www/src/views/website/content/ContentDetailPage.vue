@@ -294,11 +294,18 @@ const currentPublisher = computed(
     t("content.article.officialSupport"),
 );
 
+/**
+ * 发布时间遵循站长在后台配置的 publish_at：
+ * - 后台「选已发布 + 填发布时间」时后端保留该值（早于当前也不会改写），
+ *   留空才由后端落 now()；
+ * - 不能用 updated_at 优先：编辑一次正文就把发布时间挪到编辑时刻，
+ *   站长配置的时间等于白填（本站曾长期如此）。
+ * 兜底顺序：publish_at → last_published_at → created_at。
+ */
 const currentPublishTime = computed(
   () =>
-    currentArticle.value?.updated_at ||
-    currentArticle.value?.last_published_at ||
     currentArticle.value?.publish_at ||
+    currentArticle.value?.last_published_at ||
     currentArticle.value?.created_at ||
     "--",
 );
@@ -487,6 +494,14 @@ watch(
   flex-direction: column;
   gap: 16px;
   padding-top: 24px;
+  /*
+   * 与站点 .container 同口径（1200px 上限 + 左右各 24px 留白）。
+   * 此处曾经没有任何宽度约束，靠 .site-main 的块级宽度撑满视口：
+   * 1440px 屏幕上正文区 1434px、超宽屏（2560/3440）直接左右贴边，
+   * 长文一行 3000+ 像素完全没法读。帮助中心复用同一组件，一并修好。
+   */
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
 }
 
 .reader-breadcrumb {

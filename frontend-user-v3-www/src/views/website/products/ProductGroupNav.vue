@@ -50,7 +50,7 @@
           aria-hidden="true"
         >
           <span
-            v-for="index in 3"
+            v-for="index in skeletonRowCount(group)"
             :key="index"
             class="shop-cat__child-skeleton"
           >
@@ -118,6 +118,19 @@ function isActiveChild(child) {
 
 function hasChildren(group) {
   return Number(group?.children_count ?? 0) > 0;
+}
+
+/**
+ * 三级分组骨架行数取父级已知的 children_count（可见三级分组数）。
+ *
+ * 此前固定 3 行：分组数多时数据回来整块往下撑（7 个多撑 156px），分组少时
+ * 先撑高再塌下去（2 个塌 44px），表现为「展开后跳一下」。children_count 在
+ * 点开之前就随 groups 一起到了（与 hasChildren 同源），骨架与真实列表同条数，
+ * 出数据时高度不变；拿不到才退回 3 行。不要加上限：截断会重新引入跳动。
+ */
+function skeletonRowCount(group) {
+  const count = Number(group?.children_count ?? 0);
+  return count > 0 ? count : 3;
 }
 
 function showCount(group) {
@@ -256,7 +269,8 @@ function selectChild(child) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 2px 0;
+  /* 与 .shop-cat__children-list 对齐：此前骨架多 2px 上下 padding，
+     即使条数相同也会差 4px 高 */
 }
 
 .shop-cat__child-skeleton {

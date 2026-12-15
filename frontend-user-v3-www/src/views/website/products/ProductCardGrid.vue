@@ -94,6 +94,8 @@
           v-else
           type="primary"
           class="product-card-buy"
+          @mouseenter="preloadProductDetail"
+          @focus="preloadProductDetail"
           @click="openConfigure(card.configurePath)"
         >
           {{ $t("product.card.buyNow") }}
@@ -119,6 +121,7 @@ import {
 } from "@/utils/websiteProductConfig";
 import { resolveProductTypeIcon } from "@/utils/productGroupIcon";
 import { buildWebsiteProductPath } from "@/utils/productRoute";
+import { preloadProductDetail } from "./productDetailPreload";
 import { resolveCardPrice } from "./productPrice";
 
 const props = defineProps({

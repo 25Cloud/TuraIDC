@@ -9,15 +9,17 @@
     :class="{ 'pd-page--full': !isContained }"
     :style="{ '--pd-content-max': contentMaxWidthVar }"
   >
-    <ProductConfigSkeleton v-if="loading && !product" mode="page" />
+    <!--
+      侧栏始终在：此前整块 .pd-shell 被 v-if="loading && !product" 藏在骨架后面，
+      从卡片点进来时左侧两栏目录先整块消失、骨架出完再从左边挤回来——这就是
+      「侧栏闪白然后重新渲染」。现在只有右侧内容区有加载态，侧栏只由 isMobile 决定。
 
-    <div v-else class="pd-shell">
-      <!--
-        配置页目录：与选购页同一套两栏侧栏（一级分组 + 二/三级分组），
-        点任意层级跳到对应分组目录；整块可收起，偏好与选购页共用。
-      -->
+      内容区：首次加载（还没有商品可看）用与真实页同形的配置页骨架；后续任何重载
+      （切换系统、切换付费周期等触发的状态刷新）都不盖整页，否则每次改动都像整页刷新。
+    -->
+    <div class="pd-shell">
       <ProductCatalogNav
-        v-if="product && !isMobile"
+        v-if="!isMobile"
         :types="catalogTypes"
         :groups="catalogGroups"
         :child-groups="catalogChildGroups"
@@ -1038,7 +1040,14 @@
           </div>
         </div>
 
-        <div class="pd-empty" v-else-if="!loading">
+        <!--
+          右侧内容区自己的加载态：首次加载用与真实页同形的骨架，
+          加载完仍未拿到商品才显示空态。侧栏不参与这个分支（它只由 isMobile 决定），
+          所以从卡片点进来时左侧目录不会消失再重画。
+        -->
+        <ProductConfigSkeleton v-else-if="loading" mode="page" />
+
+        <div class="pd-empty" v-else>
           <el-empty :description="$t('product.detail.notFound')">
             <el-button type="primary" @click="router.push('/products')">{{
               $t("product.detail.backToProducts")
@@ -1205,6 +1214,15 @@ import CatalogNavToggle from "@/views/website/products/CatalogNavToggle.vue";
 import PageWidthControl from "@/views/website/products/PageWidthControl.vue";
 import ProductCatalogNav from "@/views/website/products/ProductCatalogNav.vue";
 import ProductConfigSkeleton from "@/views/website/products/ProductConfigSkeleton.vue";
+import {
+  loadShared,
+  peekCatalogChildren,
+  peekCatalogGroups,
+  peekCatalogTypes,
+  setCatalogChildren,
+  setCatalogGroups,
+  sharedKey,
+} from "@/views/website/products/sharedCatalogCache";
 import { useCatalogNavVisibility } from "@/views/website/products/useCatalogNavVisibility";
 import { useProductDisplaySettings } from "@/views/website/products/useProductDisplaySettings";
 import { useProductDisplayMode } from "@/views/website/products/useProductDisplayMode";
@@ -1290,23 +1308,26 @@ const catalogActiveTypeSlug = computed(() => {
 });
 
 let catalogToken = 0;
-const catalogGroupCache = new Map();
-const catalogChildrenCache = new Map();
 
-async function loadCatalogGroups(typeCode, token) {
+/**
+ * 二级分组：先读共享缓存（选购页已经拉过就直接用，零请求），
+ * 没有再按 first_product_group_code 拉一次并写回共享缓存。
+ */
+async function loadCatalogGroups(typeCode) {
   if (!typeCode) {
     return [];
   }
 
-  if (catalogGroupCache.has(typeCode)) {
-    return catalogGroupCache.get(typeCode);
+  const cached = peekCatalogGroups(typeCode);
+  if (cached) {
+    return cached;
   }
 
   let groups;
   try {
-    const response = await siteApi.productGroups({
-      first_product_group_code: typeCode,
-    });
+    const response = await loadShared(sharedKey("groups", typeCode), () =>
+      siteApi.productGroups({ first_product_group_code: typeCode }),
+    );
     groups = (response.data?.list || []).filter(
       (group) =>
         !typeCode ||
@@ -1316,33 +1337,33 @@ async function loadCatalogGroups(typeCode, token) {
     groups = [];
   }
 
-  if (token === catalogToken) {
-    catalogGroupCache.set(typeCode, groups);
-  }
+  setCatalogGroups(typeCode, groups);
 
   return groups;
 }
 
-async function loadCatalogChildren(groupId, token) {
+/** 三级分组：同上，命中共享缓存直接返回 */
+async function loadCatalogChildren(groupId) {
   if (!groupId) {
     return [];
   }
 
-  if (catalogChildrenCache.has(groupId)) {
-    return catalogChildrenCache.get(groupId);
+  const cached = peekCatalogChildren(groupId);
+  if (cached) {
+    return cached;
   }
 
   let children;
   try {
-    const response = await siteApi.productGroupChildren(groupId);
+    const response = await loadShared(sharedKey("children", groupId), () =>
+      siteApi.productGroupChildren(groupId),
+    );
     children = response.data?.list || [];
   } catch {
     children = [];
   }
 
-  if (token === catalogToken) {
-    catalogChildrenCache.set(groupId, children);
-  }
+  setCatalogChildren(groupId, children);
 
   return children;
 }
@@ -1358,23 +1379,53 @@ async function loadProductCatalog(nextProduct) {
   }
 
   const token = ++catalogToken;
+
+  // 首帧：选购页已经拉过目录就直接用同一份数据（同步、零请求），
+  // 这样从卡片点进来时初始渲染就能画出完整侧栏，不出现空白一帧。
+  const cachedTypes = peekCatalogTypes();
+  const cachedGroups = peekCatalogGroups(typeCode);
+  const groupId = Number(nextProduct?.second_product_group_id || 0);
+  const cachedChildren = peekCatalogChildren(groupId);
+
+  if (cachedTypes) {
+    catalogTypes.value = cachedTypes;
+  } else {
+    // 深链直接打开配置页（没经过选购页）时，用商品自带的一级分组信息构造最小侧栏：
+    // 配置页不需要完整的类型列表，只要左侧 rail 能显示「当前所在类型」即可。
+    // 这样配置页永远不请求 product-types——目录接口只由选购页负责，
+    // 避免进出配置页时反复拉类型列表（那正是「侧栏重渲」的一部分）。
+    catalogTypes.value = [
+      {
+        id: 0,
+        value: typeCode,
+        slug: String(nextProduct?.first_product_group_slug || typeCode),
+        label: String(nextProduct?.first_product_group_name || typeCode),
+        product_type: String(nextProduct?.product_type || ""),
+        product_type_label: String(nextProduct?.product_type_label || ""),
+        product_count: 0,
+        group_count: 0,
+      },
+    ];
+  }
+
+  if (cachedGroups) {
+    catalogGroups.value = cachedGroups;
+  }
+  if (cachedChildren) {
+    catalogChildGroups.value = cachedChildren;
+  }
+
+  // 缓存已齐全：不需要任何请求，也不显示目录骨架
+  if (cachedGroups && (groupId <= 0 || cachedChildren)) {
+    catalogLoading.value = false;
+    return;
+  }
+
   catalogLoading.value = true;
 
   try {
-    if (!catalogTypes.value.length) {
-      try {
-        const typesResponse = await siteApi.productTypes();
-        if (token === catalogToken) {
-          catalogTypes.value = typesResponse.data?.list || [];
-        }
-      } catch {
-        // 目录接口失败不阻断配置页
-      }
-    }
-
-    const groups = await loadCatalogGroups(typeCode, token);
-    const groupId = Number(nextProduct?.second_product_group_id || 0);
-    const children = await loadCatalogChildren(groupId, token);
+    const groups = await loadCatalogGroups(typeCode);
+    const children = await loadCatalogChildren(groupId);
 
     if (token !== catalogToken) {
       return;

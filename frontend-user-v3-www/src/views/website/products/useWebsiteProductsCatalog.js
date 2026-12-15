@@ -1,6 +1,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import siteApi, { getCachedCatalog, invalidateCatalogCache } from "@/api/site";
+import {
+  setCatalogChildren,
+  setCatalogGroups,
+  setCatalogTypes,
+} from "./sharedCatalogCache";
 import { getPendingWebsiteCouponId } from "@/utils/websiteCoupon";
 import {
   buildWebsiteProductPath,
@@ -598,6 +603,8 @@ export function useWebsiteProductsCatalog({
 
     const children = data.children || [];
     childGroups.value = children;
+    // 同步给配置页侧栏：进配置页时首帧就有三级分组，不用再拉一次
+    setCatalogChildren(Number(activeGroupId.value) || 0, children);
 
     const map = {};
     (data.items_by_group || []).forEach((item) => {
@@ -876,6 +883,10 @@ export function useWebsiteProductsCatalog({
         return false;
       }
 
+      // 把目录写进模块级共享缓存：卡片式点进配置页时，配置页首帧直接复用
+      // 这份数据画侧栏，不再重打 product-types / product-groups / children。
+      setCatalogTypes(productTypes.value);
+
       if (hasRouteTarget) {
         // 先用 productsInit 响应的 root_groups 填充本地状态，让 applyRouteSelection
         // 直接切到目标分组；目录由聚合接口按目标分组单独加载。
@@ -894,6 +905,7 @@ export function useWebsiteProductsCatalog({
           );
           rootGroupsByType.set(nextTypeValue, groups);
           rootGroups.value = groups;
+          setCatalogGroups(nextTypeValue, groups);
         }
 
         const linked = await applyRouteSelection();
@@ -910,6 +922,7 @@ export function useWebsiteProductsCatalog({
         firstTypeValue,
       );
       rootGroupsByType.set(firstTypeValue, rootGroups.value);
+      setCatalogGroups(firstTypeValue, rootGroups.value);
 
       if (rootGroups.value.length) {
         activeGroupId.value = rootGroups.value[0].id;

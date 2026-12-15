@@ -770,7 +770,7 @@
                     aria-hidden="true"
                   >
                     <div
-                      v-for="index in 4"
+                      v-for="index in mobileGroupSkeletonCount(type)"
                       :key="`m-group-skeleton-${type.value}-${index}`"
                       class="mobile-menu-skeleton__sub-row"
                     >
@@ -1335,6 +1335,18 @@ const navActiveGroupCount = computed(() => {
   const count = Number(navActiveType.value?.group_count || 0);
   return count > 0 ? count : 6;
 });
+
+/**
+ * 移动端展开一级分类时的三级分组骨架条数：同样取该一级分类的 group_count。
+ *
+ * 与桌面端 mega-menu 的 navActiveGroupCount 是同一病根的同一种修法——这里此前
+ * 固定画 4 行，真实分组 1~13 个都会跳；行高（.mobile-menu-skeleton__sub-row
+ * 34px）与真实项（.mobile-third-level-item 36px）也不等高，一并按真实项对齐。
+ */
+function mobileGroupSkeletonCount(type) {
+  const count = Number(type?.group_count || 0);
+  return count > 0 ? count : 4;
+}
 const navNoticesMenu = useNavContentMenu("notice");
 const {
   items: navNoticesItems,

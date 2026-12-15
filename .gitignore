@@ -147,3 +147,6 @@ zjmf376/
 
 # AI IDE工具自动生成
 .workbuddy/
+
+# 本地 AI 记忆与凭据（deja），不入库
+.deja/
