@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\V2\AdminOrderController;
 use App\Http\Controllers\Admin\V2\AgentGroupController;
 use App\Http\Controllers\Admin\V2\AgentGroupDiscountController;
+use App\Http\Controllers\Admin\V2\AlertController;
 use App\Http\Controllers\Admin\V2\AuthController;
 use App\Http\Controllers\Admin\V2\ContentArticleController;
 use App\Http\Controllers\Admin\V2\ContentCategoryController;
@@ -545,6 +546,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::SETTINGS_VIEW])->group(function (): void {
         Route::get('/notification-templates', [SettingController::class, 'notificationTemplates']);
         Route::get('/settings', [SettingController::class, 'index']);
+
+        // 运维告警：配置读取与发送台账同 settings.view——告警配置属系统设置，
+        // 不新增权限码可避免上线后已有角色默认无权进入设置页。
+        Route::get('/alert/config', [AlertController::class, 'config']);
+        Route::get('/alert/logs', [AlertController::class, 'logs']);
     });
 
     Route::middleware(['permission:'.AdminPermissions::OPEN_API_VIEW])->group(function (): void {
@@ -559,6 +565,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::SETTINGS_MANAGE])->group(function (): void {
         Route::post('/notification-templates/test-send', [SettingController::class, 'testNotificationTemplate']);
         Route::post('/settings', [SettingController::class, 'update']);
+
+        // 告警配置写操作：测试发送会真实推到运维群，加节流防止误点刷屏。
+        Route::put('/alert/config', [AlertController::class, 'save']);
+        Route::post('/alert/test', [AlertController::class, 'test'])->middleware('throttle:10,1');
+        Route::post('/alert/patrol', [AlertController::class, 'runPatrol'])->middleware('throttle:5,1');
     });
 
     Route::middleware(['permission:'.AdminPermissions::OPEN_API_MANAGE])->group(function (): void {
