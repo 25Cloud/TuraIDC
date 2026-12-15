@@ -581,6 +581,12 @@
       "review_by": "2026-12-28"
     },
     {
+      "path": "internal/execution-plans/active/www-experience-fixes-2026-12-16.md",
+      "status": "active",
+      "summary": "www 内容页与选购页体验修复：宽屏容器与发布时间口径、阅读数去重、侧栏骨架按真实数量、卡片切换不重渲侧栏。",
+      "review_by": "2026-12-27"
+    },
+    {
       "path": "internal/execution-plans/active/zjmf-upstream-integration-2026-09-15.md",
       "status": "active",
       "summary": "上游 API 自助凭据入口、provision/default 全 func 分发、ZJMF 协议固定 200 兜底与剩余缺口清单。",
