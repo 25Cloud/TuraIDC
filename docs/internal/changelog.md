@@ -31,6 +31,14 @@
 
 ### 修复
 
+- **公告 / 帮助详情页在宽屏与超宽屏左右贴边**：内容页（公告与帮助共用同一组件）此前没有任何宽度约束，靠正文块撑满视口——2560px 屏上正文 2554px、左右贴边没法读。按站点容器口径补 `min(1200px, 100% - 48px)` 居中约束，列表与详情宽度一致，切换不再横向跳动。发布时间同步修正为取后台配置的 `publish_at`（此前 `updated_at` 优先，编辑一次正文就把发布时间挪到编辑时刻；留空由后端落当前时间的行为不变），站点与用户控制台两处同口径。
+- **公告阅读数刷新一次加二**：接口每次只调一次、后端每次只加一次，但 api 域名走 EdgeOne 加速，一次页面访问可能回源两次（边缘预热），计数被重复累加。阅读数改为按「同 IP + UA」30 分钟窗口去重，刷新、预取与双回源都不再虚增，不同访客仍各计一次。
+- **选购侧栏展开二级分组时跳动**：三级分组骨架固定画三行，而真实的 `children_count` 在点开前就已随分组列表返回——分组多的目录数据回来整块下撑、分组少的先撑高再塌陷。骨架改取真实数量并去掉 4px 内边距残差；移动端菜单与手机目录抽屉的同类写死条数一并改掉。
+- **卡片式选购进出配置页侧栏整块重渲**：侧栏原先被配置页整页加载态一起藏起来，目录缓存又是组件实例级的（重挂载即清空），每次进出重打三遍目录接口。现在外壳与加载态拆开、目录数据改模块级共享缓存（按登录态分区），配置页不再请求目录类型，异步组件补 loadingComponent（带左侧两栏等宽占位的壳骨架）并在卡片悬停时预取配置页代码块。
+- **开发态英文 / 繁中整站回退中文**：非默认语言包用「动态 JSON import 带 import attribute」加载，开发服务器把 JSON 当 ESM 以 text/javascript 返回，浏览器按 MIME 拒绝加载，语言包注入失败后静默回退中文——`pnpm run dev` 下英文访客全站中文，而构建产物正常（attribute 打包时被剥掉），e2e 门禁跑 preview 所以长期未发现。改为每语言一个 .pack.js 包装模块（外层动态 import .js、内层静态 JSON import），dev 与产物都通。
+
+### 修复
+
 - **魔方财务上游的试用同步不下来（CDN / CNMCDN 等商品）**：这类商品的供应商走 `zjmf_finance_api` 驱动，目录来自 `/cart/all`——而魔方 3.7.6/3.8.0 的 `/cart/all` 商品节点只有 `id/type/name/description`，试用信息在 `cart/get_product_config`（`products.pay_type` 的 `pay_ontrial_*` 与 `product_pricings.ontrial`）。`ZjmfCatalogService` 新增 `hydrateSelectedTrial`（并发批量拉取 + WAF 挑战页回退，与价格 hydrate 同一套通道），批量对接与同步上游两个入口都接上，`ZjmfFinanceAdapter` 转发该能力。两版兼容：3.7.6 该接口整行直出 `pay_type`；3.8.0 过 `UpstreamProductExposurePolicy::forSync()` 白名单但 `SYNC_FIELDS` 含 `pay_type`——无需版本分支。生产实测 NM 供应商 11 个 CDN 商品：`国内CDN-试用版` 同步后落库 `6 小时 / ¥0.50 / 需实名 / 不限次数`。
 - **编辑页保存一次就把库存/设置费/购买要求/排序/试用重置**：`ProductAdminService::updateProduct()` 的 payload 组装对 `stock`、`setup_fee`、`purchase_requires`、`sort_order`（本期新增 `trial_*`）是无条件写默认值，而编辑页与「最小字段集」脚本都不传它们——保存一次就把库存改成不限、设置费清 0、实名/手机/主机名要求丢失、目录排序归零。现在更新路径按「未传即保持原值」回填（与 `console_template` 同一口径），编辑页也把五项原样回传并补上了库存、排序、设置费的输入入口。
 - **admin 端 i18n 脚本可写多端语言包**：`frontend-admin-v3/scripts/i18n-set.mjs` 增加 `--root` 参数，www / console 的语言包也能用同一个脚本写，不再因为脚本固定 admin 根目录而写错文件。
