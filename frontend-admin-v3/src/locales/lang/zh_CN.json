@@ -49,7 +49,8 @@
             "phoneInvalid": "请输入正确的手机号",
             "amountInvalid": "请输入有效金额",
             "passwordMin": "密码至少 {min} 位"
-        }
+        },
+        "export": "导出 CSV"
     },
     "components": {
         "isSetup": {
@@ -2343,6 +2344,52 @@
             "rangeRequired": "请选择起始时间和终止时间",
             "empty": "所选区间内没有已支付账单",
             "loadFailed": "加载收入排名失败"
+        },
+        "contracts": {
+            "tabContracts": "合同列表",
+            "tabTemplates": "合同模板",
+            "searchPlaceholder": "搜索合同编号/标题",
+            "allStatus": "全部状态",
+            "templatesHint": "模板正文支持 {{占位符}}，生成合同时会自动替换为实际值。已生成的合同持有正文快照，改模板不影响历史合同。",
+            "addTemplate": "新建模板",
+            "noTemplates": "暂无合同模板，请先新建",
+            "enabled": "启用",
+            "disabled": "停用",
+            "detailTitle": "合同详情",
+            "colNo": "合同编号",
+            "colStatus": "状态",
+            "colTitle": "合同标题",
+            "colAmount": "合同金额",
+            "colSignMethod": "签署方式",
+            "colSignedAt": "签署时间",
+            "colCreatedAt": "创建时间",
+            "colUpdatedAt": "更新时间",
+            "colOp": "操作",
+            "blockContent": "合同正文",
+            "actionSubmitSign": "提交待签",
+            "actionSign": "标记已签署",
+            "actionArchive": "归档",
+            "actionVoid": "作废",
+            "editTemplate": "编辑模板",
+            "fieldTemplateName": "模板名称",
+            "fieldTemplateDesc": "模板说明",
+            "fieldTemplateContent": "合同正文",
+            "fieldPlaceholders": "可用占位符",
+            "fieldEnabled": "启用该模板",
+            "fieldSignedBy": "对方签署人",
+            "fieldSignedFile": "已签扫描件路径",
+            "fieldSignedFilePlaceholder": "可留空，后续补充",
+            "signOffline": "线下盖章",
+            "signOnline": "线上确认",
+            "transitionSuccess": "合同状态已更新",
+            "templateSaved": "模板已保存",
+            "templateDeleted": "模板已删除",
+            "voidReasonPrompt": "请填写作废原因",
+            "statusDraft": "草稿",
+            "statusPending": "待签署",
+            "statusSigned": "已签署",
+            "statusArchived": "已归档",
+            "statusVoided": "已作废"
         }
     },
     "admin": {

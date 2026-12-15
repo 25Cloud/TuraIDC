@@ -54,6 +54,10 @@
 
       <div v-if="!isMobile" class="admin-list-toolbar">
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+        <!-- 导出走浏览器直下：带当前筛选条件，CSV 已含 BOM，Excel 打开不乱码 -->
+        <t-button theme="default" variant="outline" size="small" @click="exportCsv">
+          {{ $t('common.export') }}
+        </t-button>
       </div>
 
       <!-- 错误块只替换数据渲染区：筛选栏、工具栏、分页器与详情抽屉都留在外面 -->
@@ -494,6 +498,27 @@ function userName(user: unknown) {
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+/**
+ * 导出当前筛选条件下的账单为 CSV。
+ *
+ * 用 window.open 直下而不是 axios 拉 blob：
+ * 导出是流式响应，走 axios 会先整个读进内存再存盘，
+ * 几万行时浏览器会卡死；直下由浏览器自己接管流。
+ * token 由后端从 cookie/session 识别，不需要在 URL 里带。
+ */
+function exportCsv() {
+  const params = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== '' && value !== null && value !== undefined) {
+      params.append(key, String(value));
+    }
+  });
+
+  const base = String(import.meta.env.VITE_API_BASE_URL || '/api');
+  window.open(`${base}/v2/admin/exports/invoices?${params.toString()}`, '_blank');
 }
 
 onMounted(() => loadList());

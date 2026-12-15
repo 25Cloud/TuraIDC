@@ -130,6 +130,20 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    // 合同管理：企业客户采购必备，权限与订单管理同级
+    path: 'finance/contracts',
+    name: 'AdminFinanceContracts',
+    component: () => import('@/pages/finance/contracts/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '合同管理',
+        zh_TW: '合同管理',
+        en_US: 'Contracts',
+      },
+      permission: 'order.manage',
+    },
+  },
+  {
     path: 'finance/new-customers',
     name: 'AdminFinanceNewCustomers',
     component: () => import('@/pages/finance/new-customers/index.vue'),
