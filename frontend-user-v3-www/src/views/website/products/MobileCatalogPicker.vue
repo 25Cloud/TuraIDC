@@ -213,7 +213,8 @@ function skeletonRowCount() {
   if (drilled) {
     const childCount = Number(drilled?.children_count ?? 0);
     if (childCount > 0) {
-      return childCount;
+      // 钻取态的真实列表是「返回上级」按钮 + 子分组条目，骨架也要算上按钮那一行
+      return childCount + 1;
     }
   }
 

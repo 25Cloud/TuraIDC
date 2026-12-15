@@ -295,6 +295,18 @@ test("移动端菜单：三级分组骨架条数取 group_count", async ({ page 
 
   const skeletonRows = page.locator(".mobile-menu-skeleton__sub-row");
   await expect(skeletonRows.first()).toBeVisible();
-  // group_count=5 → 骨架 5 行（此前固定 4 行）
-  await expect(skeletonRows).toHaveCount(5);
+  // 真实列表 = 1 条「查看全部」+ group_count(5) 条分组 → 骨架 6 行，
+  // 少算查看全部那一行就会在数据回来时跳一次
+  await expect(skeletonRows).toHaveCount(6);
+
+  // 骨架块与随后出现的真实列表等高（行数 + 行高都对齐才算修好）
+  const skeletonHeight = await page
+    .locator(".mobile-third-level-list--skeleton")
+    .evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  const realList = page.locator(".mobile-third-level-list").first();
+  await expect(realList).toBeVisible({ timeout: 15000 });
+  const realHeight = await realList.evaluate((el) =>
+    Math.round(el.getBoundingClientRect().height),
+  );
+  expect(Math.abs(realHeight - skeletonHeight)).toBeLessThanOrEqual(4);
 });

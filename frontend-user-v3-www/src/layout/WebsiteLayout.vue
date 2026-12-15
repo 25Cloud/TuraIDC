@@ -1337,15 +1337,19 @@ const navActiveGroupCount = computed(() => {
 });
 
 /**
- * 移动端展开一级分类时的三级分组骨架条数：同样取该一级分类的 group_count。
+ * 移动端展开一级分类时的三级分组骨架条数：取该一级分类的 group_count，再补上
+ * 「查看全部」那一行——真实列表是 1 条查看全部 + group_count 条分组，骨架少算
+ * 这一条就永远比真实内容矮一行，数据回来时还会跳一次。
  *
  * 与桌面端 mega-menu 的 navActiveGroupCount 是同一病根的同一种修法——这里此前
- * 固定画 4 行，真实分组 1~13 个都会跳；行高（.mobile-menu-skeleton__sub-row
- * 34px）与真实项（.mobile-third-level-item 36px）也不等高，一并按真实项对齐。
+ * 固定画 4 行；行高也按真实项（.mobile-third-level-item 实测 33px）对齐。
  */
 function mobileGroupSkeletonCount(type) {
   const count = Number(type?.group_count || 0);
-  return count > 0 ? count : 4;
+
+  // group_count 拿不到时退回 4+1（与旧固定值口径一致）；
+  // 拿得到时 +1 是「查看全部」。
+  return count > 0 ? count + 1 : 5;
 }
 const navNoticesMenu = useNavContentMenu("notice");
 const {
@@ -2853,7 +2857,9 @@ onBeforeUnmount(() => {
 .mobile-menu-skeleton__sub-row {
   display: flex;
   align-items: center;
-  min-height: 34px;
+  /* 与真实三级项等高（.mobile-third-level-item 实测 33px），
+     否则即使条数对了，整块高度仍差十几像素 */
+  min-height: 33px;
   padding: 8px 4px;
 }
 
