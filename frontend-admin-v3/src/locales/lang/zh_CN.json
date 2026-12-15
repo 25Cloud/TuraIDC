@@ -6010,6 +6010,7 @@
         "marketingHint": "营销消息只发给接受营销通知的用户；业务必要提醒不受此限制",
         "previewCount": "当前筛选条件下将发送给 {count} 人",
         "sendAction": "确认发送",
-        "sendResult": "群发完成：成功 {sent} / 目标 {total}"
+        "sendResult": "群发完成：成功 {sent} / 目标 {total}",
+        "careLoadRequired": "配置尚未加载成功，请刷新后重试"
     }
 }

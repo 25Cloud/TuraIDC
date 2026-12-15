@@ -2,8 +2,8 @@
   <div class="operations-page">
     <t-tabs v-model="activeTab">
       <t-tab-panel value="satisfaction" :label="$t('operations.tabSatisfaction')" />
-      <t-tab-panel value="care" :label="$t('operations.tabCare')" />
-      <t-tab-panel value="broadcast" :label="$t('operations.tabBroadcast')" />
+      <t-tab-panel v-if="canManageSettings" value="care" :label="$t('operations.tabCare')" />
+      <t-tab-panel v-if="canManageSettings" value="broadcast" :label="$t('operations.tabBroadcast')" />
     </t-tabs>
 
     <!-- ── 工单满意度 ── -->
@@ -87,7 +87,9 @@
           </t-form-item>
 
           <t-form-item>
-            <t-button theme="primary" :loading="careSaving" @click="saveCare">{{ $t('common.save') }}</t-button>
+            <t-button theme="primary" :loading="careSaving" :disabled="!careLoaded" @click="saveCare">{{
+              $t('common.save')
+            }}</t-button>
           </t-form-item>
         </t-form>
       </t-card>
@@ -182,10 +184,19 @@ import type {
   SatisfactionSummary,
 } from '@/api/admin/operations';
 import operationsApi from '@/api/admin/operations';
+import { AdminPermissions, hasPermissionInList } from '@/constants/permissions';
+import { useUserStore } from '@/store';
 
 defineOptions({ name: 'AdminOperations' });
 
 const { t } = useI18n();
+
+// 关怀与群发接口要求 settings.manage，满意度只要求 ticket.list。
+// 按权限裁剪 tab：只有 ticket.list 的角色不该看到点了会被拒的按钮。
+const userStore = useUserStore();
+const canManageSettings = computed(() =>
+  hasPermissionInList(userStore.userInfo?.permissions || [], AdminPermissions.SETTINGS_MANAGE),
+);
 
 const activeTab = ref<'satisfaction' | 'care' | 'broadcast'>('satisfaction');
 
@@ -212,6 +223,8 @@ const negativeColumns = computed(() => [
 // ── 客户关怀 ──
 const careLoading = ref(false);
 const careSaving = ref(false);
+/** 配置是否已成功读取；为 false 时禁止保存，避免默认值覆盖线上配置 */
+const careLoaded = ref(false);
 const careRunning = ref(false);
 const careForm = reactive<CustomerCareConfig>({
   enabled: false,
@@ -271,7 +284,11 @@ async function loadCare(): Promise<void> {
   try {
     const config = await operationsApi.customerCareConfig();
     Object.assign(careForm, config);
+    // 只有真正读到配置才允许保存。否则 careForm 还是默认值，
+    // 用户点保存会把「启用」等默认值写回去，覆盖线上真实配置。
+    careLoaded.value = true;
   } catch {
+    careLoaded.value = false;
     // 拦截器已提示
   } finally {
     careLoading.value = false;
@@ -279,6 +296,11 @@ async function loadCare(): Promise<void> {
 }
 
 async function saveCare(): Promise<void> {
+  if (!careLoaded.value) {
+    MessagePlugin.warning(t('operations.careLoadRequired'));
+    return;
+  }
+
   careSaving.value = true;
   try {
     await operationsApi.saveCustomerCareConfig({ ...careForm });
@@ -352,21 +374,41 @@ async function sendBroadcast(): Promise<void> {
 }
 
 // 筛选条件变化时实时预览影响人数：发送前必须让人知道会发给多少人
+//
+// 用请求序号丢弃过期响应：先请求「停用用户 1 人」再切到「正常用户 100 人」时，
+// 若前者后返回会把 1 写进 previewCount，而实际发送用的是新筛选（100 人）。
+// 预览与真实发送人数不一致，是群发里最危险的一类误导。
+let previewSeq = 0;
+
 watch(
   () => [broadcastForm.filters.status, broadcastForm.filters.verified],
   async () => {
     if (!broadcastDialogVisible.value) return;
 
+    const seq = ++previewSeq;
+
     try {
       const response = await operationsApi.broadcastPreview({ ...broadcastForm.filters });
-      previewCount.value = response.count;
+      // 只接受最后一次请求的结果
+      if (seq === previewSeq) {
+        previewCount.value = response.count;
+      }
     } catch {
-      previewCount.value = null;
+      // 失败分支同样要校验序号，否则旧请求的失败会清空新预览
+      if (seq === previewSeq) {
+        previewCount.value = null;
+      }
     }
   },
 );
 
 onMounted(async () => {
-  await Promise.all([loadSatisfaction(), loadCare(), loadBroadcasts()]);
+  // 无 settings.manage 的角色不请求关怀与群发接口：
+  // 后端会 403，白白让页面进错误态。
+  const tasks = [loadSatisfaction()];
+  if (canManageSettings.value) {
+    tasks.push(loadCare(), loadBroadcasts());
+  }
+  await Promise.all(tasks);
 });
 </script>

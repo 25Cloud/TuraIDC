@@ -32,6 +32,13 @@ class TicketDetailResource extends JsonResource
             'close_reason_label' => $ticket['close_reason_label'] ?? null,
             'created_at' => $ticket['created_at'] ?? null,
             'updated_at' => $ticket['updated_at'] ?? null,
+            // 满意度评价：前端靠 rating_invited_at 判断是否展示评分入口，
+            // 靠 satisfaction_rating 判断是否已评过。缺这两个字段的话，
+            // 已关闭工单的评分表单永远不会出现。
+            'satisfaction_rating' => isset($ticket['satisfaction_rating']) ? (int) $ticket['satisfaction_rating'] : null,
+            'satisfaction_comment' => $ticket['satisfaction_comment'] ?? null,
+            'rating_invited_at' => $ticket['rating_invited_at'] ?? null,
+            'rated_at' => $ticket['rated_at'] ?? null,
             'user' => $this->user($ticket['user'] ?? null),
             'service' => $this->service($ticket['service'] ?? null),
             'assignee' => $this->assignee($ticket['assignee'] ?? null),

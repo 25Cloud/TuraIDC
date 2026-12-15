@@ -6010,6 +6010,7 @@
         "marketingHint": "行銷訊息只發給接受行銷通知的用戶；業務必要提醒不受此限制",
         "previewCount": "當前篩選條件下將發送給 {count} 人",
         "sendAction": "確認發送",
-        "sendResult": "群發完成：成功 {sent} / 目標 {total}"
+        "sendResult": "群發完成：成功 {sent} / 目標 {total}",
+        "careLoadRequired": "設定尚未載入成功，請重新整理後重試"
     }
 }

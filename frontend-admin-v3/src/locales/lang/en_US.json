@@ -6010,6 +6010,7 @@
         "marketingHint": "Marketing messages only reach users who opted in; essential notices are unaffected",
         "previewCount": "This filter will reach {count} users",
         "sendAction": "Send",
-        "sendResult": "Broadcast done: {sent} sent / {total} targeted"
+        "sendResult": "Broadcast done: {sent} sent / {total} targeted",
+        "careLoadRequired": "Configuration not loaded yet, please refresh and retry"
     }
 }

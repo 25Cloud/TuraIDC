@@ -471,6 +471,13 @@ class TicketService
             'close_reason_label' => self::CLOSE_REASON_LABELS[$ticket->close_reason ?? ''] ?? null,
             'created_at' => $ticket->created_at?->format('Y-m-d H:i:s'),
             'updated_at' => $ticket->updated_at?->format('Y-m-d H:i:s'),
+            // 满意度评价：前端靠 rating_invited_at 判断是否展示评分入口，
+            // 靠 satisfaction_rating 判断是否已评过。缺这两个字段的话，
+            // 已关闭工单的评分表单永远不会出现。
+            'satisfaction_rating' => $ticket->satisfaction_rating !== null ? (int) $ticket->satisfaction_rating : null,
+            'satisfaction_comment' => $ticket->satisfaction_comment,
+            'rating_invited_at' => $ticket->rating_invited_at?->format('Y-m-d H:i:s'),
+            'rated_at' => $ticket->rated_at?->format('Y-m-d H:i:s'),
             'user' => $ticket->user ? [
                 'id' => (int) $ticket->user->id,
                 'email' => $ticket->user->email,
@@ -537,6 +544,13 @@ class TicketService
             'close_reason_label' => self::CLOSE_REASON_LABELS[$ticket->close_reason ?? ''] ?? null,
             'created_at' => $ticket->created_at?->format('Y-m-d H:i:s'),
             'updated_at' => $ticket->updated_at?->format('Y-m-d H:i:s'),
+            // 满意度评价：前端靠 rating_invited_at 判断是否展示评分入口，
+            // 靠 satisfaction_rating 判断是否已评过。缺这两个字段的话，
+            // 已关闭工单的评分表单永远不会出现。
+            'satisfaction_rating' => $ticket->satisfaction_rating !== null ? (int) $ticket->satisfaction_rating : null,
+            'satisfaction_comment' => $ticket->satisfaction_comment,
+            'rating_invited_at' => $ticket->rating_invited_at?->format('Y-m-d H:i:s'),
+            'rated_at' => $ticket->rated_at?->format('Y-m-d H:i:s'),
             'user' => $ticket->user ? [
                 'id' => (int) $ticket->user->id,
                 'email' => $ticket->user->email,

@@ -1614,6 +1614,12 @@ export interface TicketRecord {
   content?: string;
   close_reason?: string | null;
   close_reason_label?: string | null;
+  /** 满意度评分 1-5；null 表示未评价 */
+  satisfaction_rating?: number | null;
+  satisfaction_comment?: string | null;
+  /** 自动关闭时写入的邀请时间；有值才展示评分入口 */
+  rating_invited_at?: string | null;
+  rated_at?: string | null;
   created_at?: string;
   updated_at?: string;
   user_id?: number;
