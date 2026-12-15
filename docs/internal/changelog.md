@@ -17,8 +17,16 @@
 - **同步上游带试用**：目录树的「同步上游」勾选「同步价格」时，试用配置（开关/时长/单位/试用价/每人台数/资格条件）随上游 catalog 的 `ontrial_*` 一起更新——上游开了试用本地跟着开、上游关了本地不再白送；此前试用只在首次批量对接时落库，上游调整后同步按钮不会更新它。
 - **试用上游对接**：上游 catalog（魔方财务 `api/product/proList` 口径）的 `ontrial` / `ontrial_cycle` / `ontrial_cycle_type` / `ontrial_price` / `ontrial_max_per_user` / `ontrial_conditions` 会被归一并在批量对接商品时落到本地 `trial_*`（时长保留日/小时单位）；我们作为上游时 `pay_type` 合成 `pay_ontrial_status` / `cycle` / `cycle_type` / `num` / `num_rule` / `condition` 六项、`cart/ontrialmax` 返回真实 `ontrial`，下游魔方财务能直接识别并执行同样的资格校验。
 
+### 改进
+
+- **「同步上游描述」入口合并进「同步上游」弹窗**：商品目录的分组菜单、商品行菜单与批量条此前各有「同步上游描述」一键入口，与「同步上游」弹窗里的「同步描述」勾选重复。现在三处统一走「同步上游」弹窗（默认全选，直接确认即等价于旧的一键描述同步 + 价格 + 配置），批量条入口按勾选的商品集合提交（`scope_type=products`）。
+- **「同步试用」成为独立勾选**：试用同步此前藏在「同步价格」里，界面上看不出来。弹窗新增第四个勾选「同步试用」（默认勾选），后端 `sync_trial` 开关独立于价格，可以只同步试用不动价格；上游关了试用本地会跟着关。
+- **缓存列表页返回自动刷新**：列表页带 `keepAliveName` 被 keep-alive 缓存，从编辑/创建页返回只触发 `onActivated`，此前全部列表只在 `onMounted` 拉数据——新建/编辑公告、商品、通知模板后返回列表仍显示老状态。新增 `list-invalidation` store（脏标记登记 + take 即清除），编辑页保存成功登记、对应列表页被激活时命中才重拉，不是每次切 tab 都请求。
+- **拖拽排序动画与提示**：卡片视图、分类树、一级分组的实时让位加 FLIP 过渡动画（顺序真正变化才播放，连续换位自然衔接）；排序成功提示统一为「商品排序修改成功 / 分类排序修改成功 / 一级分组排序修改成功」。
+
 ### 修复
 
+- **魔方财务上游的试用同步不下来（CDN / CNMCDN 等商品）**：这类商品的供应商走 `zjmf_finance_api` 驱动，目录来自 `/cart/all`——而魔方 3.7.6/3.8.0 的 `/cart/all` 商品节点只有 `id/type/name/description`，试用信息在 `cart/get_product_config`（`products.pay_type` 的 `pay_ontrial_*` 与 `product_pricings.ontrial`）。`ZjmfCatalogService` 新增 `hydrateSelectedTrial`（并发批量拉取 + WAF 挑战页回退，与价格 hydrate 同一套通道），批量对接与同步上游两个入口都接上，`ZjmfFinanceAdapter` 转发该能力。两版兼容：3.7.6 该接口整行直出 `pay_type`；3.8.0 过 `UpstreamProductExposurePolicy::forSync()` 白名单但 `SYNC_FIELDS` 含 `pay_type`——无需版本分支。生产实测 NM 供应商 11 个 CDN 商品：`国内CDN-试用版` 同步后落库 `6 小时 / ¥0.50 / 需实名 / 不限次数`。
 - **编辑页保存一次就把库存/设置费/购买要求/排序/试用重置**：`ProductAdminService::updateProduct()` 的 payload 组装对 `stock`、`setup_fee`、`purchase_requires`、`sort_order`（本期新增 `trial_*`）是无条件写默认值，而编辑页与「最小字段集」脚本都不传它们——保存一次就把库存改成不限、设置费清 0、实名/手机/主机名要求丢失、目录排序归零。现在更新路径按「未传即保持原值」回填（与 `console_template` 同一口径），编辑页也把五项原样回传并补上了库存、排序、设置费的输入入口。
 - **admin 端 i18n 脚本可写多端语言包**：`frontend-admin-v3/scripts/i18n-set.mjs` 增加 `--root` 参数，www / console 的语言包也能用同一个脚本写，不再因为脚本固定 admin 根目录而写错文件。
 
