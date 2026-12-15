@@ -17,6 +17,11 @@
 - **同步上游带试用**：目录树的「同步上游」勾选「同步价格」时，试用配置（开关/时长/单位/试用价/每人台数/资格条件）随上游 catalog 的 `ontrial_*` 一起更新——上游开了试用本地跟着开、上游关了本地不再白送；此前试用只在首次批量对接时落库，上游调整后同步按钮不会更新它。
 - **试用上游对接**：上游 catalog（魔方财务 `api/product/proList` 口径）的 `ontrial` / `ontrial_cycle` / `ontrial_cycle_type` / `ontrial_price` / `ontrial_max_per_user` / `ontrial_conditions` 会被归一并在批量对接商品时落到本地 `trial_*`（时长保留日/小时单位）；我们作为上游时 `pay_type` 合成 `pay_ontrial_status` / `cycle` / `cycle_type` / `num` / `num_rule` / `condition` 六项、`cart/ontrialmax` 返回真实 `ontrial`，下游魔方财务能直接识别并执行同样的资格校验。
 
+### 新增
+
+- **管理员 Passkey（WebAuthn）**：管理端支持用设备生物识别（触控 ID / Windows Hello）或 USB 安全密钥免密登录，也支持在个人中心绑定多台设备。新增 `webauthn_credentials` 表（`user_type` + `user_id` 归属，唯一索引建在凭证 ID 的 sha256 上以避开 MySQL 5.7 索引长度上限）与 `WebAuthnService`（注册挑战 / attestation 校验 / 登录挑战 / assertion 校验，challenge 一次性、5 分钟过期；账号不存在与未绑定 Passkey 返回同一错误，不给账号探测留信号）。依赖 `lbuchs/WebAuthn`（MIT，纯 PHP，CBOR/COSE/签名校验交给成熟库）。Passkey 断言通过即视为完整认证（持有私钥 + 用户验证本身就是强因子），走与密码登录相同的收尾（last_login / 角色同步 / 登录审计 / token 签发），不叠加 TOTP 第二步——两条登录路径并存。接口：`GET /v2/admin/auth/passkey`（列表）、`POST register/options`、`POST register`、`DELETE /{credential}`（登录态、不挂权限），`POST /v2/admin/auth/passkey/login/options` 与 `/login`（免鉴权 + 限流）。
+- **个人中心的账号安全冗余入口**：`/user/index` 个人中心新增「账号安全」卡片——两步验证状态与设置入口、Passkey 列表 / 添加 / 删除都在页面上，不再只有右上角菜单一条路；登录页同时提供「用 Passkey 登录」。浏览器侧新增 `utils/webauthn.ts`（base64url 与 ArrayBuffer 互转、能力探测）。rpId 取发起认证页面的 Origin 域名而不是 API 域名——管理端与 API 不同域时按 API 域名下发会被浏览器直接拒绝。
+
 ### 改进
 
 - **「同步上游描述」入口合并进「同步上游」弹窗**：商品目录的分组菜单、商品行菜单与批量条此前各有「同步上游描述」一键入口，与「同步上游」弹窗里的「同步描述」勾选重复。现在三处统一走「同步上游」弹窗（默认全选，直接确认即等价于旧的一键描述同步 + 价格 + 配置），批量条入口按勾选的商品集合提交（`scope_type=products`）。
