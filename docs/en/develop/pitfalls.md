@@ -1,6 +1,6 @@
 ---
 source: develop/pitfalls.md
-sourceHash: 66e88fd29ad063173a7f5bf13274a28145091218805ea27cc1f82a71a35da9b1
+sourceHash: e68b7730dbbb291fce14d20e1eb7d1126f6477c149918104d8e9a9f04f06c11a
 translatedAt: 2026-10-26
 ---
 
@@ -23,6 +23,24 @@ Records the pitfalls actually hit in real tasks that are easy to repeat, in the 
 The class comment of `SiteProductGroupQuery` says "first-level menu = first_product_groups.code", which is not wrong in itself; but the admin side calls the top bar of that same entity the "first-level menu" and calls the root of the category tree the "first-level category", and both are the same table. Reading only the comment leads to the conclusion that "first-level menu refers to two entities".
 
 **Countermeasure**: Comments are for understanding intent, **not for deciding facts**. When terms conflict, put the admin UI screenshot or actual rendering next to the live database data — the real presentation outranks any comment on either side.
+
+### 1.3 Adding a field to an entity requires a full-chain consistency check
+
+**Symptom**: After adding the four trial columns to `products` (post-v0.5.2), only the migration/model/one service were touched, and four pits followed in sequence: the 4 `select` column-limited queries on the site and admin sides didn't include the new columns (resources read default values forever — production testing revealed "trial enabled but the API says disabled"); the admin edit-page payload didn't carry the new fields while the service layer wrote unconditional defaults — one save reset stock/setup fee/sorting/trial; the existing "sync from upstream" feature only synced pricing/config, the new fields weren't in its scope, so upstream adjustments never propagated via the sync button; the API contract tests' field whitelists were missing the new key, exposed only by CI.
+
+**Root cause**: A field's read/write points are scattered across a dozen-plus places; adding it only touched the path of "the feature being written at the time" without back-tracing the other readers/writers. Column-limited queries and payload whitelists are the two easiest to miss — they don't error, they silently return defaults.
+
+**Countermeasure**: Run this checklist before adding a field (locate every point by grepping the field name or a sibling column of the same table):
+
+1. Migration + model `fillable` / `casts`;
+2. FormRequest validation rules + service-layer payload assembly — **the update path must keep the old value when the key is absent**, or minimal-field-set saves (edit page, scripts) reset the field to its default;
+3. **Every `select([...])` column-limited query** gets the new column: grep a sibling column (e.g. `'config_options',`) to find all such points and patch each;
+4. Output-side Resources plus the corresponding **API contract tests' field whitelists** (`Whitelist()` methods);
+5. Frontend edit page: form field, detail backfill, **submit payload echoes the value verbatim**;
+6. **Extension consistency across existing features**: every feature that operates "per field dimension" (sync from upstream, batch update, copy/clone, import/export) must be checked for whether the new field is within its scope;
+7. Four-locale i18n + Feature/e2e coverage.
+
+Items 3, 4 and 6 don't error when skipped — they fail silently in production. That is what makes them the most dangerous.
 
 ## 2. Bulk Text Replacement
 
