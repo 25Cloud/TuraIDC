@@ -2122,7 +2122,7 @@ class ProductSyncService
                 'trial_cycle_type' => $product->trialCycleType(),
                 'trial_max_per_user' => $product->trialMaxPerUser(),
                 'trial_num_rule' => (int) ($product->trial_num_rule ?? 0),
-                'trial_conditions' => array_values((array) ($product->trial_conditions ?? [])),
+                // cast 已是 list，直接取；PHPStan 对恒 list 的 array_values 报冗余\n                'trial_conditions' => (array) ($product->trial_conditions ?? []),
             ];
             $sortedLocal = $localTrial;
             $sortedRemote = $trialPayload;
