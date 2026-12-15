@@ -10,6 +10,7 @@ use App\Http\Requests\Client\V2\Ticket\ServiceOptionsRequest;
 use App\Http\Requests\Client\V2\Ticket\StoreRequest;
 use App\Http\Requests\Client\V2\Ticket\UploadImageRequest;
 use App\Services\Ticket\TicketService;
+use App\Services\User\TeamScopeService;
 use App\Traits\ApiResponse;
 
 class TicketWorkflowController extends Controller
@@ -85,10 +86,16 @@ class TicketWorkflowController extends Controller
 
     public function reopen(ClientActionRequest $request, int $id)
     {
-        $ticket = $this->ticketService->clientTicket((int) $request->user()->id, $id);
+        $user = $request->user();
+        $ticket = $this->ticketService->clientTicket((int) $user->id, $id);
+
+        // 重开是写操作：clientTicket 只判可见性（团队成员能看到主账号工单），
+        // 不校验的话只读成员也能把主账号的已关闭工单重新打开。
+        app(TeamScopeService::class)->assertCanOperate($user, (int) $ticket->user_id, 'ticket.reopen');
+
         $updated = $this->ticketService->reopen($ticket, [
             'operator_type' => 'client',
-            'operator_id' => (int) $request->user()->id,
+            'operator_id' => (int) $user->id,
             'trace_id' => (string) $request->header('X-Request-Id', ''),
         ]);
 

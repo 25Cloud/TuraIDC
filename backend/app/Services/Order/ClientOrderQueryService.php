@@ -8,7 +8,9 @@ use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\ProductCatalog\ProductFullPathResolver;
+use App\Services\User\TeamScopeService;
 use App\Support\PaymentChannelProjection;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -105,7 +107,14 @@ class ClientOrderQueryService
     public function detail(int $userId, int $orderId, array $expiredContext): array
     {
         $order = $this->findForUser($userId, $orderId);
-        $this->orders->cancelExpiredPendingOrder($order, $expiredContext);
+
+        // 只在「查看的是自己的订单」时才顺带取消过期单。
+        // 团队成员（含只读）能看到主账号订单，但让他们触发取消会：
+        // 1. 由无权限的人执行了写操作；2. 恢复库存等副作用记在错误的人身上。
+        // 过期单的实际清理由定时任务兜底，不依赖有人打开页面。
+        if ((int) $order->user_id === $userId) {
+            $this->orders->cancelExpiredPendingOrder($order, $expiredContext);
+        }
 
         return $this->detailItem($this->findForUser($userId, $orderId));
     }
@@ -121,13 +130,13 @@ class ClientOrderQueryService
      */
     private function visibleUserIdsFor(int $userId): array
     {
-        $user = \App\Models\User::query()->find($userId);
+        $user = User::query()->find($userId);
 
-        if (! $user instanceof \App\Models\User) {
+        if (! $user instanceof User) {
             return [$userId];
         }
 
-        return app(\App\Services\User\TeamScopeService::class)->visibleUserIds($user);
+        return app(TeamScopeService::class)->visibleUserIds($user);
     }
 
     private function findForUser(int $userId, int $orderId): Order

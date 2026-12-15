@@ -9,6 +9,7 @@ use App\Models\CreditRecord;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Models\UserAccount;
+use App\Services\Auth\EnterpriseVerificationService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -48,7 +49,7 @@ class CreditService
      */
     public function statusFor(User $user): array
     {
-        $enterpriseVerified = app(\App\Services\Auth\EnterpriseVerificationService::class)
+        $enterpriseVerified = app(EnterpriseVerificationService::class)
             ->isEnterpriseVerified($user);
 
         $limitCents = $this->toCents($this->limitFor($user));
@@ -90,12 +91,17 @@ class CreditService
     }
 
     /**
-     * 已用额度 = 流水求和。
+     * 已用额度 = 消费与还款流水求和。
+     *
+     * 必须排除 adjust（额度调整）：它记录的是「授信上限改成多少」，
+     * 不是「已用掉多少」。把调整额算进已用额度会直接错账——
+     * 管理员把上限从 1000 调到 2000，用户会突然「已用 2000」。
      */
     public function usedCentsFor(User $user): int
     {
         $sum = CreditRecord::query()
             ->where('user_id', (int) $user->id)
+            ->whereIn('type', [CreditRecord::TYPE_CONSUME, CreditRecord::TYPE_REPAY])
             ->sum('amount');
 
         return $this->toCents($sum);
@@ -149,7 +155,7 @@ class CreditService
                 // 企业账期只对企业客户开放：这里必须再校验一次，
                 // 不能只依赖 statusFor（调用方可能绕过它直接消费额度）。
                 throw_if(
-                    ! app(\App\Services\Auth\EnterpriseVerificationService::class)->isEnterpriseVerified($user),
+                    ! app(EnterpriseVerificationService::class)->isEnterpriseVerified($user),
                     new BusinessException('信用额度仅对企业客户开放，请先完成企业实名认证')
                 );
 

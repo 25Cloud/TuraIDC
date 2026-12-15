@@ -21,6 +21,7 @@ use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\System\OperationLogService;
+use App\Services\User\TeamScopeService;
 use App\Support\OrderInvoiceNoGenerator;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -89,6 +90,12 @@ class ServiceUpgradeService
     public function createInvoiceForUser(User $user, int $serviceId, array $selection, array $context = []): Invoice
     {
         $service = $this->detailService->findUserService($user, $serviceId, ['product.supplier', 'product']);
+
+        // 下单是写操作，必须单独校验 order.create：
+        // findUserService 只判可见性（成员能看主账号实例），
+        // 不校验的话只读成员也能用主账号的钱下单升级。
+        app(TeamScopeService::class)->assertCanOperate($user, (int) $service->user_id, 'order.create');
+
         $product = $service->product;
         if (! $product instanceof Product) {
             throw new BusinessException('服务关联商品不存在，无法创建升降级账单');
