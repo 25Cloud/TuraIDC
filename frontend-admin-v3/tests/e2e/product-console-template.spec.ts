@@ -210,9 +210,40 @@ test.describe('商品控制台面板回填与提交', () => {
       trial_days: 7,
       trial_price: 0,
       trial_once_per_user: 1,
+      // 试用资格（对齐魔方 pay_ontrial_condition / num / num_rule / cycle_type）
+      trial_cycle_type: 'day',
+      trial_max_per_user: 1,
+      trial_num_rule: 0,
+      trial_conditions: [],
       stock: -1,
       setup_fee: 0,
       sort_order: 1,
+    });
+  });
+
+  test('试用资格勾选后随保存提交，且回填到编辑页', async ({ page }) => {
+    await mockAdminApi(page, 'compute');
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const trialBlock = page.locator('.product-edit-trial-block');
+    // detail 里 trial.enabled=false：先开试用，资格多选才会出现
+    await trialBlock.locator('.t-switch').first().click();
+    await expect(trialBlock.locator('.product-edit-trial-conditions')).toBeVisible();
+
+    await trialBlock.locator('.t-checkbox').filter({ hasText: '需实名认证' }).click();
+    await trialBlock.locator('.t-checkbox').filter({ hasText: '需绑定手机' }).click();
+
+    await page.getByRole('button', { name: '保存更改' }).click();
+
+    const request = await saveRequest;
+    expect(request.postDataJSON()).toMatchObject({
+      trial_enabled: 1,
+      trial_conditions: ['realname', 'phone'],
     });
   });
 

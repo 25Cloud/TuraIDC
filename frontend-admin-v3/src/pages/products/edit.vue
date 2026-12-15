@@ -101,8 +101,27 @@
                   <t-form-item :label="$t('products.edit.trialPrice')" name="trial_price">
                     <t-input-number v-model="form.trial_price" :min="0" style="width: 100%" />
                   </t-form-item>
-                  <t-form-item :label="$t('products.edit.trialOncePerUser')" name="trial_once_per_user">
-                    <t-switch v-model="form.trial_once_per_user" :custom-value="[1, 0]" />
+                  <t-form-item :label="$t('products.edit.trialUnit')" name="trial_cycle_type">
+                    <t-select v-model="form.trial_cycle_type">
+                      <t-option :label="$t('products.edit.trialUnitDay')" value="day" />
+                      <t-option :label="$t('products.edit.trialUnitHour')" value="hour" />
+                    </t-select>
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.trialMaxPerUser')" name="trial_max_per_user">
+                    <t-input-number v-model="form.trial_max_per_user" :min="-1" :max="1000" style="width: 100%" />
+                    <span class="product-edit-field-hint">{{ $t('products.edit.trialMaxPerUserHint') }}</span>
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.trialNumRule')" name="trial_num_rule">
+                    <t-switch v-model="form.trial_num_rule" :custom-value="[1, 0]" />
+                    <span class="product-edit-field-hint">{{ $t('products.edit.trialNumRuleHint') }}</span>
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.trialConditions')" name="trial_conditions">
+                    <t-checkbox-group v-model="form.trial_conditions" class="product-edit-trial-conditions">
+                      <t-checkbox value="realname" :label="$t('products.edit.trialConditionRealname')" />
+                      <t-checkbox value="phone" :label="$t('products.edit.trialConditionPhone')" />
+                      <t-checkbox value="email" :label="$t('products.edit.trialConditionEmail')" />
+                      <t-checkbox value="wechat" :label="$t('products.edit.trialConditionWechat')" />
+                    </t-checkbox-group>
                   </t-form-item>
                 </div>
               </div>
@@ -675,6 +694,10 @@ const form = reactive({
   trial_days: 7,
   trial_price: 0,
   trial_once_per_user: 1,
+  trial_cycle_type: 'day' as 'day' | 'hour',
+  trial_max_per_user: 1,
+  trial_num_rule: 0,
+  trial_conditions: [] as string[],
 });
 
 // --- Discount groups ---
@@ -942,6 +965,12 @@ async function loadProductDetail() {
       trial_days: Number(toPlainRecord(detail.trial).days ?? 7) || 7,
       trial_price: Number(toPlainRecord(detail.trial).price ?? 0),
       trial_once_per_user: Number(toPlainRecord(detail.trial).once_per_user === false ? 0 : 1),
+      trial_cycle_type: String(toPlainRecord(detail.trial).cycle_type || 'day') === 'hour' ? 'hour' : 'day',
+      trial_max_per_user: Number(toPlainRecord(detail.trial).max_per_user ?? 1),
+      trial_num_rule: Number(toPlainRecord(detail.trial).num_rule ? 1 : 0),
+      trial_conditions: Array.isArray(toPlainRecord(detail.trial).conditions)
+        ? (toPlainRecord(detail.trial).conditions as string[])
+        : [],
     });
     // 记住库里的价格：同步到其他周期只按这份价格换算，表单里的未保存改动要先保存
     snapshotLoadedPricing();
@@ -1715,6 +1744,10 @@ async function submit() {
       trial_days: Number(form.trial_days),
       trial_price: Number(form.trial_price),
       trial_once_per_user: Number(form.trial_once_per_user),
+      trial_cycle_type: form.trial_cycle_type,
+      trial_max_per_user: Number(form.trial_max_per_user),
+      trial_num_rule: Number(form.trial_num_rule),
+      trial_conditions: form.trial_conditions,
     };
     if (isEdit.value) {
       await productApi.update(productId.value, payload);
@@ -1787,6 +1820,12 @@ function goBack() {
     font-size: 14px;
     font-weight: 600;
   }
+}
+
+.product-edit-trial-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .product-edit-trial-hint {

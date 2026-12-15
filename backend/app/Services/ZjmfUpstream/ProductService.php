@@ -113,8 +113,10 @@ class ProductService
                         // 下游据此在导入商品时带上「试用 N 天」入口与试用价
                         'ontrial' => $product->hasTrial() ? 1 : 0,
                         'ontrial_cycle' => (int) ($product->trial_days ?? 0),
-                        'ontrial_cycle_type' => 'day',
+                        'ontrial_cycle_type' => $product->trialCycleType(),
                         'ontrial_price' => number_format($product->trialPrice(), 2, '.', ''),
+                        'ontrial_max_per_user' => $product->trialMaxPerUser(),
+                        'ontrial_conditions' => $product->trialConditions(),
                     ])
                     ->values()
                     ->all(),
@@ -428,10 +430,13 @@ class ProductService
             // 我们本地用 trial_* 列表达，这里合成魔方口径（时长按天、每人限一次）。
             'pay_ontrial_status' => $product->hasTrial() ? 1 : 0,
             'pay_ontrial_cycle' => (int) ($product->trial_days ?? 0),
-            'pay_ontrial_cycle_type' => 'day',
-            'pay_ontrial_num' => (int) ($product->trial_once_per_user ?? 1) === 1 ? 1 : 0,
-            'pay_ontrial_num_rule' => 0,
-            'pay_ontrial_condition' => [],
+            // 与本地 trial_cycle_type 同口径（day / hour），下游按此算 nextduedate
+            'pay_ontrial_cycle_type' => $product->trialCycleType(),
+            // 每人最多试用台数（-1 不限，0 不允许），与魔方 pay_ontrial_num 同语义
+            'pay_ontrial_num' => $product->trialMaxPerUser(),
+            'pay_ontrial_num_rule' => $product->trialCountsActiveOnly() ? 1 : 0,
+            // 试用资格：email / phone / wechat / realname（下游据此做下单校验）
+            'pay_ontrial_condition' => $product->trialConditions(),
             'clientscount_rule' => 0,
         ];
     }

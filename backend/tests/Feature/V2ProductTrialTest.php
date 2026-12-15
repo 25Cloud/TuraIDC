@@ -207,6 +207,91 @@ class V2ProductTrialTest extends TestCase
         ], ['idempotency_key' => 'trial-limit-'.uniqid()]);
     }
 
+    public function test_trial_requires_the_configured_qualifications(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+        Product::query()->whereKey((int) $product->id)->update([
+            'trial_conditions' => ['realname', 'phone'],
+        ]);
+
+        $quote = app(CheckoutService::class)->quote($product->fresh(), BillingCycle::ON_TRIAL);
+        $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
+            (int) $product->id,
+            BillingCycle::ON_TRIAL,
+            [],
+            $quote,
+            ['user_id' => (int) $user->id],
+        )['quote_token'];
+
+        try {
+            app(CheckoutService::class)->create((int) $user->id, [
+                'product_id' => (int) $product->id,
+                'billing_cycle' => BillingCycle::ON_TRIAL,
+                'quantity' => 1,
+                'config' => [],
+                'quote_token' => $quoteToken,
+            ], ['idempotency_key' => 'trial-cond-'.uniqid()]);
+            $this->fail('未满足试用资格时不应放行');
+        } catch (BusinessException $exception) {
+            // 提示文案与魔方一致：「试用需要实名认证、手机验证」
+            $this->assertStringContainsString('试用需要', $exception->getMessage());
+            $this->assertStringContainsString('实名认证', $exception->getMessage());
+            $this->assertStringContainsString('手机验证', $exception->getMessage());
+        }
+    }
+
+    public function test_trial_max_per_user_limits_trial_services(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+        Product::query()->whereKey((int) $product->id)->update(['trial_max_per_user' => 1]);
+
+        Service::query()->create([
+            'user_id' => (int) $user->id,
+            'product_id' => (int) $product->id,
+            'name' => '已占用的试用服务',
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'amount' => 0,
+            'status' => 1,
+            'auto_renew' => 0,
+        ]);
+
+        $quote = app(CheckoutService::class)->quote($product->fresh(), BillingCycle::ON_TRIAL);
+        $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
+            (int) $product->id,
+            BillingCycle::ON_TRIAL,
+            [],
+            $quote,
+            ['user_id' => (int) $user->id],
+        )['quote_token'];
+
+        $this->expectExceptionMessage('每人最多试用 1 台');
+        app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-max-'.uniqid()]);
+    }
+
+    public function test_trial_hour_unit_advances_by_hours(): void
+    {
+        $product = $this->createProduct(trial: true);
+        Product::query()->whereKey((int) $product->id)->update([
+            'trial_days' => 6,
+            'trial_cycle_type' => 'hour',
+        ]);
+
+        $fresh = Product::query()->findOrFail((int) $product->id);
+        $this->assertSame('hour', $fresh->trialCycleType());
+        $this->assertSame(
+            now()->addHours(6)->toDateTimeString(),
+            $fresh->trialExpiry()->toDateTimeString()
+        );
+    }
+
     public function test_upstream_payload_carries_trial_for_downstream(): void
     {
         $product = $this->createProduct(trial: true);
@@ -220,6 +305,8 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame(1, (int) ($payType['pay_ontrial_status'] ?? 0));
         $this->assertSame(7, (int) ($payType['pay_ontrial_cycle'] ?? 0));
         $this->assertSame('day', (string) ($payType['pay_ontrial_cycle_type'] ?? ''));
+        $this->assertSame(1, (int) ($payType['pay_ontrial_num'] ?? 0));
+        $this->assertSame([], (array) ($payType['pay_ontrial_condition'] ?? []));
     }
 
     private function createAdmin(array $permissions): AdminUser
@@ -299,6 +386,10 @@ class V2ProductTrialTest extends TestCase
             'trial_days' => $trial ? 7 : 0,
             'trial_price' => '0.00',
             'trial_once_per_user' => 1,
+            'trial_cycle_type' => 'day',
+            'trial_max_per_user' => 1,
+            'trial_num_rule' => 0,
+            'trial_conditions' => [],
         ])->refresh();
     }
 }

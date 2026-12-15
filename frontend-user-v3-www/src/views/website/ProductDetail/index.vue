@@ -673,6 +673,10 @@
                           >
                         </button>
                       </div>
+                      <!-- 试用资格：选中「试用 N 天」时把要求摆出来，避免下单才被拦 -->
+                      <p v-if="trialRequirementText" class="cycle-trial-hint">
+                        {{ trialRequirementText }}
+                      </p>
                     </div>
                   </div>
                   <!-- 单笔订单仅支持创建一台服务实例，避免多台计价但仅开通一台。 -->
@@ -1670,6 +1674,29 @@ const isTrialCycle = computed(() => selectedCycle.value === "ontrial");
 const trialCycleDays = computed(() =>
   Number(selectedPricingEntry.value?.trial_days || 0),
 );
+/**
+ * 试用资格提示（对齐魔方 pay_ontrial_condition 四项）。
+ * 只在选中试用周期时显示；没有配置条件就不占位。
+ */
+const trialRequirementText = computed(() => {
+  if (!isTrialCycle.value) return "";
+  const raw = product.value?.trial;
+  const conditions = Array.isArray(raw?.conditions) ? raw.conditions : [];
+  if (!conditions.length) return "";
+
+  const labels = {
+    realname: t("product.detail.trialConditionRealname"),
+    phone: t("product.detail.trialConditionPhone"),
+    email: t("product.detail.trialConditionEmail"),
+    wechat: t("product.detail.trialConditionWechat"),
+  };
+  const items = conditions
+    .map((item) => labels[item] || String(item))
+    .filter(Boolean)
+    .join("、");
+
+  return items ? t("product.detail.trialRequired", { items }) : "";
+});
 const baseAmount = computed(
   () =>
     quoteResult.value?.base_amount ??
@@ -3059,6 +3086,12 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 计费周期 ===== */
+.cycle-trial-hint {
+  margin: 6px 0 0;
+  color: $warning-color, #d97706;
+  font-size: 12px;
+}
+
 .cycle-wrap {
   display: flex;
   flex-wrap: wrap;

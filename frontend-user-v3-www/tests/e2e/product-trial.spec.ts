@@ -64,7 +64,16 @@ const PRODUCT = {
   setup_fee: "0.00",
   stock: -1,
   auto_setup: 1,
-  trial: { enabled: true, days: TRIAL_DAYS, price: "0.00", once_per_user: true },
+  trial: {
+    enabled: true,
+    days: TRIAL_DAYS,
+    price: "0.00",
+    once_per_user: true,
+    cycle_type: "day",
+    max_per_user: 1,
+    num_rule: false,
+    conditions: ["realname", "phone"],
+  },
   spec_highlights: [],
   spec_highlight_text: "",
   description_html: "<ul><li>带宽: 100Mbps</li></ul>",
@@ -252,5 +261,12 @@ test.describe("商品试用展示", () => {
     await expect(total).toContainText(`试用 ${TRIAL_DAYS} 天`);
     await expect(total).toContainText("¥0.00");
     await expect(total).not.toContainText("/月");
+
+    // 试用资格提示（对齐魔方 pay_ontrial_condition）：选中试用后必须说明需要什么
+    const hint = page.locator(".cycle-trial-hint");
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText("试用需要");
+    await expect(hint).toContainText("实名认证");
+    await expect(hint).toContainText("手机验证");
   });
 });

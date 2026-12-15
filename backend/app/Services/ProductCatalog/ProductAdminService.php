@@ -72,6 +72,15 @@ class ProductAdminService
                         'description_synced_at',
                     ]),
                     'updated_at',
+                    // 试用：卡片/详情/后台列表共用同一份口径
+                    'trial_enabled',
+                    'trial_days',
+                    'trial_price',
+                    'trial_once_per_user',
+                    'trial_cycle_type',
+                    'trial_max_per_user',
+                    'trial_num_rule',
+                    'trial_conditions',
                 ])
                 ->with([
                     'productGroup.secondProductGroup.firstProductGroup',
@@ -324,7 +333,7 @@ class ProductAdminService
             // 购买要求空、排序 0、试用关闭）。编辑页与「最小字段集」脚本都不会传它们，
             // 不回填就等于「保存一次，库存变不限、设置费清零、实名/手机要求丢失、排序归零、试用被关掉」。
             // 与上面的 console_template 同一口径：未传即保持原值，只有显式传才覆盖。
-            foreach (['stock', 'setup_fee', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user'] as $preservedColumn) {
+            foreach (['stock', 'setup_fee', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
                 if (! array_key_exists($preservedColumn, $data)) {
                     $data[$preservedColumn] = $product->{$preservedColumn};
                 }
@@ -1826,6 +1835,19 @@ class ProductAdminService
                 ...(array_key_exists('trial_once_per_user', $data)
                     ? ['trial_once_per_user' => ! empty($data['trial_once_per_user']) ? 1 : 0]
                     : ['trial_once_per_user' => 1]),
+                // 试用资格四列：未传即不动（update 会回填原值），新建时走默认
+                ...(array_key_exists('trial_cycle_type', $data)
+                    ? ['trial_cycle_type' => in_array($data['trial_cycle_type'], ['day', 'hour'], true) ? $data['trial_cycle_type'] : 'day']
+                    : ['trial_cycle_type' => 'day']),
+                ...(array_key_exists('trial_max_per_user', $data)
+                    ? ['trial_max_per_user' => (int) $data['trial_max_per_user']]
+                    : ['trial_max_per_user' => 1]),
+                ...(array_key_exists('trial_num_rule', $data)
+                    ? ['trial_num_rule' => ! empty($data['trial_num_rule']) ? 1 : 0]
+                    : ['trial_num_rule' => 0]),
+                ...(array_key_exists('trial_conditions', $data)
+                    ? ['trial_conditions' => array_values(array_intersect(['email', 'phone', 'wechat', 'realname'], (array) $data['trial_conditions']))]
+                    : ['trial_conditions' => null]),
             ],
             'category' => $targetHierarchy,
             'pricing' => $pricing,

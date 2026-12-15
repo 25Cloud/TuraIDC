@@ -67,7 +67,16 @@ class SiteProductSummaryResource extends JsonResource
                 'enabled' => $product->hasTrial(),
                 'days' => (int) ($product->trial_days ?? 0),
                 'price' => number_format($product->trialPrice(), 2, '.', ''),
+
                 'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
+
+                'cycle_type' => $product->trialCycleType(),
+
+                'max_per_user' => $product->trialMaxPerUser(),
+
+                'num_rule' => $product->trialCountsActiveOnly(),
+
+                'conditions' => $product->trialConditions(),
             ],
             'spec_highlights' => $highlights,
             'spec_highlight_text' => $specHighlight->highlightText($highlights),

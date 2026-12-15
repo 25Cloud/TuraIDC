@@ -45,7 +45,12 @@
             "couponUsed": "Coupon applied -¥{amount}",
             "cloudProductTitle": "Cloud product details",
             "cloudProductDescription": "Cloud product details and live pricing",
-            "windowTitle": "{title} - Cloud product"
+            "windowTitle": "{title} - Cloud product",
+            "trialRequired": "Trial requires: {items}",
+            "trialConditionRealname": "real-name verification",
+            "trialConditionPhone": "phone binding",
+            "trialConditionEmail": "email on file",
+            "trialConditionWechat": "WeChat binding"
         },
         "osPicker": {
             "version": "Version",

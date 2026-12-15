@@ -324,6 +324,15 @@ class ProductSiteService
                 'stock',
                 'auto_setup',
                 'sort_order',
+                // 试用：卡片/详情/后台列表共用同一份口径
+                'trial_enabled',
+                'trial_days',
+                'trial_price',
+                'trial_once_per_user',
+                'trial_cycle_type',
+                'trial_max_per_user',
+                'trial_num_rule',
+                'trial_conditions',
             ])
             ->orderBy('sort_order')
             ->orderByDesc('id')

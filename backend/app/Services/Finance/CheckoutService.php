@@ -18,6 +18,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\User;
+use App\Models\UserSocialBinding;
 use App\Services\Order\Concerns\HandlesOrderCalculation;
 use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
@@ -121,21 +122,11 @@ class CheckoutService
                     // innodb_lock_wait_timeout（默认 50 秒）直接 SQLSTATE 1205 → 下单 500。
                     $this->assertPurchaseRequires($product, $userId);
 
-                    // 试用下单：商品必须真的开放试用（开关+天数），且按商品配置
-                    // 限制每用户一次——否则试用会被当成「免费拿一台」反复薅。
+                    // 试用下单：与魔方财务 pay_type 的试用四项同口径——
+                    // 商品必须开放试用，且满足资格条件（email/phone/wechat/realname）
+                    // 与每人台数上限（trial_max_per_user，1=一台，-1=不限）。
                     if ($billingCycle === BillingCycle::ON_TRIAL) {
-                        throw_unless($product->hasTrial(), new BusinessException('该商品未开放试用'));
-
-                        if ((int) ($product->trial_once_per_user ?? 1) === 1) {
-                            $existingTrial = Service::query()
-                                ->where('user_id', $userId)
-                                ->where('product_id', (int) $product->id)
-                                ->where('billing_cycle', BillingCycle::ON_TRIAL)
-                                ->whereNotIn('status', [ServiceStatus::CANCELLED])
-                                ->exists();
-
-                            throw_if($existingTrial, new BusinessException('该商品每人仅可试用一次'));
-                        }
+                        $this->assertTrialQualification($product, $user, $quantity);
                     }
 
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
@@ -554,6 +545,77 @@ class CheckoutService
      * 账户级要求（实名 / 手机号 / 邮箱是否强制）见 App\Services\Auth\AccountPolicyService，
      * 由下单入口统一断言，这里不要重复实现。
      */
+    /**
+     * 试用资格校验（对齐魔方 CartController 的 ontrial 校验 + judgeOntrialNum）。
+     *
+     * 条件来自 `trial_conditions`（email/phone/wechat/realname 子集），
+     * 台数上限来自 `trial_max_per_user`（0=不允许试用，-1=不限），
+     * `trial_num_rule=1` 时只统计已开通状态的服务。
+     * 提示文案与魔方一致：「试用需要实名认证,手机验证」。
+     */
+    private function assertTrialQualification(Product $product, User $user, int $quantity): void
+    {
+        throw_unless($product->hasTrial(), new BusinessException('该商品未开放试用'));
+
+        $maxPerUser = $product->trialMaxPerUser();
+        if ($maxPerUser >= 0) {
+            $query = Service::query()
+                ->where('user_id', (int) $user->id)
+                ->where('product_id', (int) $product->id)
+                ->where('billing_cycle', BillingCycle::ON_TRIAL)
+                ->when($product->trialCountsActiveOnly(), fn ($builder) => $builder->where('status', ServiceStatus::ACTIVE));
+
+            $held = (int) $query->count() + max($quantity, 1);
+
+            throw_if(
+                $held > $maxPerUser,
+                new BusinessException($maxPerUser <= 0
+                    ? '该商品不允许试用'
+                    : sprintf('该商品每人最多试用 %d 台', $maxPerUser))
+            );
+        }
+
+        $missing = [];
+        foreach ($product->trialConditions() as $condition) {
+            $satisfied = match ($condition) {
+                'realname' => $user->hasCompletedVerification(),
+                'email' => trim((string) ($user->email ?? '')) !== '',
+                'phone' => trim((string) ($user->phone ?? '')) !== '',
+                'wechat' => $this->hasWechatBinding((int) $user->id),
+                default => true,
+            };
+
+            if (! $satisfied) {
+                $missing[] = match ($condition) {
+                    'realname' => '实名认证',
+                    'email' => '邮箱验证',
+                    'phone' => '手机验证',
+                    'wechat' => '微信绑定',
+                    default => (string) $condition,
+                };
+            }
+        }
+
+        throw_if(
+            $missing !== [],
+            new BusinessException('试用需要'.implode('、', $missing), 40301)
+        );
+    }
+
+    /**
+     * 微信绑定判定：第三方登录绑定里存在微信渠道即视为已绑定。
+     * 没有微信绑定概念的站点自然判否——与魔方 empty(wechat_id) 同语义。
+     */
+    private function hasWechatBinding(int $userId): bool
+    {
+        return UserSocialBinding::query()
+            ->where('user_id', $userId)
+            ->where(fn ($builder) => $builder
+                ->where('provider', 'like', '%wechat%')
+                ->orWhere('channel', 'like', '%wechat%'))
+            ->exists();
+    }
+
     private function assertPurchaseRequires(Product $product, int $userId): void
     {
         $requires = (array) ($product->purchase_requires ?? []);

@@ -2774,29 +2774,43 @@ class ProductSyncService
     }
 
     /**
-     * 上游试用 → 本地 trial_* 列。
+     * 上游试用 → 本地 trial_* 列（对齐魔方 pay_type 的试用口径）。
      *
-     * 上游（魔方财务 api/product/proList）用 ontrial / ontrial_cycle /
-     * ontrial_cycle_type / ontrial_price 表达试用；本地只按天计，所以：
-     *   - 小时制按 24 小时折 1 天（向上取整，避免 12 小时变成 0 天即不提供）；
+     * 上游用 ontrial / ontrial_cycle / ontrial_cycle_type / ontrial_price /
+     * ontrial_max_per_user / ontrial_conditions 表达试用，本地逐项落库：
+     *   - 时长保留上游单位（day / hour），不再折算成天；
+     *   - 台数与资格条件一并带下来，拿不到时按魔方默认「每人 1 台、无额外条件」；
      *   - 上游没给 ontrial=1 时一律关闭，不在导入时「猜」试用。
      *
      * @param  array<string, mixed>  $supplierProduct
-     * @return array{trial_enabled:int,trial_days:int,trial_price:string,trial_once_per_user:int}
+     * @return array<string, mixed>
      */
     private function buildImportedTrialPayload(array $supplierProduct): array
     {
         $enabled = (int) ($supplierProduct['ontrial'] ?? 0) === 1;
-        $cycle = max((int) ($supplierProduct['ontrial_cycle'] ?? 0), 0);
-        $cycleType = trim((string) ($supplierProduct['ontrial_cycle_type'] ?? 'day'));
-        $days = $cycleType === 'hour' ? (int) ceil($cycle / 24) : $cycle;
+        $duration = max((int) ($supplierProduct['ontrial_cycle'] ?? 0), 0);
+        $cycleType = strtolower(trim((string) ($supplierProduct['ontrial_cycle_type'] ?? 'day')));
+        $cycleType = $cycleType === 'hour' ? 'hour' : 'day';
+        $days = $duration;
         $price = $this->normalizeImportedAmount($supplierProduct['ontrial_price'] ?? null) ?? '0.00';
+        // 台数：上游给了 max_per_user 就按它（-1 不限），否则按魔方默认 1 台/人
+        $maxPerUser = $supplierProduct['ontrial_max_per_user'] ?? null;
+        $maxPerUser = is_numeric($maxPerUser) ? (int) $maxPerUser : 1;
+        $countAll = (int) ($supplierProduct['ontrial_num_rule'] ?? 0) === 0;
+        $conditions = array_values(array_intersect(
+            ['email', 'phone', 'wechat', 'realname'],
+            array_map('strval', (array) ($supplierProduct['ontrial_conditions'] ?? []))
+        ));
 
         return [
             'trial_enabled' => $enabled && $days > 0 ? 1 : 0,
-            'trial_days' => $enabled && $days > 0 ? min($days, 365) : 0,
+            'trial_days' => $enabled && $days > 0 ? min($days, $cycleType === 'hour' ? 8760 : 3650) : 0,
             'trial_price' => $enabled && $days > 0 ? $price : '0.00',
-            'trial_once_per_user' => 1,
+            'trial_once_per_user' => $enabled && $days > 0 && $maxPerUser === 1 ? 1 : 0,
+            'trial_cycle_type' => $cycleType,
+            'trial_max_per_user' => $enabled && $days > 0 ? $maxPerUser : 0,
+            'trial_num_rule' => $countAll ? 0 : 1,
+            'trial_conditions' => $conditions,
         ];
     }
 

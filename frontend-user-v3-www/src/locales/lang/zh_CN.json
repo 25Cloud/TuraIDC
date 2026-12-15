@@ -45,7 +45,12 @@
             "couponUsed": "已用券 -¥{amount}",
             "cloudProductTitle": "云商品详情",
             "cloudProductDescription": "云商品详情与实时购买报价",
-            "windowTitle": "{title} - 云商品"
+            "windowTitle": "{title} - 云商品",
+            "trialRequired": "试用需要：{items}",
+            "trialConditionRealname": "实名认证",
+            "trialConditionPhone": "手机验证",
+            "trialConditionEmail": "邮箱验证",
+            "trialConditionWechat": "微信绑定"
         },
         "osPicker": {
             "version": "版本",

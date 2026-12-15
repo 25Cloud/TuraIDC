@@ -50,6 +50,12 @@ class StoreProductRequest extends AdminFormRequest
             'trial_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'trial_price' => ['nullable', 'numeric', 'min:0'],
             'trial_once_per_user' => ['nullable', 'boolean'],
+            // 试用资格（对齐魔方 pay_ontrial_condition / num / num_rule / cycle_type）
+            'trial_cycle_type' => ['nullable', 'string', Rule::in(['day', 'hour'])],
+            'trial_max_per_user' => ['nullable', 'integer', 'min:-1', 'max:1000'],
+            'trial_num_rule' => ['nullable', 'boolean'],
+            'trial_conditions' => ['nullable', 'array'],
+            'trial_conditions.*' => ['string', Rule::in(['email', 'phone', 'wechat', 'realname'])],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'auto_setup' => ['nullable', 'in:0,1'],
             'upstream_binding' => ['nullable', 'array'],

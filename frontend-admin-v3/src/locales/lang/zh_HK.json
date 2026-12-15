@@ -3499,7 +3499,19 @@
             "trialHint": "開啟後前台購買頁多出「試用 N 天」週期，卡片顯示試用價；試用到期自動暫停且不自動續費",
             "trialDays": "試用天數",
             "trialPrice": "試用價",
-            "trialOncePerUser": "每人限一次"
+            "trialOncePerUser": "每人限一次",
+            "trialUnit": "試用時長單位",
+            "trialUnitDay": "天",
+            "trialUnitHour": "小時",
+            "trialMaxPerUser": "每人台數",
+            "trialMaxPerUserHint": "-1 表示不限，0 表示不允許試用；按該商品已持有的試用服務數統計",
+            "trialNumRule": "只統計已開通",
+            "trialNumRuleHint": "開啟後僅統計已開通狀態的服務，否則含已暫停/到期",
+            "trialConditions": "試用資格",
+            "trialConditionRealname": "需實名認證",
+            "trialConditionPhone": "需綁定手機",
+            "trialConditionEmail": "需填寫郵箱",
+            "trialConditionWechat": "需綁定微信"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

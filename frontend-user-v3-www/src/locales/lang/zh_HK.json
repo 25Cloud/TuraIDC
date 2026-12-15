@@ -45,7 +45,12 @@
             "couponUsed": "已用券 -¥{amount}",
             "cloudProductTitle": "雲商品詳情",
             "cloudProductDescription": "雲商品詳情與實時購買報價",
-            "windowTitle": "{title} - 雲商品"
+            "windowTitle": "{title} - 雲商品",
+            "trialRequired": "試用需要：{items}",
+            "trialConditionRealname": "實名認證",
+            "trialConditionPhone": "手機驗證",
+            "trialConditionEmail": "郵箱驗證",
+            "trialConditionWechat": "微信綁定"
         },
         "osPicker": {
             "version": "版本",

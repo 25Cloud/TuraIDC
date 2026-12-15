@@ -69,6 +69,7 @@ class Product extends Model
         'sort_order', 'auto_setup',
         'product_discount_group_id',
         'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user',
+        'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions',
     ];
 
     protected function casts(): array
@@ -90,6 +91,10 @@ class Product extends Model
             'trial_days' => 'integer',
             'trial_price' => 'decimal:2',
             'trial_once_per_user' => 'integer',
+            'trial_cycle_type' => 'string',
+            'trial_max_per_user' => 'integer',
+            'trial_num_rule' => 'integer',
+            'trial_conditions' => 'array',
         ];
     }
 
@@ -418,14 +423,67 @@ class Product extends Model
     }
 
     /**
-     * 是否提供试用：开关打开且时长 > 0 才算。
+     * 是否提供试用：开关打开、时长 > 0、且每人台数不为 0 才算。
      *
-     * 两个条件缺一不可，是因为 `trial_days` 为 0 时试用服务会立刻到期、
-     * 开通即被暂停，比不提供试用更糟。
+     * 三个条件缺一不可：
+     *   - trial_days=0 时试用服务立刻到期，开通即暂停，比不提供更糟；
+     *   - trial_max_per_user=0 表示「不允许试用」（魔方 pay_ontrial_num 同语义）。
      */
     public function hasTrial(): bool
     {
-        return (int) ($this->trial_enabled ?? 0) === 1 && (int) ($this->trial_days ?? 0) > 0;
+        return (int) ($this->trial_enabled ?? 0) === 1
+            && (int) ($this->trial_days ?? 0) > 0
+            && (int) ($this->trial_max_per_user ?? 1) !== 0;
+    }
+
+    /**
+     * 试用时长单位：day / hour（对齐魔方 pay_ontrial_cycle_type）。
+     */
+    public function trialCycleType(): string
+    {
+        $type = strtolower(trim((string) ($this->trial_cycle_type ?? 'day')));
+
+        return in_array($type, ['day', 'hour'], true) ? $type : 'day';
+    }
+
+    /**
+     * 每人最多可持有的试用台数：-1 表示不限，0 表示不允许试用。
+     */
+    public function trialMaxPerUser(): int
+    {
+        $max = $this->trial_max_per_user;
+
+        // 旧数据只有 trial_once_per_user（1/0）：未填新列时按它换算
+        if ($max === null) {
+            return (int) ($this->trial_once_per_user ?? 1) === 1 ? 1 : -1;
+        }
+
+        return (int) $max;
+    }
+
+    /**
+     * 试用次数统计口径：1=只统计已开通服务；0=统计全部（含已暂停/到期）。
+     * 对齐魔方 pay_ontrial_num_rule。
+     */
+    public function trialCountsActiveOnly(): bool
+    {
+        return (int) ($this->trial_num_rule ?? 0) === 1;
+    }
+
+    /**
+     * 试用资格：email / phone / wechat / realname 的子集（对齐 pay_ontrial_condition）。
+     *
+     * @return list<string>
+     */
+    public function trialConditions(): array
+    {
+        $allowed = ['email', 'phone', 'wechat', 'realname'];
+        $conditions = (array) ($this->trial_conditions ?? []);
+
+        return array_values(array_intersect($allowed, array_map(
+            static fn ($item): string => strtolower(trim((string) $item)),
+            $conditions
+        )));
     }
 
     /**
@@ -452,7 +510,11 @@ class Product extends Model
             return null;
         }
 
-        return ($from ?? now())->copy()->addDays((int) $this->trial_days);
+        $base = ($from ?? now())->copy();
+
+        return $this->trialCycleType() === 'hour'
+            ? $base->addHours((int) $this->trial_days)
+            : $base->addDays((int) $this->trial_days);
     }
 
     public function getTypeAttribute(): ?string

@@ -3499,7 +3499,19 @@
             "trialHint": "Adds a \"N-day trial\" cycle on the purchase page and a trial price on cards; trial services pause at the end and never auto-renew",
             "trialDays": "Trial days",
             "trialPrice": "Trial price",
-            "trialOncePerUser": "One trial per user"
+            "trialOncePerUser": "One trial per user",
+            "trialUnit": "Trial duration unit",
+            "trialUnitDay": "Days",
+            "trialUnitHour": "Hours",
+            "trialMaxPerUser": "Trials per user",
+            "trialMaxPerUserHint": "-1 = unlimited, 0 = trial disabled; counted against this product's held trial services",
+            "trialNumRule": "Count active only",
+            "trialNumRuleHint": "When on, only active trial services count; otherwise paused/expired ones count too",
+            "trialConditions": "Trial requirements",
+            "trialConditionRealname": "Real-name verified",
+            "trialConditionPhone": "Phone bound",
+            "trialConditionEmail": "Email on file",
+            "trialConditionWechat": "WeChat bound"
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",
