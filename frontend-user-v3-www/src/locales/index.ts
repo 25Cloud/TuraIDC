@@ -48,16 +48,20 @@ const langCode: SupportedLocale[] = langList.map((item) => item.value);
 export { langCode };
 
 // 语言包加载器：zh_CN 走静态 import（fallback 兜底），其余按需拆 chunk。
-// 动态 import 的 with type 属性既满足浏览器/Node 的 JSON 模块要求，
-// 也让 Vite 把每种语言拆成独立 chunk。
+//
+// 非默认语言都通过 lang/*.pack.js 包装模块加载，而不是直接动态 import JSON：
+// 动态 JSON import 带 import attribute 在开发服务器下会被浏览器按 MIME 拒绝
+// （dev 把 JSON 当 ESM 返回 text/javascript，而 type:"json" 强制要求 JSON MIME），
+// 语言包注入失败后 bootstrap 静默回退 zh_CN，英文/繁体访客在 dev 下全站中文。
+// 由包装模块做静态 JSON import 既能通过 dev，也保持每语言一个独立 chunk。
 const localeLoaders: Record<
   SupportedLocale,
   () => Promise<{ default: Record<string, unknown> }>
 > = {
   zh_CN: () => Promise.resolve({ default: zhCN }),
-  en_US: () => import("./lang/en_US.json", { with: { type: "json" } }),
-  zh_TW: () => import("./lang/zh_TW.json", { with: { type: "json" } }),
-  zh_HK: () => import("./lang/zh_HK.json", { with: { type: "json" } }),
+  en_US: () => import("./lang/en_US.pack.js"),
+  zh_TW: () => import("./lang/zh_TW.pack.js"),
+  zh_HK: () => import("./lang/zh_HK.pack.js"),
 };
 
 // Element Plus 组件文案跟随语言包按需加载（每种仅几 KB，不值得提前）。
