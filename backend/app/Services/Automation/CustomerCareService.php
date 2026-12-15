@@ -167,7 +167,7 @@ class CustomerCareService
             // 但查询只 select 了部分列，静态分析读不到 cast 声明。
             $expiresLabel = optional($service->expires_at)->format('Y-m-d') ?? '';
 
-            $this->notifications->create(
+            $result = $this->notifications->deliver(
                 $userId,
                 'service_expire_reminder',
                 '服务即将到期',
@@ -180,6 +180,15 @@ class CustomerCareService
                 ['service_id' => (int) $service->id],
                 false
             );
+
+            // 只有真正写入才计数并占用去重窗口。
+            // 写入失败时释放去重键：否则下一轮会被这条占位挡住，
+            // 用户永远收不到提醒，而统计里还记了一次成功。
+            if ($result['status'] !== UserNotificationService::DELIVERY_SENT) {
+                $this->releaseDedupe('expiring', $userId);
+
+                continue;
+            }
 
             $count++;
         }
@@ -223,7 +232,7 @@ class CustomerCareService
                 continue;
             }
 
-            $this->notifications->create(
+            $result = $this->notifications->deliver(
                 $userId,
                 'balance_low_reminder',
                 '账户余额不足提醒',
@@ -236,6 +245,13 @@ class CustomerCareService
                 [],
                 false
             );
+
+            // 同到期场景：失败不计数，并释放去重键让下一轮能重试
+            if ($result['status'] !== UserNotificationService::DELIVERY_SENT) {
+                $this->releaseDedupe('low_balance', $userId);
+
+                continue;
+            }
 
             $count++;
         }
@@ -280,7 +296,7 @@ class CustomerCareService
             // 直接格式化会输出「您已 -45 天未登录」。
             $days = (int) abs(now()->diffInDays($user->last_login_at, false));
 
-            $this->notifications->create(
+            $result = $this->notifications->deliver(
                 $userId,
                 'inactive_recall',
                 '好久不见',
@@ -290,6 +306,13 @@ class CustomerCareService
                 // 唤醒类属营销消息：尊重用户的通知偏好设置
                 true
             );
+
+            // 同前两个场景：失败不计数，并释放去重键
+            if ($result['status'] !== UserNotificationService::DELIVERY_SENT) {
+                $this->releaseDedupe('inactive', $userId);
+
+                continue;
+            }
 
             $count++;
         }
@@ -312,6 +335,25 @@ class CustomerCareService
             // 缓存不可用时选择「放行」而不是「静默丢弃」：
             // 宁可重复触达，也不能因为 Redis 挂了就完全不做关怀。
             return true;
+        }
+    }
+
+    /**
+     * 释放去重占位。
+     *
+     * 通知写入失败时调用：否则这一轮已经把去重键写进去，
+     * 下一轮会被它挡住，用户永远收不到提醒，而统计里还记了一次成功。
+     *
+     * 只删除自己刚写的键，不做「先查后删」——中间没有并发窗口问题：
+     * 同一用户同一场景在本轮是串行处理的。
+     */
+    private function releaseDedupe(string $scene, int $userId): void
+    {
+        try {
+            Cache::forget('customer-care:'.$scene.':'.$userId);
+        } catch (\Throwable) {
+            // 释放失败不影响主流程：最坏结果是这一轮没发成、
+            // 下一轮还要等去重窗口过期。比抛异常中断整批要好。
         }
     }
 
