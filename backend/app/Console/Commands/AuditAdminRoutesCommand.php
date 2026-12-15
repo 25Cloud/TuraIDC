@@ -82,6 +82,8 @@ class AuditAdminRoutesCommand extends Command
      * - POST api/v2/admin/login/2fa：两步验证登录第二步（同样在未登录态，凭 challenge_token）
      * - api/v2/admin/auth/2fa/*：管理员自助管理自己的两步验证，任何管理员都能操作自己的账号，
      *   没有可枚举的权限码可挂（与 auth/profile、auth/password 同理）
+     * - api/v2/admin/auth/passkey*：管理员自助管理自己的 Passkey，以及免鉴权的
+     *   Passkey 无密码登录两步（challenge_token 一次性），同上无权限码可挂
      *
      * @var array<int, string>
      */
@@ -97,6 +99,14 @@ class AuditAdminRoutesCommand extends Command
         'POST api/v2/admin/auth/2fa/enable',
         'POST api/v2/admin/auth/2fa/disable',
         'POST api/v2/admin/auth/2fa/recovery-codes',
+        // Passkey（WebAuthn）：与 2FA 同理，自助管理自己的凭证不挂权限；
+        // 无密码登录两步在未登录态（凭 challenge_token），同样没有可枚举权限码。
+        'GET api/v2/admin/auth/passkey',
+        'POST api/v2/admin/auth/passkey/register/options',
+        'POST api/v2/admin/auth/passkey/register',
+        'DELETE api/v2/admin/auth/passkey/{credential}',
+        'POST api/v2/admin/auth/passkey/login/options',
+        'POST api/v2/admin/auth/passkey/login',
     ];
 
     protected $signature = 'audit:admin-routes

@@ -28,6 +28,10 @@ use Illuminate\Support\Carbon;
  */
 class WebAuthnCredential extends Model
 {
+    // 显式表名：Laravel 的复数化会把 WebAuthnCredential 拼成 web_authn_credentials，
+    // 与迁移建表名 webauthn_credentials 不一致
+    protected $table = 'webauthn_credentials';
+
     protected $fillable = [
         'user_type',
         'user_id',

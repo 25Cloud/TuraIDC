@@ -74,7 +74,7 @@ async function submitCredentials(page: Page) {
   await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder('请输入管理员账号').fill(ACCOUNT);
   await page.getByPlaceholder('请输入密码').fill(PASSWORD);
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录', exact: true }).click();
 }
 
 /**
