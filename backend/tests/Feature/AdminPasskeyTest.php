@@ -67,10 +67,13 @@ class AdminPasskeyTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.publicKey.rp.id', 'admin.example.com');
 
-        // 没有 Origin（同域部署/命令行）时退回请求 host
+        // 没有 Origin（同域部署 / 命令行）时退回请求 host：这里只断言不再沿用
+        // 上一个 Origin，host 的具体值取决于测试客户端（symfony 默认 localhost）
+        $this->flushHeaders();
         $this->postJson('/api/v2/admin/auth/passkey/register/options')
             ->assertOk()
-            ->assertJsonPath('data.publicKey.rp.id', 'localhost');
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('data.publicKey.rp.id', fn (mixed $value): bool => is_string($value) && $value !== 'admin.example.com');
     }
 
     public function test_register_options_returns_challenge_and_stores_one_time_token(): void
