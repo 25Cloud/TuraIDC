@@ -61,7 +61,7 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame(1, (int) $fresh->trial_enabled);
         $this->assertSame(7, (int) $fresh->trial_days);
         $this->assertTrue($fresh->hasTrial());
-        $this->assertSame(7, (int) abs($fresh->trialExpiry()->diffInDays(now())));
+        $this->assertSame(now()->addDays(7)->toDateString(), $fresh->trialExpiry()->toDateString());
     }
 
     /**

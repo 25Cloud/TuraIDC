@@ -196,7 +196,12 @@ class CheckoutService
                     // 预扣库存并把实际预扣量写入快照：取消/退款侧（StockReservation::restore）
                     // 按该记录精确回补，避免对未预扣订单（库存 0 或 -1 无上限）误加库存
                     $invoiceConfigSnapshot['stock_reserved'] = StockReservation::reserve($product, $quantity);
-                    throw_if($amount <= 0, new BusinessException('无效的计费周期'));
+                    // 试用单可以是 0 元（免费试用）：金额校验只对普通周期生效，
+                    // 试用资格与「每人一次」在进事务前已校验过。
+                    throw_if(
+                        $billingCycle !== BillingCycle::ON_TRIAL && $amount <= 0,
+                        new BusinessException('无效的计费周期')
+                    );
 
                     $couponPayload = $this->couponService->reserveOwnedCouponForInvoice(
                         $userCouponId, $userId, $product, $billingCycle, $amount, InvoiceType::NEW_PURCHASE
