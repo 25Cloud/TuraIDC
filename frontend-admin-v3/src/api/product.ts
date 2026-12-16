@@ -403,6 +403,16 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
       require_verification: Boolean(purchaseRequirements.require_verification),
       require_phone: Boolean(purchaseRequirements.require_phone),
       provision_hostname: provisionHostname,
+      // 购买约束三键（限购/密码规则/主机名字符集）：归一层必须原样透传，
+      // 否则编辑页读不到、保存时整体覆盖还会把已有配置清掉。
+      max_per_user: Number(purchaseRequirements.max_per_user ?? 0),
+      max_per_user_rule: String(purchaseRequirements.max_per_user_rule || 'active'),
+      ...(purchaseRequirements.provision_password !== undefined
+        ? { provision_password: purchaseRequirements.provision_password }
+        : {}),
+      ...(purchaseRequirements.provision_hostname_charset !== undefined
+        ? { provision_hostname_charset: purchaseRequirements.provision_hostname_charset }
+        : {}),
     },
     stock: (provisioning.stock as number | string) ?? -1,
     status: (lifecycle.status as number | string) ?? 0,

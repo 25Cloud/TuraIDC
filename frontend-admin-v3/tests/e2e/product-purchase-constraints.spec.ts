@@ -1,0 +1,229 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import type { ProductGroupV2Record } from '../../src/api/product';
+
+const thirdGroupName = '枣庄BGP I9-149 游戏优化';
+
+/**
+ * 商品编辑页的「购买约束」三键回归（对齐魔方 clientscount / password_rule_* /
+ * host_rule_*）：
+ * 1. 详情里的已有约束回填到表单（限购数量、密码规则开关与长度、字符集勾选）；
+ * 2. 保存时 payload 携带三键，且不在表单里的旧键（require_verification /
+ *    provision_hostname）原样带回——purchase_requires 是整体覆盖，丢了旧键
+ *    等于把已有约束清掉；
+ * 3. 关闭密码开关后 payload 不再携带 provision_password（后端不写键，
+ *    开通时回落系统默认口令）。
+ */
+
+function groupTree(): ProductGroupV2Record[] {
+  return [
+    {
+      id: 50,
+      name: '游戏云',
+      level: 1,
+      product_type: 'cloud_server',
+      first_product_group_id: 50,
+      first_product_group_code: 'game',
+      effective_product_group_id: 50,
+      effective_product_group_level: 1,
+      status: 1,
+      children: [
+        {
+          id: 52,
+          name: 'NAT 游戏云 EGS',
+          parent_id: 50,
+          level: 2,
+          product_type: 'cloud_server',
+          first_product_group_id: 50,
+          first_product_group_code: 'game',
+          second_product_group_id: 52,
+          effective_product_group_id: 52,
+          effective_product_group_level: 2,
+          status: 1,
+          children: [
+            {
+              id: 53,
+              name: thirdGroupName,
+              parent_id: 52,
+              level: 3,
+              product_type: 'cloud_server',
+              first_product_group_id: 50,
+              first_product_group_code: 'game',
+              second_product_group_id: 52,
+              third_product_group_id: 53,
+              effective_product_group_id: 53,
+              effective_product_group_level: 3,
+              status: 1,
+              children: [],
+            } as ProductGroupV2Record,
+          ],
+        } as ProductGroupV2Record,
+      ],
+    } as ProductGroupV2Record,
+  ];
+}
+
+function productDetail(requirements: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: 101,
+    display: { display_name: '枣庄BGP I9-149', product_display_name: '枣庄BGP I9-149' },
+    classification: {
+      product_type: 'cloud_server',
+      product_type_label: '游戏云',
+      first_product_group_id: 50,
+      first_product_group_code: 'game',
+      second_product_group_id: 52,
+      third_product_group_id: 53,
+      effective_product_group_id: 53,
+      effective_product_group_level: 3,
+    },
+    pricing: { items: { monthly: 88 }, primary_price: { cycle: 'monthly', amount: '88.00' } },
+    configuration: { console_template: 'compute', config_options: [] },
+    purchase_requirements: requirements,
+    provisioning: { stock: -1, auto_setup: 1 },
+    upstream_binding: { supplier_id: null, upstream_product_id: null },
+    statistics: { orders_count: 0, services_count: 0, active_services_count: 0 },
+    lifecycle: { status: 1, lifecycle_status: 'active', deleted_at: null, sort_order: 1 },
+    trial: { enabled: false, days: 0, price: '0.00', once_per_user: true },
+    timestamps: { created_at: '2026-06-06 10:00:00', updated_at: '2026-06-06 10:00:00' },
+  };
+}
+
+function productSummary(): Record<string, unknown> {
+  return {
+    id: 101,
+    name: '枣庄BGP I9-149',
+    display_name: '枣庄BGP I9-149',
+    product_type: 'cloud_server',
+    product_type_label: '游戏云',
+    type: 'cloud_server',
+    effective_product_group_full_name: `游戏云 / NAT 游戏云 EGS / ${thirdGroupName}`,
+    monthly_price: '88.00',
+    primary_cycle: 'monthly',
+    primary_price: { cycle: 'monthly', amount: '88.00' },
+    lifecycle_status: 'active',
+    status: 1,
+    stock: 10,
+    config_options: [],
+  };
+}
+
+async function mockAdminApi(page: Page, requirements: Record<string, unknown>) {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('admin_token', 'constraints-test-token');
+    window.localStorage.setItem('admin_last_active_at', String(Date.now()));
+  });
+
+  await page.route('**/api/v2/admin/**', async (route) => {
+    const url = new URL(route.request().url());
+    const respond = (data: unknown) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 0, data }) });
+
+    if (url.pathname.endsWith('/auth/info')) {
+      return respond({ admin: { id: 1, username: 'constraints', nickname: 'constraints', permissions: ['*'] } });
+    }
+    if (url.pathname.endsWith('/product-types')) {
+      return respond({ list: [{ value: 'game', label: '游戏云', usage_count: 1, product_type: 'cloud_server' }] });
+    }
+    if (url.pathname.endsWith('/product-groups/tree')) {
+      return respond({ tree: groupTree(), total: 1 });
+    }
+    if (url.pathname.endsWith('/products')) {
+      return respond({ list: [productSummary()], total: 1, page: 1, page_size: 20 });
+    }
+    if (url.pathname.endsWith('/products/101/description')) {
+      return respond({ product_id: 101, description: '', source: 'empty', auto_html: '', auto_items: [] });
+    }
+    if (url.pathname.endsWith('/products/101')) {
+      return respond({ product: productDetail(requirements) });
+    }
+    return respond({});
+  });
+}
+
+function constraintsBlock(page: Page) {
+  return page.locator('.product-edit-trial-block', { has: page.locator('strong', { hasText: '购买约束' }) });
+}
+
+test.describe('商品编辑购买约束三键', () => {
+  test('详情里的已有约束回填到表单', async ({ page }) => {
+    await mockAdminApi(page, {
+      require_verification: true,
+      provision_hostname: { mode: 'prefix', value: 'qx', length: 12 },
+      max_per_user: 3,
+      max_per_user_rule: 'any',
+      provision_password: { enabled: true, length: 16, uppercase: true, lowercase: true, digits: true },
+      provision_hostname_charset: { digits: true },
+    });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const block = constraintsBlock(page);
+    await expect(block).toBeVisible();
+
+    // 限购数量与口径回填
+    await expect(block.locator('input[type=text], input').first()).toHaveValue(/3|每账户限购/);
+    const numberInput = block.locator('.t-input-number input').first();
+    await expect(numberInput).toHaveValue('3');
+
+    // 密码规则开关已启用 → 长度 16
+    const switches = block.locator('.t-switch');
+    await expect(switches).toHaveCount(1);
+    await expect(block.locator('.t-input-number input').nth(1)).toHaveValue('16');
+  });
+
+  test('保存时 payload 携带三键且旧键原样带回', async ({ page }) => {
+    await mockAdminApi(page, {
+      require_verification: true,
+      provision_hostname: { mode: 'prefix', value: 'qx', length: 12 },
+      max_per_user: 3,
+      max_per_user_rule: 'any',
+    });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+
+    // 开启密码规则开关（默认字符集：大写+小写+数字）
+    const block = constraintsBlock(page);
+    await expect(block).toBeVisible();
+    await block.locator('.t-switch').first().click();
+    await page.getByRole('button', { name: '保存更改' }).click();
+
+    const request = await saveRequest;
+    const payload = request.postDataJSON().purchase_requires;
+
+    // 新键
+    expect(payload.max_per_user).toBe(3);
+    expect(payload.max_per_user_rule).toBe('any');
+    expect(payload.provision_password).toMatchObject({ enabled: true, length: 13 });
+    // 不在表单里的旧键原样带回（否则整体覆盖会清掉已有约束）
+    expect(payload.require_verification).toBe(true);
+    expect(payload.provision_hostname).toMatchObject({ mode: 'prefix', value: 'qx' });
+  });
+
+  test('关闭密码开关后 payload 不再携带 provision_password', async ({ page }) => {
+    await mockAdminApi(page, {
+      provision_password: { enabled: true, length: 16, lowercase: true, digits: true },
+      provision_hostname_charset: { digits: true },
+    });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+
+    const block = constraintsBlock(page);
+    await expect(block).toBeVisible();
+    // 详情里密码规则已启用 → 关闭
+    await block.locator('.t-switch').first().click();
+    await page.getByRole('button', { name: '保存更改' }).click();
+
+    const request = await saveRequest;
+    const payload = request.postDataJSON().purchase_requires;
+    expect(payload.provision_password).toBeUndefined();
+    // 主机名字符集未改动，仍原样提交
+    expect(payload.provision_hostname_charset).toMatchObject({ digits: true });
+  });
+});

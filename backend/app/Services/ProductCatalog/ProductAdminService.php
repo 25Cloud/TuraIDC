@@ -2021,7 +2021,85 @@ class ProductAdminService
             $normalized['provision_hostname'] = $provisionHostnameRule;
         }
 
+        // 单账户持有上限（对齐魔方 clientscount / clientscount_rule）：
+        // 值 >0 才写键（省略即不限），计数规则只在限量生效时随键保存。
+        $maxPerUser = isset($requires['max_per_user']) && is_numeric($requires['max_per_user'])
+            ? (int) $requires['max_per_user']
+            : 0;
+        if ($maxPerUser > 0) {
+            $normalized['max_per_user'] = $maxPerUser;
+            $rule = trim((string) ($requires['max_per_user_rule'] ?? 'active'));
+            $normalized['max_per_user_rule'] = $rule === 'any' ? 'any' : 'active';
+        }
+
+        // 密码生成规则（对齐魔方 password_rule_*）：开关关闭或没选任何字符集时
+        // 不写键，开通阶段沿用系统默认口令，避免半配置状态产生「看似生效实则没有」。
+        $passwordRule = $this->normalizeProvisionPasswordRule($requires['provision_password'] ?? []);
+        if ($passwordRule !== null) {
+            $normalized['provision_password'] = $passwordRule;
+        }
+
+        // 主机名允许字符集（对齐魔方 host_rule_upper/lower/num）：至少选一类才写键，
+        // 全空表示跟随系统字符池。
+        $charsetRule = $this->normalizeProvisionHostnameCharset($requires['provision_hostname_charset'] ?? []);
+        if ($charsetRule !== null) {
+            $normalized['provision_hostname_charset'] = $charsetRule;
+        }
+
         return $normalized;
+    }
+
+    /**
+     * 商品级密码规则规范化：长度 6-20（魔方 password_rule_len_num 口径），
+     * 大写/小写/数字/特殊字符至少选一类。开关关闭或未选字符集返回 null
+     * （不写键），开通时走系统默认口令。
+     */
+    private function normalizeProvisionPasswordRule(mixed $rule): ?array
+    {
+        if (! is_array($rule) || empty($rule['enabled'])) {
+            return null;
+        }
+
+        $length = isset($rule['length']) && is_numeric($rule['length'])
+            ? (int) $rule['length']
+            : 13;
+        $length = max(6, min(20, $length));
+
+        $charset = [
+            'uppercase' => (bool) ($rule['uppercase'] ?? false),
+            'lowercase' => (bool) ($rule['lowercase'] ?? false),
+            'digits' => (bool) ($rule['digits'] ?? false),
+            'special' => (bool) ($rule['special'] ?? false),
+        ];
+
+        if (! in_array(true, $charset, true)) {
+            return null;
+        }
+
+        return ['length' => $length] + $charset;
+    }
+
+    /**
+     * 主机名允许字符集规范化：大写/小写/数字至少选一类，否则返回 null
+     * （不写键，生成阶段沿用系统字符池）。
+     */
+    private function normalizeProvisionHostnameCharset(mixed $rule): ?array
+    {
+        if (! is_array($rule)) {
+            return null;
+        }
+
+        $charset = [
+            'uppercase' => (bool) ($rule['uppercase'] ?? false),
+            'lowercase' => (bool) ($rule['lowercase'] ?? false),
+            'digits' => (bool) ($rule['digits'] ?? false),
+        ];
+
+        if (! in_array(true, $charset, true)) {
+            return null;
+        }
+
+        return $charset;
     }
 
     private function normalizeProvisionHostnameRule(mixed $rule): ?array

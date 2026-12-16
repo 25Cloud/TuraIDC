@@ -69,6 +69,17 @@ class AdminProductDetailResource extends JsonResource
                 'require_verification' => (bool) ($purchaseRequires['require_verification'] ?? false),
                 'require_phone' => (bool) ($purchaseRequires['require_phone'] ?? false),
                 'provision_hostname' => ProductProvisionHostname::fromPurchaseRequires($purchaseRequires),
+                // 单账户持有上限：0/缺省 = 不限
+                'max_per_user' => (int) ($purchaseRequires['max_per_user'] ?? 0),
+                'max_per_user_rule' => (string) ($purchaseRequires['max_per_user_rule'] ?? 'active'),
+                // 密码生成规则：null = 未启用（沿用系统默认口令）
+                'provision_password' => is_array($purchaseRequires['provision_password'] ?? null)
+                    ? $purchaseRequires['provision_password']
+                    : null,
+                // 主机名允许字符集：null = 跟随系统字符池
+                'provision_hostname_charset' => is_array($purchaseRequires['provision_hostname_charset'] ?? null)
+                    ? $purchaseRequires['provision_hostname_charset']
+                    : null,
             ],
             'provisioning' => [
                 'stock' => (int) ($product->stock ?? -1),

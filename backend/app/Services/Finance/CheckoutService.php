@@ -638,6 +638,37 @@ class CheckoutService
                 new BusinessException('该商品需要绑定手机号后才能购买，请先添加手机号', 40302)
             );
         }
+
+        // 单账户持有上限（对齐魔方 clientscount）：按计数规则统计已持有台数。
+        // 'active'（默认）= 开通中/已开通/已暂停/已到期都占名额，已取消不占；
+        // 'any' = 任意状态都算（魔方的「按任意状态计数」口径）。
+        $maxPerUser = (int) ($requires['max_per_user'] ?? 0);
+        if ($maxPerUser > 0) {
+            $countAnyStatus = (($requires['max_per_user_rule'] ?? 'active') === 'any');
+
+            $query = Service::query()
+                ->where('user_id', $userId)
+                ->where('product_id', $product->id);
+
+            if ($countAnyStatus) {
+                $owned = $query->count();
+            } else {
+                $owned = $query->whereIn('status', [
+                    ServiceStatus::PENDING,
+                    ServiceStatus::ACTIVE,
+                    ServiceStatus::SUSPENDED,
+                    ServiceStatus::EXPIRED,
+                ])->count();
+            }
+
+            throw_if(
+                $owned >= $maxPerUser,
+                new BusinessException(
+                    "该商品每个账户最多可持有 {$maxPerUser} 台，你当前已持有 {$owned} 台",
+                    40303
+                )
+            );
+        }
     }
 
     private function freshCheckoutInvoice(int $invoiceId): ?Invoice

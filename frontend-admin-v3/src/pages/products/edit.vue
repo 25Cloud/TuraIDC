@@ -125,6 +125,61 @@
                   </t-form-item>
                 </div>
               </div>
+
+              <!-- 购买约束：单账户限购 / 开通密码规则 / 主机名允许字符（对齐魔方商品编辑） -->
+              <div class="product-edit-trial-block">
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.purchaseConstraintsTitle') }}</strong>
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.purchaseConstraintsHint') }}</p>
+                <div class="product-edit-grid">
+                  <t-form-item :label="$t('products.edit.maxPerUser')" name="max_per_user">
+                    <t-input-number v-model="form.max_per_user" :min="0" :max="10000" style="width: 100%" />
+                    <span class="product-edit-field-hint">{{ $t('products.edit.maxPerUserHint') }}</span>
+                  </t-form-item>
+                  <t-form-item
+                    v-if="form.max_per_user > 0"
+                    :label="$t('products.edit.maxPerUserRule')"
+                    name="max_per_user_rule"
+                  >
+                    <t-select v-model="form.max_per_user_rule">
+                      <t-option :label="$t('products.edit.maxPerUserRuleActive')" value="active" />
+                      <t-option :label="$t('products.edit.maxPerUserRuleAny')" value="any" />
+                    </t-select>
+                  </t-form-item>
+                </div>
+
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.passwordRuleTitle') }}</strong>
+                  <t-switch v-model="form.password_rule_enabled" :custom-value="[1, 0]" />
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.passwordRuleHint') }}</p>
+                <div v-if="form.password_rule_enabled" class="product-edit-grid">
+                  <t-form-item :label="$t('products.edit.passwordRuleLength')" name="password_rule_length">
+                    <t-input-number v-model="form.password_rule_length" :min="6" :max="20" style="width: 100%" />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.edit.passwordRuleCharsets')" name="password_rule_charsets">
+                    <t-checkbox-group v-model="form.password_rule_charsets">
+                      <t-checkbox value="uppercase" :label="$t('products.edit.charsetUppercase')" />
+                      <t-checkbox value="lowercase" :label="$t('products.edit.charsetLowercase')" />
+                      <t-checkbox value="digits" :label="$t('products.edit.charsetDigits')" />
+                      <t-checkbox value="special" :label="$t('products.edit.charsetSpecial')" />
+                    </t-checkbox-group>
+                  </t-form-item>
+                </div>
+
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.hostnameCharsetTitle') }}</strong>
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.hostnameCharsetHint') }}</p>
+                <t-form-item :label="$t('products.edit.passwordRuleCharsets')" name="hostname_charsets">
+                  <t-checkbox-group v-model="form.hostname_charsets">
+                    <t-checkbox value="uppercase" :label="$t('products.edit.charsetUppercase')" />
+                    <t-checkbox value="lowercase" :label="$t('products.edit.charsetLowercase')" />
+                    <t-checkbox value="digits" :label="$t('products.edit.charsetDigits')" />
+                  </t-checkbox-group>
+                </t-form-item>
+              </div>
             </section>
 
             <!-- 定价 -->
@@ -700,7 +755,22 @@ const form = reactive({
   trial_max_per_user: 1,
   trial_num_rule: 0,
   trial_conditions: [] as string[],
+  // 购买约束（对齐魔方 clientscount / password_rule_* / host_rule_*）：
+  // max_per_user=0 表示不限；密码规则与主机名字符集用「启用开关 + 字符类数组」。
+  max_per_user: 0,
+  max_per_user_rule: 'active' as 'active' | 'any',
+  password_rule_enabled: 0,
+  password_rule_length: 13,
+  password_rule_charsets: ['uppercase', 'lowercase', 'digits'] as string[],
+  hostname_charsets: ['digits'] as string[],
 });
+
+/**
+ * 编辑页加载详情时快照的 purchase_requires（require_verification / require_phone /
+ * provision_hostname 等不在表单里的旧键）。保存时原样带回，配合后端的
+ * normalizePurchaseRequires 实现「未编辑的键不丢」。
+ */
+let loadedPurchaseRequires: Record<string, unknown> = {};
 
 // --- Discount groups ---
 const discountGroupLoading = ref(false);
@@ -973,6 +1043,32 @@ async function loadProductDetail() {
       trial_conditions: Array.isArray(toPlainRecord(detail.trial).conditions)
         ? (toPlainRecord(detail.trial).conditions as string[])
         : [],
+    });
+    // 购买约束：require_verification / require_phone / provision_hostname 这几个
+    // 旧键不进表单，但保存时要原样带回（后端对 purchase_requires 是整体覆盖，
+    // 丢了就会把已有约束清掉），先存快照。
+    loadedPurchaseRequires = toPlainRecord(detail.purchase_requires ?? detail.purchase_requirements);
+    const passwordRule = toPlainRecord(loadedPurchaseRequires.provision_password);
+    const hostnameCharset = toPlainRecord(loadedPurchaseRequires.provision_hostname_charset);
+    Object.assign(form, {
+      max_per_user: Number(loadedPurchaseRequires.max_per_user ?? 0),
+      max_per_user_rule: String(loadedPurchaseRequires.max_per_user_rule || 'active') === 'any' ? 'any' : 'active',
+      password_rule_enabled: Object.keys(passwordRule).length > 0 ? 1 : 0,
+      password_rule_length: Number(passwordRule.length ?? 13) || 13,
+      // 商品从未配置过规则时保留表单默认字符集（大写+小写+数字 / 数字），
+      // 否则第一次打开开关就会因「至少选一」被拦，保存不出去。
+      password_rule_charsets: (() => {
+        const saved = (['uppercase', 'lowercase', 'digits', 'special'] as const).filter((key) =>
+          Boolean(passwordRule[key]),
+        );
+
+        return saved.length > 0 ? saved : (['uppercase', 'lowercase', 'digits'] as string[]);
+      })(),
+      hostname_charsets: (() => {
+        const saved = (['uppercase', 'lowercase', 'digits'] as const).filter((key) => Boolean(hostnameCharset[key]));
+
+        return saved.length > 0 ? saved : (['digits'] as string[]);
+      })(),
     });
     // 记住库里的价格：同步到其他周期只按这份价格换算，表单里的未保存改动要先保存
     snapshotLoadedPricing();
@@ -1705,6 +1801,17 @@ async function submit() {
     MessagePlugin.warning(t('products.edit.cyclePriceRequired'));
     return;
   }
+  // 购买约束的前端校验：字符集「至少选一」与魔方 password_rule_* / host_rule_* 同口径
+  if (Number(form.password_rule_enabled) === 1 && form.password_rule_charsets.length === 0) {
+    activeSection.value = 'basic';
+    MessagePlugin.warning(t('products.edit.passwordCharsetRequired'));
+    return;
+  }
+  if (form.hostname_charsets.length === 0) {
+    activeSection.value = 'basic';
+    MessagePlugin.warning(t('products.edit.hostnameCharsetRequired'));
+    return;
+  }
   submitting.value = true;
   try {
     const group = findProductGroupByKey(categoryOptions.value, form.selected_product_group_key);
@@ -1750,6 +1857,7 @@ async function submit() {
       trial_max_per_user: Number(form.trial_max_per_user),
       trial_num_rule: Number(form.trial_num_rule),
       trial_conditions: form.trial_conditions,
+      purchase_requires: buildPurchaseRequiresPayload(),
     };
     if (isEdit.value) {
       await productApi.update(productId.value, payload);
@@ -1768,6 +1876,44 @@ async function submit() {
   } finally {
     submitting.value = false;
   }
+}
+
+/**
+ * 组装 purchase_requires：新键取表单，不在表单里的旧键从加载快照原样带回。
+ * password_rule_enabled 关闭或字符集为空时不提交 provision_password（后端不写键，
+ * 开通时走系统默认口令）；主机名字符集同理。
+ */
+function buildPurchaseRequiresPayload(): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    ...loadedPurchaseRequires,
+    max_per_user: Number(form.max_per_user) || 0,
+    max_per_user_rule: Number(form.max_per_user) > 0 ? form.max_per_user_rule : 'active',
+  };
+
+  if (Number(form.password_rule_enabled) === 1 && form.password_rule_charsets.length > 0) {
+    payload.provision_password = {
+      enabled: true,
+      length: Number(form.password_rule_length) || 13,
+      uppercase: form.password_rule_charsets.includes('uppercase'),
+      lowercase: form.password_rule_charsets.includes('lowercase'),
+      digits: form.password_rule_charsets.includes('digits'),
+      special: form.password_rule_charsets.includes('special'),
+    };
+  } else {
+    delete payload.provision_password;
+  }
+
+  if (form.hostname_charsets.length > 0) {
+    payload.provision_hostname_charset = {
+      uppercase: form.hostname_charsets.includes('uppercase'),
+      lowercase: form.hostname_charsets.includes('lowercase'),
+      digits: form.hostname_charsets.includes('digits'),
+    };
+  } else {
+    delete payload.provision_hostname_charset;
+  }
+
+  return payload;
 }
 
 function resolveDiscountGroupId(source: ProductRecord | null) {

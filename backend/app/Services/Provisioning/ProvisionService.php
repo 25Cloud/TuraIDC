@@ -882,7 +882,7 @@ class ProvisionService
         $password = trim((string) ($configSnapshot['password'] ?? ''));
 
         if ($password === '') {
-            $password = $this->generateProvisionPassword();
+            $password = $this->generateProvisionPassword($product);
         }
 
         $configOptionMap = $this->buildUpstreamConfigOptionMap($product, $configSnapshot);
@@ -1230,16 +1230,63 @@ class ProvisionService
         ])->save();
     }
 
-    private function generateProvisionPassword(): string
+    /**
+     * 开通口令生成。
+     *
+     * 商品配置了 provision_password（对齐魔方 password_rule_*：长度 6-20 +
+     * 大写/小写/数字/特殊字符至少选一）时按规则生成，并保证每个选中的
+     * 字符类至少出现一次（魔方同语义）；未配置走系统默认口令。
+     */
+    private function generateProvisionPassword(?Product $product = null): string
     {
-        $chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        $password = '';
+        $rule = is_array($product?->purchase_requires ?? null)
+            ? ($product->purchase_requires['provision_password'] ?? null)
+            : null;
 
-        for ($i = 0; $i < 13; $i++) {
-            $password .= $chars[random_int(0, strlen($chars) - 1)];
+        if (! is_array($rule)) {
+            $chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            $password = '';
+
+            for ($i = 0; $i < 13; $i++) {
+                $password .= $chars[random_int(0, strlen($chars) - 1)];
+            }
+
+            return substr($password.'Aa1', 0, 16);
         }
 
-        return substr($password.'Aa1', 0, 16);
+        // 特殊字符用安全子集：避开引号/反斜杠等容易被上游面板转义坑掉的字符
+        $pools = [
+            'uppercase' => 'ABCDEFGHJKLMNPQRSTUVWXYZ',
+            'lowercase' => 'abcdefghijkmnopqrstuvwxyz',
+            'digits' => '23456789',
+            'special' => '!@#$%^&*()-_=+',
+        ];
+
+        $enabledPools = [];
+        foreach ($pools as $key => $pool) {
+            if (! empty($rule[$key])) {
+                $enabledPools[] = $pool;
+            }
+        }
+
+        $allChars = implode('', $enabledPools);
+        $length = max(6, min(20, (int) ($rule['length'] ?? 13)));
+
+        $password = '';
+        // 先保证每个选中字符类至少出现一次（魔方 password_rule 至少选一的含义）
+        foreach ($enabledPools as $pool) {
+            $password .= $pool[random_int(0, strlen($pool) - 1)];
+        }
+
+        while (strlen($password) < $length) {
+            $password .= $allChars[random_int(0, strlen($allChars) - 1)];
+        }
+
+        // 其余部分洗牌，避免「第一段永远是每类一个字符」的固定结构
+        $chars = str_split($password);
+        shuffle($chars);
+
+        return implode('', $chars);
     }
 
     private function encryptConnectionCache(array $connection): string
@@ -1257,10 +1304,31 @@ class ProvisionService
     {
         $configSnapshot = (array) ($order->config_snapshot ?? []);
         $hostnameConfig = $this->settingService->getProvisionHostnameConfig();
+        // 商品级字符集约束（对齐魔方 host_rule_upper/lower/num）：主机名随机部分
+        // 只能由允许的字符构成，系统池与上游池统一在此收口。
+        $productRequires = is_array($order->product?->purchase_requires ?? null)
+            ? $order->product->purchase_requires
+            : [];
+        $hostnameCharset = is_array($productRequires['provision_hostname_charset'] ?? null)
+            ? $productRequires['provision_hostname_charset']
+            : [];
+        if ($hostnameCharset !== []) {
+            $filteredSystemPool = ProductProvisionHostname::filterPoolByCharset(
+                (string) ($hostnameConfig['pool'] ?? ProductProvisionHostname::DEFAULT_POOL),
+                $hostnameCharset
+            );
+            $hostnameConfig['pool'] = $filteredSystemPool;
+        }
         $productHostnameRule = ProductProvisionHostname::fromPurchaseRequires(
             is_array($order->product?->purchase_requires ?? null) ? $order->product->purchase_requires : []
         );
         $upstreamHostnameRule = $this->resolveUpstreamProvisionHostnameRule($order);
+        if ($hostnameCharset !== [] && isset($upstreamHostnameRule['pool'])) {
+            $upstreamHostnameRule['pool'] = ProductProvisionHostname::filterPoolByCharset(
+                (string) $upstreamHostnameRule['pool'],
+                $hostnameCharset
+            );
+        }
         $snapshotHostname = $this->settingService->normalizeHostname((string) ($configSnapshot['hostname'] ?? ''));
         $hostnameMode = (string) ($productHostnameRule['mode'] ?? ProductProvisionHostname::MODE_SYSTEM);
         $enforceSystemRule = (bool) ($hostnameConfig['enforce'] ?? false);

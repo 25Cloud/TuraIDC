@@ -42,6 +42,22 @@ class StoreProductRequest extends AdminFormRequest
             'purchase_requires.provision_hostname.mode' => ['nullable', 'string', Rule::in(['system', 'fixed', 'prefix'])],
             'purchase_requires.provision_hostname.value' => ['nullable', 'string', 'max:200'],
             'purchase_requires.provision_hostname.length' => ['nullable', 'integer', 'min:4', 'max:63'],
+            // 单账户持有上限（对齐魔方 clientscount / clientscount_rule）
+            'purchase_requires.max_per_user' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'purchase_requires.max_per_user_rule' => ['nullable', 'string', Rule::in(['active', 'any'])],
+            // 密码生成规则（对齐魔方 password_rule_*）
+            'purchase_requires.provision_password' => ['nullable', 'array'],
+            'purchase_requires.provision_password.enabled' => ['nullable', 'boolean'],
+            'purchase_requires.provision_password.length' => ['nullable', 'integer', 'min:6', 'max:20'],
+            'purchase_requires.provision_password.uppercase' => ['nullable', 'boolean'],
+            'purchase_requires.provision_password.lowercase' => ['nullable', 'boolean'],
+            'purchase_requires.provision_password.digits' => ['nullable', 'boolean'],
+            'purchase_requires.provision_password.special' => ['nullable', 'boolean'],
+            // 主机名允许字符集（对齐魔方 host_rule_upper/lower/num）
+            'purchase_requires.provision_hostname_charset' => ['nullable', 'array'],
+            'purchase_requires.provision_hostname_charset.uppercase' => ['nullable', 'boolean'],
+            'purchase_requires.provision_hostname_charset.lowercase' => ['nullable', 'boolean'],
+            'purchase_requires.provision_hostname_charset.digits' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'integer', 'min:-1'],
             'status' => ['nullable', 'in:0,1'],
             // 试用：开关 + 天数 + 试用价 + 每人限一次。
