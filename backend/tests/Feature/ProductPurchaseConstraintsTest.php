@@ -213,6 +213,14 @@ class ProductPurchaseConstraintsTest extends TestCase
         $checkout = app(CheckoutService::class);
         $quote = $checkout->quote($product, 'monthly', ['cpu' => '12', 'disk' => '21']);
 
+        fwrite(STDERR, 'QUOTE_DEBUG='.json_encode([
+            'stored_config' => $product->config_options,
+            'config_amount' => $quote['config_amount'] ?? null,
+            'discountable' => $quote['discountable_config_amount'] ?? null,
+            'exempt' => $quote['discount_exempt_config_amount'] ?? null,
+            'items' => $quote['items'] ?? null,
+        ], JSON_UNESCAPED_UNICODE)."\n");
+
         // 参与折扣的只有 CPU（30）；数据盘 20 是豁免部分
         $this->assertSame(30.0, (float) $quote['discountable_config_amount']);
         $this->assertSame(20.0, (float) $quote['discount_exempt_config_amount']);
