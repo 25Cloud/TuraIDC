@@ -124,7 +124,8 @@ class OrderQuantityCheckoutFlowTest extends TestCase
 
             $this->fail('多数量结算必须被拒绝');
         } catch (BusinessException $exception) {
-            $this->assertSame('当前暂不支持一次购买多个服务实例，请分次下单', $exception->getMessage());
+            // 商品未开启 allow_qty：拦截文案改为商品级开关语义
+            $this->assertSame('该商品不支持一次购买多件，请分次下单', $exception->getMessage());
         }
 
         $this->assertDatabaseMissing('invoices', ['user_id' => (int) $user->id]);

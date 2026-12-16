@@ -940,6 +940,7 @@ class V2ProductApiTest extends TestCase
             'lifecycle_status',
             'deleted_at',
             'auto_setup',
+            'allow_qty',
             // 描述同步（2026_10_15 迁移）在列表投影的同步状态字段
             'description_sync_enabled',
             'description_synced_at',
@@ -1022,6 +1023,7 @@ class V2ProductApiTest extends TestCase
             'setup_fee',
             'stock',
             'auto_setup',
+            'allow_qty',
             // 试用（卡片/列表角标）
             'trial',
             // 站点规格亮点与代理折扣展示字段
@@ -1086,6 +1088,7 @@ class V2ProductApiTest extends TestCase
             'setup_fee',
             'stock',
             'auto_setup',
+            'allow_qty',
             // 试用（详情页周期与文案）
             'trial',
             // 站点规格亮点与代理折扣展示字段

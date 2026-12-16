@@ -576,6 +576,7 @@ class V2ProductGroupCatalogTest extends TestCase
             'setup_fee',
             'stock',
             'auto_setup',
+            'allow_qty',
             // 试用（卡片角标）
             'trial',
             'spec_highlights',
