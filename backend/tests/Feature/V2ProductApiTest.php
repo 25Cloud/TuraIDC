@@ -974,6 +974,7 @@ class V2ProductApiTest extends TestCase
             'purchase_requirements',
             'provisioning',
             'pay_type',
+            'referral_reward_rate',
             // 试用（trial_enabled/days/price/once_per_user）
             'trial',
             'upstream_binding',
