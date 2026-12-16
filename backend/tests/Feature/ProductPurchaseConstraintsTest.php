@@ -191,8 +191,8 @@ class ProductPurchaseConstraintsTest extends TestCase
                     'submit_field' => 'cpu',
                     'discount_exempt' => false,
                     'sub' => [
-                        ['id' => 11, 'name' => '2 核', 'value' => '11', 'monthly_price' => '10.00', 'sort_order' => 1],
-                        ['id' => 12, 'name' => '4 核', 'value' => '12', 'monthly_price' => '30.00', 'sort_order' => 2],
+                        ['id' => 11, 'option_name_first' => '2', 'option_name' => '2 核', 'hidden' => 0, 'pricing' => ['monthly' => '10.00']],
+                        ['id' => 12, 'option_name_first' => '4', 'option_name' => '4 核', 'hidden' => 0, 'pricing' => ['monthly' => '30.00']],
                     ],
                 ],
                 [
@@ -204,7 +204,7 @@ class ProductPurchaseConstraintsTest extends TestCase
                     'submit_field' => 'disk',
                     'discount_exempt' => true,
                     'sub' => [
-                        ['id' => 21, 'name' => '50G', 'value' => '21', 'monthly_price' => '20.00', 'sort_order' => 1],
+                        ['id' => 21, 'option_name_first' => '50', 'option_name' => '50G', 'hidden' => 0, 'pricing' => ['monthly' => '20.00']],
                     ],
                 ],
             ],
