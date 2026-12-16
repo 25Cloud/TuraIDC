@@ -65,7 +65,7 @@ class Product extends Model
         'custom_display_name', 'remark', 'description',
         'description_sync_enabled',
         'pricing',
-        'setup_fee', 'config_options', 'purchase_requires', 'stock', 'status',
+        'setup_fee', 'setup_fees', 'config_options', 'purchase_requires', 'stock', 'status',
         'sort_order', 'auto_setup', 'allow_qty',
         'product_discount_group_id',
         'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user',
@@ -79,6 +79,7 @@ class Product extends Model
             'config_options' => 'array',
             'purchase_requires' => 'array',
             'setup_fee' => 'decimal:2',
+            'setup_fees' => 'array',
             'stock' => 'integer',
             'status' => 'integer',
             'sort_order' => 'integer',
@@ -421,6 +422,24 @@ class Product extends Model
         }
 
         return round((float) $monthly * $months, 2);
+    }
+
+    /**
+     * 按计费周期取初装费（对齐魔方定价表「每周期两个数：初装费 + 价格」）。
+     *
+     * 优先读 setup_fees[cycle]（管理端按周期配置的独立初装费）；该周期未配置
+     * 时回落全局 setup_fee 列（既有语义，存量商品不受影响）；都没有按 0 计。
+     */
+    public function getSetupFeeByBillingCycle(?string $cycle = null): float
+    {
+        $fees = is_array($this->setup_fees ?? null) ? $this->setup_fees : [];
+        $key = trim((string) $cycle);
+
+        if ($key !== '' && isset($fees[$key]) && is_numeric($fees[$key])) {
+            return round(max((float) $fees[$key], 0), 2);
+        }
+
+        return round(max((float) ($this->setup_fee ?? 0), 0), 2);
     }
 
     /**

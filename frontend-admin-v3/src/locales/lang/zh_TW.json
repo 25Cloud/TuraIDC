@@ -3535,7 +3535,10 @@
             "passwordCharsetRequired": "開通密碼規則至少選擇一類字元",
             "hostnameCharsetRequired": "主機名允許字元至少選擇一類",
             "allowQtyLabel": "允許一次購買多件",
-            "allowQtyHint": "開啟後購買頁可自選購買數量，計價與庫存按數量縮放；關閉時每次限購一台。"
+            "allowQtyHint": "開啟後購買頁可自選購買數量，計價與庫存按數量縮放；關閉時每次限購一台。",
+            "setupFeesTitle": "每週期獨立初裝費",
+            "setupFeesHint": "按週期覆蓋上方全域初裝費；留空的週期使用全域值。",
+            "setupFeeInherit": "使用全域初裝費"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

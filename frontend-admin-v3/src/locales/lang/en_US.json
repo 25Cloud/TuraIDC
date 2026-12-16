@@ -3535,7 +3535,10 @@
             "passwordCharsetRequired": "Select at least one character class for the password rule",
             "hostnameCharsetRequired": "Select at least one allowed hostname character class",
             "allowQtyLabel": "Allow multiple per order",
-            "allowQtyHint": "When enabled, buyers can choose the quantity at checkout; pricing and stock scale with it. Off = one per order."
+            "allowQtyHint": "When enabled, buyers can choose the quantity at checkout; pricing and stock scale with it. Off = one per order.",
+            "setupFeesTitle": "Per-cycle setup fees",
+            "setupFeesHint": "Override the global setup fee per cycle; empty cycles use the global value.",
+            "setupFeeInherit": "Use global setup fee"
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",

@@ -90,7 +90,8 @@ trait HandlesOrderCalculation
             new BusinessException('无效的计费周期')
         );
 
-        $setupFee = $isTrial ? 0.0 : (float) $product->setup_fee;
+        // 每周期独立初装费（对齐魔方定价表）：按当前计费周期取
+        $setupFee = $isTrial ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledBaseAmount = Money::multiply($baseAmount, $quantity);
         $scaledConfigAmount = Money::multiply($quote['config_amount'] ?? 0, $quantity);
@@ -147,7 +148,7 @@ trait HandlesOrderCalculation
             $quote['config_amount'] = 0.0;
             $quote['items'] = [];
         }
-        $setupFee = $isTrial ? 0.0 : (float) $product->setup_fee;
+        $setupFee = $isTrial ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
         $quantity = max($quantity, 1);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledItems = collect($quote['items'])

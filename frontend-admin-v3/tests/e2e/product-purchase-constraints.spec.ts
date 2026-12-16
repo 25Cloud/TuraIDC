@@ -64,7 +64,11 @@ function groupTree(): ProductGroupV2Record[] {
   ];
 }
 
-function productDetail(requirements: Record<string, unknown>, allowQty = false): Record<string, unknown> {
+function productDetail(
+  requirements: Record<string, unknown>,
+  allowQty = false,
+  setupFees?: Record<string, string>,
+): Record<string, unknown> {
   return {
     id: 101,
     display: { display_name: '枣庄BGP I9-149', product_display_name: '枣庄BGP I9-149' },
@@ -78,10 +82,15 @@ function productDetail(requirements: Record<string, unknown>, allowQty = false):
       effective_product_group_id: 53,
       effective_product_group_level: 3,
     },
-    pricing: { items: { monthly: 88 }, primary_price: { cycle: 'monthly', amount: '88.00' } },
+    pricing: {
+      items: { monthly: 88 },
+      primary_price: { cycle: 'monthly', amount: '88.00' },
+      setup_fees: setupFees || {},
+    },
     configuration: { console_template: 'compute', config_options: requirements.__config_options || [] },
     purchase_requirements: requirements,
     provisioning: { stock: -1, auto_setup: 1, allow_qty: allowQty },
+    setup_fees: setupFees || {},
     upstream_binding: { supplier_id: null, upstream_product_id: null },
     statistics: { orders_count: 0, services_count: 0, active_services_count: 0 },
     lifecycle: { status: 1, lifecycle_status: 'active', deleted_at: null, sort_order: 1 },
@@ -109,7 +118,12 @@ function productSummary(): Record<string, unknown> {
   };
 }
 
-async function mockAdminApi(page: Page, requirements: Record<string, unknown>, allowQty = false) {
+async function mockAdminApi(
+  page: Page,
+  requirements: Record<string, unknown>,
+  allowQty = false,
+  setupFees?: Record<string, string>,
+) {
   await page.addInitScript(() => {
     window.localStorage.setItem('admin_token', 'constraints-test-token');
     window.localStorage.setItem('admin_last_active_at', String(Date.now()));
@@ -136,7 +150,7 @@ async function mockAdminApi(page: Page, requirements: Record<string, unknown>, a
       return respond({ product_id: 101, description: '', source: 'empty', auto_html: '', auto_items: [] });
     }
     if (url.pathname.endsWith('/products/101')) {
-      return respond({ product: productDetail(requirements, allowQty) });
+      return respond({ product: productDetail(requirements, allowQty, setupFees) });
     }
     return respond({});
   });
@@ -315,5 +329,36 @@ test.describe('允许一次购买多件（allow_qty）', () => {
     await page.getByRole('button', { name: '保存更改' }).click();
     const request = await saveRequest;
     expect(request.postDataJSON().allow_qty).toBe(0);
+  });
+});
+
+test.describe('每周期独立初装费', () => {
+  test('setup_fees 回填与提交：填了的周期带键，留空的回落全局', async ({ page }) => {
+    await mockAdminApi(page, {}, false, { monthly: '5.00', annually: '99.00' });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    // 切到「定价」分区（每周期初装费块在该分区里，v-show 默认隐藏）
+    await page.getByRole('button', { name: /2 定价/ }).click();
+
+    // 回填：月付 5 / 年付 99，季付与半年付留空（回落全局初装费）
+    const block = page.locator('.product-edit-trial-block', {
+      has: page.locator('strong', { hasText: '每周期独立初装费' }),
+    });
+    await expect(block).toBeVisible({ timeout: 20000 });
+
+    const inputs = block.locator('.t-input-number input');
+    // resource 层 number_format 输出两位小数
+    await expect(inputs.nth(0)).toHaveValue('5.00', { timeout: 20000 });
+    await expect(inputs.nth(1)).toHaveValue('');
+    await expect(inputs.nth(3)).toHaveValue('99.00');
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    const payload = request.postDataJSON();
+    expect(payload.setup_fees).toMatchObject({ monthly: '5.00', annually: '99.00' });
+    expect(payload.setup_fees.quarterly).toBeUndefined();
   });
 });

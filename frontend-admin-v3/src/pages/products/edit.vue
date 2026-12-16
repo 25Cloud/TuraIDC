@@ -267,6 +267,49 @@
                   <span class="product-edit-field-hint">{{ $t('products.edit.setupFeeHint') }}</span>
                 </t-form-item>
               </div>
+
+              <!-- 每周期独立初装费（对齐魔方定价表「每周期两个数：初装费 + 价格」）：
+                   留空的周期回落上方全局初装费 -->
+              <div class="product-edit-trial-block">
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.setupFeesTitle') }}</strong>
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.setupFeesHint') }}</p>
+                <div class="product-edit-grid">
+                  <t-form-item :label="$t('products.catalog.monthlyPrice')" name="setup_fees.monthly">
+                    <t-input-number
+                      v-model="form.setup_fees.monthly"
+                      :min="0"
+                      style="width: 100%"
+                      :placeholder="$t('products.edit.setupFeeInherit')"
+                    />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.catalog.quarterlyPrice')" name="setup_fees.quarterly">
+                    <t-input-number
+                      v-model="form.setup_fees.quarterly"
+                      :min="0"
+                      style="width: 100%"
+                      :placeholder="$t('products.edit.setupFeeInherit')"
+                    />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.catalog.semiannualPrice')" name="setup_fees.semiannually">
+                    <t-input-number
+                      v-model="form.setup_fees.semiannually"
+                      :min="0"
+                      style="width: 100%"
+                      :placeholder="$t('products.edit.setupFeeInherit')"
+                    />
+                  </t-form-item>
+                  <t-form-item :label="$t('products.catalog.annualPrice')" name="setup_fees.annually">
+                    <t-input-number
+                      v-model="form.setup_fees.annually"
+                      :min="0"
+                      style="width: 100%"
+                      :placeholder="$t('products.edit.setupFeeInherit')"
+                    />
+                  </t-form-item>
+                </div>
+              </div>
             </section>
 
             <!-- 接口设置 -->
@@ -756,6 +799,8 @@ const form = reactive({
   stock: -1,
   allow_qty: 0,
   setup_fee: 0,
+  // 每周期独立初装费（对齐魔方定价表）：未配置的周期回落全局 setup_fee
+  setup_fees: { monthly: '', quarterly: '', semiannually: '', annually: '' } as Record<string, string | number>,
   sort_order: 0,
   trial_enabled: 0,
   trial_days: 7,
@@ -1046,6 +1091,12 @@ async function loadProductDetail() {
       // 归一层把 provisioning 平铺到顶层（stock/auto_setup/allow_qty 都是平铺键）
       allow_qty: Number((detail.allow_qty ?? toPlainRecord(detail.provisioning).allow_qty) ? 1 : 0),
       setup_fee: Number(detail.setup_fee ?? 0),
+      setup_fees: {
+        monthly: String(toPlainRecord(detail.setup_fees).monthly ?? ''),
+        quarterly: String(toPlainRecord(detail.setup_fees).quarterly ?? ''),
+        semiannually: String(toPlainRecord(detail.setup_fees).semiannually ?? ''),
+        annually: String(toPlainRecord(detail.setup_fees).annually ?? ''),
+      },
       sort_order: Number(detail.sort_order ?? 0),
       trial_enabled: Number(toPlainRecord(detail.trial).enabled ? 1 : 0),
       trial_days: Number(toPlainRecord(detail.trial).days ?? 7) || 7,
@@ -1869,6 +1920,7 @@ async function submit() {
       stock: Number(form.stock),
       allow_qty: Number(form.allow_qty),
       setup_fee: Number(form.setup_fee),
+      setup_fees: buildSetupFeesPayload(),
       sort_order: Number(form.sort_order),
       trial_enabled: Number(form.trial_enabled),
       trial_days: Number(form.trial_days),
@@ -1904,6 +1956,22 @@ async function submit() {
  * password_rule_enabled 关闭或字符集为空时不提交 provision_credential_rule（后端不写键，
  * 开通时走系统默认口令）；主机名字符集同理。
  */
+/**
+ * 组装每周期独立初装费：填了值才提交该周期键；全空返回 undefined
+ * （后端不写键，所有周期回落全局 setup_fee）。
+ */
+function buildSetupFeesPayload(): Record<string, string> | undefined {
+  const fees: Record<string, string> = {};
+  for (const cycle of ['monthly', 'quarterly', 'semiannually', 'annually'] as const) {
+    const raw = String(form.setup_fees[cycle] ?? '').trim();
+    if (raw !== '' && Number(raw) >= 0) {
+      fees[cycle] = Number(raw).toFixed(2);
+    }
+  }
+
+  return Object.keys(fees).length > 0 ? fees : undefined;
+}
+
 function buildPurchaseRequiresPayload(): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     ...loadedPurchaseRequires,

@@ -394,6 +394,8 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
     primary_price: primaryPricePayload,
     primary_cycle: primaryPricePayload.cycle,
     setup_fee: String(pricing.setup_fee || '0.00'),
+    // 每周期独立初装费（AdminProductDetailResource.setup_fees）：编辑页据此回填
+    setup_fees: toRecord(product.setup_fees),
     // 控制台模板的真源是 configuration.console_template（AdminProductDetailResource），
     // 详情顶层没有这个键。缺了这行，编辑页回填恒为 compute。
     console_template: String(configuration.console_template || 'compute'),

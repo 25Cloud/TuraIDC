@@ -335,7 +335,7 @@ class ProductAdminService
             // 购买要求空、排序 0、试用关闭）。编辑页与「最小字段集」脚本都不会传它们，
             // 不回填就等于「保存一次，库存变不限、设置费清零、实名/手机要求丢失、排序归零、试用被关掉」。
             // 与上面的 console_template 同一口径：未传即保持原值，只有显式传才覆盖。
-            foreach (['stock', 'allow_qty', 'setup_fee', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
+            foreach (['stock', 'allow_qty', 'setup_fee', 'setup_fees', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
                 if (! array_key_exists($preservedColumn, $data)) {
                     $data[$preservedColumn] = $product->{$preservedColumn};
                 }
@@ -1817,6 +1817,9 @@ class ProductAdminService
                     : []),
                 'pricing' => $pricing,
                 'setup_fee' => max((float) ($data['setup_fee'] ?? 0), 0),
+                // 每周期独立初装费（对齐魔方定价表）：只归一传入的周期键；
+                // 「未传即不动」由 updateProduct 的保留名单机制处理。
+                'setup_fees' => $this->normalizeSetupFees($data['setup_fees'] ?? null),
                 'config_options' => $this->normalizeConfigOptions($data['config_options'] ?? []),
                 'purchase_requires' => $this->normalizePurchaseRequires($data['purchase_requires'] ?? []),
                 'stock' => (int) ($data['stock'] ?? -1),
@@ -2011,6 +2014,30 @@ class ProductAdminService
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * 每周期独立初装费归一（对齐魔方定价表「每周期两个数」）。
+     * 只认 BillingCycle 周期键，数值取 max(0, x)；全空返回 null（不写键，
+     * 该周期回落全局 setup_fee 列）。
+     */
+    private function normalizeSetupFees(mixed $fees): ?array
+    {
+        if (! is_array($fees)) {
+            return null;
+        }
+
+        $normalized = [];
+        foreach ($fees as $cycle => $value) {
+            $cycle = trim((string) $cycle);
+            if ($cycle === '' || ! is_numeric($value)) {
+                continue;
+            }
+
+            $normalized[$cycle] = number_format(max((float) $value, 0), 2, '.', '');
+        }
+
+        return $normalized !== [] ? $normalized : null;
     }
 
     private function normalizePurchaseRequires(mixed $requires): array

@@ -143,6 +143,7 @@ class SiteProductDetailResource extends JsonResource
      */
     private function pricingEntries(array $pricing, Product $product): array
     {
+        // 每周期独立初装费（对齐魔方定价表）：按周期取 setup_fees，未配置回落全局
         $setupFee = number_format((float) ($product->setup_fee ?? 0), 2, '.', '');
         $entries = [];
 
@@ -152,12 +153,13 @@ class SiteProductDetailResource extends JsonResource
             }
 
             $amount = $pricing[$cycle];
+            $entrySetupFee = number_format($product->getSetupFeeByBillingCycle($cycle), 2, '.', '');
             $entries[] = [
                 'cycle' => $cycle,
                 'label' => $label,
                 'amount' => $amount,
-                'setup_fee' => $setupFee,
-                'total_amount' => number_format((float) $amount + (float) $setupFee, 2, '.', ''),
+                'setup_fee' => $entrySetupFee,
+                'total_amount' => number_format((float) $amount + (float) $entrySetupFee, 2, '.', ''),
             ];
         }
 
