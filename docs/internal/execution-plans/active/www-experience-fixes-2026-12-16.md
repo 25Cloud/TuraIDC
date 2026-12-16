@@ -127,7 +127,12 @@ owner: frontend-www
 >   quote 拆分 discountable/exempt，折扣基数改为「基础价+设置费+参与部分」；
 >   config_amount 保持配置项总额语义，生产复测拆分 50/30/20 逐项正确
 >
-> 待做：#6 allow_qty、#1 多周期价格表+每周期初装费、#2 pay_type、#9 子项初装费、
+> - #6 allow_qty（d7a0d7ac+36aef23d）：products 加 allow_qty 列（默认关），
+>   事务内商品级闸门 + 事务外预检（拦截点提前，不带着非法 quantity 打上游）；
+>   配置页数量字段在开启商品上变为可交互步进输入（计价/库存/账单按 quantity
+>   缩放的链路本来就在）。生产复测 qty=1→2 总额 4→8 缩放正确。
+>
+> 待做：#1 多周期价格表+每周期初装费、#2 pay_type、#9 子项初装费、
 > #4 商品级佣金、#11 配置项联动。
 
 - **静态 HTML 的 lang 限制**：`index.html` 的 `lang="zh-CN"` 无法按访客语言改变首字节
