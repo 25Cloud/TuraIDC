@@ -274,12 +274,19 @@ test.describe("卡片 → 配置页切换体验", () => {
       window.localStorage.setItem("turaidc:shop-display-mode", "card");
     });
 
-    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+    // 先逛目录态：让选购页把类型与分组写进共享缓存（真实用户的路径）
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}`, {
       waitUntil: "domcontentloaded",
     });
-    await expect(page.locator(".pd-page")).toBeVisible({ timeout: 20000 });
-    // 商品接口有延迟：等配置页顶栏出现（此时 loadProductCatalog 已经发起过目录请求），
-    // 才能把「返回后的增量」与「进页面时的首次加载」区分开
+    await expect(
+      page.locator(".shop-cat__group").first(),
+    ).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(600);
+
+    // 进配置页
+    const buyButton = page.getByRole("button", { name: /立即选购/ }).first();
+    await expect(buyButton).toBeVisible({ timeout: 20000 });
+    await buyButton.click();
     await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
     await page.waitForTimeout(300);
 
@@ -295,9 +302,22 @@ test.describe("卡片 → 配置页切换体验", () => {
     );
     await expect(leftDock.first()).toBeVisible({ timeout: 20000 });
 
+    // 帧采样：返回后侧栏分组项数量不允许出现 0（此前返回瞬间会短暂归零再填充）
+    const groupCountFrames = [];
+    for (let i = 0; i < 20; i += 1) {
+      groupCountFrames.push(
+        await page.locator(".shop-cat__group").count(),
+      );
+      await page.waitForTimeout(30);
+    }
+    // eslint-disable-next-line no-console
+    console.log("GROUP_FRAMES=" + JSON.stringify(groupCountFrames));
+    const zeroFrames = groupCountFrames.filter((n) => n === 0).length;
+
     // 返回后目录接口一律不再重复请求：配置页不拉目录，选购页复用共享缓存
     expect(calls.types).toBe(typesBeforeBack);
     expect(calls.groups).toBe(groupsBeforeBack);
     expect(calls.children).toBe(childrenBeforeBack);
+    expect(zeroFrames).toBe(0);
   });
 });

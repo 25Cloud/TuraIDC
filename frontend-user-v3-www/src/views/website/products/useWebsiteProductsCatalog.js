@@ -955,7 +955,11 @@ export function useWebsiteProductsCatalog({
             nextTypeValue,
           );
           rootGroupsByType.set(nextTypeValue, groups);
-          rootGroups.value = groups;
+          // 上游没带当前类型的分组时保留本地已有值：首帧从共享缓存画好的
+          // 侧栏不能被一次空的响应清掉，等 loadRootGroups 拉到再覆盖。
+          if (groups.length || !rootGroups.value.length) {
+            rootGroups.value = groups;
+          }
           cacheGroupsForType(nextTypeValue, groups);
         }
 
