@@ -3538,7 +3538,15 @@
             "allowQtyHint": "開啟後購買頁可自選購買數量，計價與庫存按數量縮放；關閉時每次限購一台。",
             "setupFeesTitle": "每週期獨立初裝費",
             "setupFeesHint": "按週期覆蓋上方全域初裝費；留空的週期使用全域值。",
-            "setupFeeInherit": "使用全域初裝費"
+            "setupFeeInherit": "使用全域初裝費",
+            "payTypeTitle": "付款類型",
+            "payTypeHint": "決定購買頁的購買形態：週期訂閱按週期計費並可續費；免費領取走零元鏈路；一次性買斷按 one_time 週期計費。",
+            "payTypeLabel": "付款類型",
+            "payTypeRecurring": "週期訂閱",
+            "payTypeFree": "免費領取",
+            "payTypeOnetime": "一次性買斷",
+            "payTypeFreeHint": "免費商品購買頁顯示「免費領取」按鈕，0 元直接開通（走零元帳單鏈路），定價區的週期價格不生效。",
+            "payTypeOnetimeHint": "一次性商品購買頁顯示「一次性買斷」按鈕，價格取下方定價區的「一次性價格」。"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

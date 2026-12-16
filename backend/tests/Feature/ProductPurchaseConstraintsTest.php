@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Http\Resources\Site\V2\SiteProductDetailResource;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\User;
@@ -273,5 +274,57 @@ class ProductPurchaseConstraintsTest extends TestCase
         $this->serviceIds[] = (int) $service->id;
 
         return $service;
+    }
+}
+
+/**
+ * 免费领取（pay_type=free）：
+ * - 购买页周期按钮只有一条 free（0 元），走既有零元账单直接收口链路；
+ * - quote 对 free 周期 0 元（不计配置项与设置费）。
+ */
+class ProductPayTypeFreeTest extends TestCase
+{
+    /** @var list<int> */
+    private array $productIds = [];
+
+    protected function tearDown(): void
+    {
+        if ($this->productIds !== []) {
+            DB::table('products')->whereIn('id', $this->productIds)->delete();
+        }
+
+        parent::tearDown();
+    }
+
+    public function test_free_product_entries_and_quote(): void
+    {
+        $product = Product::query()->create([
+            'name' => 'free-claim-'.bin2hex(random_bytes(4)),
+            'product_type' => 'server',
+            'pricing' => ['monthly' => '9.90'],
+            'setup_fee' => '5.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => -1,
+            'status' => 1,
+            'auto_setup' => 0,
+            'pay_type' => 'free',
+        ]);
+        $this->productIds[] = (int) $product->id;
+
+        // pricing_entries：单条 free，0 元，定价区周期价与设置费都不生效
+        $resource = new SiteProductDetailResource($product);
+        $payload = $resource->toArray(request());
+        $entries = $payload['pricing_entries'] ?? [];
+
+        $this->assertCount(1, $entries);
+        $this->assertSame('free', $entries[0]['cycle']);
+        $this->assertSame('0.00', $entries[0]['amount']);
+        $this->assertSame('0.00', $entries[0]['total_amount']);
+
+        // quote：free 周期 0 元（不计配置项与设置费）
+        $checkout = app(CheckoutService::class);
+        $quote = $checkout->quote($product, 'free', [], 1);
+        $this->assertSame('0.00', $quote['total_amount']);
     }
 }

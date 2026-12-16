@@ -88,6 +88,8 @@ class AdminProductDetailResource extends JsonResource
                 'auto_setup' => (int) ($product->auto_setup ?? 0),
                 'allow_qty' => (bool) ($product->allow_qty ?? false),
             ],
+            // 付款类型（对齐魔方 pay_type）：购买页周期按钮据此生成
+            'pay_type' => $product->payType(),
             // 试用：编辑页回填与前台展示共用同一份口径（hasTrial 要求开关+天数同时成立）
             'trial' => [
                 'enabled' => $product->hasTrial(),

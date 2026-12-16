@@ -8,6 +8,7 @@ use App\Constants\BillingCycle;
 use App\Constants\ProductType;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
+use App\Support\ProductPayType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * @property array|null $setup_fees 每周期独立初装费（JSON 列，casts array）
+ * @property string|null $pay_type 付款类型（recurring/free/onetime/day/hour）
  */
 class Product extends Model
 {
@@ -69,7 +71,7 @@ class Product extends Model
         'description_sync_enabled',
         'pricing',
         'setup_fee', 'setup_fees', 'config_options', 'purchase_requires', 'stock', 'status',
-        'sort_order', 'auto_setup', 'allow_qty',
+        'sort_order', 'auto_setup', 'allow_qty', 'pay_type',
         'product_discount_group_id',
         'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user',
         'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions',
@@ -433,6 +435,15 @@ class Product extends Model
      * 优先读 setup_fees[cycle]（管理端按周期配置的独立初装费）；该周期未配置
      * 时回落全局 setup_fee 列（既有语义，存量商品不受影响）；都没有按 0 计。
      */
+    /**
+     * 付款类型（对齐魔方 pay_type）：未知值回落 recurring，
+     * 不改变存量商品行为。
+     */
+    public function payType(): string
+    {
+        return ProductPayType::normalize($this->pay_type ?? null);
+    }
+
     /**
      * setup_fees 的解码视图：JSON 列经 casts 是数组，未经 casts（旧读法/直连）
      * 可能是 JSON 字符串——两种形态都归一成数组。

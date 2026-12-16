@@ -68,6 +68,7 @@ function productDetail(
   requirements: Record<string, unknown>,
   allowQty = false,
   setupFees?: Record<string, string>,
+  payType = 'recurring',
 ): Record<string, unknown> {
   return {
     id: 101,
@@ -90,6 +91,7 @@ function productDetail(
     configuration: { console_template: 'compute', config_options: requirements.__config_options || [] },
     purchase_requirements: requirements,
     provisioning: { stock: -1, auto_setup: 1, allow_qty: allowQty },
+    pay_type: payType,
     setup_fees: setupFees || {},
     upstream_binding: { supplier_id: null, upstream_product_id: null },
     statistics: { orders_count: 0, services_count: 0, active_services_count: 0 },
@@ -123,6 +125,7 @@ async function mockAdminApi(
   requirements: Record<string, unknown>,
   allowQty = false,
   setupFees?: Record<string, string>,
+  payType = 'recurring',
 ) {
   await page.addInitScript(() => {
     window.localStorage.setItem('admin_token', 'constraints-test-token');
@@ -150,7 +153,7 @@ async function mockAdminApi(
       return respond({ product_id: 101, description: '', source: 'empty', auto_html: '', auto_items: [] });
     }
     if (url.pathname.endsWith('/products/101')) {
-      return respond({ product: productDetail(requirements, allowQty, setupFees) });
+      return respond({ product: productDetail(requirements, allowQty, setupFees, payType) });
     }
     return respond({});
   });
@@ -362,5 +365,40 @@ test.describe('每周期独立初装费', () => {
     const payload = request.postDataJSON();
     expect(payload.setup_fees).toMatchObject({ monthly: '5.00', annually: '99.00' });
     expect(payload.setup_fees.quarterly).toBeUndefined();
+  });
+});
+
+test.describe('付款类型（pay_type）', () => {
+  test('详情里的 pay_type 回填到下拉，保存 payload 原样携带', async ({ page }) => {
+    await mockAdminApi(page, {}, false, undefined, 'free');
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const block = page.locator('.product-edit-constraints-block', {
+      has: page.locator('strong', { hasText: '付款类型' }),
+    });
+    await expect(block).toBeVisible({ timeout: 20000 });
+
+    // 下拉显示「免费领取」
+    const selectInput = block.locator('.t-select input').first();
+    await expect(selectInput).toHaveValue(/免费领取/, { timeout: 20000 });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().pay_type).toBe('free');
+  });
+
+  test('recurring 商品保存时 payload 默认携带 recurring', async ({ page }) => {
+    await mockAdminApi(page, {});
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().pay_type).toBe('recurring');
   });
 });

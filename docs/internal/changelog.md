@@ -11,6 +11,7 @@
 
 ### 新增
 
+- **商品付款类型（对齐魔方 pay_type）**：商品新增 `pay_type` 列（recurring/free/onetime/day/hour，默认 recurring），决定购买页的周期按钮形态。`free` 免费领取：单条 free 周期、0 元、不计配置项与设置费，走既有零元账单直接收口链路；`onetime` 一次性买断：单条 one_time 周期，价格取 `pricing.one_time`；管理端编辑页「付款类型」下拉可切换并回填。`day`/`hour` 枚举与校验已就绪，到期推进与续费语义待产品确认，购买页暂不开放。
 - **商品试用（配置 / 展示 / 下单 / 上游透传）**：商品新增 `trial_enabled` / `trial_days` / `trial_price` / `trial_once_per_user` 四个列，后台编辑页「详情」分区多了试用块（开关、天数、试用价、每人限一次）。站点详情与卡片接口下发 `trial` 块，`pricing_entries` 追加 `cycle=ontrial` 条目（金额=试用价、设置费恒 0），所以购买页周期里自动出现「试用 N 天」，卡片显示「试用 N 天 · ¥X」角标；选中试用周期时合计区显示「试用 N 天 ¥0.00」而不是「¥0.00 / 月」。
 - **试用下单与履约**：试用周期报价只收试用价（不计配置项价格与设置费），0 元试用单走既有的「零元账单直接收口」链路结算并开通；服务记为 `billing_cycle=ontrial`、`expires_at=now+trial_days`、`auto_renew=0`（不进续费白名单，试用到期由既有的到期暂停/终止巡检接管）。「每人限一次」在结算前校验，未开放试用商品的试用单直接拒绝。
 - **试用资格（对齐魔方 pay_type 的试用四项）**：新增 `trial_cycle_type`（日/小时）、`trial_max_per_user`（每人最多试用台数，0=不允许、-1=不限）、`trial_num_rule`（只统计已开通状态）、`trial_conditions`（`email` / `phone` / `wechat` / `realname` 四项资格）。后台编辑页试用块可配时长单位、每人台数、统计口径与试用资格（需实名/需绑手机/需填邮箱/需绑微信）；下单时按魔方同口径校验，提示文案为「试用需要实名认证、手机验证」，不满足直接拦住。

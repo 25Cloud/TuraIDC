@@ -3538,7 +3538,15 @@
             "allowQtyHint": "When enabled, buyers can choose the quantity at checkout; pricing and stock scale with it. Off = one per order.",
             "setupFeesTitle": "Per-cycle setup fees",
             "setupFeesHint": "Override the global setup fee per cycle; empty cycles use the global value.",
-            "setupFeeInherit": "Use global setup fee"
+            "setupFeeInherit": "Use global setup fee",
+            "payTypeTitle": "Payment type",
+            "payTypeHint": "Determines the checkout form: recurring bills per cycle with renewals; free claims at zero cost; one-time charges a single buyout price.",
+            "payTypeLabel": "Payment type",
+            "payTypeRecurring": "Recurring subscription",
+            "payTypeFree": "Free claim",
+            "payTypeOnetime": "One-time buyout",
+            "payTypeFreeHint": "Free products show a \"Free claim\" button and provision via the zero-amount invoice flow. Cycle pricing below is ignored.",
+            "payTypeOnetimeHint": "One-time products show a \"Buyout\" button priced from the one_time price (set it directly in the pricing JSON for now)."
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",

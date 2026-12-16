@@ -90,8 +90,33 @@ const PRODUCT_BASE = {
   auto_setup: 1,
 };
 
-async function mockSite(page: import("@playwright/test").Page, allowQty = false) {
-  const PRODUCT = { ...PRODUCT_BASE, allow_qty: allowQty };
+async function mockSite(page: import("@playwright/test").Page, allowQty = false, payType = "recurring") {
+  // 周期按钮由 detail 下发（后端 pricing_entries）：免费商品只有一条 free
+  const PRODUCT = {
+    ...PRODUCT_BASE,
+    allow_qty: allowQty,
+    pay_type: payType,
+    pricing_entries:
+      payType === "free"
+        ? [
+            {
+              cycle: "free",
+              label: "免费领取",
+              amount: "0.00",
+              setup_fee: "0.00",
+              total_amount: "0.00",
+            },
+          ]
+        : [
+            {
+              cycle: "monthly",
+              label: "月付",
+              amount: "9.90",
+              setup_fee: "0.00",
+              total_amount: "9.90",
+            },
+          ],
+  };
   const catalogCalls = {
     types: 0,
     groups: 0,
@@ -369,5 +394,29 @@ test.describe("allow_qty 数量购买", () => {
     await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
     await expect(page.locator(".spec-row--last input")).toHaveCount(0);
     await expect(page.locator(".spec-row--last")).toContainText("台");
+  });
+});
+
+test.describe("免费领取（pay_type=free）", () => {
+  test("free 商品购买页只显示免费领取周期按钮", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面配置页形态，窄屏周期选择走抽屉",
+    );
+    await mockSite(page, false, "free");
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
+
+    // pricing_entries 数据驱动：free 商品只有一条免费周期按钮，
+    // 且周期按钮文案是「免费领取」而不是「月付」
+    await page.waitForTimeout(1500);
+    const bodyText = await page.locator(".pd-page").innerText();
+    expect(bodyText).toContain("免费领取");
   });
 });

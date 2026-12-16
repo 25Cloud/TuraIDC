@@ -61,7 +61,9 @@ trait HandlesOrderCalculation
         $config = $this->normalizeConfig($product, $config);
         // 试用周期：金额取商品的试用价（默认 0），且不叠加配置项价格与设置费——
         // 试用是「先体验 N 天」的统一套餐，配置项只用于校验与库存占用，不计价。
+        // 免费领取（pay_type=free 的 free 周期）同口径：0 元、不计配置项与设置费。
         $isTrial = $billingCycle === BillingCycle::ON_TRIAL;
+        $isZeroCycle = $isTrial || $billingCycle === BillingCycle::FREE;
         $baseAmount = $isTrial
             ? $product->trialPrice()
             : (float) $product->getPriceByBillingCycle($billingCycle);
@@ -75,7 +77,7 @@ trait HandlesOrderCalculation
             $quote['items'] = $this->mapUpstreamQuoteItems((array) ($upstreamQuote['items'] ?? []));
         }
 
-        if ($isTrial) {
+        if ($isZeroCycle) {
             $quote['config_amount'] = 0.0;
             $quote['items'] = [];
         }
@@ -86,12 +88,12 @@ trait HandlesOrderCalculation
         // 「基础价与配置项都没有价格」这一种。试用价可以是 0（免费试用），
         // 所以试用周期不受这条限制——是否有试点由 CheckoutService 校验。
         throw_if(
-            ! $isTrial && $baseAmount <= 0 && (float) ($quote['config_amount'] ?? 0) <= 0,
+            ! $isZeroCycle && $baseAmount <= 0 && (float) ($quote['config_amount'] ?? 0) <= 0,
             new BusinessException('无效的计费周期')
         );
 
         // 每周期独立初装费（对齐魔方定价表）：按当前计费周期取
-        $setupFee = $isTrial ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
+        $setupFee = $isZeroCycle ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledBaseAmount = Money::multiply($baseAmount, $quantity);
         $scaledConfigAmount = Money::multiply($quote['config_amount'] ?? 0, $quantity);
@@ -148,7 +150,9 @@ trait HandlesOrderCalculation
             $quote['config_amount'] = 0.0;
             $quote['items'] = [];
         }
-        $setupFee = $isTrial ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
+        $setupFee = $isTrial || $billingCycle === BillingCycle::FREE
+            ? 0.0
+            : $product->getSetupFeeByBillingCycle($billingCycle);
         $quantity = max($quantity, 1);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledItems = collect($quote['items'])

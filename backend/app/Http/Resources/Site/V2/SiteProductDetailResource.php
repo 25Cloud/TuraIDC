@@ -15,6 +15,7 @@ use App\Services\ProductCatalog\ProductSpecHighlightService;
 use App\Services\ProductCatalog\ProductStartingPriceResolver;
 use App\Support\ProductConfigOptionPresenter;
 use App\Support\ProductGroupHierarchyFields;
+use App\Support\ProductPayType;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -143,6 +144,35 @@ class SiteProductDetailResource extends JsonResource
      */
     private function pricingEntries(array $pricing, Product $product): array
     {
+        $payType = $product->payType();
+
+        // 免费领取：单条 free 周期、0 元，走既有零元账单直接收口链路
+        if ($payType === ProductPayType::FREE) {
+            return [[
+                'cycle' => BillingCycle::FREE,
+                'label' => '免费领取',
+                'amount' => '0.00',
+                'setup_fee' => '0.00',
+                'total_amount' => '0.00',
+                'pay_type' => ProductPayType::FREE,
+            ]];
+        }
+
+        // 一次性买断：单条 one_time 周期，价格取 pricing.one_time
+        if ($payType === ProductPayType::ONETIME) {
+            $onetimeAmount = number_format((float) ($pricing['one_time'] ?? 0), 2, '.', '');
+            $onetimeSetupFee = number_format($product->getSetupFeeByBillingCycle(BillingCycle::ONE_TIME), 2, '.', '');
+
+            return [[
+                'cycle' => BillingCycle::ONE_TIME,
+                'label' => '一次性买断',
+                'amount' => $onetimeAmount,
+                'setup_fee' => $onetimeSetupFee,
+                'total_amount' => number_format((float) $onetimeAmount + (float) $onetimeSetupFee, 2, '.', ''),
+                'pay_type' => ProductPayType::ONETIME,
+            ]];
+        }
+
         // 每周期独立初装费（对齐魔方定价表）：按周期取 setup_fees，未配置回落全局
         $setupFee = number_format((float) ($product->setup_fee ?? 0), 2, '.', '');
         $entries = [];

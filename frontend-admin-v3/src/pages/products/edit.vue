@@ -132,6 +132,27 @@
                 </div>
               </div>
 
+              <!-- 付款类型（对齐魔方 pay_type）：决定购买页的周期按钮形态 -->
+              <div class="product-edit-constraints-block">
+                <div class="product-edit-trial-head">
+                  <strong>{{ $t('products.edit.payTypeTitle') }}</strong>
+                </div>
+                <p class="product-edit-trial-hint">{{ $t('products.edit.payTypeHint') }}</p>
+                <t-form-item :label="$t('products.edit.payTypeLabel')" name="pay_type">
+                  <t-select v-model="form.pay_type">
+                    <t-option :label="$t('products.edit.payTypeRecurring')" value="recurring" />
+                    <t-option :label="$t('products.edit.payTypeFree')" value="free" />
+                    <t-option :label="$t('products.edit.payTypeOnetime')" value="onetime" />
+                  </t-select>
+                </t-form-item>
+                <p v-if="form.pay_type === 'free'" class="product-edit-trial-hint">
+                  {{ $t('products.edit.payTypeFreeHint') }}
+                </p>
+                <p v-else-if="form.pay_type === 'onetime'" class="product-edit-trial-hint">
+                  {{ $t('products.edit.payTypeOnetimeHint') }}
+                </p>
+              </div>
+
               <!-- 购买约束：单账户限购 / 开通密码规则 / 主机名允许字符（对齐魔方商品编辑） -->
               <div class="product-edit-constraints-block">
                 <div class="product-edit-trial-head">
@@ -798,6 +819,7 @@ const form = reactive({
   description: '',
   stock: -1,
   allow_qty: 0,
+  pay_type: 'recurring' as 'recurring' | 'free' | 'onetime' | 'day' | 'hour',
   setup_fee: 0,
   // 每周期独立初装费（对齐魔方定价表）：未配置的周期回落全局 setup_fee
   setup_fees: { monthly: '', quarterly: '', semiannually: '', annually: '' } as Record<string, string | number>,
@@ -1090,6 +1112,11 @@ async function loadProductDetail() {
       stock: Number(detail.stock ?? -1),
       // 归一层把 provisioning 平铺到顶层（stock/auto_setup/allow_qty 都是平铺键）
       allow_qty: Number((detail.allow_qty ?? toPlainRecord(detail.provisioning).allow_qty) ? 1 : 0),
+      pay_type: (['recurring', 'free', 'onetime', 'day', 'hour'] as const).includes(
+        String(detail.pay_type) as 'recurring',
+      )
+        ? (String(detail.pay_type) as 'recurring')
+        : 'recurring',
       setup_fee: Number(detail.setup_fee ?? 0),
       setup_fees: {
         monthly: String(toPlainRecord(detail.setup_fees).monthly ?? ''),
@@ -1921,6 +1948,7 @@ async function submit() {
       allow_qty: Number(form.allow_qty),
       setup_fee: Number(form.setup_fee),
       setup_fees: buildSetupFeesPayload(),
+      pay_type: form.pay_type,
       sort_order: Number(form.sort_order),
       trial_enabled: Number(form.trial_enabled),
       trial_days: Number(form.trial_days),

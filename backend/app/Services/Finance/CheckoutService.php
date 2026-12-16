@@ -25,6 +25,7 @@ use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductFullPathResolver;
 use App\Services\System\OperationLogService;
 use App\Support\OrderInvoiceNoGenerator;
+use App\Support\ProductPayType;
 use App\Support\StockReservation;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\QueryException;
@@ -210,8 +211,12 @@ class CheckoutService
                     $invoiceConfigSnapshot['stock_reserved'] = StockReservation::reserve($product, $quantity);
                     // 试用单可以是 0 元（免费试用）：金额校验只对普通周期生效，
                     // 试用资格与「每人一次」在进事务前已校验过。
+                    // 免费领取（pay_type=free + free 周期）同样是 0 元单，走既有零元收口链路。
+                    $isFreeClaim = $billingCycle === BillingCycle::FREE
+                        && $product->payType() === ProductPayType::FREE;
                     throw_if(
-                        $billingCycle !== BillingCycle::ON_TRIAL && $amount <= 0,
+                        ! in_array($billingCycle, [BillingCycle::ON_TRIAL, BillingCycle::FREE], true)
+                        && $amount <= 0,
                         new BusinessException('无效的计费周期')
                     );
 

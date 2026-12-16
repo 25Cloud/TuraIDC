@@ -3538,7 +3538,15 @@
             "allowQtyHint": "开启后购买页可自选购买数量，计价与库存按数量缩放；关闭时每次限购一台。",
             "setupFeesTitle": "每周期独立初装费",
             "setupFeesHint": "按周期覆盖上方全局初装费；留空的周期使用全局值。",
-            "setupFeeInherit": "使用全局初装费"
+            "setupFeeInherit": "使用全局初装费",
+            "payTypeTitle": "付款类型",
+            "payTypeHint": "决定购买页的购买形态：周期订阅按周期计费并可续费；免费领取走零元链路；一次性买断按 one_time 周期计费。",
+            "payTypeLabel": "付款类型",
+            "payTypeRecurring": "周期订阅",
+            "payTypeFree": "免费领取",
+            "payTypeOnetime": "一次性买断",
+            "payTypeFreeHint": "免费商品购买页显示「免费领取」按钮，0 元直接开通（走零元账单链路），定价区的周期价格不生效。",
+            "payTypeOnetimeHint": "一次性商品购买页显示「一次性买断」按钮，价格取下方定价区的「一次性价格」，需要先在下面填写 one_time 价格（高级用法：可直接改 pricing JSON）。"
         },
         "bindingTree": {
             "typeCloudServer": "云服务器",
