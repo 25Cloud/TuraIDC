@@ -73,8 +73,8 @@ class AdminProductDetailResource extends JsonResource
                 'max_per_user' => (int) ($purchaseRequires['max_per_user'] ?? 0),
                 'max_per_user_rule' => (string) ($purchaseRequires['max_per_user_rule'] ?? 'active'),
                 // 密码生成规则：null = 未启用（沿用系统默认口令）
-                'provision_password' => is_array($purchaseRequires['provision_password'] ?? null)
-                    ? $purchaseRequires['provision_password']
+                'provision_credential_rule' => is_array($purchaseRequires['provision_credential_rule'] ?? null)
+                    ? $purchaseRequires['provision_credential_rule']
                     : null,
                 // 主机名允许字符集：null = 跟随系统字符池
                 'provision_hostname_charset' => is_array($purchaseRequires['provision_hostname_charset'] ?? null)

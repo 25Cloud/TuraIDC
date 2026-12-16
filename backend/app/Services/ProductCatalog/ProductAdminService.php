@@ -2034,9 +2034,9 @@ class ProductAdminService
 
         // 密码生成规则（对齐魔方 password_rule_*）：开关关闭或没选任何字符集时
         // 不写键，开通阶段沿用系统默认口令，避免半配置状态产生「看似生效实则没有」。
-        $passwordRule = $this->normalizeProvisionPasswordRule($requires['provision_password'] ?? []);
+        $passwordRule = $this->normalizeProvisionPasswordRule($requires['provision_credential_rule'] ?? []);
         if ($passwordRule !== null) {
-            $normalized['provision_password'] = $passwordRule;
+            $normalized['provision_credential_rule'] = $passwordRule;
         }
 
         // 主机名允许字符集（对齐魔方 host_rule_upper/lower/num）：至少选一类才写键，

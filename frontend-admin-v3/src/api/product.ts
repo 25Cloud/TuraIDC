@@ -407,8 +407,8 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
       // 否则编辑页读不到、保存时整体覆盖还会把已有配置清掉。
       max_per_user: Number(purchaseRequirements.max_per_user ?? 0),
       max_per_user_rule: String(purchaseRequirements.max_per_user_rule || 'active'),
-      ...(purchaseRequirements.provision_password !== undefined
-        ? { provision_password: purchaseRequirements.provision_password }
+      ...(purchaseRequirements.provision_credential_rule !== undefined
+        ? { provision_credential_rule: purchaseRequirements.provision_credential_rule }
         : {}),
       ...(purchaseRequirements.provision_hostname_charset !== undefined
         ? { provision_hostname_charset: purchaseRequirements.provision_hostname_charset }

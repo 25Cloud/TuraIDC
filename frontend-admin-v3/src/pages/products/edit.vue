@@ -1048,7 +1048,7 @@ async function loadProductDetail() {
     // 旧键不进表单，但保存时要原样带回（后端对 purchase_requires 是整体覆盖，
     // 丢了就会把已有约束清掉），先存快照。
     loadedPurchaseRequires = toPlainRecord(detail.purchase_requires ?? detail.purchase_requirements);
-    const passwordRule = toPlainRecord(loadedPurchaseRequires.provision_password);
+    const passwordRule = toPlainRecord(loadedPurchaseRequires.provision_credential_rule);
     const hostnameCharset = toPlainRecord(loadedPurchaseRequires.provision_hostname_charset);
     Object.assign(form, {
       max_per_user: Number(loadedPurchaseRequires.max_per_user ?? 0),
@@ -1880,7 +1880,7 @@ async function submit() {
 
 /**
  * 组装 purchase_requires：新键取表单，不在表单里的旧键从加载快照原样带回。
- * password_rule_enabled 关闭或字符集为空时不提交 provision_password（后端不写键，
+ * password_rule_enabled 关闭或字符集为空时不提交 provision_credential_rule（后端不写键，
  * 开通时走系统默认口令）；主机名字符集同理。
  */
 function buildPurchaseRequiresPayload(): Record<string, unknown> {
@@ -1891,7 +1891,7 @@ function buildPurchaseRequiresPayload(): Record<string, unknown> {
   };
 
   if (Number(form.password_rule_enabled) === 1 && form.password_rule_charsets.length > 0) {
-    payload.provision_password = {
+    payload.provision_credential_rule = {
       enabled: true,
       length: Number(form.password_rule_length) || 13,
       uppercase: form.password_rule_charsets.includes('uppercase'),
@@ -1900,7 +1900,7 @@ function buildPurchaseRequiresPayload(): Record<string, unknown> {
       special: form.password_rule_charsets.includes('special'),
     };
   } else {
-    delete payload.provision_password;
+    delete payload.provision_credential_rule;
   }
 
   if (form.hostname_charsets.length > 0) {

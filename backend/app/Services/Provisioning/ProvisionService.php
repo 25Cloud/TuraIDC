@@ -1233,14 +1233,14 @@ class ProvisionService
     /**
      * 开通口令生成。
      *
-     * 商品配置了 provision_password（对齐魔方 password_rule_*：长度 6-20 +
+     * 商品配置了 provision_credential_rule（对齐魔方 password_rule_*：长度 6-20 +
      * 大写/小写/数字/特殊字符至少选一）时按规则生成，并保证每个选中的
      * 字符类至少出现一次（魔方同语义）；未配置走系统默认口令。
      */
     private function generateProvisionPassword(?Product $product = null): string
     {
         $rule = is_array($product?->purchase_requires ?? null)
-            ? ($product->purchase_requires['provision_password'] ?? null)
+            ? ($product->purchase_requires['provision_credential_rule'] ?? null)
             : null;
 
         if (! is_array($rule)) {

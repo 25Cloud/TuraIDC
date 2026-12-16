@@ -12,7 +12,7 @@ const thirdGroupName = '枣庄BGP I9-149 游戏优化';
  * 2. 保存时 payload 携带三键，且不在表单里的旧键（require_verification /
  *    provision_hostname）原样带回——purchase_requires 是整体覆盖，丢了旧键
  *    等于把已有约束清掉；
- * 3. 关闭密码开关后 payload 不再携带 provision_password（后端不写键，
+ * 3. 关闭密码开关后 payload 不再携带 provision_credential_rule（后端不写键，
  *    开通时回落系统默认口令）。
  */
 
@@ -153,7 +153,7 @@ test.describe('商品编辑购买约束三键', () => {
       provision_hostname: { mode: 'prefix', value: 'qx', length: 12 },
       max_per_user: 3,
       max_per_user_rule: 'any',
-      provision_password: { enabled: true, length: 16, uppercase: true, lowercase: true, digits: true },
+      provision_credential_rule: { enabled: true, length: 16, uppercase: true, lowercase: true, digits: true },
       provision_hostname_charset: { digits: true },
     });
     await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
@@ -197,15 +197,15 @@ test.describe('商品编辑购买约束三键', () => {
     // 新键
     expect(payload.max_per_user).toBe(3);
     expect(payload.max_per_user_rule).toBe('any');
-    expect(payload.provision_password).toMatchObject({ enabled: true, length: 13 });
+    expect(payload.provision_credential_rule).toMatchObject({ enabled: true, length: 13 });
     // 不在表单里的旧键原样带回（否则整体覆盖会清掉已有约束）
     expect(payload.require_verification).toBe(true);
     expect(payload.provision_hostname).toMatchObject({ mode: 'prefix', value: 'qx' });
   });
 
-  test('关闭密码开关后 payload 不再携带 provision_password', async ({ page }) => {
+  test('关闭密码开关后 payload 不再携带 provision_credential_rule', async ({ page }) => {
     await mockAdminApi(page, {
-      provision_password: { enabled: true, length: 16, lowercase: true, digits: true },
+      provision_credential_rule: { enabled: true, length: 16, lowercase: true, digits: true },
       provision_hostname_charset: { digits: true },
     });
     await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
@@ -222,7 +222,7 @@ test.describe('商品编辑购买约束三键', () => {
 
     const request = await saveRequest;
     const payload = request.postDataJSON().purchase_requires;
-    expect(payload.provision_password).toBeUndefined();
+    expect(payload.provision_credential_rule).toBeUndefined();
     // 主机名字符集未改动，仍原样提交
     expect(payload.provision_hostname_charset).toMatchObject({ digits: true });
   });
