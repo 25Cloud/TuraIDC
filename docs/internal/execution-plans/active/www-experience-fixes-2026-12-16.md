@@ -137,10 +137,14 @@ owner: frontend-www
 >   快照/pricing_entries 按周期取值；管理端定价区加按周期输入（留空回落全局）。
 >   生产复测：月付独立值 3.00 生效、季付回落全局 0.00 正确。
 >
-> - #2 pay_type 付款类型（待提交）：products 加 pay_type 列（默认 recurring）；
+> - #2 pay_type 付款类型（8ea9179a+9c189f25+c14b5586）：products 加 pay_type 列（默认 recurring）；
 >   free=免费领取（单条 free 周期 0 元，走既有零元账单链路）、onetime=一次性
 >   买断（单条 one_time 周期，价格 pricing.one_time）；day/hour 枚举就绪，
 >   到期推进/续费语义待产品确认，购买页暂不开放。管理端付款类型下拉。
+>   生产实测：free 商品 entries 单条 cycle=free total=0.00、quote 0.00；
+>   onetime 商品 amount=199.00 + setup 5.00 = total 204.00、quote 204.00。
+>   坑：pricingEntries 的 $pricing 参数按 RENEWABLE 白名单过滤过，one_time
+>   键会被吃掉——onetime 分支必须直接读 $product->pricing。
 >
 > 待做：#9 子项初装费、#4 商品级佣金、#11 配置项联动。
 >
