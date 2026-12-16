@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @property array|null $setup_fees 每周期独立初装费（JSON 列，casts array）
+ */
 class Product extends Model
 {
     use SoftDeletes;
@@ -430,9 +433,31 @@ class Product extends Model
      * 优先读 setup_fees[cycle]（管理端按周期配置的独立初装费）；该周期未配置
      * 时回落全局 setup_fee 列（既有语义，存量商品不受影响）；都没有按 0 计。
      */
+    /**
+     * setup_fees 的解码视图：JSON 列经 casts 是数组，未经 casts（旧读法/直连）
+     * 可能是 JSON 字符串——两种形态都归一成数组。
+     */
+    public function setupFeesArray(): array
+    {
+        /** @var array|string|null $raw casts 下是数组；直连 DB/旧读法可能是 JSON 字符串 */
+        $raw = $this->setup_fees ?? null;
+
+        if (is_array($raw)) {
+            return $raw;
+        }
+
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+
+            return is_array($decoded) ? $decoded : [];
+        }
+
+        return [];
+    }
+
     public function getSetupFeeByBillingCycle(?string $cycle = null): float
     {
-        $fees = is_array($this->setup_fees ?? null) ? $this->setup_fees : [];
+        $fees = $this->setupFeesArray();
         $key = trim((string) $cycle);
 
         if ($key !== '' && isset($fees[$key]) && is_numeric($fees[$key])) {

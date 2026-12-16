@@ -55,7 +55,7 @@ class AdminProductDetailResource extends JsonResource
                 'primary_price' => $this->primaryPrice((array) ($product->pricing ?? []), $product),
                 'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
                 // 每周期独立初装费：编辑页据此回填按周期输入
-                'setup_fees' => is_array($product->setup_fees ?? null) ? $product->setup_fees : [],
+                'setup_fees' => $product->setupFeesArray(),
             ],
             'configuration' => [
                 'console_template' => $product->console_template,
