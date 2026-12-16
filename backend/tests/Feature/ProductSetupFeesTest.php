@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Services\Finance\CheckoutService;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
