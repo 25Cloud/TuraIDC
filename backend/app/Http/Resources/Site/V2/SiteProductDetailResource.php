@@ -158,9 +158,12 @@ class SiteProductDetailResource extends JsonResource
             ]];
         }
 
-        // 一次性买断：单条 one_time 周期，价格取 pricing.one_time
+        // 一次性买断：单条 one_time 周期，价格取 pricing.one_time。
+        // 注意直接读商品 pricing：$pricing 参数已按 RENEWABLE 周期白名单过滤过，
+        // 不含 one_time 键。
         if ($payType === ProductPayType::ONETIME) {
-            $onetimeAmount = number_format((float) ($pricing['one_time'] ?? 0), 2, '.', '');
+            $rawPricing = (array) ($product->pricing ?? []);
+            $onetimeAmount = number_format((float) ($rawPricing[BillingCycle::ONE_TIME] ?? 0), 2, '.', '');
             $onetimeSetupFee = number_format($product->getSetupFeeByBillingCycle(BillingCycle::ONE_TIME), 2, '.', '');
 
             return [[
