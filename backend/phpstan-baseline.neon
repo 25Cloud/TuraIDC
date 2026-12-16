@@ -5928,11 +5928,6 @@ parameters:
 			count: 2
 			path: app/Services/Provisioning/ProvisionService.php
 
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$purchase_requires\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/Provisioning/ProvisionService.php
 
 		-
 			message: '#^Constant App\\Services\\Provisioning\\ProvisionService\:\:OS_TYPES is unused\.$#'
@@ -6060,11 +6055,6 @@ parameters:
 			count: 1
 			path: app/Services/Provisioning/ProvisionService.php
 
-		-
-			message: '#^Using nullsafe property access "\?\-\>purchase_requires" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/Provisioning/ProvisionService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_name\.$#'
