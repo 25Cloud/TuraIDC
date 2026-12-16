@@ -68,6 +68,7 @@ trait HandlesOrderCalculation
         $quantity = max($quantity, 1);
 
         $quote = $this->buildQuoteBreakdown($product, $billingCycle, $config);
+        $exemptConfigAmount = (float) ($quote['discount_exempt_amount'] ?? 0);
         $upstreamQuote = $this->resolveUpstreamConfigQuote($product, $config, $billingCycle);
         if ($upstreamQuote !== null) {
             $quote['config_amount'] = (float) ($upstreamQuote['config_amount'] ?? 0);
@@ -115,6 +116,13 @@ trait HandlesOrderCalculation
             'unit_total_amount' => $this->formatAmount($unitTotalAmount),
             'base_amount' => $this->formatAmount($scaledBaseAmount),
             'config_amount' => $this->formatAmount($scaledConfigAmount),
+            // 折扣基数拆分（配置项级 is_discount）：豁免部分不打折，结算时原样叠加
+            'discountable_config_amount' => $this->formatAmount(
+                Money::subtract($scaledConfigAmount, Money::multiply($exemptConfigAmount, $quantity)),
+            ),
+            'discount_exempt_config_amount' => $this->formatAmount(
+                Money::multiply($exemptConfigAmount, $quantity),
+            ),
             'setup_fee' => $this->formatAmount($scaledSetupFee),
             'total_amount' => $this->formatAmount($totalAmount),
             'items' => $scaledItems,
@@ -849,6 +857,9 @@ trait HandlesOrderCalculation
     private function buildQuoteBreakdown(Product $product, string $billingCycle, array $config): array
     {
         $extraAmount = 0.0;
+        // 配置项级「不参与折扣」（对齐魔方 is_discount）：勾选的配置项金额
+        // 不进入折扣基数，结算时原样叠加。
+        $exemptAmount = 0.0;
         $items = [];
 
         foreach ($this->chargeableConfigOptions($product) as $item) {
@@ -866,15 +877,21 @@ trait HandlesOrderCalculation
             // 支持 option_mode='range' 作为范围型判断（自定义配置项格式）
             $isRange = in_array($type, self::RANGE_TYPES, true)
                 || trim((string) ($item['option_mode'] ?? '')) === 'range';
+            $discountExempt = (bool) ($item['discount_exempt'] ?? false);
 
             if ($isRange) {
                 $detail = $this->calculateRangeOptionExtraDetail($item, $billingCycle, $config, $field);
                 if ($detail['amount'] > 0) {
-                    $extraAmount += $detail['amount'];
+                    if ($discountExempt) {
+                        $exemptAmount += $detail['amount'];
+                    } else {
+                        $extraAmount += $detail['amount'];
+                    }
                     $items[] = [
                         'field' => $field,
                         'label' => $this->resolveConfigLabel($item, $field),
                         'amount' => $this->formatAmount($detail['amount']),
+                        'discount_exempt' => $discountExempt,
                     ];
                 }
 
@@ -888,17 +905,23 @@ trait HandlesOrderCalculation
 
             $amount = $this->findSelectedOptionPrice($item, (string) $selected, $billingCycle);
             if ($amount > 0) {
-                $extraAmount += $amount;
+                if ($discountExempt) {
+                    $exemptAmount += $amount;
+                } else {
+                    $extraAmount += $amount;
+                }
                 $items[] = [
                     'field' => $field,
                     'label' => $this->resolveConfigLabel($item, $field),
                     'amount' => $this->formatAmount($amount),
+                    'discount_exempt' => $discountExempt,
                 ];
             }
         }
 
         return [
             'config_amount' => round($extraAmount, 2),
+            'discount_exempt_amount' => round($exemptAmount, 2),
             'items' => $items,
         ];
     }

@@ -3004,7 +3004,9 @@
             "descriptionSyncSettings": "同步设置",
             "descriptionSyncFailed": "描述同步失败",
             "syncFromUpstream": "同步上游",
-            "selectedProducts": "已选 {count} 个商品"
+            "selectedProducts": "已选 {count} 个商品",
+            "discountExempt": "不参与折扣",
+            "discountExemptHint": "勾选后该项配置的金额不参与折扣与优惠码计算，结算时原价叠加"
         },
         "coupons": {
             "add": "添加",

@@ -54,6 +54,8 @@ class StoreProductRequest extends AdminFormRequest
             'purchase_requires.provision_credential_rule.digits' => ['nullable', 'boolean'],
             'purchase_requires.provision_credential_rule.special' => ['nullable', 'boolean'],
             // 主机名允许字符集（对齐魔方 host_rule_upper/lower/num）
+            // 配置项级 is_discount（对齐魔方）：勾选的配置项金额不参与折扣
+            'config_options.*.discount_exempt' => ['nullable', 'boolean'],
             'purchase_requires.provision_hostname_charset' => ['nullable', 'array'],
             'purchase_requires.provision_hostname_charset.uppercase' => ['nullable', 'boolean'],
             'purchase_requires.provision_hostname_charset.lowercase' => ['nullable', 'boolean'],

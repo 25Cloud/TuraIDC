@@ -164,9 +164,15 @@ class CheckoutService
                     }
 
                     $quote = $this->quote($product, $billingCycle, $normalizedConfig, $quantity);
+                    // 配置项级 is_discount：豁免的配置项金额不进折扣基数，
+                    // 打折后原样叠加回来（本地计价才有拆分，上游报价整单参与）。
+                    $discountBaseAmount = (float) ($quote['discountable_config_amount'] ?? 0)
+                        + (float) ($quote['base_amount'] ?? 0)
+                        + (float) ($quote['setup_fee'] ?? 0);
                     $originalAmount = (float) ($quote['total_amount'] ?? 0);
-                    $agentPricing = ($this->agentDiscountService ?? new AgentDiscountService)->apply($product, $user, $originalAmount);
-                    $amount = (float) $agentPricing['discounted_amount'];
+                    $agentPricing = ($this->agentDiscountService ?? new AgentDiscountService)->apply($product, $user, $discountBaseAmount);
+                    $amount = (float) $agentPricing['discounted_amount']
+                        + (float) ($quote['discount_exempt_config_amount'] ?? 0);
                     $agentPricing['agent_amount'] = $amount;
                     $quote['original_total_amount'] = $this->formatAmount($originalAmount);
                     $quote['discount_kind'] = (string) ($agentPricing['discount_kind'] ?? '');

@@ -626,6 +626,9 @@
             <t-space>
               <t-checkbox v-model="configOptionForm.required">{{ $t('products.catalog.required') }}</t-checkbox>
               <t-checkbox v-model="configOptionForm.hidden">{{ $t('products.catalog.hidden') }}</t-checkbox>
+              <t-checkbox v-model="configOptionForm.discount_exempt">
+                {{ $t('products.catalog.discountExempt') }}
+              </t-checkbox>
             </t-space>
           </t-form-item>
         </div>
@@ -957,6 +960,8 @@ const configOptionForm = reactive({
   advanced: true,
   required: true,
   hidden: false,
+  // 配置项级 is_discount（对齐魔方）：true = 该项金额不参与折扣
+  discount_exempt: false,
   sort_order: 0,
   // 加价设置：默认 inherit（跟随上游价），与后端 resolveConfigOptionMarkup 口径一致
   markup_enabled: false,
@@ -1382,6 +1387,7 @@ function normalizeConfigOptions(value: unknown): ConfigOptionRecord[] {
       markup: item.markup ? normalizeMarkup(item.markup) : null,
       required: Boolean(item.required ?? true),
       hidden: Boolean(item.hidden ?? false),
+      discount_exempt: Boolean(item.discount_exempt ?? false),
       sort_order: Number(item.sort_order || index + 1),
     };
   });
@@ -1408,6 +1414,8 @@ function serializeConfigOptions(options: ConfigOptionRecord[]) {
       parameter: String(item.parameter || '').trim(),
       required: mode === 'text' ? false : Boolean(item.required),
       hidden: Boolean(item.hidden),
+      // 配置项级 is_discount（对齐魔方）：true = 该项金额不参与折扣
+      discount_exempt: Boolean(item.discount_exempt),
       sort_order: Number(item.sort_order || index + 1),
     };
     // 未启用加价时不写入 markup 键，避免污染商品配置；提示项永不参与计价
@@ -1535,6 +1543,7 @@ function openConfigOptionDialog(row?: ConfigOptionRecord, index = -1) {
       advanced: Boolean(row.advanced ?? true),
       required: Boolean(row.required ?? true),
       hidden: Boolean(row.hidden ?? false),
+      discount_exempt: Boolean(row.discount_exempt ?? false),
       sort_order: Number(row.sort_order || index + 1),
       markup_enabled: markup.enabled,
       markup_mode: markup.mode,
@@ -1736,6 +1745,8 @@ function submitConfigOption() {
     advanced: Boolean(configOptionForm.advanced),
     required: mode === 'text' ? false : Boolean(configOptionForm.required),
     hidden: Boolean(configOptionForm.hidden),
+    // 配置项级 is_discount（对齐魔方）：弹窗里勾选的豁免标记要带回行数据
+    discount_exempt: Boolean(configOptionForm.discount_exempt),
     sort_order: Number(configOptionForm.sort_order || form.config_options.length + 1),
   };
   if (configOptionEditingIndex.value >= 0) {

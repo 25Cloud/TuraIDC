@@ -176,6 +176,49 @@ class ProductPurchaseConstraintsTest extends TestCase
         $this->assertTrue(true, '未配置 max_per_user 时不限制');
     }
 
+    public function test_quote_splits_discountable_and_exempt_config_amounts(): void
+    {
+        $product = $this->makeProduct([]);
+
+        $product->forceFill([
+            'config_options' => [
+                [
+                    'id' => 1,
+                    'field' => 'cpu',
+                    'name' => 'CPU',
+                    'option_type' => 1,
+                    'option_mode' => 'select',
+                    'submit_field' => 'cpu',
+                    'discount_exempt' => false,
+                    'sub' => [
+                        ['id' => 11, 'name' => '2 核', 'value' => '11', 'monthly_price' => '10.00', 'sort_order' => 1],
+                        ['id' => 12, 'name' => '4 核', 'value' => '12', 'monthly_price' => '30.00', 'sort_order' => 2],
+                    ],
+                ],
+                [
+                    'id' => 2,
+                    'field' => 'disk',
+                    'name' => '数据盘',
+                    'option_type' => 1,
+                    'option_mode' => 'select',
+                    'submit_field' => 'disk',
+                    'discount_exempt' => true,
+                    'sub' => [
+                        ['id' => 21, 'name' => '50G', 'value' => '21', 'monthly_price' => '20.00', 'sort_order' => 1],
+                    ],
+                ],
+            ],
+        ])->save();
+
+        $checkout = app(CheckoutService::class);
+        $quote = $checkout->quote($product, 'monthly', ['cpu' => '12', 'disk' => '21']);
+
+        // 参与折扣的只有 CPU（30）；数据盘 20 是豁免部分
+        $this->assertSame(30.0, (float) $quote['discountable_config_amount']);
+        $this->assertSame(20.0, (float) $quote['discount_exempt_config_amount']);
+        $this->assertSame(50.0, (float) $quote['config_amount']);
+    }
+
     private function makeUser(): User
     {
         $user = User::query()->create([

@@ -79,7 +79,7 @@ function productDetail(requirements: Record<string, unknown>): Record<string, un
       effective_product_group_level: 3,
     },
     pricing: { items: { monthly: 88 }, primary_price: { cycle: 'monthly', amount: '88.00' } },
-    configuration: { console_template: 'compute', config_options: [] },
+    configuration: { console_template: 'compute', config_options: requirements.__config_options || [] },
     purchase_requirements: requirements,
     provisioning: { stock: -1, auto_setup: 1 },
     upstream_binding: { supplier_id: null, upstream_product_id: null },
@@ -227,5 +227,59 @@ test.describe('商品编辑购买约束三键', () => {
     expect(payload.provision_credential_rule).toBeUndefined();
     // 主机名字符集未改动，仍原样提交
     expect(payload.provision_hostname_charset).toMatchObject({ digits: true });
+  });
+});
+
+test.describe('配置项豁免折扣', () => {
+  test('已有豁免标记的配置项在弹窗回填勾选，保存后 payload 原样携带', async ({ page }) => {
+    await mockAdminApi(page, {
+      __config_options: [
+        {
+          id: 1,
+          name: 'CPU',
+          option_name: 'CPU',
+          field: 'cpu',
+          option_mode: 'select',
+          option_type: 1,
+          sort_order: 1,
+          hidden: false,
+          required: true,
+          discount_exempt: true,
+          sub: [
+            { id: 11, name: '2核', value: '11', monthly_price: '0.00', sort_order: 1 },
+            { id: 12, name: '4核', value: '12', monthly_price: '50.00', sort_order: 2 },
+          ],
+        },
+      ],
+    });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    // 切到「商品配置」分区（配置项列表在该分区里）
+    await page.getByRole('button', { name: /4 商品配置/ }).click();
+    const editButton = page.getByRole('button', { name: '编辑' }).first();
+    await expect(editButton).toBeVisible({ timeout: 20000 });
+    await editButton.click();
+
+    const dialog = page.locator('.t-dialog:visible').last();
+    await expect(dialog).toBeVisible();
+    // 页面上有多个常驻 dialog 容器，locator 跨容器错位，
+    // 直接在该 label 元素上读 checked（evaluate 的作用域就是匹配到的 label）
+    const exemptState = await dialog
+      .locator('label', { hasText: '不参与折扣' })
+      .first()
+      .evaluate((el) => Boolean(el.querySelector('input')?.checked));
+    expect(exemptState).toBe(true);
+
+    // 保存弹窗 + 保存商品
+    await dialog.getByRole('button', { name: '保存配置' }).click();
+    await page.waitForTimeout(500);
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    const firstOption = request.postDataJSON().config_options[0];
+    expect(firstOption.discount_exempt).toBe(true);
   });
 });
