@@ -575,6 +575,13 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::SETTINGS_MANAGE])->group(function (): void {
         Route::post('/notification-templates/test-send', [SettingController::class, 'testNotificationTemplate']);
         Route::post('/settings', [SettingController::class, 'update']);
+
+        // 币种与汇率：改本位币会影响全站定价口径，与系统设置同级授权
+        Route::get('/currencies', [CurrencyController::class, 'index']);
+        Route::put('/currencies/config', [CurrencyController::class, 'saveConfig']);
+        Route::post('/currencies', [CurrencyController::class, 'saveCurrency']);
+        Route::post('/currencies/rates', [CurrencyController::class, 'setRate']);
+        Route::post('/currencies/sync', [CurrencyController::class, 'syncRates'])->middleware('throttle:5,1,admin-currency-sync');
     });
 
     Route::middleware(['permission:'.AdminPermissions::OPEN_API_MANAGE])->group(function (): void {

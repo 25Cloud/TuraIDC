@@ -76,4 +76,108 @@ final class Money
     {
         return number_format(self::round($value), 2, '.', '');
     }
+
+    /**
+     * 金额转整数分。
+     *
+     * 与上面的 float 运算并存，不是重复：两者解决的精度问题不同。
+     *
+     * - add/multiply 走 float + 末尾一次舍入，适合「一次运算、结果落库」的常规场景；
+     * - toCents/fromCents 走**字符串切分**，全程不进 float，适合
+     *   「多笔金额累加后必须与逐笔金额之和严格相等」的对账场景（开票金额、信用额度）。
+     *
+     * 为什么后者不能用 float：float 的表示误差在累加中会累积，
+     * 而开票金额要与税务系统逐笔核对，差一分就是账不平。
+     * 字符串切分没有这个问题——它把十进制字面量直接按位拆开，不存在二进制近似。
+     *
+     * 输入通常是 DB 的 decimal 字段（读出来是字符串），因此直接按小数点切分。
+     */
+    public static function toCents(mixed $value): int
+    {
+        if ($value === null || $value === '') {
+            return 0;
+        }
+
+        $string = (string) $value;
+        $negative = str_starts_with($string, '-');
+        $string = ltrim($string, '-+');
+
+        $parts = explode('.', $string, 2);
+        $integer = (int) ($parts[0] === '' ? '0' : $parts[0]);
+
+        // 补足到 3 位：第 3 位用于四舍五入（decimal(12,2) 不会有第 3 位，防御性处理）
+        $fraction = str_pad(substr(($parts[1] ?? '').'000', 0, 3), 3, '0');
+
+        $cents = $integer * 100 + (int) substr($fraction, 0, 2);
+        if ((int) substr($fraction, 2, 1) >= 5) {
+            $cents++;
+        }
+
+        return $negative ? -$cents : $cents;
+    }
+
+    /**
+     * 整数分转金额字符串。
+     */
+    public static function fromCents(int $cents): string
+    {
+        $sign = $cents < 0 ? '-' : '';
+        $abs = abs($cents);
+
+        return $sign.intdiv($abs, 100).'.'.str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * 按指定小数位格式化（多币种用：JPY 是 0 位，多数币种 2 位）。
+     */
+    public static function formatWithDecimals(mixed $value, int $decimals): string
+    {
+        $decimals = max(0, min($decimals, 4));
+
+        // 走字符串切分而不是 (float) + number_format：
+        // 后者在 1234567890123.45 这类大额上会因双精度只有 15-17 位有效数字
+        // 而丢位（末位变 44 或 46），金额接口因此失去精确保证。
+        $string = trim((string) ($value ?? ''));
+        if ($string === '') {
+            $string = '0';
+        }
+
+        $negative = str_starts_with($string, '-');
+        $string = ltrim($string, '-+');
+
+        // 非法输入（含字母等）回退到 float 路径，保证不抛异常
+        if (preg_match('/^\d*(\.\d*)?$/', $string) !== 1) {
+            return number_format((float) ($value ?? 0), $decimals, '.', '');
+        }
+
+        $parts = explode('.', $string, 2);
+        $integer = ltrim($parts[0], '0');
+        $integer = $integer === '' ? '0' : $integer;
+        $fraction = $parts[1] ?? '';
+
+        if ($decimals === 0) {
+            // 0 位小数按四舍五入取整：末位 >= 5 进一
+            $roundUp = isset($fraction[0]) && (int) $fraction[0] >= 5;
+            $result = $roundUp ? (string) ((int) $integer + 1) : $integer;
+
+            return ($negative && $result !== '0' ? '-' : '').$result;
+        }
+
+        // 补足到 decimals+1 位：多出的一位用于四舍五入
+        $padded = str_pad($fraction, $decimals + 1, '0');
+        $kept = substr($padded, 0, $decimals);
+        $roundUp = (int) $padded[$decimals] >= 5;
+
+        if ($roundUp) {
+            // 用整数运算进位，避免再引入浮点
+            $combined = (int) ($integer.$kept) + 1;
+            $combinedStr = str_pad((string) $combined, strlen($integer) + $decimals, '0', STR_PAD_LEFT);
+            $integer = substr($combinedStr, 0, -$decimals);
+            $kept = substr($combinedStr, -$decimals);
+        }
+
+        $result = $integer.'.'.$kept;
+
+        return ($negative && $integer !== '0' ? '-' : '').$result;
+    }
 }

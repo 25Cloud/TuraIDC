@@ -18,6 +18,7 @@ use App\Services\Automation\InvoiceCleanupAutomationService;
 use App\Services\Automation\ServiceLifecycleAutomationService;
 use App\Services\Automation\ServiceStatusSyncService;
 use App\Services\Finance\CouponCampaignService;
+use App\Services\Finance\CurrencyService;
 use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductDescriptionSyncService;
 use App\Services\Referral\ReferralService;
@@ -363,6 +364,31 @@ class CoreScheduledTaskProvider implements ScheduledTaskProvider
                 handler: fn (): array => $this->runArtisan('payment:compensate-recharge-invoices', ['--limit' => 200]),
                 timeout: 1200,
                 lockTtlSeconds: 1800,
+            ),
+            $this->task(
+                key: 'currency-rate-sync',
+                title: '汇率同步',
+                category: '多币种',
+                // 默认走 API。拉取失败不抛错：汇率是旁路数据，失败时沿用上次的值，
+                // 不能让定时任务因为第三方接口抖动而失败。
+                description: '每天同步一次汇率（默认走 API）。未启用多币种时自动跳过；拉取失败保留历史汇率。',
+                triggers: [ScheduleRule::cron('0 6 * * *')],
+                handler: function (): array {
+                    $service = app(CurrencyService::class);
+
+                    if (! $service->config()['auto_sync']) {
+                        return ['status' => 'skipped', 'reason' => 'auto_sync_disabled'];
+                    }
+
+                    $summary = $service->syncRates();
+                    if (($summary['status'] ?? '') === 'ok') {
+                        Log::info('[定时任务] 汇率同步完成', $summary);
+                    }
+
+                    return $summary;
+                },
+                timeout: 300,
+                lockTtlSeconds: 600,
             ),
         ];
     }

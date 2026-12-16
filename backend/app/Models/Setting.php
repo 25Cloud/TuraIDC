@@ -34,6 +34,8 @@ class Setting extends Model
         'alipay_public_key',
         // AI 网关密钥（group=ai）：只存密文，接口只回 has_value 与掩码
         'provider_api_key',
+        // 汇率接口密钥（group=currency）：第三方行情服务的 access_key
+        'api_key',
     ];
 
     /**

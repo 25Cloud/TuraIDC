@@ -5,6 +5,7 @@ use App\Http\Controllers\Client\V2\ApiKeyController;
 use App\Http\Controllers\Client\V2\AuthController;
 use App\Http\Controllers\Client\V2\ContentController;
 use App\Http\Controllers\Client\V2\CouponController;
+use App\Http\Controllers\Client\V2\CurrencyController;
 use App\Http\Controllers\Client\V2\FinanceController;
 use App\Http\Controllers\Client\V2\FinanceLedgerController;
 use App\Http\Controllers\Client\V2\InvoiceController;
@@ -31,6 +32,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1,client-auth-login');
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1,client-auth-register');
+// 可选币种：前台切换展示币种用，免登录（与商品目录同为公开信息）
+Route::get('/currencies', [CurrencyController::class, 'enabled']);
 Route::get('/auth/captcha-config', [AuthController::class, 'captchaConfig']);
 Route::get('/auth/captcha-script', [AuthController::class, 'captchaScript']);
 Route::post('/auth/login-as/exchange', [AuthController::class, 'exchangeLoginAsCode'])->middleware('throttle:10,1,client-auth-login-as');
