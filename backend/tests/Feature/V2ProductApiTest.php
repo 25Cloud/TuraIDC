@@ -940,7 +940,6 @@ class V2ProductApiTest extends TestCase
             'lifecycle_status',
             'deleted_at',
             'auto_setup',
-            'allow_qty',
             // 描述同步（2026_10_15 迁移）在列表投影的同步状态字段
             'description_sync_enabled',
             'description_synced_at',
