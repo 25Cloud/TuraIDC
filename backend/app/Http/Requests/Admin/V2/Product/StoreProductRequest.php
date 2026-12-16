@@ -61,6 +61,7 @@ class StoreProductRequest extends AdminFormRequest
             'purchase_requires.provision_hostname_charset.lowercase' => ['nullable', 'boolean'],
             'purchase_requires.provision_hostname_charset.digits' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'integer', 'min:-1'],
+            'allow_qty' => ['nullable', 'boolean'],
             'status' => ['nullable', 'in:0,1'],
             // 试用：开关 + 天数 + 试用价 + 每人限一次。
             // 天数为 0 时后端视为不提供试用（Product::hasTrial 要求两者同时成立）。

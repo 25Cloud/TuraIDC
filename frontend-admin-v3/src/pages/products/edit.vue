@@ -82,6 +82,12 @@
                   <t-input-number v-model="form.stock" :min="-1" style="width: 100%" />
                   <span class="product-edit-field-hint">{{ $t('products.edit.stockHint') }}</span>
                 </t-form-item>
+                <t-form-item :label="$t('products.edit.allowQtyLabel')" name="allow_qty">
+                  <div class="product-edit-switch-line">
+                    <t-switch v-model="form.allow_qty" :custom-value="[1, 0]" />
+                    <span class="product-edit-field-hint">{{ $t('products.edit.allowQtyHint') }}</span>
+                  </div>
+                </t-form-item>
                 <t-form-item :label="$t('products.edit.sortOrderLabel')" name="sort_order">
                   <t-input-number v-model="form.sort_order" :min="0" :max="999999" style="width: 100%" />
                 </t-form-item>
@@ -748,6 +754,7 @@ const form = reactive({
   product_discount_group_id: null as number | null,
   description: '',
   stock: -1,
+  allow_qty: 0,
   setup_fee: 0,
   sort_order: 0,
   trial_enabled: 0,
@@ -1036,6 +1043,8 @@ async function loadProductDetail() {
       // 库存 / 设置费 / 排序 / 试用：这几项在详情里可能缺省，
       // 缺省时沿用「不限库存 / 0 设置费 / 排序 0 / 不试用」的既有语义
       stock: Number(detail.stock ?? -1),
+      // 归一层把 provisioning 平铺到顶层（stock/auto_setup/allow_qty 都是平铺键）
+      allow_qty: Number((detail.allow_qty ?? toPlainRecord(detail.provisioning).allow_qty) ? 1 : 0),
       setup_fee: Number(detail.setup_fee ?? 0),
       sort_order: Number(detail.sort_order ?? 0),
       trial_enabled: Number(toPlainRecord(detail.trial).enabled ? 1 : 0),
@@ -1858,6 +1867,7 @@ async function submit() {
       // 后端对这几列是「无条件写默认值」，编辑页必须原样回传，
       // 否则保存一次就把库存/设置费/排序/试用全部重置
       stock: Number(form.stock),
+      allow_qty: Number(form.allow_qty),
       setup_fee: Number(form.setup_fee),
       sort_order: Number(form.sort_order),
       trial_enabled: Number(form.trial_enabled),

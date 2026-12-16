@@ -70,7 +70,6 @@ class CheckoutService
 
         throw_if($productId <= 0, new BusinessException('商品信息错误'));
         throw_if($billingCycle === '', new BusinessException('计费周期不能为空'));
-        throw_if($quantity !== 1, new BusinessException('当前暂不支持一次购买多个服务实例，请分次下单'));
         throw_if($quoteToken === '', new BusinessException('报价凭证已失效，请刷新配置后重试'));
         throw_if($idempotencyKey === '', new BusinessException('请求缺少幂等标识，请刷新页面后重试'));
 
@@ -113,6 +112,12 @@ class CheckoutService
                 ) {
                     $product = Product::query()->lockForUpdate()->findOrFail($productId);
                     throw_if($product->status !== 1, new BusinessException('产品已下架'));
+                    // 多件购买的商品级开关（对齐魔方 allow_qty）：计价/库存/账单的
+                    // quantity 缩放链路本来就在，这里只做商品级闸门。
+                    throw_if(
+                        $quantity > 1 && ! (bool) $product->allow_qty,
+                        new BusinessException('该商品不支持一次购买多件，请分次下单')
+                    );
                     $product->loadMissing('supplier');
                     $user = User::query()->findOrFail($userId);
                     // 上游实时库存校验已移到事务外（见 inspectStockBeforeCheckout）。

@@ -65,7 +65,7 @@ const CHILD_GROUP = {
   product_count: 1,
 };
 
-const PRODUCT = {
+const PRODUCT_BASE = {
   id: PRODUCT_ID,
   name: "测试云主机",
   product_type: "web_hosting",
@@ -90,7 +90,8 @@ const PRODUCT = {
   auto_setup: 1,
 };
 
-async function mockSite(page: import("@playwright/test").Page) {
+async function mockSite(page: import("@playwright/test").Page, allowQty = false) {
+  const PRODUCT = { ...PRODUCT_BASE, allow_qty: allowQty };
   const catalogCalls = {
     types: 0,
     groups: 0,
@@ -310,8 +311,6 @@ test.describe("卡片 → 配置页切换体验", () => {
       );
       await page.waitForTimeout(30);
     }
-    // eslint-disable-next-line no-console
-    console.log("GROUP_FRAMES=" + JSON.stringify(groupCountFrames));
     const zeroFrames = groupCountFrames.filter((n) => n === 0).length;
 
     // 返回后目录接口一律不再重复请求：配置页不拉目录，选购页复用共享缓存
@@ -319,5 +318,56 @@ test.describe("卡片 → 配置页切换体验", () => {
     expect(calls.groups).toBe(groupsBeforeBack);
     expect(calls.children).toBe(childrenBeforeBack);
     expect(zeroFrames).toBe(0);
+  });
+});
+
+test.describe("allow_qty 数量购买", () => {
+  test("开启后配置页数量输入可用，报价请求带 quantity", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面配置页形态，窄屏数量选择走抽屉",
+    );
+    await mockSite(page, true);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
+
+    // 数量输入出现（未开启时该位置只有提示文案）
+    const quantityInput = page.locator(".spec-row--last input");
+    await expect(quantityInput).toBeVisible({ timeout: 20000 });
+
+    // 报价请求带 quantity=2（收集式：waitForRequest 的单参 predicate 不支持 options）
+    const quantityTwoQuotes: string[] = [];
+    page.on("request", (request) => {
+      if (!/\/v2\/site\/products\/\d+\/(quote|config)/.test(request.url())) return;
+      const body = request.postData() || "";
+      if (body.includes('"quantity":2')) quantityTwoQuotes.push(body);
+    });
+    await quantityInput.fill("2");
+    await page.waitForTimeout(2000);
+    expect(quantityTwoQuotes.length).toBeGreaterThan(0);
+  });
+
+  test("未开启的商品数量区仍是提示文案", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面配置页形态，窄屏数量选择走抽屉",
+    );
+    await mockSite(page, false);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(".spec-row--last input")).toHaveCount(0);
+    await expect(page.locator(".spec-row--last")).toContainText("台");
   });
 });

@@ -61,6 +61,7 @@ class ProductAdminService
                     'status',
                     'sort_order',
                     'auto_setup',
+                    'allow_qty',
                     'deleted_at',
                     ...Product::optionalSelectColumns([
                         'custom_display_name',
@@ -334,7 +335,7 @@ class ProductAdminService
             // 购买要求空、排序 0、试用关闭）。编辑页与「最小字段集」脚本都不会传它们，
             // 不回填就等于「保存一次，库存变不限、设置费清零、实名/手机要求丢失、排序归零、试用被关掉」。
             // 与上面的 console_template 同一口径：未传即保持原值，只有显式传才覆盖。
-            foreach (['stock', 'setup_fee', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
+            foreach (['stock', 'allow_qty', 'setup_fee', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
                 if (! array_key_exists($preservedColumn, $data)) {
                     $data[$preservedColumn] = $product->{$preservedColumn};
                 }
@@ -1819,6 +1820,8 @@ class ProductAdminService
                 'config_options' => $this->normalizeConfigOptions($data['config_options'] ?? []),
                 'purchase_requires' => $this->normalizePurchaseRequires($data['purchase_requires'] ?? []),
                 'stock' => (int) ($data['stock'] ?? -1),
+                // 允许一次购买多件（对齐魔方 allow_qty）：默认关闭
+                'allow_qty' => (bool) ($data['allow_qty'] ?? false),
                 'status' => (int) (($data['status'] ?? 1) ? 1 : 0),
                 'sort_order' => max((int) ($data['sort_order'] ?? 0), 0),
                 'auto_setup' => ProductAutoSetup::autoProvisionsAfterPayment((int) ($data['auto_setup'] ?? 0))

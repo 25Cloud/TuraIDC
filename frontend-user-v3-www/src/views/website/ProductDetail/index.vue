@@ -681,13 +681,23 @@
                       </p>
                     </div>
                   </div>
-                  <!-- 单笔订单仅支持创建一台服务实例，避免多台计价但仅开通一台。 -->
+                  <!-- 数量：商品开启 allow_qty 后可一次购买多件（计价/库存/账单
+                       均按 quantity 缩放）；未开启的商品保持单实例语义与提示。 -->
                   <div class="spec-row spec-row--last">
                     <div class="spec-label">
                       {{ $t("product.detail.quantity") }}
                     </div>
                     <div class="spec-ctrl">
-                      <span>{{ $t("product.detail.quantityHint") }}</span>
+                      <el-input-number
+                        v-if="productAllowQty"
+                        v-model="quantity"
+                        :min="1"
+                        :max="99"
+                        size="small"
+                      />
+                      <span v-else>{{
+                        $t("product.detail.quantityHint")
+                      }}</span>
                     </div>
                   </div>
                 </div>
@@ -1517,6 +1527,8 @@ const submitting = ref(false);
 const product = ref(null);
 const selectedCycle = ref("");
 const quantity = ref(1);
+// 商品是否允许一次购买多件（site detail 下发的 allow_qty，默认关闭）
+const productAllowQty = computed(() => Boolean(product.value?.allow_qty));
 const selectedCouponId = ref(0);
 
 const productDetailRef = computed(() => product.value);

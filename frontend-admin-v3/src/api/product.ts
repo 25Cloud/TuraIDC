@@ -415,6 +415,7 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
         : {}),
     },
     stock: (provisioning.stock as number | string) ?? -1,
+    allow_qty: Boolean(provisioning.allow_qty),
     status: (lifecycle.status as number | string) ?? 0,
     is_deleted: String(lifecycle.lifecycle_status || 'active') === 'deleted',
     lifecycle_status: String(lifecycle.lifecycle_status || 'active'),

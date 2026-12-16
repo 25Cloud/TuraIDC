@@ -64,7 +64,7 @@ function groupTree(): ProductGroupV2Record[] {
   ];
 }
 
-function productDetail(requirements: Record<string, unknown>): Record<string, unknown> {
+function productDetail(requirements: Record<string, unknown>, allowQty = false): Record<string, unknown> {
   return {
     id: 101,
     display: { display_name: '枣庄BGP I9-149', product_display_name: '枣庄BGP I9-149' },
@@ -81,7 +81,7 @@ function productDetail(requirements: Record<string, unknown>): Record<string, un
     pricing: { items: { monthly: 88 }, primary_price: { cycle: 'monthly', amount: '88.00' } },
     configuration: { console_template: 'compute', config_options: requirements.__config_options || [] },
     purchase_requirements: requirements,
-    provisioning: { stock: -1, auto_setup: 1 },
+    provisioning: { stock: -1, auto_setup: 1, allow_qty: allowQty },
     upstream_binding: { supplier_id: null, upstream_product_id: null },
     statistics: { orders_count: 0, services_count: 0, active_services_count: 0 },
     lifecycle: { status: 1, lifecycle_status: 'active', deleted_at: null, sort_order: 1 },
@@ -109,7 +109,7 @@ function productSummary(): Record<string, unknown> {
   };
 }
 
-async function mockAdminApi(page: Page, requirements: Record<string, unknown>) {
+async function mockAdminApi(page: Page, requirements: Record<string, unknown>, allowQty = false) {
   await page.addInitScript(() => {
     window.localStorage.setItem('admin_token', 'constraints-test-token');
     window.localStorage.setItem('admin_last_active_at', String(Date.now()));
@@ -136,7 +136,7 @@ async function mockAdminApi(page: Page, requirements: Record<string, unknown>) {
       return respond({ product_id: 101, description: '', source: 'empty', auto_html: '', auto_items: [] });
     }
     if (url.pathname.endsWith('/products/101')) {
-      return respond({ product: productDetail(requirements) });
+      return respond({ product: productDetail(requirements, allowQty) });
     }
     return respond({});
   });
@@ -281,5 +281,39 @@ test.describe('配置项豁免折扣', () => {
     const request = await saveRequest;
     const firstOption = request.postDataJSON().config_options[0];
     expect(firstOption.discount_exempt).toBe(true);
+  });
+});
+
+test.describe('允许一次购买多件（allow_qty）', () => {
+  test('开关回填与提交，payload 携带 allow_qty', async ({ page }) => {
+    await mockAdminApi(page, {}, true);
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const allowSwitch = page
+      .locator('.product-edit-switch-line', {
+        has: page.locator('.product-edit-field-hint', { hasText: '自选购买数量' }),
+      })
+      .locator('.t-switch');
+    // 详情里 allow_qty=true → 开关应为开
+    await expect(allowSwitch).toBeVisible();
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().allow_qty).toBe(1);
+  });
+
+  test('商品未开启时开关为关，payload 提交 0', async ({ page }) => {
+    await mockAdminApi(page, {}, false);
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().allow_qty).toBe(0);
   });
 });

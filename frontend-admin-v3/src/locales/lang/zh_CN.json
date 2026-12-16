@@ -3533,7 +3533,9 @@
             "hostnameCharsetTitle": "主机名允许字符",
             "hostnameCharsetHint": "主机名的随机部分只会使用勾选的字符类别；不勾选时跟随系统字符池。",
             "passwordCharsetRequired": "开通密码规则至少选择一类字符",
-            "hostnameCharsetRequired": "主机名允许字符至少选择一类"
+            "hostnameCharsetRequired": "主机名允许字符至少选择一类",
+            "allowQtyLabel": "允许一次购买多件",
+            "allowQtyHint": "开启后购买页可自选购买数量，计价与库存按数量缩放；关闭时每次限购一台。"
         },
         "bindingTree": {
             "typeCloudServer": "云服务器",

@@ -3533,7 +3533,9 @@
             "hostnameCharsetTitle": "主機名允許字元",
             "hostnameCharsetHint": "主機名的隨機部分只會使用勾選的字元類別；不勾選時跟隨系統字元池。",
             "passwordCharsetRequired": "開通密碼規則至少選擇一類字元",
-            "hostnameCharsetRequired": "主機名允許字元至少選擇一類"
+            "hostnameCharsetRequired": "主機名允許字元至少選擇一類",
+            "allowQtyLabel": "允許一次購買多件",
+            "allowQtyHint": "開啟後購買頁可自選購買數量，計價與庫存按數量縮放；關閉時每次限購一台。"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

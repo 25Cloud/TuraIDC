@@ -3533,7 +3533,9 @@
             "hostnameCharsetTitle": "Allowed hostname characters",
             "hostnameCharsetHint": "The random part of provisioned hostnames only uses the selected character classes; leave all unchecked to follow the system pool.",
             "passwordCharsetRequired": "Select at least one character class for the password rule",
-            "hostnameCharsetRequired": "Select at least one allowed hostname character class"
+            "hostnameCharsetRequired": "Select at least one allowed hostname character class",
+            "allowQtyLabel": "Allow multiple per order",
+            "allowQtyHint": "When enabled, buyers can choose the quantity at checkout; pricing and stock scale with it. Off = one per order."
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",
