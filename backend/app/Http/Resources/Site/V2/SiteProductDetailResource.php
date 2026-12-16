@@ -75,8 +75,8 @@ class SiteProductDetailResource extends JsonResource
             'primary_price' => $primaryPrice,
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             'stock' => (int) ($product->stock ?? -1),
-            'auto_setup' => (int) ($product.auto_setup ?? 0),
-            'allow_qty' => (bool) ($product.allow_qty ?? false),
+            'auto_setup' => (int) ($product->auto_setup ?? 0),
+            'allow_qty' => (bool) ($product->allow_qty ?? false),
             // 试用：前台周期按钮直接读 pricing_entries 里追加的 ontrial 条目；
             // 这个块给卡片/摘要与「试用 N 天」文案复用，口径唯一
             'trial' => $this->trialPayload($product),
