@@ -12,7 +12,7 @@ class ProductProvisionHostname
 
     public const MODE_PREFIX = 'prefix';
 
-    private const DEFAULT_POOL = '0123456789';
+    public const DEFAULT_POOL = '0123456789';
 
     /**
      * 开通主机名的默认硬上限。

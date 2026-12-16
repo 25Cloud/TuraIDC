@@ -27,7 +27,9 @@ import { join } from 'node:path'
 const BUDGETS = {
   'frontend-user-v3-www': { total: 3100, js: 1330 },
   'frontend-user-v4-console': { total: 6050, js: 3330 },
-  'frontend-admin-v3': { total: 8260, js: 4850 },
+  // 2026-12-16 +40KB：商品编辑页「购买约束」三键（限购/密码规则/主机名字符集）
+  // 带四语言包 19 键与表单逻辑，属真实功能增量，非重复打包。
+  'frontend-admin-v3': { total: 8300, js: 4850 },
 }
 
 // 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）

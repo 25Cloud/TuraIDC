@@ -882,7 +882,9 @@ class ProvisionService
         $password = trim((string) ($configSnapshot['password'] ?? ''));
 
         if ($password === '') {
-            $password = $this->generateProvisionPassword($product);
+            $password = $this->generateProvisionPassword(
+                $product instanceof Product ? $product : null,
+            );
         }
 
         $configOptionMap = $this->buildUpstreamConfigOptionMap($product, $configSnapshot);
@@ -1239,7 +1241,7 @@ class ProvisionService
      */
     private function generateProvisionPassword(?Product $product = null): string
     {
-        $rule = is_array($product?->purchase_requires ?? null)
+        $rule = is_array($product->purchase_requires ?? null)
             ? ($product->purchase_requires['provision_credential_rule'] ?? null)
             : null;
 
@@ -1306,7 +1308,7 @@ class ProvisionService
         $hostnameConfig = $this->settingService->getProvisionHostnameConfig();
         // 商品级字符集约束（对齐魔方 host_rule_upper/lower/num）：主机名随机部分
         // 只能由允许的字符构成，系统池与上游池统一在此收口。
-        $productRequires = is_array($order->product?->purchase_requires ?? null)
+        $productRequires = is_array($order->product->purchase_requires ?? null)
             ? $order->product->purchase_requires
             : [];
         $hostnameCharset = is_array($productRequires['provision_hostname_charset'] ?? null)
@@ -1320,7 +1322,7 @@ class ProvisionService
             $hostnameConfig['pool'] = $filteredSystemPool;
         }
         $productHostnameRule = ProductProvisionHostname::fromPurchaseRequires(
-            is_array($order->product?->purchase_requires ?? null) ? $order->product->purchase_requires : []
+            is_array($order->product->purchase_requires ?? null) ? $order->product->purchase_requires : []
         );
         $upstreamHostnameRule = $this->resolveUpstreamProvisionHostnameRule($order);
         if ($hostnameCharset !== [] && isset($upstreamHostnameRule['pool'])) {
