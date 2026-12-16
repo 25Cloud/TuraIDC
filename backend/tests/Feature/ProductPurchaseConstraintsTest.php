@@ -195,9 +195,12 @@ class ProductPurchaseConstraintsTest extends TestCase
             'name' => 'quota-product-'.bin2hex(random_bytes(4)),
             'product_type' => 'cloud_server',
             'console_template' => 'compute',
+            'pricing' => ['monthly' => '9.90'],
+            'setup_fee' => '0.00',
             'status' => 1,
             'stock' => -1,
             'sort_order' => 0,
+            'auto_setup' => 0,
             'purchase_requires' => $requires,
             'config_options' => [],
         ]);
