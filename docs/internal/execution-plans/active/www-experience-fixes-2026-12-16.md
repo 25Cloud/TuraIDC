@@ -146,7 +146,14 @@ owner: frontend-www
 >   坑：pricingEntries 的 $pricing 参数按 RENEWABLE 白名单过滤过，one_time
 >   键会被吃掉——onetime 分支必须直接读 $product->pricing。
 >
-> 待做：#9 子项初装费、#4 商品级佣金、#11 配置项联动。
+> - #9 配置项子项初装费与系数（待提交）：config_options[].sub[] 加
+>   coefficient（默认 1，作用于子项周期价与范围档位步价）与 setup_fee
+>   （一次性初装费，汇总进设置费，不乘系数、不进折扣基数）。admin 子项表
+>   加「初装费」「系数」两列（空值不写键）。测试：ProductConfigSubItemPricingTest
+>   两个用例（1.5 系数 → 30.00、初装费 7 → setup 12.00/总 52.00；无系数默认 1），
+>   admin e2e 锁两列表头接线。
+>
+> 待做：#4 商品级佣金、#11 配置项联动。
 >
 > 另：贡献者 PR 审查完成（6 个全部未合并，审查评论已发）：
 >

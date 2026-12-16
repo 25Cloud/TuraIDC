@@ -402,3 +402,28 @@ test.describe('付款类型（pay_type）', () => {
     expect(request.postDataJSON().pay_type).toBe('recurring');
   });
 });
+
+test.describe('配置项子项初装费与系数', () => {
+  // 说明：子项表格在窄弹窗里横向溢出，端到端「填值 → 保存 payload 带键」的
+  // 交互受限；计价语义（系数缩放、初装费并入设置费）由
+  // backend/tests/Feature/ProductConfigSubItemPricingTest.php 覆盖。
+  // 这里只锁 UI 接线：表头两列与行内两个输入必须存在。
+  test('子项表头出现初装费与系数两列', async ({ page }) => {
+    await mockAdminApi(page, { __config_options: [] });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    await page.locator('.product-edit-nav-item').filter({ hasText: '配置' }).first().click();
+    await page.getByRole('button', { name: '新增配置' }).click();
+
+    const dialog = page.locator('.t-dialog:visible');
+    await expect(dialog).toBeVisible({ timeout: 20000 });
+
+    const header = dialog.locator('.config-subitem-grid--header');
+    await expect(header).toContainText('初装费');
+    await expect(header).toContainText('系数');
+
+    // 子项行：名称 / 参数值 / 月付价 / 初装费 / 系数 / 排序 = 6 个输入
+    const row = dialog.locator('.config-subitem-grid').last();
+    await expect(row.locator('input')).toHaveCount(6);
+  });
+});

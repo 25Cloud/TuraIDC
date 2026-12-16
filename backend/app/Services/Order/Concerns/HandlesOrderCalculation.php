@@ -92,8 +92,12 @@ trait HandlesOrderCalculation
             new BusinessException('无效的计费周期')
         );
 
-        // 每周期独立初装费（对齐魔方定价表）：按当前计费周期取
-        $setupFee = $isZeroCycle ? 0.0 : $product->getSetupFeeByBillingCycle($billingCycle);
+        // 每周期独立初装费（对齐魔方定价表）：按当前计费周期取；
+        // 叠加配置项子项初装费合计（对齐魔方子项 setup_fee）。
+        $configSetupFee = $isZeroCycle ? 0.0 : (float) ($quote['config_setup_fee'] ?? 0);
+        $setupFee = $isZeroCycle
+            ? 0.0
+            : round($product->getSetupFeeByBillingCycle($billingCycle) + $configSetupFee, 2);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledBaseAmount = Money::multiply($baseAmount, $quantity);
         $scaledConfigAmount = Money::multiply($quote['config_amount'] ?? 0, $quantity);
@@ -150,9 +154,12 @@ trait HandlesOrderCalculation
             $quote['config_amount'] = 0.0;
             $quote['items'] = [];
         }
+        $configSetupFee = $isTrial || $billingCycle === BillingCycle::FREE
+            ? 0.0
+            : (float) ($quote['config_setup_fee'] ?? 0);
         $setupFee = $isTrial || $billingCycle === BillingCycle::FREE
             ? 0.0
-            : $product->getSetupFeeByBillingCycle($billingCycle);
+            : round($product->getSetupFeeByBillingCycle($billingCycle) + $configSetupFee, 2);
         $quantity = max($quantity, 1);
         $unitTotalAmount = Money::add($baseAmount, $quote['config_amount'] ?? 0, $setupFee);
         $scaledItems = collect($quote['items'])
@@ -865,6 +872,9 @@ trait HandlesOrderCalculation
         // 配置项级「不参与折扣」（对齐魔方 is_discount）：勾选的配置项金额
         // 不进入折扣基数，结算时原样叠加。
         $exemptAmount = 0.0;
+        // 子项初装费合计（对齐魔方子项 setup_fee）：汇总后并入设置费，
+        // 不参与折扣基数。
+        $configSetupFee = 0.0;
         $items = [];
 
         foreach ($this->chargeableConfigOptions($product) as $item) {
@@ -908,7 +918,12 @@ trait HandlesOrderCalculation
                 continue;
             }
 
-            $amount = $this->findSelectedOptionPrice($item, (string) $selected, $billingCycle);
+            $subExtra = $this->findSelectedOptionExtra($item, (string) $selected, $billingCycle);
+            $amount = (float) $subExtra['amount'];
+            // 子项初装费（对齐魔方子项 setup_fee）：一次性费用，汇总进设置费，
+            // 不参与折扣基数与配置项金额。
+            $configSetupFee += (float) $subExtra['setup_fee'];
+
             if ($amount > 0) {
                 if ($discountExempt) {
                     $exemptAmount += $amount;
@@ -927,6 +942,7 @@ trait HandlesOrderCalculation
         return [
             'config_amount' => round($extraAmount + $exemptAmount, 2),
             'discount_exempt_amount' => round($exemptAmount, 2),
+            'config_setup_fee' => round($configSetupFee, 2),
             'items' => $items,
         ];
     }
@@ -983,7 +999,14 @@ trait HandlesOrderCalculation
                     : $value <= $subMax);
 
             $pricing = $this->normalizePricing($sub['pricing'] ?? []);
-            $stepPrice = $this->resolvePricingAmount($pricing, $billingCycle);
+            // 子项系数（对齐魔方子项 coefficient）：作用于档位步价。
+            // 范围型档位的初装费不参与计价（数量型的「每档一次初装费」语义
+            // 容易与「每档增量」混淆，等产品确认后再开）。
+            $stepPrice = round(
+                $this->resolvePricingAmount($pricing, $billingCycle)
+                * $this->normalizeCoefficient($sub['coefficient'] ?? 1),
+                2
+            );
 
             if ($stepPrice <= 0) {
                 // 零价档位只在该值确实落在它覆盖区间内时才算兜底命中；
@@ -1097,6 +1120,22 @@ trait HandlesOrderCalculation
 
     private function findSelectedOptionPrice(array $item, string $selected, string $billingCycle): float
     {
+        return (float) $this->findSelectedOptionExtra($item, $selected, $billingCycle)['amount'];
+    }
+
+    /**
+     * 选中子项的计价明细（对齐魔方子项初装费与系数）：
+     *   - amount：子项周期价（已乘子项系数）；
+     *   - setup_fee：子项一次性初装费（不乘系数，按子项原值）。
+     *
+     * 系数（sub.coefficient，默认 1）作用于子项周期价——上游用它表达
+     * 「同档价格不同倍率」（如高防版带宽单价 ×1.5）；初装费是明确的固定
+     * 一次性费用，不参与倍率，避免商家填的元被系数意外放大。
+     *
+     * @return array{amount: float, setup_fee: float}
+     */
+    private function findSelectedOptionExtra(array $item, string $selected, string $billingCycle): array
+    {
         foreach ((array) ($item['sub'] ?? []) as $sub) {
             if ((int) ($sub['hidden'] ?? 0) === 1) {
                 continue;
@@ -1109,17 +1148,40 @@ trait HandlesOrderCalculation
                 continue;
             }
 
+            $coefficient = $this->normalizeCoefficient($sub['coefficient'] ?? 1);
+            $setupFee = round(max((float) ($sub['setup_fee'] ?? 0), 0), 2);
             $pricing = $this->normalizePricing($sub['pricing'] ?? []);
             $amount = $this->resolvePricingAmount($pricing, $billingCycle);
 
             if ($amount > 0) {
-                return $amount;
+                return [
+                    'amount' => round($amount * $coefficient, 2),
+                    'setup_fee' => $setupFee,
+                ];
             }
 
-            return round((float) ($pricing[$billingCycle.'_fee'] ?? 0), 2);
+            return [
+                'amount' => round((float) ($pricing[$billingCycle.'_fee'] ?? 0) * $coefficient, 2),
+                'setup_fee' => $setupFee,
+            ];
         }
 
-        return 0;
+        return ['amount' => 0.0, 'setup_fee' => 0.0];
+    }
+
+    /**
+     * 子项系数归一：缺失或非正数一律按 1（不额外加价也不清零），
+     * 最多保留 4 位小数。
+     */
+    private function normalizeCoefficient(mixed $value): float
+    {
+        if (! is_numeric($value)) {
+            return 1.0;
+        }
+
+        $coefficient = round((float) $value, 4);
+
+        return $coefficient > 0 ? $coefficient : 1.0;
     }
 
     private function parseField(array $item): string

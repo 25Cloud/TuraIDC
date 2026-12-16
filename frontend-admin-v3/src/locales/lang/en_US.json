@@ -3006,7 +3006,9 @@
             "syncFromUpstream": "Sync from upstream",
             "selectedProducts": "{count} selected",
             "discountExempt": "Exempt from discounts",
-            "discountExemptHint": "When checked, this option amount is excluded from discount and coupon calculations and added at full price"
+            "discountExemptHint": "When checked, this option amount is excluded from discount and coupon calculations and added at full price",
+            "subItemSetupFee": "Setup fee",
+            "subItemCoefficient": "Coefficient"
         },
         "coupons": {
             "add": "Add",

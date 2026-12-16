@@ -595,6 +595,8 @@
             <span>{{ $t('products.catalog.subItemName') }}</span>
             <span>{{ $t('products.catalog.subItemParamValue') }}</span>
             <span>{{ $t('products.catalog.subItemMonthlyPrice') }}</span>
+            <span>{{ $t('products.catalog.subItemSetupFee') }}</span>
+            <span>{{ $t('products.catalog.subItemCoefficient') }}</span>
             <span>{{ $t('products.catalog.subItemSort') }}</span>
             <span>{{ $t('products.catalog.subItemOperation') }}</span>
           </div>
@@ -602,6 +604,8 @@
             <t-input v-model="row.name" :placeholder="$t('products.catalog.subItemNamePlaceholder')" />
             <t-input v-model="row.value" :placeholder="$t('products.catalog.subItemValuePlaceholder')" />
             <t-input v-model="row.monthly_price" placeholder="0.00" />
+            <t-input v-model="row.setup_fee" placeholder="0.00" />
+            <t-input v-model="row.coefficient" placeholder="1" />
             <t-input-number v-model="row.sort_order" :min="0" theme="column" />
             <t-button
               shape="square"
@@ -1007,6 +1011,10 @@ interface ConfigOptionSubItemFormRow {
   name: string;
   value: string;
   monthly_price: string;
+  // 子项初装费（对齐魔方子项 setup_fee）：一次性费用，汇总进设置费
+  setup_fee: string;
+  // 子项系数（对齐魔方子项 coefficient）：作用于子项周期价，默认 1
+  coefficient: string;
   sort_order: number;
 }
 
@@ -1582,6 +1590,8 @@ function createConfigSubItemRow(item: Record<string, unknown> = {}, index = 0): 
     value: String(item.value ?? item.option_name_first ?? '').trim(),
     monthly_price:
       monthlyPrice === '' || monthlyPrice === undefined || monthlyPrice === null ? '0.00' : String(monthlyPrice),
+    setup_fee: item.setup_fee ? String(item.setup_fee) : '',
+    coefficient: item.coefficient ? String(item.coefficient) : '',
     sort_order: Number(item.sort_order || index + 1),
   };
 }
@@ -2509,7 +2519,7 @@ function goBack() {
 
 .config-subitem-grid {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr 0.8fr 80px 40px;
+  grid-template-columns: 1fr 0.65fr 0.6fr 0.6fr 0.42fr 56px 32px;
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;

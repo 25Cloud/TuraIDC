@@ -3006,7 +3006,9 @@
             "syncFromUpstream": "同步上游",
             "selectedProducts": "已選 {count} 個商品",
             "discountExempt": "不參與折扣",
-            "discountExemptHint": "勾選後該項配置的金額不參與折扣與優惠碼計算，結算時原價疊加"
+            "discountExemptHint": "勾選後該項配置的金額不參與折扣與優惠碼計算，結算時原價疊加",
+            "subItemSetupFee": "初裝費",
+            "subItemCoefficient": "係數"
         },
         "coupons": {
             "add": "添加",
