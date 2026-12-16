@@ -270,7 +270,7 @@
 
               <!-- 每周期独立初装费（对齐魔方定价表「每周期两个数：初装费 + 价格」）：
                    留空的周期回落上方全局初装费 -->
-              <div class="product-edit-trial-block">
+              <div class="product-edit-constraints-block">
                 <div class="product-edit-trial-head">
                   <strong>{{ $t('products.edit.setupFeesTitle') }}</strong>
                 </div>

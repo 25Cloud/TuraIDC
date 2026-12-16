@@ -157,9 +157,11 @@ async function mockAdminApi(
 }
 
 function constraintsBlock(page: Page) {
-  // 购买约束块用独立类名 product-edit-constraints-block（与试用块区分，
-  // 否则旧用例的 .product-edit-trial-block 会命中两个元素）
-  return page.locator('.product-edit-constraints-block');
+  // 购买约束块与「每周期独立初装费」块共用独立类名（都从 trial-block 拆出），
+  // 按块内标题文本区分
+  return page.locator('.product-edit-constraints-block', {
+    has: page.locator('strong', { hasText: '购买约束' }),
+  });
 }
 
 test.describe('商品编辑购买约束三键', () => {
@@ -341,7 +343,7 @@ test.describe('每周期独立初装费', () => {
     await page.getByRole('button', { name: /2 定价/ }).click();
 
     // 回填：月付 5 / 年付 99，季付与半年付留空（回落全局初装费）
-    const block = page.locator('.product-edit-trial-block', {
+    const block = page.locator('.product-edit-constraints-block', {
       has: page.locator('strong', { hasText: '每周期独立初装费' }),
     });
     await expect(block).toBeVisible({ timeout: 20000 });
