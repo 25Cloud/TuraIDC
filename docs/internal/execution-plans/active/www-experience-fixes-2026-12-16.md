@@ -116,6 +116,19 @@ owner: frontend-www
 >
 > 魔方「必须做」11 项已由站长批准立项，按勘察排序逐项落地（见上方差异清单），
 > 每项独立提交并保持 CI 绿；进度以提交记录为准。
+>
+> 已完成：
+>
+> - #5/#7/#8 购买约束三键（ba5fdc39）：purchase_requires 加限量/密码规则/主机名字符集，
+>   下单校验与开通生成贯通，管理端编辑页新增「购买约束」分区
+> - #3 开通方式四档（7565e643）：auto_setup 扩 0-3（数据层就绪），审核通过后自动与
+>   下单即开通在各自流程落地前按手动处理（安全默认，绝不静默给货）
+> - #10 配置项折扣豁免（74ceb6c0+7bcea857）：config_options 加 discount_exempt，
+>   quote 拆分 discountable/exempt，折扣基数改为「基础价+设置费+参与部分」；
+>   config_amount 保持配置项总额语义，生产复测拆分 50/30/20 逐项正确
+>
+> 待做：#6 allow_qty、#1 多周期价格表+每周期初装费、#2 pay_type、#9 子项初装费、
+> #4 商品级佣金、#11 配置项联动。
 
 - **静态 HTML 的 lang 限制**：`index.html` 的 `lang="zh-CN"` 无法按访客语言改变首字节
   （SPA 单份 HTML + EdgeOne 缓存），浏览器内由 applyDocumentLang 动态纠正；JSON-LD 的
