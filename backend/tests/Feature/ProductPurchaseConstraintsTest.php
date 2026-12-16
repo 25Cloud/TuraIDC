@@ -301,7 +301,7 @@ class ProductPayTypeFreeTest extends TestCase
         $product = Product::query()->create([
             'name' => 'free-claim-'.bin2hex(random_bytes(4)),
             'product_type' => 'server',
-            'pricing' => ['monthly' => '9.90'],
+            'pricing' => ['monthly' => '9.90', 'one_time' => '199.00'],
             'setup_fee' => '5.00',
             'config_options' => [],
             'purchase_requires' => [],
@@ -326,5 +326,13 @@ class ProductPayTypeFreeTest extends TestCase
         $checkout = app(CheckoutService::class);
         $quote = $checkout->quote($product, 'free', [], 1);
         $this->assertSame('0.00', $quote['total_amount']);
+
+        // 一次性买断：价格直接读商品 pricing.one_time（不会被 RENEWABLE 白名单过滤掉）
+        $product->forceFill(['pay_type' => 'onetime'])->save();
+        $onetimeEntries = (new SiteProductDetailResource($product->fresh()))->toArray(request())['pricing_entries'] ?? [];
+        $this->assertCount(1, $onetimeEntries);
+        $this->assertSame('one_time', $onetimeEntries[0]['cycle']);
+        $this->assertSame('199.00', $onetimeEntries[0]['amount']);
+        $this->assertSame('204.00', $onetimeEntries[0]['total_amount']);
     }
 }
