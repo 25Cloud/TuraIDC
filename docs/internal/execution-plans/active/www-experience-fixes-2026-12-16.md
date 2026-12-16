@@ -113,16 +113,14 @@ owner: frontend-www
 > 「1 条查看全部 + group_count 条分组」，骨架只按 group_count 画，永远矮一行；
 > 行高 34px 与真实项 33px 也不等。已补 +1 行并按 33px 对齐（704fb15e），
 > 生产复测三个分类骨架期与真实高度逐像素一致。
+>
+> 魔方「必须做」11 项已由站长批准立项，按勘察排序逐项落地（见上方差异清单），
+> 每项独立提交并保持 CI 绿；进度以提交记录为准。
 
-- **返回选购页的过渡帧**：返回时选购页重新挂载，共享缓存已让首帧画出侧栏与卡片，
-  但 `applyRouteSelection` 解析地址时仍会短暂清空分组（约 60ms 两帧）。彻底消除需要
-  把「按地址选中」改成不清空直接覆盖，属于下一个迭代的范围，当前不影响可读性。
-- **进配置页仍可能多一次分组请求**：缓存按「种类 value + 后端分组 code」双 key 写入后，
-  实测多数场景已命中；若商品的一级分组 code 与缓存 key 不一致（历史数据/隐藏分组），
-  仍会补拉一次。数据已有缓存时该请求不产生视觉影响。
-- **SEO 结构化数据语言**：`data/seoLandingPages.js` 的 `SITE_LANGUAGE` 写死 zh-CN，
-  英文/繁中页的 JSON-LD `inLanguage` 仍是中文；`index.html` 的 `<html lang>` 同理。
-  只影响爬虫与首字节，不影响页面渲染，建议单独一轮处理。
+- **静态 HTML 的 lang 限制**：`index.html` 的 `lang="zh-CN"` 无法按访客语言改变首字节
+  （SPA 单份 HTML + EdgeOne 缓存），浏览器内由 applyDocumentLang 动态纠正；JSON-LD 的
+  inLanguage 已跟随页面语言（本计划已修）。真要按语言改首字节需要边缘侧按
+  Accept-Language 改写，属 EdgeOne 配置范畴，暂不处理。
 
 ## 与智简魔方商品编辑的功能差异（调研结论）
 
