@@ -63,7 +63,6 @@ class SiteProductSummaryResource extends JsonResource
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
             'stock' => (int) ($product->stock ?? -1),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
-            'allow_qty' => (bool) ($product->allow_qty ?? false),
             'trial' => [
                 'enabled' => $product->hasTrial(),
                 'days' => (int) ($product->trial_days ?? 0),

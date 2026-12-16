@@ -70,6 +70,16 @@ class CheckoutService
 
         throw_if($productId <= 0, new BusinessException('商品信息错误'));
         throw_if($billingCycle === '', new BusinessException('计费周期不能为空'));
+
+        // 多件购买的商品级预检（事务外，与 inspectStockBeforeCheckout 同层）：
+        // 未开启 allow_qty 的商品在这里就拦下，不带着非法 quantity 打上游库存。
+        $precheckProduct = Product::query()->find($productId);
+        throw_if(
+            $quantity > 1
+                && $precheckProduct instanceof Product
+                && ! (bool) $precheckProduct->allow_qty,
+            new BusinessException('该商品不支持一次购买多件，请分次下单')
+        );
         throw_if($quoteToken === '', new BusinessException('报价凭证已失效，请刷新配置后重试'));
         throw_if($idempotencyKey === '', new BusinessException('请求缺少幂等标识，请刷新页面后重试'));
 
