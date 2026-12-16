@@ -83,7 +83,7 @@ class Product extends Model
             'status' => 'integer',
             'sort_order' => 'integer',
             'auto_setup' => 'integer',
-        'allow_qty' => 'integer',
+            'allow_qty' => 'integer',
             'product_group_id' => 'integer',
             'description_sync_enabled' => 'integer',
             'description_synced_at' => 'datetime',
