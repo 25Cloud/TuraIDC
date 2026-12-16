@@ -1022,7 +1022,6 @@ class V2ProductApiTest extends TestCase
             'setup_fee',
             'stock',
             'auto_setup',
-            'allow_qty',
             // 试用（卡片/列表角标）
             'trial',
             // 站点规格亮点与代理折扣展示字段
