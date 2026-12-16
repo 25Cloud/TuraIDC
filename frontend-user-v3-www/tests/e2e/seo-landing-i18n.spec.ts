@@ -94,6 +94,28 @@ test.describe("SEO 落地页四语言渲染", () => {
       await expect(heading).toBeVisible();
       await expect(heading).not.toContainText(CJK);
 
+      // 结构化数据 inLanguage 跟随页面语言（此前写死 zh-CN，
+      // 英文页的 JSON-LD 声明的语言是错的）。
+      // inLanguage 读的是 <html lang>，先等页面语言就绪再断言，
+      // 避免把「语言还在初始化」的时序当失败。
+      await page.waitForFunction(
+        () => document.documentElement.lang === "en-US",
+        { timeout: 15000 },
+      );
+      const inLanguage = await page
+        .locator("#route-structured-data")
+        .evaluate((el) => {
+          try {
+            const nodes = JSON.parse(el.textContent);
+            const list = Array.isArray(nodes) ? nodes : [nodes];
+            const webpage = list.find((node) => node["@type"] === "WebPage");
+            return webpage?.inLanguage || null;
+          } catch {
+            return "parse-error";
+          }
+        });
+      expect(inLanguage).toBe("en-US");
+
       // 整页正文不允许出现任何 CJK（含页脚与底栏；语言名除外）
       const bodyText = await page.locator("body").innerText();
       const leaked = bodyText

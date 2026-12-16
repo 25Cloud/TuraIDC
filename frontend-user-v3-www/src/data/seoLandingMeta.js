@@ -153,7 +153,21 @@ export const seoLandingFooterLinks = seoLandingMetaPages.map((page) => ({
 }));
 
 const DEFAULT_SITE_URL = "https://www.example.com";
-const SITE_LANGUAGE = "zh-CN";
+
+/**
+ * 结构化数据的 inLanguage 用 BCP-47（zh-CN / en-US / zh-TW / zh-HK）。
+ * 语言由调用方传入：pageMeta 在应用路由 meta 时读 <html lang>
+ * （applyDocumentLang 已在语言初始化与切换时维护），sitemap 等静态场景
+ * 用默认 zh-CN。未识别的值一律回落 zh-CN，避免下发非法的 language tag。
+ */
+function resolveSiteLanguage(language) {
+  const normalized = String(language || "")
+    .trim()
+    .replace("_", "-");
+  return ["zh-CN", "en-US", "zh-TW", "zh-HK"].includes(normalized)
+    ? normalized
+    : "zh-CN";
+}
 
 /**
  * 结构化数据里的站点名与 logo 来自运行时站点配置（后台可编辑），
@@ -206,6 +220,7 @@ export function buildSeoLandingStructuredData(
   page,
   siteUrl = DEFAULT_SITE_URL,
   siteBrand = {},
+  language = "zh-CN",
 ) {
   const normalizedSiteUrl = normalizeSiteUrl(siteUrl);
   const { siteName, siteLogo } = resolveSiteBrand(siteBrand);
@@ -233,7 +248,7 @@ export function buildSeoLandingStructuredData(
     "@id": websiteId,
     name: siteName,
     url: homeUrl,
-    inLanguage: SITE_LANGUAGE,
+    inLanguage: resolveSiteLanguage(language),
     publisher: {
       "@id": organizationId,
     },
@@ -250,7 +265,7 @@ export function buildSeoLandingStructuredData(
     headline: page.heroTitle,
     description: page.description,
     keywords: page.keywords,
-    inLanguage: SITE_LANGUAGE,
+    inLanguage: resolveSiteLanguage(language),
     isPartOf: {
       "@id": websiteId,
     },
@@ -304,8 +319,8 @@ export function buildSeoLandingRouteMeta(page) {
     canonical: page.path,
     seoLandingPath: page.path,
     seoLanding: true,
-    structuredData: ({ siteUrl, siteBrand } = {}) =>
-      buildSeoLandingStructuredData(page, siteUrl, siteBrand),
+    structuredData: ({ siteUrl, siteBrand, language } = {}) =>
+      buildSeoLandingStructuredData(page, siteUrl, siteBrand, language),
   };
 }
 

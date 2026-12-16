@@ -140,3 +140,39 @@ for (const route of sitemapRoutes) {
 }
 
 console.log('seoLandingPages tests passed')
+
+// 结构化数据的 inLanguage 必须按传入语言映射成 BCP-47（此前写死 zh-CN，
+// 英文/繁中页面的 JSON-LD 声明的语言是错的）
+{
+  const page = seoLandingPages[0];
+
+  // 默认 zh-CN
+  for (const node of buildSeoLandingStructuredData(page)) {
+    if (node.inLanguage !== undefined) {
+      assert.equal(node.inLanguage, 'zh-CN', '未传语言时 inLanguage 应回落 zh-CN')
+    }
+  }
+
+  // 四语言映射（下划线与连字符两种写法都要认）
+  const expectations = [
+    ['en_US', 'en-US'],
+    ['en-US', 'en-US'],
+    ['zh_TW', 'zh-TW'],
+    ['zh_HK', 'zh-HK'],
+    ['zh_CN', 'zh-CN'],
+  ]
+  for (const [input, expected] of expectations) {
+    const webPage = buildSeoLandingStructuredData(page, undefined, {}, input)
+      .find((node) => node['@type'] === 'WebPage')
+    assert.equal(
+      webPage.inLanguage,
+      expected,
+      `inLanguage 应把 ${input} 映射为 ${expected}`,
+    )
+  }
+
+  // 非法值回落 zh-CN，不下发非法 language tag
+  const fallback = buildSeoLandingStructuredData(page, undefined, {}, 'fr-FR')
+    .find((node) => node['@type'] === 'WebPage')
+  assert.equal(fallback.inLanguage, 'zh-CN', '未支持语言应回落 zh-CN')
+}

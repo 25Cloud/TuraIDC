@@ -15,6 +15,18 @@ const META_SELECTORS = {
 const CANONICAL_SELECTOR = 'link[rel="canonical"]';
 const STRUCTURED_DATA_SCRIPT_ID = "route-structured-data";
 
+/**
+ * 当前页面语言的 BCP-47 tag（zh-CN / en-US / zh-TW / zh-HK）。
+ *
+ * 读 <html lang> 而不是 import i18n：applyDocumentLang 在语言初始化与切换时都会
+ * 更新它（locales/index.ts 模块求值 + useLocale 的 watch），这里零依赖拿到的就是
+ * 当前语言，也避免 data 层与 locales 层互相 import 成环。
+ */
+function currentBcp47Locale() {
+  if (typeof document === "undefined") return "zh-CN";
+  return document.documentElement.lang || "zh-CN";
+}
+
 function writeMetaBySelector(selector, content) {
   if (typeof document === "undefined") return;
   let node = document.head.querySelector(selector);
@@ -157,6 +169,7 @@ export function applyRouteMeta(to, baseConfig = {}) {
       ? meta.structuredData({
           siteUrl,
           route: to,
+          language: currentBcp47Locale(),
           siteBrand: {
             siteName: baseConfig.siteName || "",
             siteLogo: baseConfig.siteLogo || "",
