@@ -159,7 +159,7 @@ owner: frontend-www
 >   块加「推荐佣金率」输入（0-100，留空跟随等级）。站点资源不下发该字段
 >   （佣金率是商家成本信息）。测试：ProductReferralRateTest 三例 + admin e2e 两例。
 >
-> - #11 配置项联动（待提交）：config_options[] 每项加 depends_on
+> - #11 配置项联动（d46f2b42）：config_options[] 每项加 depends_on
 >   {field, values[]}——仅当依赖项取值为 values 内时该项可选。后端
 >   assertConfigDependencies 在 quote 与 create 两条入口校验（不满足抛
 >   BusinessException，不静默丢弃以免账单口径错）；站点 detail 下发
@@ -167,11 +167,15 @@ owner: frontend-www
 >   两输入；购买页对不满足依赖的配置项置灰 + 提示文案。
 >   测试：ProductConfigLinkageTest（不满足报错/满足计价/依赖缺失报错）+
 >   admin e2e（回填与 payload 带 depends_on）。
+>   生产实测：Windows + 宝塔 被拒（「配置项「宝塔面板」仅在「操作系统」为
+>   linux / ubuntu 时可选」）、Linux + 宝塔 通过（config 15.00 / total 24.90）、
+>   detail 下发 depends_on 正确。
 >   已知缺口：www 侧置灰的 e2e 未覆盖——mock 的 config_options 在本地
 >   smoke 渲染不稳定（目录态误命中），前端逻辑由 admin payload + 后端校验
 >   共同保障；后续可补一个专用 mock 的 www 用例。
 >
-> 魔方 11 项全部完成（#11 为最后一项）。
+> **魔方 11 项全部完成并上线**（#11 为最后一项），加上遗留两项共 13 项交付；
+> 11 项各自的提交、CI 全绿、生产实测记录见上文各条。
 >
 > 另：贡献者 PR 审查完成（6 个全部未合并，审查评论已发）：
 >
