@@ -32,6 +32,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -224,6 +225,10 @@ class ReferralService
             }
 
             return DB::transaction(function () use ($order, $buyer, $referrer, $traceId, $orderAmount) {
+                // 商品级佣金率来源：订单关联商品（未预载时按需查询）
+                $product = $order->product ?? ($order->product_id
+                    ? Product::query()->find((int) $order->product_id)
+                    : null);
                 $lockedReferrer = User::query()->lockForUpdate()->findOrFail($referrer->id);
                 $referrerProfile = $this->hasReferralProfilesTable()
                     ? $this->lockReferralProfile($lockedReferrer->id)
@@ -234,9 +239,13 @@ class ReferralService
                     : (float) $lockedReferrer->total_sales_amount;
                 $nextSalesAmount = round($currentSalesAmount + $orderAmount, 2);
                 $level = $this->memberLevelService->resolveLevelBySales($nextSalesAmount);
-                $rewardRate = $level
-                    ? round((float) $level->reward_rate, 2)
-                    : $this->rewardRate();
+                // 商品级推介佣金（对齐魔方商品编辑的「推介佣金」）：商品配了
+                // 费率就按它覆盖等级/全局费率，否则跟随等级。
+                $productRate = $this->resolveProductReferralRate($product);
+                $rewardRate = $productRate
+                    ?? ($level
+                        ? round((float) $level->reward_rate, 2)
+                        : $this->rewardRate());
                 $rewardAmount = round($orderAmount * $rewardRate / 100, 2);
 
                 if ($rewardAmount <= 0) {
@@ -353,6 +362,8 @@ class ReferralService
             }
 
             return DB::transaction(function () use ($invoice, $buyer, $referrer, $traceId, $invoiceAmount) {
+                // 商品级佣金率来源：账单关联商品（loadMissing('product') 已在上文执行）
+                $product = $invoice->product;
                 $lockedReferrer = User::query()->lockForUpdate()->findOrFail($referrer->id);
                 $referrerProfile = $this->hasReferralProfilesTable()
                     ? $this->lockReferralProfile($lockedReferrer->id)
@@ -363,9 +374,13 @@ class ReferralService
                     : (float) $lockedReferrer->total_sales_amount;
                 $nextSalesAmount = round($currentSalesAmount + $invoiceAmount, 2);
                 $level = $this->memberLevelService->resolveLevelBySales($nextSalesAmount);
-                $rewardRate = $level
-                    ? round((float) $level->reward_rate, 2)
-                    : $this->rewardRate();
+                // 商品级推介佣金（对齐魔方商品编辑的「推介佣金」）：商品配了
+                // 费率就按它覆盖等级/全局费率，否则跟随等级。
+                $productRate = $this->resolveProductReferralRate($product);
+                $rewardRate = $productRate
+                    ?? ($level
+                        ? round((float) $level->reward_rate, 2)
+                        : $this->rewardRate());
                 $rewardAmount = round($invoiceAmount * $rewardRate / 100, 2);
 
                 if ($rewardAmount <= 0) {
@@ -449,6 +464,21 @@ class ReferralService
      *
      * @return array<string, mixed>
      */
+    /**
+     * 商品级推介佣金率（对齐魔方商品编辑的「推介佣金」）。
+     *
+     * 返回 null 表示该笔交易按会员等级/全局费率计佣；返回百分比数字表示
+     * 商品配了自己的费率（覆盖等级）。0 与负值视为未配置。
+     */
+    private function resolveProductReferralRate(?Model $product): ?float
+    {
+        if (! $product instanceof Product) {
+            return null;
+        }
+
+        return $product->referralRewardRate();
+    }
+
     public function overview(User $user): array
     {
         $this->releaseMaturedRewards($user);

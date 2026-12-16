@@ -69,6 +69,7 @@ function productDetail(
   allowQty = false,
   setupFees?: Record<string, string>,
   payType = 'recurring',
+  referralRate: number | null = null,
 ): Record<string, unknown> {
   return {
     id: 101,
@@ -92,6 +93,7 @@ function productDetail(
     purchase_requirements: requirements,
     provisioning: { stock: -1, auto_setup: 1, allow_qty: allowQty },
     pay_type: payType,
+    referral_reward_rate: referralRate,
     setup_fees: setupFees || {},
     upstream_binding: { supplier_id: null, upstream_product_id: null },
     statistics: { orders_count: 0, services_count: 0, active_services_count: 0 },
@@ -126,6 +128,7 @@ async function mockAdminApi(
   allowQty = false,
   setupFees?: Record<string, string>,
   payType = 'recurring',
+  referralRate: number | null = null,
 ) {
   await page.addInitScript(() => {
     window.localStorage.setItem('admin_token', 'constraints-test-token');
@@ -153,7 +156,7 @@ async function mockAdminApi(
       return respond({ product_id: 101, description: '', source: 'empty', auto_html: '', auto_items: [] });
     }
     if (url.pathname.endsWith('/products/101')) {
-      return respond({ product: productDetail(requirements, allowQty, setupFees, payType) });
+      return respond({ product: productDetail(requirements, allowQty, setupFees, payType, referralRate) });
     }
     return respond({});
   });
@@ -425,5 +428,37 @@ test.describe('配置项子项初装费与系数', () => {
     // 子项行：名称 / 参数值 / 月付价 / 初装费 / 系数 / 排序 = 6 个输入
     const row = dialog.locator('.config-subitem-grid').last();
     await expect(row.locator('input')).toHaveCount(6);
+  });
+});
+
+test.describe('商品级推介佣金率', () => {
+  test('详情里的佣金率回填，保存 payload 携带数字', async ({ page }) => {
+    await mockAdminApi(page, {}, false, undefined, 'recurring', 12.5);
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const block = page.locator('.product-edit-constraints-block', {
+      has: page.locator('strong', { hasText: '付款类型' }),
+    });
+    await expect(block).toBeVisible({ timeout: 20000 });
+    await expect(block.locator('input[type="text"]').last()).toHaveValue('12.50', { timeout: 20000 });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().referral_reward_rate).toBe(12.5);
+  });
+
+  test('未配置佣金率时提交 null（跟随会员等级）', async ({ page }) => {
+    await mockAdminApi(page, {});
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    expect(request.postDataJSON().referral_reward_rate).toBeNull();
   });
 });

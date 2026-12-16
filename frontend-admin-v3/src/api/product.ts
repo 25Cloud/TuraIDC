@@ -419,6 +419,10 @@ function normalizeV2ProductDetail(response: V2ProductDetailResponse): ProductRec
     stock: (provisioning.stock as number | string) ?? -1,
     allow_qty: Boolean(provisioning.allow_qty),
     pay_type: String(product.pay_type || 'recurring'),
+    referral_reward_rate:
+      product.referral_reward_rate === null || product.referral_reward_rate === undefined
+        ? null
+        : Number(product.referral_reward_rate),
     status: (lifecycle.status as number | string) ?? 0,
     is_deleted: String(lifecycle.lifecycle_status || 'active') === 'deleted',
     lifecycle_status: String(lifecycle.lifecycle_status || 'active'),

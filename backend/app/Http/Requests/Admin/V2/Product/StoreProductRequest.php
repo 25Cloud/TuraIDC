@@ -72,6 +72,8 @@ class StoreProductRequest extends AdminFormRequest
             'allow_qty' => ['nullable', 'boolean'],
             // 付款类型（对齐魔方 pay_type）：free=免费领取 onetime=一次性买断
             'pay_type' => ['nullable', 'string', 'max:20'],
+            // 商品级推介佣金率（百分比，0-100；留空 = 跟随会员等级/全局费率）
+            'referral_reward_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['nullable', 'in:0,1'],
             // 试用：开关 + 天数 + 试用价 + 每人限一次。
             // 天数为 0 时后端视为不提供试用（Product::hasTrial 要求两者同时成立）。

@@ -153,7 +153,13 @@ owner: frontend-www
 >   两个用例（1.5 系数 → 30.00、初装费 7 → setup 12.00/总 52.00；无系数默认 1），
 >   admin e2e 锁两列表头接线。
 >
-> 待做：#4 商品级佣金、#11 配置项联动。
+> - #4 商品级推介佣金（待提交）：products 加 referral_reward_rate 列
+>   （decimal(5,2) nullable，NULL/0 = 跟随会员等级/全局费率）；ReferralService
+>   的 invoice 与 order 两处结算先取商品级费率、未配置回落等级；管理端付款类型
+>   块加「推荐佣金率」输入（0-100，留空跟随等级）。站点资源不下发该字段
+>   （佣金率是商家成本信息）。测试：ProductReferralRateTest 三例 + admin e2e 两例。
+>
+> 待做：#11 配置项联动。
 >
 > 另：贡献者 PR 审查完成（6 个全部未合并，审查评论已发）：
 >

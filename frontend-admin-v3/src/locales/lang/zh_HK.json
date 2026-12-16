@@ -3548,7 +3548,10 @@
             "payTypeFree": "免費領取",
             "payTypeOnetime": "一次性買斷",
             "payTypeFreeHint": "免費商品購買頁顯示「免費領取」按鈕，0 元直接開通（走零元帳單鏈路），定價區的週期價格不生效。",
-            "payTypeOnetimeHint": "一次性商品購買頁顯示「一次性買斷」按鈕，價格取下方定價區的「一次性價格」。"
+            "payTypeOnetimeHint": "一次性商品購買頁顯示「一次性買斷」按鈕，價格取下方定價區的「一次性價格」。",
+            "referralRateLabel": "推薦佣金率",
+            "referralRatePlaceholder": "留空跟隨會員等級",
+            "referralRateHint": "百分比（0-100）。填了則本商品成交時按此費率給推薦人計佣，覆蓋會員等級費率；留空跟隨等級/全域。"
         },
         "bindingTree": {
             "typeCloudServer": "雲伺服器",

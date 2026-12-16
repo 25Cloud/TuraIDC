@@ -3548,7 +3548,10 @@
             "payTypeFree": "免费领取",
             "payTypeOnetime": "一次性买断",
             "payTypeFreeHint": "免费商品购买页显示「免费领取」按钮，0 元直接开通（走零元账单链路），定价区的周期价格不生效。",
-            "payTypeOnetimeHint": "一次性商品购买页显示「一次性买断」按钮，价格取下方定价区的「一次性价格」，需要先在下面填写 one_time 价格（高级用法：可直接改 pricing JSON）。"
+            "payTypeOnetimeHint": "一次性商品购买页显示「一次性买断」按钮，价格取下方定价区的「一次性价格」，需要先在下面填写 one_time 价格（高级用法：可直接改 pricing JSON）。",
+            "referralRateLabel": "推荐佣金率",
+            "referralRatePlaceholder": "留空跟随会员等级",
+            "referralRateHint": "百分比（0-100）。填了则本站商品成交时按此费率给推荐人计佣，覆盖会员等级费率；留空跟随等级/全局。"
         },
         "bindingTree": {
             "typeCloudServer": "云服务器",

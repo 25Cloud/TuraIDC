@@ -3548,7 +3548,10 @@
             "payTypeFree": "Free claim",
             "payTypeOnetime": "One-time buyout",
             "payTypeFreeHint": "Free products show a \"Free claim\" button and provision via the zero-amount invoice flow. Cycle pricing below is ignored.",
-            "payTypeOnetimeHint": "One-time products show a \"Buyout\" button priced from the one_time price (set it directly in the pricing JSON for now)."
+            "payTypeOnetimeHint": "One-time products show a \"Buyout\" button priced from the one_time price (set it directly in the pricing JSON for now).",
+            "referralRateLabel": "Referral commission rate",
+            "referralRatePlaceholder": "Leave blank to follow member level",
+            "referralRateHint": "Percentage (0-100). Overrides the member-level rate for this product; blank follows the level setting."
         },
         "bindingTree": {
             "typeCloudServer": "Cloud server",

@@ -90,6 +90,8 @@ class AdminProductDetailResource extends JsonResource
             ],
             // 付款类型（对齐魔方 pay_type）：购买页周期按钮据此生成
             'pay_type' => $product->payType(),
+            // 商品级推介佣金率：null = 跟随会员等级/全局费率
+            'referral_reward_rate' => $product->referralRewardRate(),
             // 试用：编辑页回填与前台展示共用同一份口径（hasTrial 要求开关+天数同时成立）
             'trial' => [
                 'enabled' => $product->hasTrial(),

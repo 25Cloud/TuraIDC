@@ -71,7 +71,7 @@ class Product extends Model
         'description_sync_enabled',
         'pricing',
         'setup_fee', 'setup_fees', 'config_options', 'purchase_requires', 'stock', 'status',
-        'sort_order', 'auto_setup', 'allow_qty', 'pay_type',
+        'sort_order', 'auto_setup', 'allow_qty', 'pay_type', 'referral_reward_rate',
         'product_discount_group_id',
         'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user',
         'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions',
@@ -435,6 +435,26 @@ class Product extends Model
      * 优先读 setup_fees[cycle]（管理端按周期配置的独立初装费）；该周期未配置
      * 时回落全局 setup_fee 列（既有语义，存量商品不受影响）；都没有按 0 计。
      */
+    /**
+     * 商品级推介佣金率（对齐魔方商品编辑的「推介佣金」）。
+     *
+     * 返回 null 表示跟随会员等级/全局费率（存量商品行为）；返回 > 0 的
+     * 百分比表示覆盖等级费率。0 与负值一律视为「未配置」。
+     */
+    public function referralRewardRate(): ?float
+    {
+        // casts decimal:2 → 已是 float|null；直连 DB 的字符串形态也按数值处理
+        /** @var float|string|null $raw */
+        $raw = $this->referral_reward_rate ?? null;
+        if ($raw === null) {
+            return null;
+        }
+
+        $rate = round((float) $raw, 2);
+
+        return $rate > 0 ? $rate : null;
+    }
+
     /**
      * 付款类型（对齐魔方 pay_type）：未知值回落 recurring，
      * 不改变存量商品行为。

@@ -336,7 +336,7 @@ class ProductAdminService
             // 购买要求空、排序 0、试用关闭）。编辑页与「最小字段集」脚本都不会传它们，
             // 不回填就等于「保存一次，库存变不限、设置费清零、实名/手机要求丢失、排序归零、试用被关掉」。
             // 与上面的 console_template 同一口径：未传即保持原值，只有显式传才覆盖。
-            foreach (['stock', 'allow_qty', 'pay_type', 'setup_fee', 'setup_fees', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
+            foreach (['stock', 'allow_qty', 'pay_type', 'referral_reward_rate', 'setup_fee', 'setup_fees', 'purchase_requires', 'sort_order', 'trial_enabled', 'trial_days', 'trial_price', 'trial_once_per_user', 'trial_cycle_type', 'trial_max_per_user', 'trial_num_rule', 'trial_conditions'] as $preservedColumn) {
                 if (! array_key_exists($preservedColumn, $data)) {
                     $data[$preservedColumn] = $product->{$preservedColumn};
                 }
@@ -1828,6 +1828,8 @@ class ProductAdminService
                 'allow_qty' => (bool) ($data['allow_qty'] ?? false),
                 // 付款类型：normalize 未知名回落 recurring
                 'pay_type' => ProductPayType::normalize($data['pay_type'] ?? null),
+                // 商品级推介佣金率：null = 跟随等级；>0 覆盖（0/负值归一为 null）
+                'referral_reward_rate' => $this->normalizeReferralRewardRate($data['referral_reward_rate'] ?? null),
                 'status' => (int) (($data['status'] ?? 1) ? 1 : 0),
                 'sort_order' => max((int) ($data['sort_order'] ?? 0), 0),
                 'auto_setup' => ProductAutoSetup::autoProvisionsAfterPayment((int) ($data['auto_setup'] ?? 0))
@@ -2041,6 +2043,21 @@ class ProductAdminService
         }
 
         return $normalized !== [] ? $normalized : null;
+    }
+
+    /**
+     * 商品级推介佣金率归一：null/空串/非正数/超过 100 一律 null（跟随等级），
+     * 其余保留两位小数。
+     */
+    private function normalizeReferralRewardRate(mixed $value): ?string
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+
+        $rate = round((float) $value, 2);
+
+        return $rate > 0 && $rate <= 100 ? number_format($rate, 2, '.', '') : null;
     }
 
     private function normalizePurchaseRequires(mixed $requires): array
