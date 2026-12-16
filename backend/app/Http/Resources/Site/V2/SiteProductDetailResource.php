@@ -291,11 +291,39 @@ class SiteProductDetailResource extends JsonResource
                     // 商品内唯一的表单键：上游 field 被复用时（虚拟主机/CDN 全部配置项
                     // 都是 cpu）前台用它区分各项，提交给上游仍映射回 field。
                     'form_key' => trim((string) ($clean['form_key'] ?? $clean['field'] ?? '')),
+                    // 配置项联动（对齐魔方商品编辑的「配置项联动」）：
+                    // {field, values[]} 表示仅当依赖项取值为 values 内时本项可选
+                    'depends_on' => $this->trimConfigDependsOn($clean['depends_on'] ?? null),
                     'sub' => $this->trimSubOptions($clean['sub'] ?? []),
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * 配置项联动条件白名单：{field: string, values: string[]}；
+     * 结构不完整一律 null（无联动）。
+     *
+     * @return array{field: string, values: list<string>}|null
+     */
+    private function trimConfigDependsOn(mixed $dependsOn): ?array
+    {
+        if (! is_array($dependsOn)) {
+            return null;
+        }
+
+        $field = trim((string) ($dependsOn['field'] ?? ''));
+        $values = array_values(array_filter(
+            array_map(static fn (mixed $value): string => trim((string) $value), (array) ($dependsOn['values'] ?? [])),
+            static fn (string $value): bool => $value !== ''
+        ));
+
+        if ($field === '' || $values === []) {
+            return null;
+        }
+
+        return ['field' => $field, 'values' => $values];
     }
 
     private function trimSubOptions(mixed $subOptions): array

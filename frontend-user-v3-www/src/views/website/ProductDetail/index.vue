@@ -590,7 +590,11 @@
                             :key="opt.id"
                             type="button"
                             class="opt-btn"
-                            :class="{ active: configForm[cfg.key] === opt.id }"
+                            :class="{
+                              active: configForm[cfg.key] === opt.id,
+                              'is-disabled': isConfigDisabled(cfg),
+                            }"
+                            :disabled="isConfigDisabled(cfg)"
                             :aria-pressed="
                               configForm[cfg.key] === opt.id ? 'true' : 'false'
                             "
@@ -599,6 +603,12 @@
                             {{ opt.label }}
                           </button>
                         </div>
+                        <p
+                          class="cfg-disabled-hint"
+                          v-if="isConfigDisabled(cfg)"
+                        >
+                          {{ configDisabledReason(cfg) }}
+                        </p>
                         <!--
                           单选项：只有一个可选值，直接渲染主题色选中态，
                           与多选项同一套 .opt-btn/.active 视觉，且不可取消。
@@ -1676,6 +1686,38 @@ const configGroups = computed(() =>
     },
   ].filter((group) => group.configs.length > 0),
 );
+
+// 配置项联动禁用态（对齐魔方商品编辑的「配置项联动」）：
+// dependsOn 不满足时该配置项置灰不可选，并显示依赖提示。
+// 后端下单同样会校验（assertConfigDependencies），此处只是提前引导。
+const configDisabledReason = (cfg) => {
+  const dependsOn = cfg?.dependsOn;
+  if (!dependsOn || !dependsOn.field || !Array.isArray(dependsOn.values)) {
+    return "";
+  }
+
+  const current = configForm[dependsOn.field];
+  const currentValue =
+    current === null || current === undefined ? "" : String(current);
+
+  if (currentValue !== "" && dependsOn.values.includes(currentValue)) {
+    return "";
+  }
+
+  const depCfg = (configurator.allParsedConfigs?.value || []).find(
+    (item) => item.key === dependsOn.field,
+  );
+  const depLabel = depCfg?.label || dependsOn.field;
+
+  return currentValue === ""
+    ? t("product.detail.configNeedsDependency", { label: depLabel })
+    : t("product.detail.configDependencyUnmet", {
+        label: depLabel,
+        values: dependsOn.values.join(" / "),
+      });
+};
+
+const isConfigDisabled = (cfg) => configDisabledReason(cfg) !== "";
 
 // 购买须知：仅展示，不参与选配与计价
 const noticeConfigs = computed(() => configurator.noticeConfigs.value || []);
@@ -2927,6 +2969,21 @@ onBeforeUnmount(() => {
   &:disabled {
     cursor: default;
   }
+  /* 配置项联动不满足：置灰不可选（与「单选项」区分：不进 active 视觉） */
+  &.is-disabled {
+    opacity: 0.45;
+    background: #f7f8fa;
+    border-color: #e5e6eb;
+    color: #86909c;
+    cursor: not-allowed;
+  }
+}
+
+.cfg-disabled-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #86909c;
+  line-height: 1.5;
 }
 
 /* ===== 规格行（间距与列表式配置区对齐）===== */

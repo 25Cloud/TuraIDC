@@ -717,6 +717,23 @@
             </t-space>
           </t-form-item>
         </div>
+        <!-- 配置项联动（对齐魔方商品编辑的「配置项联动」）：
+             依赖字段取值落在允许列表内时本项才可选；两个输入都空 = 无联动 -->
+        <div class="config-option-linkage-row">
+          <t-form-item :label="$t('products.catalog.linkageField')" name="depends_on_field">
+            <t-input
+              v-model="configOptionForm.depends_on_field"
+              :placeholder="$t('products.catalog.linkageFieldPlaceholder')"
+            />
+          </t-form-item>
+          <t-form-item :label="$t('products.catalog.linkageValues')" name="depends_on_values_text">
+            <t-input
+              v-model="configOptionForm.depends_on_values_text"
+              :placeholder="$t('products.catalog.linkageValuesPlaceholder')"
+            />
+          </t-form-item>
+        </div>
+        <p class="config-option-linkage-hint">{{ $t('products.catalog.linkageHint') }}</p>
       </t-form>
     </t-dialog>
 
@@ -1057,6 +1074,9 @@ const configOptionForm = reactive({
   hidden: false,
   // 配置项级 is_discount（对齐魔方）：true = 该项金额不参与折扣
   discount_exempt: false,
+  // 配置项联动（对齐魔方）：依赖字段 + 允许值（逗号分隔）
+  depends_on_field: '',
+  depends_on_values_text: '',
   sort_order: 0,
   // 加价设置：默认 inherit（跟随上游价），与后端 resolveConfigOptionMarkup 口径一致
   markup_enabled: false,
@@ -1501,9 +1521,34 @@ function normalizeConfigOptions(value: unknown): ConfigOptionRecord[] {
       required: Boolean(item.required ?? true),
       hidden: Boolean(item.hidden ?? false),
       discount_exempt: Boolean(item.discount_exempt ?? false),
+      // 配置项联动条件：结构不完整时置 null（无联动）
+      depends_on: normalizeDependsOn(item.depends_on),
       sort_order: Number(item.sort_order || index + 1),
     };
   });
+}
+
+/**
+ * 配置项联动条件归一（对齐魔方商品编辑的「配置项联动」）：
+ * {field, values[]} 完整才返回对象，否则 null（无联动）。
+ */
+function normalizeDependsOn(raw: unknown): { field: string; values: string[] } | null {
+  const record = toPlainRecord(raw);
+  const field = String(record.field || '').trim();
+  const values = Array.isArray(record.values)
+    ? (record.values as unknown[]).map((value) => String(value).trim()).filter((value) => value !== '')
+    : [];
+  return field && values.length ? { field, values } : null;
+}
+
+/** 从弹窗两个输入组装联动条件；任一为空返回 null */
+function buildDependsOnPayload(): { field: string; values: string[] } | null {
+  const field = configOptionForm.depends_on_field.trim();
+  const values = configOptionForm.depends_on_values_text
+    .split(/[,，\s]+/)
+    .map((value) => value.trim())
+    .filter((value) => value !== '');
+  return field && values.length ? { field, values } : null;
 }
 
 function serializeConfigOptions(options: ConfigOptionRecord[]) {
@@ -1586,6 +1631,8 @@ function resetConfigOptionForm() {
     advanced: true,
     required: true,
     hidden: false,
+    depends_on_field: '',
+    depends_on_values_text: '',
     sort_order: form.config_options.length + 1,
     markup_enabled: false,
     markup_mode: 'inherit',
@@ -1659,6 +1706,10 @@ function openConfigOptionDialog(row?: ConfigOptionRecord, index = -1) {
       required: Boolean(row.required ?? true),
       hidden: Boolean(row.hidden ?? false),
       discount_exempt: Boolean(row.discount_exempt ?? false),
+      depends_on_field: String(toPlainRecord(row.depends_on).field || '').trim(),
+      depends_on_values_text: Array.isArray(toPlainRecord(row.depends_on).values)
+        ? (toPlainRecord(row.depends_on).values as unknown[]).map((value) => String(value)).join(',')
+        : '',
       sort_order: Number(row.sort_order || index + 1),
       markup_enabled: markup.enabled,
       markup_mode: markup.mode,
@@ -1862,6 +1913,8 @@ function submitConfigOption() {
     hidden: Boolean(configOptionForm.hidden),
     // 配置项级 is_discount（对齐魔方）：弹窗里勾选的豁免标记要带回行数据
     discount_exempt: Boolean(configOptionForm.discount_exempt),
+    // 配置项联动：两个输入都有值才写键（空 = 无联动）
+    ...(buildDependsOnPayload() ? { depends_on: buildDependsOnPayload() } : {}),
     sort_order: Number(configOptionForm.sort_order || form.config_options.length + 1),
   };
   if (configOptionEditingIndex.value >= 0) {
@@ -2549,6 +2602,18 @@ function goBack() {
     padding-bottom: 4px;
     border-bottom: 1px solid var(--td-component-border);
   }
+}
+
+.config-option-linkage-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.config-option-linkage-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
 }
 
 .config-option-footer-row {

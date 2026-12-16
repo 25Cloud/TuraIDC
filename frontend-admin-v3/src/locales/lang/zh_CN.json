@@ -3008,7 +3008,12 @@
             "discountExempt": "不参与折扣",
             "discountExemptHint": "勾选后该项配置的金额不参与折扣与优惠码计算，结算时原价叠加",
             "subItemSetupFee": "初装费",
-            "subItemCoefficient": "系数"
+            "subItemCoefficient": "系数",
+            "linkageField": "联动依赖字段",
+            "linkageFieldPlaceholder": "如 os（留空 = 无联动）",
+            "linkageValues": "允许的取值",
+            "linkageValuesPlaceholder": "如 linux,ubuntu（逗号分隔）",
+            "linkageHint": "配置项联动：仅当依赖字段的取值在上面列表内时，本配置项才可选；不满足时下单会被拒绝、购买页会置灰。"
         },
         "coupons": {
             "add": "添加",

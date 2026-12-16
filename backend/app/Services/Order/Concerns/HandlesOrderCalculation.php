@@ -59,6 +59,9 @@ trait HandlesOrderCalculation
     public function quote(Product $product, string $billingCycle, array $config = [], int $quantity = 1): array
     {
         $config = $this->normalizeConfig($product, $config);
+        // 配置项联动：依赖条件不满足的组合直接拒绝（静默丢弃会让买家
+        // 以为选上了、实际按没选计价）。
+        $this->assertConfigDependencies($product, $config);
         // 试用周期：金额取商品的试用价（默认 0），且不叠加配置项价格与设置费——
         // 试用是「先体验 N 天」的统一套餐，配置项只用于校验与库存占用，不计价。
         // 免费领取（pay_type=free 的 free 周期）同口径：0 元、不计配置项与设置费。
@@ -217,6 +220,76 @@ trait HandlesOrderCalculation
         ksort($normalized);
 
         return $normalized;
+    }
+
+    /**
+     * 配置项联动校验（对齐魔方商品编辑的「配置项联动」）。
+     *
+     * 规则模型：配置项的 depends_on = {field, values[]} 表示「仅当依赖项
+     * field 的取值落在 values 内时该配置项才可选」。依赖项自身未提交时
+     * 视为条件不满足（不选 A 就不能选依赖 A 的 B）。
+     *
+     * 不满足时抛 BusinessException 而不是静默丢弃：静默丢弃会让买家以为
+     * 选上了，实际按没选计价，属于账单口径错误。
+     *
+     * @param  array<string, mixed>  $config  已 normalize 的配置
+     *
+     * @throws BusinessException
+     */
+    public function assertConfigDependencies(Product $product, array $config): void
+    {
+        foreach ($this->chargeableConfigOptions($product) as $item) {
+            $field = $this->parseField($item);
+            if ($field === '' || ! array_key_exists($field, $config)) {
+                continue;
+            }
+
+            $dependsOn = $item['depends_on'] ?? null;
+            if (! is_array($dependsOn)) {
+                continue;
+            }
+
+            $depField = trim((string) ($dependsOn['field'] ?? ''));
+            $allowed = array_values(array_filter(
+                array_map(static fn (mixed $value): string => trim((string) $value), (array) ($dependsOn['values'] ?? [])),
+                static fn (string $value): bool => $value !== ''
+            ));
+
+            if ($depField === '' || $allowed === []) {
+                continue;
+            }
+
+            $depValue = $config[$depField] ?? null;
+            $depValue = is_scalar($depValue) ? trim((string) $depValue) : '';
+
+            if ($depValue !== '' && in_array($depValue, $allowed, true)) {
+                continue;
+            }
+
+            $label = $this->resolveConfigLabel($item, $field);
+            $depLabel = $this->resolveConfigLabelByField($product, $depField) ?? $depField;
+            $allowedText = implode(' / ', $allowed);
+
+            throw new BusinessException(
+                $depValue === ''
+                    ? "配置项「{$label}」需要先选择「{$depLabel}」"
+                    : "配置项「{$label}」仅在「{$depLabel}」为 {$allowedText} 时可选"
+            );
+        }
+    }
+
+    /**
+     * 按表单键找配置项展示名（联动报错文案用）。
+     */
+    private function resolveConfigLabelByField(Product $product, string $field): ?string
+    {
+        foreach ($this->chargeableConfigOptions($product) as $item) {
+            if ($this->parseField($item) === $field) {
+                return $this->resolveConfigLabel($item, $field);
+            }
+        }
+
+        return null;
     }
 
     /**

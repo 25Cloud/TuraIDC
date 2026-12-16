@@ -146,6 +146,8 @@ class CheckoutService
                     }
 
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
+                    // 配置项联动：依赖条件不满足的组合直接拒绝
+                    $this->assertConfigDependencies($product, $normalizedConfig);
                     $fingerprint = $this->checkoutSecurityService->buildCheckoutFingerprint(
                         $product->id, $billingCycle, $quantity, $normalizedConfig, $userCouponId
                     );

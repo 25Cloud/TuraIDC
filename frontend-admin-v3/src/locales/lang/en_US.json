@@ -3008,7 +3008,12 @@
             "discountExempt": "Exempt from discounts",
             "discountExemptHint": "When checked, this option amount is excluded from discount and coupon calculations and added at full price",
             "subItemSetupFee": "Setup fee",
-            "subItemCoefficient": "Coefficient"
+            "subItemCoefficient": "Coefficient",
+            "linkageField": "Depends on field",
+            "linkageFieldPlaceholder": "e.g. os (blank = no linkage)",
+            "linkageValues": "Allowed values",
+            "linkageValuesPlaceholder": "e.g. linux,ubuntu (comma separated)",
+            "linkageHint": "Option linkage: this option is selectable only when the dependency field is one of the listed values; otherwise checkout rejects it and the storefront greys it out."
         },
         "coupons": {
             "add": "Add",

@@ -462,3 +462,71 @@ test.describe('商品级推介佣金率', () => {
     expect(request.postDataJSON().referral_reward_rate).toBeNull();
   });
 });
+
+test.describe('配置项联动', () => {
+  test('联动条件回填到弹窗，保存 payload 携带 depends_on', async ({ page }) => {
+    const configOptions = [
+      {
+        id: 1,
+        field: 'os',
+        form_key: 'os',
+        name: '操作系统',
+        option_name: '操作系统',
+        option_type: 1,
+        option_mode: 'select',
+        required: 1,
+        hidden: 0,
+        sub: [
+          { id: 'linux', option_name: 'Linux', option_name_first: 'linux', pricing: { monthly: '0.00' }, hidden: 0 },
+          {
+            id: 'windows',
+            option_name: 'Windows',
+            option_name_first: 'windows',
+            pricing: { monthly: '0.00' },
+            hidden: 0,
+          },
+        ],
+      },
+      {
+        id: 2,
+        field: 'panel',
+        form_key: 'panel',
+        name: '宝塔面板',
+        option_name: '宝塔面板',
+        option_type: 1,
+        option_mode: 'select',
+        required: 0,
+        hidden: 0,
+        depends_on: { field: 'os', values: ['linux', 'ubuntu'] },
+        sub: [{ id: 'bt', option_name: '宝塔', option_name_first: 'bt', pricing: { monthly: '15.00' }, hidden: 0 }],
+      },
+    ];
+    await mockAdminApi(page, { __config_options: configOptions });
+    await page.goto('/admin/products/101/edit', { waitUntil: 'domcontentloaded' });
+
+    await page.locator('.product-edit-nav-item').filter({ hasText: '配置' }).first().click();
+    // 打开「宝塔面板」的编辑弹窗（第二项）
+    await page.locator('.product-edit-config-list article').nth(1).getByRole('button').first().click();
+
+    const dialog = page.locator('.t-dialog:visible');
+    await expect(dialog).toBeVisible({ timeout: 20000 });
+
+    // 联动条件回填：依赖字段 os、允许值 linux,ubuntu
+    const linkageRow = dialog.locator('.config-option-linkage-row');
+    await expect(linkageRow).toBeVisible({ timeout: 20000 });
+    await expect(linkageRow.locator('input').nth(0)).toHaveValue('os');
+    await expect(linkageRow.locator('input').nth(1)).toHaveValue('linux,ubuntu');
+
+    await dialog.getByRole('button', { name: '保存配置' }).click();
+    await expect(dialog).toBeHidden({ timeout: 20000 });
+
+    const saveRequest = page.waitForRequest(
+      (request) => request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/v2/admin/products/101'),
+    );
+    await page.getByRole('button', { name: '保存更改' }).click();
+    const request = await saveRequest;
+    const payload = request.postDataJSON();
+    const panel = (payload.config_options || []).find((item: { field?: string }) => item.field === 'panel');
+    expect(panel?.depends_on).toEqual({ field: 'os', values: ['linux', 'ubuntu'] });
+  });
+});
