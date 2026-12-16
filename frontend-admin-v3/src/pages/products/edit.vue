@@ -127,7 +127,7 @@
               </div>
 
               <!-- 购买约束：单账户限购 / 开通密码规则 / 主机名允许字符（对齐魔方商品编辑） -->
-              <div class="product-edit-trial-block">
+              <div class="product-edit-constraints-block">
                 <div class="product-edit-trial-head">
                   <strong>{{ $t('products.edit.purchaseConstraintsTitle') }}</strong>
                 </div>
@@ -1955,7 +1955,8 @@ function goBack() {
   font-size: 12px;
 }
 
-.product-edit-trial-block {
+.product-edit-trial-block,
+.product-edit-constraints-block {
   margin-top: var(--td-comp-margin-l);
   padding-top: var(--td-comp-margin-l);
   border-top: 1px dashed var(--td-component-stroke);

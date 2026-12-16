@@ -143,7 +143,9 @@ async function mockAdminApi(page: Page, requirements: Record<string, unknown>) {
 }
 
 function constraintsBlock(page: Page) {
-  return page.locator('.product-edit-trial-block', { has: page.locator('strong', { hasText: '购买约束' }) });
+  // 购买约束块用独立类名 product-edit-constraints-block（与试用块区分，
+  // 否则旧用例的 .product-edit-trial-block 会命中两个元素）
+  return page.locator('.product-edit-constraints-block');
 }
 
 test.describe('商品编辑购买约束三键', () => {
