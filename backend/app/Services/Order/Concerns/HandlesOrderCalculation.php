@@ -920,7 +920,7 @@ trait HandlesOrderCalculation
         }
 
         return [
-            'config_amount' => round($extraAmount, 2),
+            'config_amount' => round($extraAmount + $exemptAmount, 2),
             'discount_exempt_amount' => round($exemptAmount, 2),
             'items' => $items,
         ];
