@@ -20,6 +20,7 @@ use App\Services\Integrations\Plugins\UpstreamBindingWriter;
 use App\Services\ProductCatalog\Concerns\HandlesProductCatalogHelpers;
 use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
+use App\Support\ProductAutoSetup;
 use App\Support\ProductProvisionHostname;
 use App\Support\SqlLike;
 use Carbon\Carbon;
@@ -1820,7 +1821,11 @@ class ProductAdminService
                 'stock' => (int) ($data['stock'] ?? -1),
                 'status' => (int) (($data['status'] ?? 1) ? 1 : 0),
                 'sort_order' => max((int) ($data['sort_order'] ?? 0), 0),
-                'auto_setup' => (int) (($data['auto_setup'] ?? 0) ? 1 : 0),
+                'auto_setup' => ProductAutoSetup::autoProvisionsAfterPayment((int) ($data['auto_setup'] ?? 0))
+                ? ProductAutoSetup::AFTER_PAYMENT
+                : (in_array((int) ($data['auto_setup'] ?? 0), ProductAutoSetup::values(), true)
+                    ? (int) ($data['auto_setup'] ?? 0)
+                    : ProductAutoSetup::MANUAL),
                 // 试用四列保持「未传即不动」：updateProduct 会把原值回填进 $data，
                 // 新建时则走这里的默认值（不提供试用）。
                 ...(array_key_exists('trial_enabled', $data)

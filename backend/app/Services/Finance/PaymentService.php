@@ -38,6 +38,7 @@ use App\Services\Provisioning\ProvisionService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Referral\ReferralService;
 use App\Services\User\AccountService;
+use App\Support\ProductAutoSetup;
 use App\Support\StockReservation;
 use App\Support\VersionedJson;
 use Carbon\CarbonImmutable;
@@ -3212,7 +3213,8 @@ class PaymentService
 
         $product = $order->product;
 
-        return $product instanceof Product && (int) $product->auto_setup === 1;
+        return $product instanceof Product
+            && ProductAutoSetup::autoProvisionsAfterPayment((int) $product->auto_setup);
     }
 
     private function markFulfillmentPending(Invoice $invoice, string $invoiceType): Invoice

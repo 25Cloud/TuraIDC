@@ -73,7 +73,9 @@ class StoreProductRequest extends AdminFormRequest
             'trial_conditions' => ['nullable', 'array'],
             'trial_conditions.*' => ['string', Rule::in(['email', 'phone', 'wechat', 'realname'])],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999999'],
-            'auto_setup' => ['nullable', 'in:0,1'],
+            // 四档开通方式（对齐魔方）：2=审核通过后自动、3=下单即开通，
+            // 运行时在审核流/即时开通落地前按手动处理（见 ProductAutoSetup）
+            'auto_setup' => ['nullable', 'in:0,1,2,3'],
             'upstream_binding' => ['nullable', 'array'],
             'upstream_binding.supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'upstream_binding.upstream_product_id' => ['nullable'],
