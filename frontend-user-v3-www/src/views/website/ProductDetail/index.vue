@@ -1021,20 +1021,14 @@
                     <span class="allocation-footer-symbol">¥</span>
                     <span class="allocation-footer-num">{{ totalAmount }}</span>
                   </template>
-                  <span v-if="!isTrialCycle" class="allocation-footer-cycle"
-                    >/{{
-                      selectedCycleLabel || $t("product.list.monthly")
-                    }}</span
-                  >
                 </div>
+                <!-- 只说明折扣来源，不重复 9折 tag：价格行已带折扣标签，
+                     两个 9折 并排是冗余（真机反馈）。 -->
                 <div
                   v-if="isMobile && hasAgentDiscount"
                   class="allocation-footer-discount-note"
                 >
                   {{ discountLabel }}
-                  <em v-if="agentDiscountPercent" class="discount-tag">{{
-                    agentDiscountPercent
-                  }}</em>
                 </div>
                 <div class="allocation-footer-meta">
                   <span v-if="stockLabel">{{ stockLabel }}</span>
@@ -3743,6 +3737,13 @@ onBeforeUnmount(() => {
 }
 
 .allocation-footer-price {
+  /* 窄屏（支付宝内嵌 WebView ~360px）下原价与折扣标签不折行：
+     单字竖排比整体换行更难读，宁可用省略号。 */
+  .allocation-footer-original,
+  .discount-tag {
+    white-space: nowrap;
+  }
+
   display: flex;
   align-items: baseline;
   gap: 2px;
