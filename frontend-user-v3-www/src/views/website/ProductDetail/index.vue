@@ -2724,8 +2724,12 @@ onBeforeUnmount(() => {
   --pd-content-max: 1280px;
   --pd-content-gutter: 16px;
 
+  /* 手机端底部有固定费用栏（含「合计费用」label / 价格 / 折扣说明 /
+     meta 两行 ≈130px+），静态留白必须盖住它的最大高度——
+     108px 是折扣说明行加入之前的值，差的那 ~30px 正好把
+     「购买数量」最后一行盖住（真机反馈）。 */
   @media (max-width: 900px) {
-    padding-bottom: 108px;
+    padding-bottom: 150px;
   }
 }
 
