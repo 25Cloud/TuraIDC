@@ -54,6 +54,10 @@
 
       <div v-if="!isMobile" class="admin-list-toolbar">
         <admin-view-mode-switch inline :mode="viewMode" @change="setViewMode" />
+        <!-- 导出走浏览器直下：带当前筛选条件，CSV 已含 BOM，Excel 打开不乱码 -->
+        <t-button theme="default" variant="outline" size="small" @click="exportCsv">
+          {{ $t('common.export') }}
+        </t-button>
       </div>
 
       <!-- 错误块只替换数据渲染区：筛选栏、工具栏、分页器与详情抽屉都留在外面 -->
@@ -208,6 +212,7 @@ import { useRouter } from 'vue-router';
 
 import type { InvoiceRecord } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import { getAdminToken } from '@/app/runtime/session';
 import InvoiceDetailDrawer from '@/components/finance-record-detail/InvoiceDetailDrawer.vue';
 import MobileRecordCard from '@/components/mobile-record-card/index.vue';
 import StatusTag from '@/components/status-tag/index.vue';
@@ -494,6 +499,51 @@ function userName(user: unknown) {
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+/**
+ * 导出当前筛选条件下的账单为 CSV。
+ *
+ * 用 fetch 拿 blob 再触发下载，而不是 window.open：
+ * 管理端认证走 sanctum 的 Bearer token（路由是 auth:sanctum），
+ * 不存在 cookie/session 兜底，window.open 发出的请求不带 Authorization
+ * 头，必然 401。之前注释写的「token 由后端从 cookie/session 识别」是错的。
+ *
+ * 流式担忧可以接受：导出本身有 5 万行上限，且后端用 cursor 分块输出，
+ * 浏览器拿到的是完整响应体，不是无界流。
+ */
+async function exportCsv() {
+  const params = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== '' && value !== null && value !== undefined) {
+      params.append(key, String(value));
+    }
+  });
+
+  const base = String(import.meta.env.VITE_API_BASE_URL || '/api');
+  const token = getAdminToken();
+
+  try {
+    const response = await fetch(`${base}/v2/admin/exports/invoices?${params.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (!response.ok) {
+      MessagePlugin.error(t('common.listPage.loadFailed'));
+      return;
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    MessagePlugin.error(t('common.listPage.loadFailed'));
+  }
 }
 
 onMounted(() => loadList());

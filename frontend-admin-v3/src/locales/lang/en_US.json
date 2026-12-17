@@ -49,7 +49,8 @@
             "phoneInvalid": "Please enter a valid phone number",
             "amountInvalid": "Please enter a valid amount",
             "passwordMin": "Password must be at least {min} characters"
-        }
+        },
+        "export": "Export CSV"
     },
     "components": {
         "isSetup": {
@@ -2343,6 +2344,52 @@
             "rangeRequired": "Please select a start and end date",
             "empty": "No paid invoices in the selected range",
             "loadFailed": "Failed to load revenue ranking"
+        },
+        "contracts": {
+            "tabContracts": "Contracts",
+            "tabTemplates": "Templates",
+            "searchPlaceholder": "Search contract no. / title",
+            "allStatus": "All statuses",
+            "templatesHint": "Template body supports {{placeholders}}. Generated contracts keep a content snapshot, so editing a template never changes historical contracts.",
+            "addTemplate": "New Template",
+            "noTemplates": "No contract templates yet",
+            "enabled": "Enabled",
+            "disabled": "Disabled",
+            "detailTitle": "Contract Detail",
+            "colNo": "Contract No.",
+            "colStatus": "Status",
+            "colTitle": "Title",
+            "colAmount": "Amount",
+            "colSignMethod": "Sign Method",
+            "colSignedAt": "Signed At",
+            "colCreatedAt": "Created At",
+            "colUpdatedAt": "Updated At",
+            "colOp": "Actions",
+            "blockContent": "Contract Body",
+            "actionSubmitSign": "Submit for Signing",
+            "actionSign": "Mark Signed",
+            "actionArchive": "Archive",
+            "actionVoid": "Void",
+            "editTemplate": "Edit Template",
+            "fieldTemplateName": "Template Name",
+            "fieldTemplateDesc": "Description",
+            "fieldTemplateContent": "Contract Body",
+            "fieldPlaceholders": "Available Placeholders",
+            "fieldEnabled": "Enable this template",
+            "fieldSignedBy": "Counterparty Signer",
+            "fieldSignedFile": "Signed Scan Path",
+            "fieldSignedFilePlaceholder": "Optional",
+            "signOffline": "Offline Stamp",
+            "signOnline": "Online Confirm",
+            "transitionSuccess": "Contract status updated",
+            "templateSaved": "Template saved",
+            "templateDeleted": "Template deleted",
+            "voidReasonPrompt": "Enter void reason",
+            "statusDraft": "Draft",
+            "statusPending": "Pending",
+            "statusSigned": "Signed",
+            "statusArchived": "Archived",
+            "statusVoided": "Voided"
         }
     },
     "admin": {

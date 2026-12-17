@@ -1,0 +1,67 @@
+.finance-contracts-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  .contract-tabs {
+    margin-bottom: 4px;
+  }
+
+  .contract-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+
+    &--between {
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .toolbar-keyword {
+      width: 260px;
+    }
+  }
+
+  .contract-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--td-text-color-secondary);
+  }
+
+  .contract-block-title {
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--td-text-color-primary);
+  }
+
+  // 合同正文用 pre：保留换行与缩进，合同排版依赖这些
+  .contract-content {
+    max-height: 420px;
+    padding: 16px;
+    overflow-y: auto;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--td-bg-color-container-hover);
+    border-radius: 4px;
+  }
+
+  .contract-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--td-component-stroke);
+  }
+
+  .contract-placeholders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

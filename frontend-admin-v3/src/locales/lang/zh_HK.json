@@ -49,7 +49,8 @@
             "phoneInvalid": "請輸入正確的手機號",
             "amountInvalid": "請輸入有效金額",
             "passwordMin": "密碼至少 {min} 位"
-        }
+        },
+        "export": "匯出 CSV"
     },
     "components": {
         "isSetup": {
@@ -2343,6 +2344,52 @@
             "rangeRequired": "請選擇起始時間和終止時間",
             "empty": "所選區間內沒有已支付賬單",
             "loadFailed": "載入收入排名失敗"
+        },
+        "contracts": {
+            "tabContracts": "合同列表",
+            "tabTemplates": "合同範本",
+            "searchPlaceholder": "搜尋合同編號/標題",
+            "allStatus": "全部狀態",
+            "templatesHint": "範本正文支援 {{佔位符}}，產生合同時會自動替換為實際值。已產生的合同持有正文快照，改範本不影響歷史合同。",
+            "addTemplate": "新增範本",
+            "noTemplates": "暫無合同範本，請先新增",
+            "enabled": "啟用",
+            "disabled": "停用",
+            "detailTitle": "合同詳情",
+            "colNo": "合同編號",
+            "colStatus": "狀態",
+            "colTitle": "合同標題",
+            "colAmount": "合同金額",
+            "colSignMethod": "簽署方式",
+            "colSignedAt": "簽署時間",
+            "colCreatedAt": "建立時間",
+            "colUpdatedAt": "更新時間",
+            "colOp": "操作",
+            "blockContent": "合同正文",
+            "actionSubmitSign": "提交待簽",
+            "actionSign": "標記已簽署",
+            "actionArchive": "歸檔",
+            "actionVoid": "作廢",
+            "editTemplate": "編輯範本",
+            "fieldTemplateName": "範本名稱",
+            "fieldTemplateDesc": "範本說明",
+            "fieldTemplateContent": "合同正文",
+            "fieldPlaceholders": "可用佔位符",
+            "fieldEnabled": "啟用該範本",
+            "fieldSignedBy": "對方簽署人",
+            "fieldSignedFile": "已簽掃描檔路徑",
+            "fieldSignedFilePlaceholder": "可留空，後續補充",
+            "signOffline": "線下蓋章",
+            "signOnline": "線上確認",
+            "transitionSuccess": "合同狀態已更新",
+            "templateSaved": "範本已儲存",
+            "templateDeleted": "範本已刪除",
+            "voidReasonPrompt": "請填寫作廢原因",
+            "statusDraft": "草稿",
+            "statusPending": "待簽署",
+            "statusSigned": "已簽署",
+            "statusArchived": "已歸檔",
+            "statusVoided": "已作廢"
         }
     },
     "admin": {
