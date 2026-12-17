@@ -1466,9 +1466,9 @@
       "loginWith": "Sign in with {provider}",
       "startFailed": "Could not start third-party sign-in. Please try again later.",
       "callbackFailed": "Third-party sign-in failed. Please try again.",
-        "notBound": "This third-party account is not linked to your site account yet. Please sign in with your password and link it in your profile.",
-        "bindSuccess": "Third-party account linked."
-      },
+      "notBound": "This third-party account is not linked to your site account yet. Please sign in with your password and link it in your profile.",
+      "bindSuccess": "Third-party account linked."
+    },
     "register": {
       "agreePrefix": "I have read and agree to the",
       "termsName": "Terms of Service",
@@ -1838,9 +1838,9 @@
       "runStatus": "Running Status",
       "spaceAndSites": "Storage and Sites",
       "webSpace": "Web Space",
-        "overview": "Host overview",
-        "panel": "Host and panel"
-      },
+      "overview": "Host overview",
+      "panel": "Host and panel"
+    },
     "vnc": {
       "connect": "Connect VNC",
       "connectTip": "Click Connect to request a one-time VNC address from the backend.",
@@ -1863,7 +1863,7 @@
       "panelPassword": "Panel Password",
       "panelEnter": "Open Panel",
       "panelUrlHint": "The panel URL may carry a one-time login token. Open it in a new tab; if it fails, reopen it from Plan and Panel."
-      },
+    },
     "breadcrumb": {
       "userCenter": "User Center",
       "instanceService": "Instance",
@@ -2114,7 +2114,8 @@
     "statusSyncFailed": "Failed to sync the instance status",
     "remoteAddress": "Remote address",
     "publicIp": "Public IP",
-    "contentCopied": "Copied"
+    "contentCopied": "Copied",
+    "connectionAddress": "Connection address"
   },
   "recharge": {
     "title": "Top-up",
@@ -2528,17 +2529,17 @@
     "twoFactorManage": "Manage",
     "passkeyName": "Passkeys",
     "passkeyHint": "Coming soon",
-      "passkeyDesc": "Sign in with fingerprint or face instead of a password. Coming soon.",
-      "socialBindings": "Linked Accounts",
-      "socialBound": "Linked",
-      "socialNotBound": "Not linked",
-      "socialBoundDesc": "This third-party account is linked and can sign you in directly.",
-      "socialBindDesc": "Link this third-party account to sign in with one click.",
-      "socialUnbindConfirm": "After unlinking you can no longer sign in with this account. Continue?",
-      "socialUnbind": "Unlink",
-      "socialBind": "Link",
-      "socialEmpty": "No third-party sign-in method is enabled yet."
-    },
+    "passkeyDesc": "Sign in with fingerprint or face instead of a password. Coming soon.",
+    "socialBindings": "Linked Accounts",
+    "socialBound": "Linked",
+    "socialNotBound": "Not linked",
+    "socialBoundDesc": "This third-party account is linked and can sign you in directly.",
+    "socialBindDesc": "Link this third-party account to sign in with one click.",
+    "socialUnbindConfirm": "After unlinking you can no longer sign in with this account. Continue?",
+    "socialUnbind": "Unlink",
+    "socialBind": "Link",
+    "socialEmpty": "No third-party sign-in method is enabled yet."
+  },
   "tickets": {
     "searchPlaceholder": "Search ticket title",
     "allStatus": "All Statuses",

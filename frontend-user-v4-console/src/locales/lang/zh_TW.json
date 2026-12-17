@@ -1466,9 +1466,9 @@
       "loginWith": "使用 {provider} 登入",
       "startFailed": "無法發起第三方登入，請稍後重試",
       "callbackFailed": "第三方登入失敗，請重試",
-        "notBound": "該第三方帳號尚未綁定本站帳號，請先用密碼登入後在個人中心綁定",
-        "bindSuccess": "第三方帳號綁定成功。"
-      },
+      "notBound": "該第三方帳號尚未綁定本站帳號，請先用密碼登入後在個人中心綁定",
+      "bindSuccess": "第三方帳號綁定成功。"
+    },
     "register": {
       "agreePrefix": "我已閱讀並同意",
       "termsName": "《服務條款》",
@@ -1838,9 +1838,9 @@
       "runStatus": "執行狀態",
       "spaceAndSites": "空間與站點",
       "webSpace": "網頁空間",
-        "overview": "主機總覽",
-        "panel": "主機與面板"
-      },
+      "overview": "主機總覽",
+      "panel": "主機與面板"
+    },
     "vnc": {
       "connect": "連線 VNC",
       "connectTip": "點選連線後將向後端申請一次性 VNC 地址。",
@@ -1863,7 +1863,7 @@
       "panelPassword": "面板密碼",
       "panelEnter": "進入面板",
       "panelUrlHint": "面板位址可能帶一次性登入態，建議在新分頁開啟；打不開可回到「套餐與面板」重新進入。"
-      },
+    },
     "breadcrumb": {
       "userCenter": "使用者中心",
       "instanceService": "例項",
@@ -2114,7 +2114,8 @@
     "statusSyncFailed": "同步例項狀態失敗",
     "remoteAddress": "遠端地址",
     "publicIp": "公網 IP",
-    "contentCopied": "內容已複製"
+    "contentCopied": "內容已複製",
+    "connectionAddress": "連線位址"
   },
   "recharge": {
     "title": "線上充值",
@@ -2528,17 +2529,17 @@
     "twoFactorManage": "管理",
     "passkeyName": "通行金鑰",
     "passkeyHint": "即將上線",
-      "passkeyDesc": "用指紋或人臉替代密碼登入，即將上線",
-      "socialBindings": "社群帳號綁定",
-      "socialBound": "已綁定",
-      "socialNotBound": "未綁定",
-      "socialBoundDesc": "已關聯第三方帳號，可以直接用它登入。",
-      "socialBindDesc": "綁定後可以使用該第三方帳號一鍵登入。",
-      "socialUnbindConfirm": "解綁後將無法用該第三方帳號登入，確定繼續？",
-      "socialUnbind": "解綁",
-      "socialBind": "綁定",
-      "socialEmpty": "管理員尚未啟用任何第三方登入方式。"
-    },
+    "passkeyDesc": "用指紋或人臉替代密碼登入，即將上線",
+    "socialBindings": "社群帳號綁定",
+    "socialBound": "已綁定",
+    "socialNotBound": "未綁定",
+    "socialBoundDesc": "已關聯第三方帳號，可以直接用它登入。",
+    "socialBindDesc": "綁定後可以使用該第三方帳號一鍵登入。",
+    "socialUnbindConfirm": "解綁後將無法用該第三方帳號登入，確定繼續？",
+    "socialUnbind": "解綁",
+    "socialBind": "綁定",
+    "socialEmpty": "管理員尚未啟用任何第三方登入方式。"
+  },
   "tickets": {
     "searchPlaceholder": "搜尋工單標題",
     "allStatus": "全部狀態",

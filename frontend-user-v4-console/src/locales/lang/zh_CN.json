@@ -1466,9 +1466,9 @@
       "loginWith": "使用 {provider} 登录",
       "startFailed": "无法发起第三方登录，请稍后重试",
       "callbackFailed": "第三方登录失败，请重试",
-        "notBound": "该第三方账号尚未绑定本站账号，请先用密码登录后在个人中心绑定",
-        "bindSuccess": "第三方账号绑定成功。"
-      },
+      "notBound": "该第三方账号尚未绑定本站账号，请先用密码登录后在个人中心绑定",
+      "bindSuccess": "第三方账号绑定成功。"
+    },
     "register": {
       "agreePrefix": "我已阅读并同意",
       "termsName": "《服务条款》",
@@ -1863,8 +1863,8 @@
       "panelPassword": "面板密码",
       "panelEnter": "进入面板",
       "panelUrlHint": "面板地址可能带一次性登录态，建议在新标签页打开；打不开可回到「套餐与面板」重新进入。"
-      },
-      "breadcrumb": {
+    },
+    "breadcrumb": {
       "userCenter": "用户中心",
       "instanceService": "实例",
       "instanceHash": "实例 #{id}"
@@ -2114,7 +2114,8 @@
     "statusSyncFailed": "同步实例状态失败",
     "remoteAddress": "远程地址",
     "publicIp": "公网 IP",
-    "contentCopied": "内容已复制"
+    "contentCopied": "内容已复制",
+    "connectionAddress": "连接地址"
   },
   "recharge": {
     "title": "在线充值",
@@ -2528,17 +2529,17 @@
     "twoFactorManage": "管理",
     "passkeyName": "通行密钥",
     "passkeyHint": "即将上线",
-      "passkeyDesc": "用指纹或人脸替代密码登录，即将上线",
-      "socialBindings": "社交账号绑定",
-      "socialBound": "已绑定",
-      "socialNotBound": "未绑定",
-      "socialBoundDesc": "已关联第三方账号，可以直接用它登录。",
-      "socialBindDesc": "绑定后可以使用该第三方账号一键登录。",
-      "socialUnbindConfirm": "解绑后将无法用该第三方账号登录，确定继续？",
-      "socialUnbind": "解绑",
-      "socialBind": "绑定",
-      "socialEmpty": "管理员尚未启用任何第三方登录方式。"
-    },
+    "passkeyDesc": "用指纹或人脸替代密码登录，即将上线",
+    "socialBindings": "社交账号绑定",
+    "socialBound": "已绑定",
+    "socialNotBound": "未绑定",
+    "socialBoundDesc": "已关联第三方账号，可以直接用它登录。",
+    "socialBindDesc": "绑定后可以使用该第三方账号一键登录。",
+    "socialUnbindConfirm": "解绑后将无法用该第三方账号登录，确定继续？",
+    "socialUnbind": "解绑",
+    "socialBind": "绑定",
+    "socialEmpty": "管理员尚未启用任何第三方登录方式。"
+  },
   "tickets": {
     "searchPlaceholder": "搜索工单标题",
     "allStatus": "全部状态",

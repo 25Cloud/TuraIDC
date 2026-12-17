@@ -540,6 +540,8 @@ export interface ServiceOverviewCategoryCard {
 export interface ServiceOverviewServiceItem {
   id?: number;
   name?: string;
+  /** 主机名（本系统与实例 ID 同级的主唯一标识） */
+  domain?: string;
   product_name?: string;
   group_name?: string;
   root_group_name?: string;

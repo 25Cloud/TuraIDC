@@ -19,6 +19,8 @@ const SERVICE_ID = 3993;
 const BASE_DETAIL = {
   id: SERVICE_ID,
   name: '香港PCCW 4核8G300Mbps',
+  // 真机 3993 的主机名（= services.domain），客户对上游报障报的就是它
+  domain: 'ser111608170755',
   status: 1,
   billing_cycle: 'monthly',
   billing_cycle_label: '月付',
@@ -207,5 +209,33 @@ test.describe('服务控制台 · 实例概览（真机 3993 样本）', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
 
     await expect(portCell(page)).toContainText('--');
+  });
+});
+
+test.describe('主机名与实例 ID 同级展示', () => {
+  test('基本信息卡把主机名放在实例 ID 旁边，同样可复制', async ({ page }) => {
+    await mockClientApi(page);
+    await page.goto(`/client/services/${SERVICE_ID}`, { waitUntil: 'domcontentloaded' });
+
+    const infoCard = page.locator('.console-panel').filter({ hasText: '基本信息' }).first();
+    await expect(infoCard).toContainText('实例 ID');
+    await expect(infoCard).toContainText(String(SERVICE_ID));
+
+    // 主机名（domain）与实例 ID 在同一张卡里，层级一致
+    await expect(infoCard).toContainText('主机名');
+    await expect(infoCard).toContainText('ser111608170755');
+
+    // 两格都带复制入口（InfoCell 的 copy-link 按 label 生成 aria-label）
+    await expect(infoCard.locator('.copy-link[aria-label="复制实例 ID"]')).toBeVisible();
+    await expect(infoCard.locator('.copy-link[aria-label="复制主机名"]')).toBeVisible();
+  });
+
+  test('登录凭据卡里的地址项不再叫主机名（那项是连接地址）', async ({ page }) => {
+    await mockClientApi(page);
+    await page.goto(`/client/services/${SERVICE_ID}`, { waitUntil: 'domcontentloaded' });
+
+    // 连接地址（IP / 域名）与主机名是两个概念：凭据卡用「连接地址」标签
+    const credentialCard = page.locator('.console-panel').filter({ hasText: '登录凭据' }).first();
+    await expect(credentialCard).toContainText('连接地址');
   });
 });

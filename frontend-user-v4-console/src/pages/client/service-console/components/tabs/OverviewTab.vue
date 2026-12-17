@@ -27,6 +27,15 @@
           copyable
           @copy="copyText"
         />
+        <!-- 主机名是实例的主唯一标识（本系统与实例 ID 同级）：客户排障、对上游
+             报障都报它，所以与实例 ID 放在同一张基本信息卡里、同样可复制。 -->
+        <info-cell
+          :label="$t('serviceConsole.hostnameLabel')"
+          :value="String(detail.custom_hostname || detail.domain || '--')"
+          strong
+          copyable
+          @copy="copyText"
+        />
         <div class="detail-cell os-cell">
           <span>{{ $t('serviceConsole.os') }}</span>
           <div class="detail-cell-value os-cell__value">
@@ -186,7 +195,7 @@
           @copy="copyText"
         />
         <info-cell
-          :label="$t('serviceConsole.hostnameLabel')"
+          :label="$t('serviceConsole.connectionAddress')"
           :value="connectionEndpointText"
           copyable
           @copy="copyText"

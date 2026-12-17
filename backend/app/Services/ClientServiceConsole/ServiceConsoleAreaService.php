@@ -214,6 +214,15 @@ class ServiceConsoleAreaService
             $capabilities['iso_supported'] = $isoSupported;
             $capabilities = $this->applyNatCapabilityMemory($runtime, $supplier, $hostId, $jwt, $capabilities);
 
+            // 独立 IP 实例没有端口转发语义：上游模块列表是供应商级的，往往对
+            // 全部商品都下发 NAT 转发模块，但已分配独立公网 IP 的实例可以直接
+            // 用 IP:端口 访问，端口转发面板只会误导客户（生产实例 ser111608170755
+            // 就是这种情况）。以实例自身是否持有独立 IP 为准关掉该能力。
+            $capabilities['nat_supported'] = self::resolveNatSupported(
+                (bool) ($capabilities['nat_supported'] ?? false),
+                (string) ((array) ($service->provision_data ?? [])['dedicated_ip'] ?? ''),
+            );
+
             // nat_supported 为 false 时不能跟着缓存 300 秒：上游抖动会让这一轮探不到，
             // 一旦被缓存，客户在接下来 5 分钟里刷新多少次都看不到端口转发 tab，
             // 重试逻辑等于白做。这种「疑似缺能力」的结果只留很短一段时间，让下一次刷新重试。
@@ -644,6 +653,29 @@ class ServiceConsoleAreaService
             'nat_supported' => $natSupported,
             'monitor_supported' => $monitorSupported,
         ];
+    }
+
+    /**
+     * 端口转发（NAT）能力判定：模块声明 ∩ 实例没有独立 IP。
+     *
+     * 独立 IP 是「端口直连」的产品形态，端口转发是共享 IP 产品的补充手段，
+     * 两者互斥。上游会把同一份供应商级模块列表下发给所有商品，因此不能只看
+     * 模块里有没有 NAT 转发模块——已分配独立公网 IP 的实例（生产实例
+     * ser111608170755 就是）直接 IP:端口 访问，端口转发面板只会误导客户。
+     *
+     * 抽成静态纯函数是为了能被单测锁住：capabilitiesForUser 整条链路要打上游，
+     * 不方便在 Feature 里覆盖。
+     */
+    public static function resolveNatSupported(bool $moduleDeclaresNat, ?string $dedicatedIp): bool
+    {
+        if (! $moduleDeclaresNat) {
+            return false;
+        }
+
+        $ip = trim((string) ($dedicatedIp ?? ''));
+
+        // "0.0.0.0" 是上游未分配时的占位；"--" 是展示层空值
+        return $ip === '' || $ip === '--' || $ip === '0.0.0.0';
     }
 
     /**

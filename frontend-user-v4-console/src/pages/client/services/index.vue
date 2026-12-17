@@ -171,6 +171,10 @@
                             {{ resolveServiceName(item) }}
                           </button>
                           <span class="service-row-id">ID {{ item.id }}</span>
+                          <!-- 主机名与实例 ID 同为唯一标识：并列展示、同样可读 -->
+                          <span v-if="item.domain" class="service-row-hostname" :title="String(item.domain)">
+                            {{ item.domain }}
+                          </span>
                         </div>
 
                         <div v-if="resolveServiceGroupPath(item)" class="service-group-path">
@@ -337,6 +341,9 @@
                         $t('client.services.autoRenewBadge')
                       }}</span>
                       <span class="service-row-id">ID {{ row.id }}</span>
+                      <span v-if="row.domain" class="service-row-hostname" :title="String(row.domain)">
+                        {{ row.domain }}
+                      </span>
                     </div>
                     <div class="service-table-meta">
                       <span>{{
@@ -1172,6 +1179,28 @@ function resolveBillingCycleValue(item: Record<string, any>) {
   font-weight: 700;
   line-height: 1.3;
   text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 主机名徽标：与 ID 徽标同规格（同一行、同样圆角底、等宽数字不抖动），
+   主机名是本系统的主唯一标识，展示层级与 ID 相同。 */
+.service-row-hostname {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 1.25rem;
+  padding: 0 0.4375rem;
+  border-radius: 62.4375rem;
+  background: var(--td-bg-color-component);
+  color: var(--td-text-color-primary);
+  font-family: var(--td-font-family-mono, monospace);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  max-width: 14rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

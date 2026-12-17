@@ -452,6 +452,9 @@ class ServiceOverviewService
                 return [
                     'id' => (int) $service->id,
                     'name' => $serviceName !== '' ? $serviceName : (trim((string) ($service->product?->name ?? '')) ?: ('服务 #'.$service->id)),
+                    // 主机名是实例的主唯一标识（与实例 ID 同级）：列表徽标要与 ID 并列展示，
+                    // 客户对上游报障报的就是它。
+                    'domain' => (string) ($service->domain ?? ''),
                     'product_name' => (string) ($service->product?->name ?? ''),
                     'group_name' => (string) ($group?->name ?? ''),
                     'root_group_name' => (string) ($rootGroup?->name ?? ''),
