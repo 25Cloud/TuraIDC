@@ -78,6 +78,9 @@ class ProductSyncService
         $this->hierarchyService = $hierarchyService ?? app(ProductGroupHierarchyService::class);
     }
 
+    /** 每人试用台数的业务上限，与管理端 StoreProductRequest 的 max:1000 对齐 */
+    public const TRIAL_MAX_PER_USER_CAP = 1000;
+
     public function batchSyncProducts(array $data): array
     {
         $productIds = collect($data['product_ids'] ?? [])
@@ -2837,6 +2840,30 @@ class ProductSyncService
      * @param  array<string, mixed>  $supplierProduct
      * @return array<string, mixed>
      */
+    /**
+     * 上游「每人试用台数」归一（对齐魔方 pay_ontrial_num）。
+     *
+     * 语义与本地一致：-1 = 不限、0 = 不允许试用、1..上限 = 每人上限。
+     * 上游常用极大值（本家实测 9999999999）表达「不限」，直接透传会超出
+     * products.trial_max_per_user（int，管理端校验上限 1000）触发
+     * SQLSTATE[22003]/1264，整批同步中断。超上限一律归一为 -1（不限）。
+     */
+    public static function normalizeImportedTrialMaxPerUser(mixed $raw): int
+    {
+        if (! is_numeric($raw)) {
+            return 1;
+        }
+
+        $value = (int) $raw;
+
+        if ($value > self::TRIAL_MAX_PER_USER_CAP) {
+            return -1;
+        }
+
+        // 小于 -1 的负数没有语义，按「默认 1 台/人」处理，避免意外放开
+        return $value < -1 ? 1 : $value;
+    }
+
     private function buildImportedTrialPayload(array $supplierProduct): array
     {
         $enabled = (int) ($supplierProduct['ontrial'] ?? 0) === 1;
