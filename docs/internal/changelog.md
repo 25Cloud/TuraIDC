@@ -7,7 +7,9 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [v0.5.3] - 2026-12-17
+
+v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑「必须做」11 项对齐**（单账户限购与计数规则、密码生成规则、主机名字符集、开通方式四档、配置项折扣豁免、多件购买、每周期独立初装费、付款类型、子项初装费与系数、商品级推介佣金、配置项联动）、**商品试用**（配置 / 展示 / 下单 / 上游透传与资格四项）、**管理员 Passkey 与账号安全入口**，以及 **选购与内容页体验修正**（返回选购页过渡帧、内容页宽屏留白、阅读数去重、开发态语言包加载、结构化数据语言）。
 
 ### 新增
 
@@ -46,6 +48,8 @@
 - **魔方财务上游的试用同步不下来（CDN / CNMCDN 等商品）**：这类商品的供应商走 `zjmf_finance_api` 驱动，目录来自 `/cart/all`——而魔方 3.7.6/3.8.0 的 `/cart/all` 商品节点只有 `id/type/name/description`，试用信息在 `cart/get_product_config`（`products.pay_type` 的 `pay_ontrial_*` 与 `product_pricings.ontrial`）。`ZjmfCatalogService` 新增 `hydrateSelectedTrial`（并发批量拉取 + WAF 挑战页回退，与价格 hydrate 同一套通道），批量对接与同步上游两个入口都接上，`ZjmfFinanceAdapter` 转发该能力。两版兼容：3.7.6 该接口整行直出 `pay_type`；3.8.0 过 `UpstreamProductExposurePolicy::forSync()` 白名单但 `SYNC_FIELDS` 含 `pay_type`——无需版本分支。生产实测 NM 供应商 11 个 CDN 商品：`国内CDN-试用版` 同步后落库 `6 小时 / ¥0.50 / 需实名 / 不限次数`。
 - **编辑页保存一次就把库存/设置费/购买要求/排序/试用重置**：`ProductAdminService::updateProduct()` 的 payload 组装对 `stock`、`setup_fee`、`purchase_requires`、`sort_order`（本期新增 `trial_*`）是无条件写默认值，而编辑页与「最小字段集」脚本都不传它们——保存一次就把库存改成不限、设置费清 0、实名/手机/主机名要求丢失、目录排序归零。现在更新路径按「未传即保持原值」回填（与 `console_template` 同一口径），编辑页也把五项原样回传并补上了库存、排序、设置费的输入入口。
 - **admin 端 i18n 脚本可写多端语言包**：`frontend-admin-v3/scripts/i18n-set.mjs` 增加 `--root` 参数，www / console 的语言包也能用同一个脚本写，不再因为脚本固定 admin 根目录而写错文件。
+
+## [未发布]
 
 ## [v0.5.2] - 2026-12-15
 
