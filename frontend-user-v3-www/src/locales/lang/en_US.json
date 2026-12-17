@@ -200,7 +200,9 @@
       "priceNoDiscount": "No discount applied",
       "groupPath": "Group",
       "customerDiscount": "Customer discount ({name})",
-      "customerDiscountPercent": "Customer discount ({name}) {percent}"
+      "customerDiscountPercent": "Customer discount ({name}) {percent}",
+      "customerDiscountPlain": "Customer discount",
+      "agentDiscountPlain": "Agent discount"
     },
     "cpuBadge": {
       "coreShort": "Core",

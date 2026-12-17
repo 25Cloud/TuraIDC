@@ -92,7 +92,11 @@ export function resolveCardPrice(product) {
     listPrice: parts ? `¥${parts.amount}/${parts.cycle}` : "",
     trialEnabled: trialEnabled && trialDays > 0,
     trialDays,
-    trialAmount: formatMoneyText(product?.trial?.price),
+    // 折后试用价：与主周期同一套用户层级折扣。优先用后端下发的
+    // discounted_price（与配置页 quote 口径一致）；旧缓存/旧响应回落原价。
+    trialAmount: formatMoneyText(
+      product?.trial?.discounted_price || product?.trial?.price,
+    ),
     trialText: trialIsHour
       ? t("product.price.trialBadgeHour", { days: trialDays })
       : t("product.price.trialBadgeDay", { days: trialDays }),

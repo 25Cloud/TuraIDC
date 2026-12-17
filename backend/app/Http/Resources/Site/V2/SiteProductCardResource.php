@@ -11,6 +11,7 @@ use App\Services\ProductCatalog\ProductDescriptionService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSpecHighlightService;
 use App\Services\ProductCatalog\ProductStartingPriceResolver;
+use App\Support\Money;
 use App\Support\ProductGroupHierarchyFields;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -79,6 +80,17 @@ class SiteProductCardResource extends JsonResource
                 'enabled' => $product->hasTrial(),
                 'days' => (int) ($product->trial_days ?? 0),
                 'price' => number_format($product->trialPrice(), 2, '.', ''),
+                // 折后试用价：与主周期同一套用户层级折扣（客户组/代理组）。不下发它前端
+                // 只能显示原价，与主价格「¥4.50 9折」口径不一致。
+                'discounted_price' => (static function () use ($product, $agentDiscount): string {
+                    $price = (float) number_format($product->trialPrice(), 2, '.', '');
+                    $rate = (float) ($agentDiscount['agent_discount_rate'] ?? 100);
+                    if ($rate >= 100) {
+                        return number_format($price, 2, '.', '');
+                    }
+
+                    return number_format(Money::round(Money::multiply($price, Money::divide($rate, 100))), 2, '.', '');
+                })(),
 
                 'once_per_user' => (int) ($product->trial_once_per_user ?? 1) === 1,
 

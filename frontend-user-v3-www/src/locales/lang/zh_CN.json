@@ -200,7 +200,9 @@
       "priceNoDiscount": "折后价无折扣",
       "groupPath": "分组",
       "customerDiscount": "客户折扣（{name}）",
-      "customerDiscountPercent": "客户折扣（{name}）{percent}"
+      "customerDiscountPercent": "客户折扣（{name}）{percent}",
+      "customerDiscountPlain": "客户折扣",
+      "agentDiscountPlain": "代理折扣"
     },
     "cpuBadge": {
       "coreShort": "酷",

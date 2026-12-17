@@ -68,6 +68,12 @@ const CHILD_GROUP = {
 const PRODUCT_BASE = {
   id: PRODUCT_ID,
   name: "测试云主机",
+  // 客户组折扣（name 留空 = 未登录无分组名的形态，验证「客户折扣 9折」无空括号）
+  has_agent_discount: true,
+  agent_discount_kind: "customer",
+  agent_group_name: "",
+  agent_discount_rate: "90.00",
+  agent_discount_percent: "9折",
   product_type: "web_hosting",
   display_name: "测试云主机",
   description: "<p>规格说明</p>",
@@ -106,6 +112,7 @@ async function mockSite(
           enabled: true,
           days: trial.days,
           price: trial.price,
+          discounted_price: trial.discountedPrice || trial.price,
           cycle_type: trial.cycleType || "day",
           once_per_user: false,
           max_per_user: -1,
@@ -458,5 +465,53 @@ test.describe("试用时长单位", () => {
     await page.waitForTimeout(1200);
     const body = await page.locator(".pd-page").innerText();
     expect(body).not.toContain("试用 6 天");
+  });
+});
+
+test.describe("试用折后价与折扣布局", () => {
+  test("卡片试用角标显示折后价（与主周期同一套折扣口径）", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "桌面卡片形态");
+    await mockSite(page, false, "recurring", {
+      days: 6,
+      price: "0.50",
+      discountedPrice: "0.45",
+      cycleType: "hour",
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.waitForTimeout(2500);
+
+    const badge = page.locator(".product-card-trial").first();
+    await expect(badge).toBeVisible({ timeout: 15000 });
+    // 折后价 0.45，不是原价 0.50
+    await expect(badge).toContainText("¥0.45");
+    await expect(badge).not.toContainText("¥0.50");
+  });
+
+  test("手机端底部折扣说明独占一行，无空括号", async ({ page }) => {
+    // isMobile 按视口判定：用窄视口复现手机端布局
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockSite(page, false, "recurring", { days: 6, price: "0.50", cycleType: "hour" });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.waitForTimeout(3000);
+    await expect(page.locator("body")).toBeVisible({ timeout: 20000 });
+
+    // 折扣说明独立行（不在 meta 行里挤）
+    const note = page.locator(".allocation-footer-discount-note");
+    await expect(note).toBeVisible({ timeout: 15000 });
+    const noteText = (await note.innerText()).replace(/\s+/g, " ");
+    // 无空括号
+    expect(noteText).not.toContain("（）");
+    expect(noteText).not.toContain("( )");
   });
 });

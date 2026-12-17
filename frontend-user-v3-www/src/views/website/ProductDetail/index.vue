@@ -1027,6 +1027,15 @@
                     }}</span
                   >
                 </div>
+                <div
+                  v-if="isMobile && hasAgentDiscount"
+                  class="allocation-footer-discount-note"
+                >
+                  {{ discountLabel }}
+                  <em v-if="agentDiscountPercent" class="discount-tag">{{
+                    agentDiscountPercent
+                  }}</em>
+                </div>
                 <div class="allocation-footer-meta">
                   <span v-if="stockLabel">{{ stockLabel }}</span>
                   <span v-if="selectedCycleLabel">{{
@@ -1036,14 +1045,6 @@
                     selectedRegionLabel
                   }}</span>
                   <span v-if="currentOsVerLabel">{{ currentOsVerLabel }}</span>
-                  <button
-                    v-if="isMobile && hasAgentDiscount"
-                    type="button"
-                    class="allocation-footer-coupon-btn"
-                    disabled
-                  >
-                    {{ discountLabel }}{{ agentDiscountPercent }}
-                  </button>
                   <button
                     v-if="isMobile"
                     type="button"
@@ -1886,11 +1887,20 @@ const discountKind = computed(() =>
       "",
   ),
 );
-const discountLabel = computed(() =>
-  discountKind.value === "customer"
-    ? t("product.list.customerDiscount", { name: agentGroupName.value })
-    : t("product.list.agentDiscount", { name: agentGroupName.value }),
-);
+const discountLabel = computed(() => {
+  // 未登录/未配置分组时 name 为空，「客户折扣（）」这种空括号很难看；
+  // 有分组名才带括号。
+  const name = agentGroupName.value.trim();
+  const isCustomer = discountKind.value === "customer";
+  if (name) {
+    return isCustomer
+      ? t("product.list.customerDiscount", { name })
+      : t("product.list.agentDiscount", { name });
+  }
+  return isCustomer
+    ? t("product.list.customerDiscountPlain")
+    : t("product.list.agentDiscountPlain");
+});
 const agentOriginalAmount = computed(() =>
   normalizeMoneyText(
     quoteResult.value?.original_total_amount || totalAmount.value,
@@ -3754,6 +3764,20 @@ onBeforeUnmount(() => {
 .allocation-footer-cycle {
   font-size: 12px;
   color: #86909c;
+}
+
+/* 折扣说明独占一行贴在价格下方：塞进 meta 行会在 390px 下与
+   库存 / 周期 / 优惠券入口挤成两三行。 */
+.allocation-footer-discount-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #e37318;
+  font-weight: 600;
+
+  .discount-tag {
+    margin-left: 4px;
+  }
 }
 
 .allocation-footer-meta {
