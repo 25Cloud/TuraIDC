@@ -22,6 +22,7 @@ use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductDescriptionSyncService;
 use App\Services\Referral\ReferralService;
 use App\Services\Supplier\SupplierBalanceService;
+use App\Services\System\AlertSceneDetector;
 use App\Services\System\SettingService;
 use App\Services\Ticket\TicketAutomationService;
 use App\Services\Upstream\Contracts\ProvidesScheduledAuthRefresh;
@@ -363,6 +364,26 @@ class CoreScheduledTaskProvider implements ScheduledTaskProvider
                 handler: fn (): array => $this->runArtisan('payment:compensate-recharge-invoices', ['--limit' => 200]),
                 timeout: 1200,
                 lockTtlSeconds: 1800,
+            ),
+            $this->task(
+                key: 'ops-alert-patrol',
+                title: '运维告警巡检',
+                category: '运维告警',
+                // 只做检测与推送，不改任何业务状态：告警链路的职责边界是「让人知道」，
+                // 自动处置（重试、清队列表）必须由人决策，否则会把真实故障掩盖成自愈假象。
+                description: '每 15 分钟检测队列积压、开通失败堆积、支付回调异常与定时任务失败，超阈值时推送运维 webhook 群。只告警不改数据。',
+                triggers: [ScheduleRule::everyTicks(1)],
+                handler: function (): array {
+                    $summary = app(AlertSceneDetector::class)->runAll();
+                    // 只在有实际告警时才写 info 日志，避免每 15 分钟刷一条「全部正常」。
+                    if (in_array('alerted', array_column($summary, 'status'), true)) {
+                        Log::warning('[定时任务] 运维告警巡检命中异常', $summary);
+                    }
+
+                    return $summary;
+                },
+                timeout: 300,
+                lockTtlSeconds: 600,
             ),
         ];
     }
