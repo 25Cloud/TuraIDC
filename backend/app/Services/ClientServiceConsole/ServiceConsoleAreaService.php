@@ -218,15 +218,20 @@ class ServiceConsoleAreaService
             // 全部商品都下发 NAT 转发模块，但已分配独立公网 IP 的实例可以直接
             // 用 IP:端口 访问，端口转发面板只会误导客户（生产实例 ser111608170755
             // 就是这种情况）。以实例自身是否持有独立 IP 为准关掉该能力。
+            // casts 声明 provision_data 为 array（Product/Service 模型），无需再判类型
+            $provisionData = $service->provision_data;
+            $dedicatedIp = isset($provisionData['dedicated_ip']) && is_scalar($provisionData['dedicated_ip'])
+                ? (string) $provisionData['dedicated_ip']
+                : '';
             $capabilities['nat_supported'] = self::resolveNatSupported(
-                (bool) ($capabilities['nat_supported'] ?? false),
-                (string) ((array) ($service->provision_data ?? [])['dedicated_ip'] ?? ''),
+                ($capabilities['nat_supported'] ?? false) === true,
+                $dedicatedIp,
             );
 
             // nat_supported 为 false 时不能跟着缓存 300 秒：上游抖动会让这一轮探不到，
             // 一旦被缓存，客户在接下来 5 分钟里刷新多少次都看不到端口转发 tab，
             // 重试逻辑等于白做。这种「疑似缺能力」的结果只留很短一段时间，让下一次刷新重试。
-            $ttl = ($capabilities['nat_supported'] ?? false) === true
+            $ttl = $capabilities['nat_supported'] === true
                 ? self::CAPABILITIES_CACHE_TTL_SECONDS
                 : self::CAPABILITIES_CACHE_TTL_SECONDS_WITHOUT_NAT;
 
