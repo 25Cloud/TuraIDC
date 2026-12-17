@@ -22,6 +22,7 @@ use App\Http\Controllers\Client\V2\ServiceConsoleController;
 use App\Http\Controllers\Client\V2\ServiceController;
 use App\Http\Controllers\Client\V2\SocialAuthController;
 use App\Http\Controllers\Client\V2\TicketController;
+use App\Http\Controllers\Client\V2\TicketRatingController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
 use App\Http\Controllers\Client\V2\TicketWorkflowController;
 use App\Http\Controllers\Client\V2\TwoFactorController;
@@ -267,10 +268,17 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::post('/tickets', [TicketWorkflowController::class, 'store'])->middleware('throttle:10,1,client-ticket-store');
     Route::post('/tickets/upload-images', [TicketWorkflowController::class, 'uploadImage'])->middleware('throttle:12,1,client-ticket-upload-image');
     Route::get('/tickets/{ticket}/replies', [TicketController::class, 'replies']);
+    // 工单满意度评价：静态路径必须注册在 /tickets/{ticket} 之前，
+    // 否则 pending-ratings 会被详情路由当作 ticket 参数吃掉。
+    Route::get('/tickets/pending-ratings', [TicketRatingController::class, 'pending']);
     Route::get('/tickets/{ticket}', [TicketController::class, 'show']);
+    Route::post('/tickets/{ticket}/rating', [TicketRatingController::class, 'rate'])
+        ->whereNumber('ticket')
+        ->middleware('throttle:10,1,client-ticket-rating');
     Route::post('/tickets/{id}/replies', [TicketWorkflowController::class, 'reply'])->middleware('throttle:10,1,client-ticket-reply');
     Route::post('/tickets/{ticket}/replies/{reply}/recalls', [ActionController::class, 'recallTicketReply'])
         ->middleware('throttle:10,1,client-ticket-recall');
     Route::post('/tickets/{id}/closures', [TicketWorkflowController::class, 'close'])->middleware('throttle:10,1,client-ticket-close');
     Route::post('/tickets/{id}/reopen', [TicketWorkflowController::class, 'reopen'])->middleware('throttle:10,1,client-ticket-reopen');
+
 });

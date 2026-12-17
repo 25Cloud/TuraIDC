@@ -102,4 +102,20 @@ export const marketingRoutes: RouteRecordRaw[] = [
       keepAliveName: 'AdminReferral',
     },
   },
+  {
+    // 客户运营：工单满意度 + 客户关怀 + 站内信群发。
+    // 群发权限在 settings.manage（会触达全部客户，高风险），
+    // 但页面本身按 ticket.list 可进——无群发权限的角色只能看满意度与关怀配置。
+    path: 'operations',
+    name: 'AdminOperations',
+    component: () => import('@/pages/operations/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '客户运营',
+        zh_TW: '客戶營運',
+        en_US: 'Operations',
+      },
+      permission: 'ticket.list',
+    },
+  },
 ];

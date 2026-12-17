@@ -7,6 +7,7 @@ namespace App\Services\Automation\Heartbeat\Providers;
 use App\Models\Supplier;
 use App\Services\Automation\AutoRenewService;
 use App\Services\Automation\BillingAutomationService;
+use App\Services\Automation\CustomerCareService;
 use App\Services\Automation\Heartbeat\CallbackScheduledTask;
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTask;
 use App\Services\Automation\Heartbeat\Contracts\ScheduledTaskProvider;
@@ -363,6 +364,26 @@ class CoreScheduledTaskProvider implements ScheduledTaskProvider
                 handler: fn (): array => $this->runArtisan('payment:compensate-recharge-invoices', ['--limit' => 200]),
                 timeout: 1200,
                 lockTtlSeconds: 1800,
+            ),
+            $this->task(
+                key: 'customer-care',
+                title: '客户关怀触达',
+                category: '客户运营',
+                // 只发站内信，不改任何业务状态。默认关闭：关怀消息发错对象
+                // 比不发更伤客户关系，必须站长确认场景与阈值后再开。
+                description: '按配置条件自动触达客户：服务即将到期、余额不足、长期未登录。同场景同用户按去重窗口只发一次，超过流失阈值的不再触达。',
+                triggers: [ScheduleRule::cron('0 10 * * *')],
+                handler: function (): array {
+                    $summary = app(CustomerCareService::class)->run();
+                    // 只有真正发出消息时才写 info 日志，避免每天刷一条「全部为 0」
+                    if (array_sum(array_filter($summary, 'is_int')) > 0) {
+                        Log::info('[定时任务] 客户关怀触达执行完成', $summary);
+                    }
+
+                    return $summary;
+                },
+                timeout: 600,
+                lockTtlSeconds: 900,
             ),
         ];
     }

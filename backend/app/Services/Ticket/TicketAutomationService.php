@@ -7,6 +7,7 @@ use App\Models\AutomationLog;
 use App\Models\Ticket;
 use App\Services\Notification\UserNotificationService;
 use App\Services\System\SettingService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TicketAutomationService
@@ -48,7 +49,16 @@ class TicketAutomationService
         $count = 0;
 
         foreach ($tickets as $ticket) {
-            $this->ticketService->autoClose($ticket);
+            // 关闭与邀请必须同一事务：分开写的话，autoClose 成功而邀请写入失败时，
+            // 工单已关闭但没有 rating_invited_at，用户永远看不到评价入口——
+            // 满意度统计会永久缺失这批工单，且没有任何错误信号。
+            DB::transaction(function () use ($ticket): void {
+                $this->ticketService->autoClose($ticket);
+
+                // 自动关闭后发出评价邀请：用户侧「待评价」红点靠 rating_invited_at 判定，
+                // 不邀请的话用户不知道该来评价，满意度统计永远是空的。
+                $ticket->forceFill(['rating_invited_at' => now()])->save();
+            });
 
             Log::info('[定时任务] 工单自动关闭', [
                 'ticket_id' => $ticket->id,

@@ -1356,7 +1356,13 @@
       "title": "Ticket Details",
       "updatedAt": "Updated At",
       "user": "User",
-      "userRole": "User"
+      "userRole": "User",
+      "ratedTip": "You rated: {rating} stars",
+      "rateInvite": "Ticket closed. Please rate this service",
+      "ratePlaceholder": "Tell us how it went (optional)",
+      "rateSubmit": "Submit",
+      "rateRequired": "Please select a rating",
+      "rateThanks": "Thanks for your feedback"
     },
     "support": {
       "officialQqGroup": "Official QQ group",
@@ -2689,7 +2695,10 @@
       "loadRechargeSummaryFailed": "Failed to load the top-up summary",
       "loadPaymentMethodsFailed": "Failed to load payment methods",
       "linkCopied": "Payment link copied to the clipboard",
-      "copyUnsupported": "This browser does not support auto-copy, please copy manually"
+      "copyUnsupported": "This browser does not support auto-copy, please copy manually",
+      "creditPayTitle": "Pay by Credit",
+      "creditPayConfirm": "Pay ¥{amount} with your credit line? The invoice will be settled immediately and an equal amount will be owed.",
+      "creditPayFailed": "Credit payment failed"
     }
   },
   "coupon": {

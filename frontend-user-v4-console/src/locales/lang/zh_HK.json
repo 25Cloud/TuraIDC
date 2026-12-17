@@ -1356,7 +1356,13 @@
       "title": "工單詳情",
       "updatedAt": "更新時間",
       "user": "用戶",
-      "userRole": "用戶"
+      "userRole": "用戶",
+      "ratedTip": "您已評價：{rating} 星",
+      "rateInvite": "工單已關閉，請為本次服務打分",
+      "ratePlaceholder": "說說您的感受（選填）",
+      "rateSubmit": "提交評價",
+      "rateRequired": "請先選擇評分",
+      "rateThanks": "感謝您的評價"
     },
     "support": {
       "officialQqGroup": "官方QQ羣",
@@ -2689,7 +2695,10 @@
       "loadRechargeSummaryFailed": "加載充值摘要失敗",
       "loadPaymentMethodsFailed": "加載支付方式失敗",
       "linkCopied": "支付鏈接已複製到剪貼板",
-      "copyUnsupported": "當前瀏覽器不支持自動複製，請手動複製"
+      "copyUnsupported": "當前瀏覽器不支持自動複製，請手動複製",
+      "creditPayTitle": "信用額度支付",
+      "creditPayConfirm": "確認使用信用額度支付 ¥{amount}？帳單將立即結清，並形成等額欠款，請按期還款。",
+      "creditPayFailed": "信用額度支付失敗"
     }
   },
   "coupon": {
