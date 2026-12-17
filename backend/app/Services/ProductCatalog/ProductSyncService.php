@@ -2872,9 +2872,12 @@ class ProductSyncService
         $cycleType = $cycleType === 'hour' ? 'hour' : 'day';
         $days = $duration;
         $price = $this->normalizeImportedAmount($supplierProduct['ontrial_price'] ?? null) ?? '0.00';
-        // 台数：上游给了 max_per_user 就按它（-1 不限），否则按魔方默认 1 台/人
-        $maxPerUser = $supplierProduct['ontrial_max_per_user'] ?? null;
-        $maxPerUser = is_numeric($maxPerUser) ? (int) $maxPerUser : 1;
+        // 台数：上游给了 max_per_user 就按它（-1 不限），否则按魔方默认 1 台/人。
+        // 必须归一：上游常用极大值（生产实测 9999999999）表达「不限」，原样落库会
+        // 撑爆 products.trial_max_per_user（int）→ SQLSTATE 1264，整批同步中断。
+        $maxPerUser = self::normalizeImportedTrialMaxPerUser(
+            $supplierProduct['ontrial_max_per_user'] ?? null
+        );
         $countAll = (int) ($supplierProduct['ontrial_num_rule'] ?? 0) === 0;
         $conditions = array_values(array_intersect(
             ['email', 'phone', 'wechat', 'realname'],
