@@ -49,42 +49,45 @@
       </div>
 
       <footer class="product-card-foot">
-        <div class="product-card-price">
-          <template v-if="card.price.hasAgentPrice">
-            <!-- 两行式与目录页同款：折后价在上，折扣标签 + 划线原价收进第二行小字。
+        <!-- 价格与试用角标纵向同侧：试用角标是价格的补充信息，横向塞在
+             价格与购买按钮之间会把三者挤在一行（手机端实测过挤）。 -->
+        <div class="product-card-pricing">
+          <div class="product-card-price">
+            <template v-if="card.price.hasAgentPrice">
+              <!-- 两行式与目录页同款：折后价在上，折扣标签 + 划线原价收进第二行小字。
                  外层用 stack 承载两行，main 里再排 ¥ 与金额 —— 容器保持单行
                  baseline，让无折扣分支（symbol/amount/cycle 同行）不受影响。
                  划线原价只出现在 agent-price-meta 里：重复一份 = 原价显示两次。 -->
-            <span class="agent-price-stack">
-              <span class="agent-price-main">
-                <span class="price-symbol">¥</span>
-                <strong class="price-amount">{{
-                  card.price.agentAmount
-                }}</strong>
+              <span class="agent-price-stack">
+                <span class="agent-price-main">
+                  <span class="price-symbol">¥</span>
+                  <strong class="price-amount">{{
+                    card.price.agentAmount
+                  }}</strong>
+                </span>
+                <span class="agent-price-meta">
+                  <em v-if="card.price.agentPercent" class="discount-tag">{{
+                    card.price.agentPercent
+                  }}</em>
+                  <span class="agent-price-original"
+                    >¥{{ card.price.agentOriginal }}</span
+                  >
+                </span>
               </span>
-              <span class="agent-price-meta">
-                <em v-if="card.price.agentPercent" class="discount-tag">{{
-                  card.price.agentPercent
-                }}</em>
-                <span class="agent-price-original"
-                  >¥{{ card.price.agentOriginal }}</span
-                >
-              </span>
-            </span>
-          </template>
-          <template v-else-if="card.price.listAmount">
-            <span class="price-symbol">¥</span>
-            <strong class="price-amount">{{ card.price.listAmount }}</strong>
-            <span class="price-cycle">/{{ card.price.listCycle }}</span>
-          </template>
-          <template v-else>{{ $t("product.card.priceOnRequest") }}</template>
+            </template>
+            <template v-else-if="card.price.listAmount">
+              <span class="price-symbol">¥</span>
+              <strong class="price-amount">{{ card.price.listAmount }}</strong>
+              <span class="price-cycle">/{{ card.price.listCycle }}</span>
+            </template>
+            <template v-else>{{ $t("product.card.priceOnRequest") }}</template>
+          </div>
+          <!-- 试用角标：可试用时在价格下方补一行「试用 N 小时/天 ¥X」，
+             与购买页的周期按钮同一口径（后端 trial 块）。 -->
+          <span v-if="card.price.trialEnabled" class="product-card-trial"
+            >{{ card.price.trialText }} · ¥{{ card.price.trialAmount }}</span
+          >
         </div>
-        <!-- 试用角标：可试用时在价格下方补一行「试用 N 天 ¥X」，
-             与购买页的「试用 N 天」周期按钮同一口径（后端 trial 块）。
-             放在 product-card-price 外层：那是单行 baseline flex，塞进去会跟价格挤在一起。 -->
-        <span v-if="card.price.trialEnabled" class="product-card-trial"
-          >{{ card.price.trialText }} · ¥{{ card.price.trialAmount }}</span
-        >
         <!-- 走查 #12：售罄卡不放灰禁用的「立即选购」假按钮（灰色主按钮在整排
              蓝色按钮里语义不清），改为与顶部库存徽标同色的「已售罄」标签。 -->
         <span v-if="card.soldOut" class="product-card-soldout">{{

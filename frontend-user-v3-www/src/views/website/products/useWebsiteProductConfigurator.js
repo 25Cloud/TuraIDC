@@ -666,7 +666,13 @@ export function useWebsiteProductConfigurator(productDetail) {
     resetConfigForm();
 
     if (pricingEntries.value.length) {
-      selectedCycleRef.value = pricingEntries.value[0].cycle;
+      // 默认不激活试用：试用是「先体验」入口而非默认购买选项，默认选中它会让
+      // 合计区显示试用价、客户顺手点购买就下了试用单。选第一个常规周期
+      // （月付等）；仅当商品只有试用周期时才回落到试用。
+      const regularEntry = pricingEntries.value.find(
+        (item) => item.cycle !== "ontrial",
+      );
+      selectedCycleRef.value = (regularEntry || pricingEntries.value[0]).cycle;
     }
 
     allParsedConfigs.value.forEach((cfg) => {

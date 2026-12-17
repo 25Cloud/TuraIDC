@@ -185,9 +185,25 @@ class SiteProductQuoteService
                 'product_type',
                 'pricing',
                 'setup_fee',
+                'setup_fees',
                 'config_options',
                 'purchase_requires',
                 'product_discount_group_id',
+                // 试用与付款类型必须在列里：报价链路要读 trialPrice()/
+                // trialCycleType()/hasTrial()，漏列会静默读到 0 ——
+                // 正是「选中试用后合计显示 ¥0.00」的成因（生产实测 2630）。
+                ...Product::optionalSelectColumns([
+                    'pay_type',
+                    'allow_qty',
+                    'trial_enabled',
+                    'trial_days',
+                    'trial_price',
+                    'trial_once_per_user',
+                    'trial_cycle_type',
+                    'trial_max_per_user',
+                    'trial_num_rule',
+                    'trial_conditions',
+                ]),
             ])
             ->whereKey($productId)
             ->first();

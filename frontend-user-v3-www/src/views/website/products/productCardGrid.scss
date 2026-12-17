@@ -266,10 +266,18 @@
   background: linear-gradient(180deg, #fff 0%, $bg-color-soft 100%);
 }
 
+/* 价格 + 试用角标的纵向容器：角标独占一行贴在价格下方，
+   不再与购买按钮抢同一行（手机端 390px 下三者横排过挤）。 */
+.product-card-pricing {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 /* 试用角标：价格下方一行小字，不参与价格 baseline 单行布局 */
 .product-card-trial {
   display: block;
-  margin-top: 2px;
   color: $color-accent-orange;
   font-size: 12px;
   font-weight: 600;
