@@ -233,7 +233,9 @@
     "price": {
       "cycleMonthly": "month",
       "cycleFrom": "from",
-      "trialBadge": "{days}-day trial"
+      "trialBadge": "{days}-day trial",
+      "trialBadgeDay": "Trial {days} days",
+      "trialBadgeHour": "Trial {days} h"
     },
     "unnamedSpec": "Unconfigured plan #{id}",
     "machineSpec": {

@@ -201,13 +201,21 @@ class SiteProductDetailResource extends JsonResource
         // 试用不收设置费（total = 试用价），否则「免费试用」会变成付设置费。
         if ($product->hasTrial()) {
             $trialPrice = number_format($product->trialPrice(), 2, '.', '');
+            // 时长单位来自 trial_cycle_type：魔方按小时卖试用（生产实测 CNMCDN
+            // 的 CDN 商品全是「6 小时 ¥0.50」），写死「天」会让客户看到
+            // 「试用 6 天」却只拿到 6 小时。
+            $trialCycleType = $product->trialCycleType();
+            $trialUnit = $trialCycleType === 'hour' ? '小时' : '天';
             $entries[] = [
                 'cycle' => BillingCycle::ON_TRIAL,
-                'label' => sprintf('试用 %d 天', (int) $product->trial_days),
+                'label' => sprintf('试用 %d %s', (int) $product->trial_days, $trialUnit),
                 'amount' => $trialPrice,
                 'setup_fee' => '0.00',
                 'total_amount' => $trialPrice,
                 'trial_days' => (int) $product->trial_days,
+                // 单位同时下发：前端合计区/角标按它渲染，不再各自猜「天」
+                'trial_cycle_type' => $trialCycleType,
+                'trial_unit_label' => $trialUnit,
             ];
         }
 

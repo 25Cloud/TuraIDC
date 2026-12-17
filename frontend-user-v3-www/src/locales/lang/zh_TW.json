@@ -233,7 +233,9 @@
     "price": {
       "cycleMonthly": "月",
       "cycleFrom": "起",
-      "trialBadge": "試用 {days} 天"
+      "trialBadge": "試用 {days} 天",
+      "trialBadgeDay": "試用 {days} 天",
+      "trialBadgeHour": "試用 {days} 小時"
     },
     "unnamedSpec": "未配置規格 #{id}",
     "machineSpec": {

@@ -945,7 +945,13 @@
                     </template>
                     <template v-else-if="isTrialCycle">
                       <span class="cost-cycle">{{
-                        $t("product.price.trialBadge", { days: trialCycleDays })
+                        trialIsHour
+                          ? $t("product.price.trialBadgeHour", {
+                              days: trialCycleDays,
+                            })
+                          : $t("product.price.trialBadgeDay", {
+                              days: trialCycleDays,
+                            })
                       }}</span>
                       <span class="cost-currency">¥</span>
                       <span class="cost-amount">{{ totalAmount }}</span>
@@ -1000,7 +1006,13 @@
                   </template>
                   <template v-else-if="isTrialCycle">
                     <span class="allocation-footer-cycle">{{
-                      $t("product.price.trialBadge", { days: trialCycleDays })
+                      trialIsHour
+                        ? $t("product.price.trialBadgeHour", {
+                            days: trialCycleDays,
+                          })
+                        : $t("product.price.trialBadgeDay", {
+                            days: trialCycleDays,
+                          })
                     }}</span>
                     <span class="allocation-footer-symbol">¥</span>
                     <span class="allocation-footer-num">{{ totalAmount }}</span>
@@ -1778,6 +1790,18 @@ const isTrialCycle = computed(() => selectedCycle.value === "ontrial");
 /** 试用天数：后端在试用条目里带 trial_days，优先用它而不是再去猜 */
 const trialCycleDays = computed(() =>
   Number(selectedPricingEntry.value?.trial_days || 0),
+);
+/**
+ * 试用时长单位：后端在试用条目里带 trial_cycle_type（hour/day）。
+ * 魔方按小时卖试用时写「天」会让客户以为时长是 6 天。
+ */
+const trialIsHour = computed(
+  () =>
+    String(
+      selectedPricingEntry.value?.trial_cycle_type ||
+        product.value?.trial?.cycle_type ||
+        "",
+    ).toLowerCase() === "hour",
 );
 /**
  * 试用资格提示（对齐魔方 pay_ontrial_condition 四项）。

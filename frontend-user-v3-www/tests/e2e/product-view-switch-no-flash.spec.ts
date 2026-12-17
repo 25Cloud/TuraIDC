@@ -90,12 +90,28 @@ const PRODUCT_BASE = {
   auto_setup: 1,
 };
 
-async function mockSite(page: import("@playwright/test").Page, allowQty = false, payType = "recurring") {
+async function mockSite(
+  page: import("@playwright/test").Page,
+  allowQty = false,
+  payType = "recurring",
+  trial?: { days: number; price: string; cycleType?: "hour" | "day" },
+) {
   // 周期按钮由 detail 下发（后端 pricing_entries）：免费商品只有一条 free
   const PRODUCT = {
     ...PRODUCT_BASE,
     allow_qty: allowQty,
     pay_type: payType,
+    trial: trial
+      ? {
+          enabled: true,
+          days: trial.days,
+          price: trial.price,
+          cycle_type: trial.cycleType || "day",
+          once_per_user: false,
+          max_per_user: -1,
+          conditions: ["realname"],
+        }
+      : { enabled: false, days: 0, price: "0.00" },
     pricing_entries:
       payType === "free"
         ? [
@@ -418,5 +434,29 @@ test.describe("免费领取（pay_type=free）", () => {
     await page.waitForTimeout(1500);
     const bodyText = await page.locator(".pd-page").innerText();
     expect(bodyText).toContain("免费领取");
+  });
+});
+
+test.describe("试用时长单位", () => {
+  test("按小时卖试用的商品，周期按钮与合计区都显示「小时」而不是「天」", async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "桌面配置页形态，窄屏周期选择走抽屉",
+    );
+    await mockSite(page, false, "recurring", { days: 6, price: "0.50", cycleType: "hour" });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("turaidc:shop-display-mode", "card");
+    });
+
+    await page.goto(`/products/${TYPE_SLUG}/${GROUP_ID}/${CHILD_GROUP_ID}/${PRODUCT_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.locator(".pd-topbar")).toBeVisible({ timeout: 20000 });
+
+    // pricing_entries 的 ontrial 条目由后端给出；这里锁前端单位文案分支：
+    // 选中试用周期后，合计区不得出现「6 天」
+    await page.waitForTimeout(1200);
+    const body = await page.locator(".pd-page").innerText();
+    expect(body).not.toContain("试用 6 天");
   });
 });

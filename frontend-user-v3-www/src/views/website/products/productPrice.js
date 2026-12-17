@@ -76,6 +76,10 @@ export function resolveCardPrice(product) {
   // 不在模板里拼字符串（列表式与卡片式共用同一个口径）
   const trialEnabled = Boolean(product?.trial?.enabled);
   const trialDays = Number(product?.trial?.days || 0);
+  // 时长单位：魔方按小时卖试用（如「6 小时 ¥0.50」），写死「天」会让客户
+  // 以为能试用 6 天。单位由后端 trial.cycle_type 下发。
+  const trialIsHour =
+    String(product?.trial?.cycle_type || "").toLowerCase() === "hour";
 
   return {
     hasAgentPrice: Boolean(product?.has_agent_discount) && agentPrice > 0,
@@ -89,6 +93,8 @@ export function resolveCardPrice(product) {
     trialEnabled: trialEnabled && trialDays > 0,
     trialDays,
     trialAmount: formatMoneyText(product?.trial?.price),
-    trialText: t("product.price.trialBadge", { days: trialDays }),
+    trialText: trialIsHour
+      ? t("product.price.trialBadgeHour", { days: trialDays })
+      : t("product.price.trialBadgeDay", { days: trialDays }),
   };
 }
