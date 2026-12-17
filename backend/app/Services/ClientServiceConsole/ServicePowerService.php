@@ -80,6 +80,15 @@ class ServicePowerService
             'order:id,order_no,status,paid_at,created_at',
         ]);
 
+        // 子账户写操作闸门：findUserService 只判可见性（成员能看到主账号实例），
+        // 但开关机/重启属于「操作资源」，只有 operator 及以上角色可执行。
+        // 不加这一道，viewer 也能把主账号的机器关掉。
+        app(\App\Services\User\TeamScopeService::class)->assertCanOperate(
+            $user,
+            (int) $service->user_id,
+            'service.operate'
+        );
+
         $action = trim($action);
         throw_if(! isset(ClientServiceConsoleService::POWER_ACTIONS[$action]), new BusinessException('不支持的电源动作', 42200));
         throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));

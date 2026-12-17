@@ -24,6 +24,7 @@ use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\ProviderResolver;
+use App\Services\User\TeamScopeService;
 use App\Support\OrderInvoiceNoGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -235,6 +236,9 @@ class ServiceTrafficPackageService
     public function createInvoiceForUser(User $user, int $serviceId, array $selection, array $context = []): Invoice
     {
         $service = $this->findManagedService($user, $serviceId);
+
+        // 与升级下单同理：购买流量包是写操作，只读成员不能执行
+        app(TeamScopeService::class)->assertCanOperate($user, (int) $service->user_id, 'order.create');
         $quote = $this->quoteForService($service, $selection);
         $product = $service->product;
 

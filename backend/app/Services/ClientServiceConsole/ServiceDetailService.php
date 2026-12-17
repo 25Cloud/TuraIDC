@@ -848,11 +848,18 @@ class ServiceDetailService
         throw new BusinessException('当前服务未绑定有效的上游供应商', 42200);
     }
 
+    /**
+     * 取用户可见的实例。
+     *
+     * 子账户：成员能看到主账号的实例（列表与详情都要放行），
+     * 但**写操作另走 assertCanOperate**——这个方法只做可见性判断，
+     * 不区分读写，因此调用方在执行开关机/重装等动作前必须单独鉴权。
+     */
     public function findUserService(User $user, int $serviceId, array $relations = []): Service
     {
         $service = Service::query()
             ->with($relations)
-            ->where('user_id', $user->id)
+            ->whereIn('user_id', app(\App\Services\User\TeamScopeService::class)->visibleUserIds($user))
             ->find($serviceId);
 
         throw_if(! $service, new BusinessException('服务不存在', 40400, 404));

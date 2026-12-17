@@ -1,0 +1,42 @@
+.finance-tax-invoices-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  .tax-invoice-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+
+    .toolbar-keyword {
+      width: 260px;
+    }
+  }
+
+  .tax-invoice-block-title {
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--td-text-color-primary);
+  }
+
+  // 抽屉底部操作区：按状态只显示当前可用的动作，
+  // 不用禁用态堆一排按钮，避免管理员误以为"全都能点只是灰了"。
+  .tax-invoice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--td-component-stroke);
+  }
+
+  .tax-invoice-reject {
+    color: var(--td-error-color);
+  }
+
+  .tax-invoice-muted {
+    color: var(--td-text-color-placeholder);
+  }
+}

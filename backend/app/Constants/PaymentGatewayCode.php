@@ -17,6 +17,15 @@ final class PaymentGatewayCode
 
     public const BALANCE = 'balance';
 
+    /**
+     * 信用额度支付（企业账期）。
+     *
+     * 与余额支付并列但性质不同：余额是「已经收进来的钱」，
+     * 信用是「先赊账、后还款」。不记录到 payments 表（那是第三方真实资金流入），
+     * 与余额支付一样只落账单与信用流水。
+     */
+    public const CREDIT = 'credit';
+
     public const WECHAT = 'wechat';
 
     public const STRIPE = 'stripe';
@@ -40,6 +49,7 @@ final class PaymentGatewayCode
         self::EPAY => '易支付',
         self::GORIXPAY => 'GorixPay',
         self::BALANCE => '余额支付',
+        self::CREDIT => '信用额度支付',
         self::WECHAT => '微信支付',
         self::STRIPE => 'Stripe 支付',
         self::MANUAL => '管理员手动',

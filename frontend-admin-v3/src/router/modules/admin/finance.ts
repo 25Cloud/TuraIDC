@@ -116,6 +116,21 @@ export const financeRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    // 开票管理（税务发票）：与上面的「账单管理」是两件事。
+    // 权限用 invoice.manage：开具会产生税务票据，比查看敏感。
+    path: 'finance/tax-invoices',
+    name: 'AdminFinanceTaxInvoices',
+    component: () => import('@/pages/finance/tax-invoices/index.vue'),
+    meta: {
+      title: {
+        zh_CN: '开票管理',
+        zh_TW: '開票管理',
+        en_US: 'Tax Invoices',
+      },
+      permission: 'invoice.manage',
+    },
+  },
+  {
     path: 'finance/recharges',
     name: 'AdminFinanceRecharges',
     component: () => import('@/pages/finance/recharges/index.vue'),

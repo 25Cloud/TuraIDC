@@ -5,6 +5,8 @@ use App\Http\Controllers\Client\V2\ApiKeyController;
 use App\Http\Controllers\Client\V2\AuthController;
 use App\Http\Controllers\Client\V2\ContentController;
 use App\Http\Controllers\Client\V2\CouponController;
+use App\Http\Controllers\Client\V2\CreditController;
+use App\Http\Controllers\Client\V2\EnterpriseVerificationController;
 use App\Http\Controllers\Client\V2\FinanceController;
 use App\Http\Controllers\Client\V2\FinanceLedgerController;
 use App\Http\Controllers\Client\V2\InvoiceController;
@@ -21,6 +23,8 @@ use App\Http\Controllers\Client\V2\ServiceConsoleAreaController;
 use App\Http\Controllers\Client\V2\ServiceConsoleController;
 use App\Http\Controllers\Client\V2\ServiceController;
 use App\Http\Controllers\Client\V2\SocialAuthController;
+use App\Http\Controllers\Client\V2\TaxInvoiceController;
+use App\Http\Controllers\Client\V2\TeamController;
 use App\Http\Controllers\Client\V2\TicketController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
 use App\Http\Controllers\Client\V2\TicketWorkflowController;
@@ -147,6 +151,25 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::get('/verification/status', [VerificationController::class, 'status']);
     Route::post('/verification/restart', [VerificationController::class, 'restart']);
 
+    // 企业实名认证（与个人认证分开：提交资料 + 人工审核）
+    Route::get('/enterprise-verification', [EnterpriseVerificationController::class, 'current']);
+    Route::post('/enterprise-verification', [EnterpriseVerificationController::class, 'submit'])
+        ->middleware('throttle:5,1,client-enterprise-verification');
+
+    // 子账户（团队协作）：主账号管理成员，成员接受邀请
+    Route::get('/team/members', [TeamController::class, 'members']);
+    Route::get('/team/owners', [TeamController::class, 'owners']);
+    Route::post('/team/members/invites', [TeamController::class, 'invite'])
+        ->middleware('throttle:10,1,client-team-invite');
+    Route::post('/team/invites/accept', [TeamController::class, 'accept'])
+        ->middleware('throttle:10,1,client-team-accept');
+    Route::put('/team/members/{member}', [TeamController::class, 'update'])->whereNumber('member');
+    Route::delete('/team/members/{member}', [TeamController::class, 'destroy'])->whereNumber('member');
+
+    // 信用额度（企业账期）：只读查看额度与流水，授信由管理员授予
+    Route::get('/credit/status', [CreditController::class, 'status']);
+    Route::get('/credit/records', [CreditController::class, 'records']);
+
     Route::get('/balance-logs', [FinanceController::class, 'balanceLogs']);
     Route::get('/balance-logs/summary', [FinanceController::class, 'balanceLogsSummary']);
     Route::get('/invoices', [InvoiceController::class, 'index']);
@@ -156,9 +179,23 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::post('/invoices/{invoice}/cancellations', [ActionController::class, 'cancelInvoice'])
         ->middleware('throttle:10,1,client-invoices-cancel');
     Route::post('/invoices/{id}/pay/balance', [InvoiceWorkflowController::class, 'payByBalance'])->middleware('throttle:10,1,client-invoices-pay-balance');
+    // 信用额度支付（企业账期）：与余额支付同节流档位
+    Route::post('/invoices/{id}/pay/credit', [InvoiceWorkflowController::class, 'payByCredit'])->middleware('throttle:10,1,client-invoices-pay-credit');
     Route::post('/invoices/{id}/pay/mix', [InvoiceWorkflowController::class, 'payByBalanceAndAlipay'])->middleware('throttle:10,1,client-invoices-pay-mix');
     Route::post('/invoices/{id}/pay/alipay', [InvoiceWorkflowController::class, 'payByAlipay'])->middleware('throttle:12,1,client-invoices-pay-alipay');
     Route::get('/invoices/{id}/pay/alipay/status', [InvoiceWorkflowController::class, 'queryAlipayStatus'])->middleware('throttle:30,1,client-invoices-pay-alipay-status');
+
+    // 开票中心（税务发票，与上面的账单是两件事）。
+    // 申请提交加节流：每次提交都会锁账单并写申请单，防止脚本刷单占用。
+    Route::get('/tax-invoices/available-invoices', [TaxInvoiceController::class, 'availableInvoices']);
+    Route::get('/tax-invoices/titles', [TaxInvoiceController::class, 'titles']);
+    Route::post('/tax-invoices/titles', [TaxInvoiceController::class, 'storeTitle'])->middleware('throttle:20,1,client-tax-invoice-title');
+    Route::put('/tax-invoices/titles/{title}', [TaxInvoiceController::class, 'updateTitle'])->middleware('throttle:20,1,client-tax-invoice-title');
+    Route::delete('/tax-invoices/titles/{title}', [TaxInvoiceController::class, 'destroyTitle'])->middleware('throttle:20,1,client-tax-invoice-title');
+    Route::post('/tax-invoices/applications', [TaxInvoiceController::class, 'apply'])->middleware('throttle:6,1,client-tax-invoice-apply');
+    Route::get('/tax-invoices/applications', [TaxInvoiceController::class, 'applications']);
+    Route::get('/tax-invoices/applications/{application}', [TaxInvoiceController::class, 'applicationDetail']);
+    Route::post('/tax-invoices/applications/{application}/cancel', [TaxInvoiceController::class, 'cancel'])->middleware('throttle:10,1,client-tax-invoice-cancel');
 
     Route::get('/ledger', [LedgerController::class, 'index']);
     Route::get('/finance/ledger', [FinanceLedgerController::class, 'index']);

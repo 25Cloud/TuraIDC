@@ -1,0 +1,79 @@
+.client-team {
+  .team-tabs {
+    margin-bottom: 16px;
+  }
+
+  .team-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+
+    &__title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--td-text-color-primary);
+    }
+
+    &__desc {
+      margin: 6px 0 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--td-text-color-secondary);
+    }
+  }
+
+  .team-role-select {
+    width: 130px;
+  }
+
+  // 接受邀请区：与上方列表隔开，避免误以为要在此处选主账号
+  .team-accept {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--td-component-stroke);
+
+    &__title {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--td-text-color-primary);
+    }
+
+    &__row {
+      display: flex;
+      gap: 12px;
+      max-width: 520px;
+    }
+  }
+
+  .team-token-alert {
+    margin-top: 16px;
+  }
+
+  .team-token {
+    display: block;
+    margin-top: 8px;
+    padding: 8px 10px;
+    font-family: var(--td-font-family-mono, monospace);
+    font-size: 12px;
+    word-break: break-all;
+    background: var(--td-bg-color-container-hover);
+    border-radius: 4px;
+  }
+}
+
+@media (max-width: 768px) {
+  .client-team {
+    .team-head {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .team-accept__row {
+      flex-direction: column;
+    }
+  }
+}

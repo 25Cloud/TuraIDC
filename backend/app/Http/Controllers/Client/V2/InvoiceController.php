@@ -11,6 +11,7 @@ use App\Http\Requests\Client\V2\Invoice\ShowInvoiceRequest;
 use App\Http\Resources\Client\V2\ClientInvoiceDetailResource;
 use App\Http\Resources\Client\V2\ClientInvoiceSummaryResource;
 use App\Models\Invoice;
+use App\Models\User;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\ClientInvoicePaymentWorkflowService;
@@ -71,7 +72,12 @@ class InvoiceController extends Controller
         return array_merge($payload, [
             // 与支付流同源：支付方式只有一个组装点，新增/下架网关自动跟随，
             // 不会出现「详情页列得出、发起支付却报错」的两套口径。
-            'pay_methods' => $this->invoicePayments->availablePaymentMethods($payableAmount),
+            // 传账单归属者：信用额度选项要按该用户的授信状态决定是否出现。
+            // $invoice->user 的静态类型是 Eloquent Model，这里收窄为 User。
+            'pay_methods' => $this->invoicePayments->availablePaymentMethods(
+                $payableAmount,
+                $invoice->user instanceof User ? $invoice->user : null
+            ),
             'payment_security' => [
                 'can_pay' => $canCancel && (bool) ($security['session_token'] ?? false),
                 'session_token' => (string) ($security['session_token'] ?? ''),

@@ -1,0 +1,80 @@
+.client-tax-invoices {
+  .tax-invoice-tabs {
+    margin-bottom: 16px;
+  }
+
+  .tax-invoice-section__head {
+    margin-bottom: 16px;
+
+    &--row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+  }
+
+  .tax-invoice-section__title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--td-text-color-primary);
+  }
+
+  .tax-invoice-section__desc {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--td-text-color-secondary);
+  }
+
+  // 底部操作条：已选数量靠左，按钮靠右。
+  // 用 sticky 让它跟随滚动，选完账单不用滚回顶部找按钮。
+  .tax-invoice-apply-bar {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: var(--td-bg-color-container);
+    border-top: 1px solid var(--td-component-stroke);
+    z-index: 2;
+
+    &__selected {
+      font-size: 13px;
+      color: var(--td-text-color-secondary);
+    }
+  }
+
+  .tax-invoice-form__hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--td-warning-color);
+  }
+
+  .tax-invoice-reject {
+    color: var(--td-error-color);
+  }
+
+  .tax-invoice-muted {
+    color: var(--td-text-color-placeholder);
+  }
+}
+
+@media (max-width: 768px) {
+  .client-tax-invoices {
+    .tax-invoice-section__head--row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .tax-invoice-apply-bar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+  }
+}

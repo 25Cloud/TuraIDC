@@ -156,6 +156,43 @@ export default [
             },
           },
           {
+            // 开票中心：税务发票，与上面的「账单记录」是两件事。
+            // 账单是"该付多少"，这里是把已付账单申请开成发票。
+            path: '/client/tax-invoices',
+            name: 'ClientTaxInvoices',
+            component: () => import('@/pages/client/tax-invoices/index.vue'),
+            meta: {
+              title: title('开票中心', 'Invoicing', '開票中心'),
+              icon: icon(FileIcon),
+              requireAuth: true,
+              orderNo: 25,
+            },
+          },
+          {
+            // 企业实名认证：企业抬头发票与信用账期的前置条件
+            path: '/client/enterprise-verification',
+            name: 'ClientEnterpriseVerification',
+            component: () => import('@/pages/client/enterprise-verification/index.vue'),
+            meta: {
+              title: title('企业认证', 'Enterprise Verification', '企業認證'),
+              icon: icon(FileIcon),
+              requireAuth: true,
+              orderNo: 26,
+            },
+          },
+          {
+            // 子账户（团队协作）
+            path: '/client/team',
+            name: 'ClientTeam',
+            component: () => import('@/pages/client/team/index.vue'),
+            meta: {
+              title: title('子账户', 'Team', '子帳戶'),
+              icon: icon(FileIcon),
+              requireAuth: true,
+              orderNo: 27,
+            },
+          },
+          {
             // 退款中心由插件 addons/auto_refund 提供能力，页面托管在核心：
             // 插件停用/未安装时 features.auto_refund 为 false，侧栏与直达都收口（见 permission.ts）。
             // 插件装且启用但上游没配置时入口保留，页内展示「暂未开放」。

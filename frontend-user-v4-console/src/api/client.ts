@@ -65,6 +65,9 @@ import type {
   ServiceUpgradePreview,
   ServiceUpgradeQuote,
   ServiceVncPayload,
+  TaxInvoiceApplication,
+  TaxInvoiceAvailablePayload,
+  TaxInvoiceTitle,
   TicketImageUploadPayload,
   TicketRecord,
   TicketReplyRecord,
@@ -429,6 +432,9 @@ const clientApi = {
     postEnvelope<Record<string, unknown>>(`/v2/client/invoices/${id}/cancellations`),
   payInvoiceByBalance: (id: number | string, data: Record<string, unknown>) =>
     postEnvelope<InvoiceBalancePaymentResult>(`/v2/client/invoices/${id}/pay/balance`, data),
+  // 信用额度支付（企业账期）：与余额支付同构，返回里给额度而非现金余额
+  payInvoiceByCredit: (id: number | string, data: Record<string, unknown>) =>
+    postEnvelope<Record<string, unknown>>(`/v2/client/invoices/${id}/pay/credit`, data),
   payInvoiceByBalanceAndAlipay: (id: number | string, data: Record<string, unknown>) =>
     postEnvelope<InvoiceAlipayPaymentPayload>(`/v2/client/invoices/${id}/pay/mix`, data),
   payInvoiceByAlipay: (id: number | string, data: Record<string, unknown>) =>
@@ -438,6 +444,67 @@ const clientApi = {
 
   payments: (params?: ClientFinanceListParams) =>
     getEnvelope<PagedList<PaymentRecord>>('/v2/client/payments', { params }),
+
+  // 开票中心（税务发票）。注意与上面的 invoices（账单）是两件不同的事：
+  // invoices 是"该付多少、付了多少"，这里是"把这些已付账单开成一张发票"。
+  taxInvoiceAvailable: () => getEnvelope<TaxInvoiceAvailablePayload>('/v2/client/tax-invoices/available-invoices'),
+  taxInvoiceTitles: () => getEnvelope<{ list?: TaxInvoiceTitle[] }>('/v2/client/tax-invoices/titles'),
+
+  // 企业实名认证：提交资料 + 人工审核，与个人实名（第三方实时核验）分开
+  enterpriseVerificationCurrent: () =>
+    getEnvelope<{
+      submitted?: boolean;
+      is_enterprise?: boolean;
+      record?: Record<string, unknown> | null;
+    }>('/v2/client/enterprise-verification'),
+  submitEnterpriseVerification: (data: Record<string, unknown>) =>
+    postEnvelope<{ id?: number; status?: string; status_label?: string }>('/v2/client/enterprise-verification', data),
+
+  // 信用额度（企业账期）
+  creditStatus: () =>
+    getEnvelope<{
+      limit?: string;
+      used?: string;
+      available?: string;
+      enabled?: boolean;
+      enterprise_verified?: boolean;
+    }>('/v2/client/credit/status'),
+  creditRecords: (params?: QueryParams) =>
+    getEnvelope<PagedList<Record<string, unknown>>>('/v2/client/credit/records', { params }),
+
+  // 子账户（团队协作）
+  teamMembers: () => getEnvelope<{ list?: Array<Record<string, unknown>> }>('/v2/client/team/members'),
+  teamOwners: () => getEnvelope<{ list?: Array<Record<string, unknown>> }>('/v2/client/team/owners'),
+  inviteTeamMember: (data: Record<string, unknown>) =>
+    postEnvelope<{ id?: number; invite_token?: string; expires_at?: string }>('/v2/client/team/members/invites', data),
+  acceptTeamInvite: (data: Record<string, unknown>) =>
+    postEnvelope<{ owner_user_id?: number; role?: string; role_label?: string }>(
+      '/v2/client/team/invites/accept',
+      data,
+    ),
+  updateTeamMember: (id: number | string, data: Record<string, unknown>) =>
+    putEnvelope<{ role?: string; role_label?: string }>(`/v2/client/team/members/${id}`, data),
+  removeTeamMember: (id: number | string) =>
+    request.delete<ApiEnvelope<null>, ApiEnvelope<null>>(`/v2/client/team/members/${id}`),
+
+  // 工单满意度评价：关闭后可评一次
+  ticketPendingRatings: () => getEnvelope<{ pending?: number }>('/v2/client/tickets/pending-ratings'),
+  rateTicket: (id: number | string, data: Record<string, unknown>) =>
+    postEnvelope<{ rating?: number; rated_at?: string }>(`/v2/client/tickets/${id}/rating`, data),
+  createTaxInvoiceTitle: (data: Record<string, unknown>) =>
+    postEnvelope<{ id?: number }>('/v2/client/tax-invoices/titles', data),
+  updateTaxInvoiceTitle: (id: number | string, data: Record<string, unknown>) =>
+    putEnvelope<null>(`/v2/client/tax-invoices/titles/${id}`, data),
+  deleteTaxInvoiceTitle: (id: number | string) =>
+    request.delete<ApiEnvelope<null>, ApiEnvelope<null>>(`/v2/client/tax-invoices/titles/${id}`),
+  applyTaxInvoice: (data: Record<string, unknown>) =>
+    postEnvelope<TaxInvoiceApplication>('/v2/client/tax-invoices/applications', data),
+  taxInvoiceApplications: (params?: QueryParams) =>
+    getEnvelope<PagedList<TaxInvoiceApplication>>('/v2/client/tax-invoices/applications', { params }),
+  taxInvoiceApplicationDetail: (id: number | string) =>
+    getEnvelope<{ application?: TaxInvoiceApplication }>(`/v2/client/tax-invoices/applications/${id}`),
+  cancelTaxInvoiceApplication: (id: number | string) =>
+    postEnvelope<{ status?: string; status_label?: string }>(`/v2/client/tax-invoices/applications/${id}/cancel`),
   paymentsSummary: (params?: ClientFinanceListParams) => request.get('/v2/client/payments/summary', { params }),
   paymentDetail: (id: number | string) => getEnvelope<PaymentRecord>(`/v2/client/payments/${id}`),
 

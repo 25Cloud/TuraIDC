@@ -10,6 +10,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
+use App\Services\Finance\CreditService;
 use App\Services\Integrations\Payments\PaymentGatewayManager;
 use App\Support\VersionedJson;
 
@@ -72,6 +73,38 @@ class ClientInvoicePaymentWorkflowService
      * @param  array<string, mixed>  $expiredContext
      * @return array<string, mixed>
      */
+    /**
+     * 信用额度支付（企业账期）。
+     *
+     * 与余额支付同构：同样要求支付会话令牌（防伪造），
+     * 区别只在返回里给信用额度而非现金余额。
+     */
+    public function payByCredit(
+        User $user,
+        int $invoiceId,
+        string $paymentSessionToken,
+        array $operationContext,
+        array $expiredContext,
+    ): array {
+        $invoice = $this->cancelExpiredInvoice($user, $invoiceId, $expiredContext);
+        $this->checkoutSecurity->assertInvoicePaymentSessionToken($paymentSessionToken, $invoice, (int) $user->id);
+
+        $paidInvoice = $this->payments->payByCredit($invoice, $user, $operationContext);
+        $invoice->refresh()->load($this->invoiceRelations());
+        $user->refresh();
+
+        $credit = app(CreditService::class)->statusFor($user);
+
+        return [
+            'gateway' => 'credit',
+            'amount' => number_format((float) $paidInvoice->paid_amount, 2, '.', ''),
+            'paid_at' => optional($paidInvoice->paid_at)->format('Y-m-d H:i:s'),
+            'credit_available' => $credit['available'],
+            'credit_used' => $credit['used'],
+            'invoice' => $this->invoicePayload($invoice),
+        ];
+    }
+
     public function payByBalance(
         User $user,
         int $invoiceId,
@@ -89,7 +122,7 @@ class ClientInvoicePaymentWorkflowService
         return [
             'gateway' => 'balance',
             'amount' => number_format((float) $paidInvoice->paid_amount, 2, '.', ''),
-            'paid_at' => $paidInvoice->paid_at?->format('Y-m-d H:i:s'),
+            'paid_at' => optional($paidInvoice->paid_at)->format('Y-m-d H:i:s'),
             'cash_balance' => number_format((float) $user->balance, 2, '.', ''),
             'invoice' => $this->invoicePayload($invoice),
         ];
@@ -295,7 +328,12 @@ class ClientInvoicePaymentWorkflowService
         return [
             ...$detail,
             'service_id' => (int) ($detail['service']['id'] ?? $invoice->service_id ?? 0),
-            'pay_methods' => $this->availablePaymentMethods((float) $payableAmount),
+            // 传账单归属者：信用额度选项要按该用户的授信状态决定是否出现。
+            // $invoice->user 的静态类型是 Eloquent Model，这里收窄为 User。
+            'pay_methods' => $this->availablePaymentMethods(
+                (float) $payableAmount,
+                $invoice->user instanceof User ? $invoice->user : null
+            ),
             'can_cancel' => $canCancel,
             'payable_amount' => $payableAmount,
             'product' => array_merge(is_array($detail['product'] ?? null) ? $detail['product'] : [], [
@@ -327,14 +365,35 @@ class ClientInvoicePaymentWorkflowService
      *
      * @return list<array<string, mixed>>
      */
-    public function availablePaymentMethods(float $payableAmount): array
+    public function availablePaymentMethods(float $payableAmount, ?User $user = null): array
     {
         if ($payableAmount <= 0) {
             return [['key' => 'free', 'name' => '确认支付', 'label' => '零元账单', 'option_key' => 'free']];
         }
 
-        return [
+        $methods = [
             ['key' => 'balance', 'name' => '余额支付', 'label' => '账户余额', 'option_key' => 'balance'],
+        ];
+
+        // 信用额度只在「已开通且可用额度够本单」时出现：
+        // 无条件列出会让未授信用户点进去报「未开通信用额度」，
+        // 额度不足时报「信用额度不足」，都是本可避免的挫败感。
+        if ($user instanceof User) {
+            $credit = app(CreditService::class)->statusFor($user);
+
+            if ($credit['enabled'] && (float) $credit['available'] >= $payableAmount) {
+                $methods[] = [
+                    'key' => 'credit',
+                    'name' => '信用额度支付',
+                    'label' => '可用 ¥'.$credit['available'],
+                    'option_key' => 'credit',
+                    'credit_available' => $credit['available'],
+                ];
+            }
+        }
+
+        return [
+            ...$methods,
             ...$this->paymentGateways->availableThirdPartyGatewayOptions(),
         ];
     }

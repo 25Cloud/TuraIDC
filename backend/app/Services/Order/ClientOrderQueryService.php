@@ -8,7 +8,9 @@ use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\ProductCatalog\ProductFullPathResolver;
+use App\Services\User\TeamScopeService;
 use App\Support\PaymentChannelProjection;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +33,7 @@ class ClientOrderQueryService
 
         $query = Order::query()
             ->with($this->relations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->orderByDesc('id');
 
         if (($filters['status'] ?? null) !== null) {
@@ -67,7 +69,7 @@ class ClientOrderQueryService
         $this->orders->cancelExpiredPendingOrdersForUser($userId, $expiredContext);
 
         $row = Order::query()
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending', [OrderStatus::PENDING])
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS paid', [OrderStatus::PAID])
@@ -80,7 +82,7 @@ class ClientOrderQueryService
 
         $now = now();
         $monthAmount = Order::query()
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->whereYear('created_at', $now->year)
             ->whereMonth('created_at', $now->month)
             ->sum('amount');
@@ -105,16 +107,43 @@ class ClientOrderQueryService
     public function detail(int $userId, int $orderId, array $expiredContext): array
     {
         $order = $this->findForUser($userId, $orderId);
-        $this->orders->cancelExpiredPendingOrder($order, $expiredContext);
+
+        // 只在「查看的是自己的订单」时才顺带取消过期单。
+        // 团队成员（含只读）能看到主账号订单，但让他们触发取消会：
+        // 1. 由无权限的人执行了写操作；2. 恢复库存等副作用记在错误的人身上。
+        // 过期单的实际清理由定时任务兜底，不依赖有人打开页面。
+        if ((int) $order->user_id === $userId) {
+            $this->orders->cancelExpiredPendingOrder($order, $expiredContext);
+        }
 
         return $this->detailItem($this->findForUser($userId, $orderId));
+    }
+
+    /**
+     * 解析可见用户集合（子账户）。
+     *
+     * 传进来的只有 userId，这里回查 User 后交给 TeamScopeService。
+     * 用户不存在时返回原 id，让后续查询自然返回空，
+     * 语义上等价于「看不到任何资源」而不是 500。
+     *
+     * @return array<int, int>
+     */
+    private function visibleUserIdsFor(int $userId): array
+    {
+        $user = User::query()->find($userId);
+
+        if (! $user instanceof User) {
+            return [$userId];
+        }
+
+        return app(TeamScopeService::class)->visibleUserIds($user);
     }
 
     private function findForUser(int $userId, int $orderId): Order
     {
         return Order::query()
             ->with($this->relations())
-            ->where('user_id', $userId)
+            ->whereIn('user_id', $this->visibleUserIdsFor($userId))
             ->findOrFail($orderId);
     }
 
