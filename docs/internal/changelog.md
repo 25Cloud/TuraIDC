@@ -57,6 +57,9 @@ v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑�
 
 ### 修复
 
+- **报价接口对试用周期返回 0.00**：`SiteProductQuoteService::findSaleProductForQuote()` 的限列 select 漏了 `trial_*` 与 `pay_type`——报价链路读 `trialPrice()` / `hasTrial()` 时属性不存在静默读到 0，配置页选中试用后合计显示 ¥0.00（生产实测 2630，截图确认）。select 补齐（走 `optionalSelectColumns` 过滤）。
+- **配置页默认激活试用**：试用条目排在 `pricing_entries` 最前，`initProductDefaults` 直接取 `[0]` 导致一进页面就选中试用。改为默认选第一个常规周期（月付等）；仅当商品只有试用周期（或 free）时才选中它。截图确认默认态为「月付 ¥8.00 / 合计 ¥7.20」。
+- **手机端商品卡片试用角标与价格 / 购买按钮挤同一行**：价格与角标包进 `product-card-pricing` 纵向容器，角标独占一行贴在价格下方（390px 视口截图确认）。
 - **上游「每人试用台数」极大值撑爆 int 列，整批试用同步失败**：NM（CNMCDN）供应商的 22 个 CDN 商品上游 `pay_ontrial_status=1`、`pay_ontrial_num=9999999999`（魔方用极大值表达「不限」），原样透传落库触发 `SQLSTATE[22003] 1264 Out of range for products.trial_max_per_user`（int，管理端校验上限 1000），首个商品就抛错、整批同步中断——表现正是「上游开了试用但本地一直同步不下来」，22 个里只有早期偶然成功的 1 个落了库。新增 `ProductSyncService::normalizeImportedTrialMaxPerUser()`：语义与本地一致（-1 不限 / 0 不允许 / 1..上限 每人上限），超上限一律归一为 -1，上限常量 `TRIAL_MAX_PER_USER_CAP=1000` 与管理端校验对齐。生产实测：CNMCDN 全部 28 个商品一次同步成功（22 个开试用、6 个上游本就没开的保持关闭），台数全部归一为 -1。
 - **按小时卖的试用被显示成「试用 N 天」**：`pricing_entries` 的 ontrial 条目 label 写死 `sprintf('试用 %d 天')`，前端合计区与卡片角标也只用「试用 {days} 天」——而上游按小时卖试用（生产实测 CNMCDN 全是「6 小时 ¥0.50」），客户看到「试用 6 天」实际只有 6 小时。后端按 `trial_cycle_type` 选单位（小时/天）并额外下发 `trial_cycle_type` 与 `trial_unit_label`；前端 `productPrice.js` 与购买页合计区按 `trial.cycle_type` 分支到 `trialBadgeHour` / `trialBadgeDay` 两个键（四语言补齐）。
 - **独立 IP 实例不再显示端口转发面板**：上游按供应商级下发模块列表，里面带 NAT 转发模块，导致独立 IP 商品（生产实例 `ser111608170755`）的控制台也出现「端口转发」——独立 IP 直接 `IP:端口` 访问，端口转发是共享 IP 产品的补充手段。判定抽成 `ServiceConsoleAreaService::resolveNatSupported(moduleDeclaresNat, dedicatedIp)`（空 / `--` / `0.0.0.0` 视为未分配），具独立 IP 时关闭该能力。生产实测：实例 3993（独立 IP）`nat_supported=false`，实例 4094（共享 IP）仍为 `true`，未误伤。
