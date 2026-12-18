@@ -29,10 +29,23 @@ class BalancePaidInvoiceRefundTest extends TestCase
     /** @var list<int> */
     private array $createdUserIds = [];
 
+    /** @var list<int> */
+    private array $createdServiceIds = [];
+
+    /** @var list<int> */
+    private array $createdProductIds = [];
+
     protected function tearDown(): void
     {
+        // 按外键依赖逆序清理：invoices.service_id → services.user_id/product_id → users
         if ($this->createdInvoiceIds !== []) {
             DB::table('invoices')->whereIn('id', $this->createdInvoiceIds)->delete();
+        }
+        if ($this->createdServiceIds !== []) {
+            DB::table('services')->whereIn('id', $this->createdServiceIds)->delete();
+        }
+        if ($this->createdProductIds !== []) {
+            DB::table('products')->whereIn('id', $this->createdProductIds)->delete();
         }
         if ($this->createdUserIds !== []) {
             DB::table('users')->whereIn('id', $this->createdUserIds)->delete();
@@ -149,6 +162,9 @@ class BalancePaidInvoiceRefundTest extends TestCase
             'status' => 1,
             'provision_data' => [],
         ]);
+
+        $this->createdProductIds[] = (int) $product->id;
+        $this->createdServiceIds[] = (int) $service->id;
 
         return (int) $service->id;
     }
