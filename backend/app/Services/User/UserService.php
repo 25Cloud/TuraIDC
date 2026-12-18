@@ -1065,13 +1065,21 @@ class UserService
 
         if ((int) $invoice->status !== InvoiceStatus::PAID) {
             $blockedReason = '仅已支付账单支持退款';
-        } elseif (! is_array($paymentSummary)) {
-            $blockedReason = '未找到可退款的支付记录';
         } elseif (($paymentSummary['status'] ?? null) === PaymentStatus::REFUNDED) {
             $blockedReason = '该账单已完成退款';
         } elseif ($service && (int) $service->id > 0 && (int) ($service->status ?? 0) !== 0) {
             // 已开通服务需先在服务控制台处理资源再退款
             $blockedReason = '账单已开通服务，请先在服务控制台处理资源后再退款';
+        } elseif (! is_array($paymentSummary)) {
+            // 余额支付 / 内部账务结算的账单没有第三方支付单：余额扣款走
+            // account_transactions，不产生 payments 记录。这类账单原路退款
+            // 无从下手（没有网关交易号），但「退回余额」完全可行——
+            // PaymentService::refundInvoiceToBalance() 只校验账单状态与用户
+            // 归属，不依赖 payment。此前这里直接判「未找到可退款的支付记录」
+            // 把两种退款方式一起禁掉，余额支付的账单因此完全退不了款
+            // （生产账单 INV202612171944043199：先充值 13 元再用余额付 20 元）。
+            $canBalance = true;
+            $originalBlockedReason = '该账单以余额支付，没有第三方交易可原路退回，请使用「退回余额」';
         } else {
             $canBalance = true;
             $canOriginal = in_array($paymentGateway, [PaymentGatewayCode::ALIPAY, PaymentGatewayCode::BALANCE], true);
