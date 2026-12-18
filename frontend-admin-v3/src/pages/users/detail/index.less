@@ -273,6 +273,15 @@
   margin-top: var(--td-comp-margin-l);
 }
 
+/* 原路退款不可选时的原因说明：贴着单选组下方，避免管理员不知道为何灰掉 */
+.refund-method-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--td-text-color-secondary);
+}
+
 .dialog-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

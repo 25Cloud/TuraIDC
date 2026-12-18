@@ -1086,6 +1086,9 @@
               $t('users.detail.refundOriginal')
             }}</t-radio>
           </t-radio-group>
+          <span v-if="!canOriginalInvoiceRefund && invoiceOriginalBlockedReason" class="refund-method-hint">
+            {{ invoiceOriginalBlockedReason }}
+          </span>
         </t-form-item>
         <t-form-item :label="$t('users.detail.refundReason')" name="remark">
           <t-textarea
@@ -1496,7 +1499,21 @@ const invoiceSceneItems = computed(() => {
 });
 const canRefundInvoice = computed(() => Number(currentInvoice.value.status) === 1);
 const primaryPayment = computed(() => invoicePayments.value.find((item: Row) => Number(item.status) === 1) || null);
-const canOriginalInvoiceRefund = computed(() => primaryPayment.value?.gateway === 'alipay');
+const canOriginalInvoiceRefund = computed(() => {
+  // 后端 refund_actions.can_original 是唯一真源（它知道余额支付/混付/payment 状态）：
+  // 自己按 gateway === 'alipay' 猜会与后端不一致，也拿不到不可选的原因。
+  const actions = invoiceDrawer.detail?.refund_actions as { can_original?: boolean } | undefined;
+  if (actions && typeof actions.can_original === 'boolean') return actions.can_original;
+  return primaryPayment.value?.gateway === 'alipay';
+});
+
+/** 原路退款不可选的原因（后端下发，余额支付账单会是「没有第三方交易可原路退回」） */
+const invoiceOriginalBlockedReason = computed(() =>
+  String(
+    (invoiceDrawer.detail?.refund_actions as { original_blocked_reason?: string } | undefined)
+      ?.original_blocked_reason || '',
+  ),
+);
 const statCards = computed(() => [
   { key: 'ticket_open', label: t('users.detail.openTickets'), value: stats.value.ticket_open || 0, tone: 'warning' },
   {
@@ -2575,6 +2592,13 @@ function normalizeInvoiceDetail(payload: Row = {}, fallback: Row = {}) {
     payments: Array.isArray(payload.payments) ? payload.payments : [],
     items: Array.isArray(payload.items) ? payload.items : [],
     logs: Array.isArray(payload.logs) ? payload.logs : [],
+    // 退款动作是后端判定的真源（can_balance / can_original / original_blocked_reason）：
+    // 白名单漏了它，退款弹窗就只能自己按 gateway === 'alipay' 猜，
+    // 余额支付的账单既拿不到「能不能退」也拿不到原因。
+    refund_actions:
+      payload.refund_actions && typeof payload.refund_actions === 'object'
+        ? (payload.refund_actions as Record<string, unknown>)
+        : {},
   };
 }
 function createLockedPricingForm(detail: Row = {}) {

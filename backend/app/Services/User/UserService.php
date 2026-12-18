@@ -442,7 +442,21 @@ class UserService
     {
         $this->findUserInvoice($user, $invoiceId);
 
-        return $this->invoiceService->adminDetail($invoiceId);
+        $detail = $this->invoiceService->adminDetail($invoiceId);
+
+        // 账单详情也要带退款动作：管理端退款弹窗据此决定「原路退款」能否选，
+        // 并展示不可选的原因（如余额支付的账单没有第三方交易可退）。
+        // 此前只有列表项带 refund_actions，详情页靠自己按 gateway === 'alipay'
+        // 猜，余额支付账单于是既不显示原因、判定口径也与后端不一致。
+        $invoice = Invoice::query()->find($invoiceId);
+        if ($invoice instanceof Invoice) {
+            $detail['refund_actions'] = $this->resolveInvoiceRefundActions(
+                $invoice->loadMissing(['service', 'order', 'payments']),
+                $this->buildInvoicePaymentSummary($invoice),
+            );
+        }
+
+        return $detail;
     }
 
     public function manualInvoiceEntry(User $user, int $invoiceId, array $data, array $context = []): array
