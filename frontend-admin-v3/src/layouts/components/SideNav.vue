@@ -36,8 +36,10 @@
             rel="noopener noreferrer"
             :title="t('common.repository')"
           >
-            <span v-if="!collapsed">{{ t('common.appName') }}</span>
-            <span>v{{ pgk.version }}</span>
+            <!-- 名称后面带一个不换行空格：侧栏是 flex 布局，光靠 gap 一旦被覆盖
+                 就会粘成「TuraIDCv0.5.3」，文字之间必须本身有间隔 -->
+            <span v-if="!collapsed">{{ t('common.appName') }}&nbsp;</span>
+            <span>v{{ appVersion }}</span>
           </a>
         </template>
       </t-menu>
@@ -91,6 +93,13 @@ const { menu, showLogo, isFixed, layout, theme, isCompact } = defineProps({
     default: false,
   },
 });
+
+/**
+ * 系统版本号：构建期由 vite.config.ts 从 docs/internal/changelog.md 注入。
+ * package.json 只作为 define 缺失时的兜底（例如被别的工具直接加载本组件）。
+ */
+const appVersion = (typeof __APP_VERSION__ === 'string' && __APP_VERSION__) || pgk.version;
+
 /** 项目开源仓库：侧栏底部的版本号链接到这里，方便使用者找到源码与更新。 */
 const repositoryUrl = 'https://github.com/25Cloud/TuraIDC';
 import MenuContent from './MenuContent.vue';

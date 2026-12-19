@@ -10,6 +10,7 @@ import { loadEnv } from 'vite';
 import svgLoader from 'vite-svg-loader';
 
 import { createApiConnectSrcPlugin } from '../shared/vite/apiConnectSrcPlugin.mjs';
+import { resolveAppVersion } from '../shared/vite/appVersion.mjs';
 import { createPrecompressedAssetsPlugin, resolveAssetFileName } from '../shared/vite/buildAssets.mjs';
 
 function createIndexNetworkHintsPlugin(assetBase: string) {
@@ -121,8 +122,19 @@ export default ({ mode }: ConfigEnv): UserConfig => {
   const assetBase = resolveAssetBase(
     env.VITE_ADMIN_ASSET_BASE_URL || env.VITE_CDN_ASSET_HOST || env.VITE_ASSET_BASE_URL || env.VITE_BASE_URL || '',
   );
+  // 系统版本号取自 docs/internal/changelog.md 的最新版本小节（真源只有这一处），
+  // 不再依赖各端 package.json —— 后者发布时没人改，侧栏长期停在 v0.5.0。
+  const appVersion = resolveAppVersion(path.resolve(__dirname, '..'));
+  if (!appVersion) {
+    // 解析不到就显式提醒：宁可构建日志里有告警，也不要静默显示一个过期版本号
+    console.warn('[admin] 未能从 docs/internal/changelog.md 解析系统版本号，侧栏版本回退为 package.json');
+  }
+
   return {
     base: assetBase,
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
