@@ -590,6 +590,33 @@ test.describe("选购页统一路由与展示方式", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe(productPath);
   });
 
+  /**
+   * 描述一致性：同一个商品在卡片上看到的描述，和列表式「商品介绍」里读到的必须是同一段。
+   * 此前列表式把描述换成了「分组 slogan / 配置项拼句」，两边读到的内容不一样。
+   */
+  test("列表式的商品介绍与卡片描述同源同貌", async ({ page }) => {
+    test.skip(test.info().project.name === "mobile", "断言桌面列表式布局，窄屏形态不同，由窄视口巡检覆盖");
+
+    // 卡片式：卡片描述按 description_html 的清单渲染（4 条）
+    await mockSiteApi(page, "card");
+    await page.goto(childPath);
+    const cardDesc = page.locator(".product-card").first().locator(".desc-block");
+    await expect(cardDesc).toBeVisible();
+    await expect(cardDesc.locator("li")).toHaveCount(4);
+    await expect(cardDesc).toContainText("域名: 不限制");
+
+    // 列表式：商品介绍用同一份 description_html、同一个渲染组件
+    await page.unroute("**/api/v2/site/**");
+    await mockSiteApi(page, "list");
+    await page.goto(childPath);
+
+    const intro = page.locator(".product-intro-card .desc-block");
+    await expect(intro).toBeVisible();
+    await expect(intro.locator("li")).toHaveCount(4);
+    await expect(intro).toContainText("域名: 不限制");
+    await expect(intro).toContainText("带宽: 100Mbps带宽共享");
+  });
+
   test("卡片点立即选购进入四段商品地址，配置页切换展示方式不改地址", async ({
     page,
   }) => {
@@ -670,22 +697,20 @@ test.describe("选购页统一路由与展示方式", () => {
     await page.goto(groupPath);
 
     const cards = page.locator(".product-card");
+    // 描述渲染收在 ProductDescriptionBlock（.desc-block），卡片与列表式商品介绍共用
+    const firstDesc = cards.nth(0).locator(".desc-block");
     // 自动生成的描述是键值对列表
-    await expect(
-      cards.nth(0).locator(".product-card-desc li").first(),
-    ).toBeVisible();
-    await expect(cards.nth(0).locator(".product-card-desc")).toContainText(
-      "流量",
-    );
+    await expect(firstDesc.locator("li").first()).toBeVisible();
+    await expect(firstDesc).toContainText("流量");
     // 人工填写的描述保留富文本结构
-    await expect(cards.nth(1).locator(".product-card-desc strong")).toBeVisible();
-    await expect(cards.nth(1).locator(".product-card-desc a")).toHaveAttribute(
+    await expect(cards.nth(1).locator(".desc-block strong")).toBeVisible();
+    await expect(cards.nth(1).locator(".desc-block a")).toHaveAttribute(
       "href",
       "https://example.com/help",
     );
 
     // 描述与详情页同源且完整：不能再按 136px 限高截断
-    const desc = cards.nth(0).locator(".product-card-desc");
+    const desc = firstDesc;
     await expect
       .poll(() => desc.evaluate((el) => getComputedStyle(el).maxHeight))
       .toBe("none");
@@ -696,7 +721,7 @@ test.describe("选购页统一路由与展示方式", () => {
     // 规格列表一行一项：单列网格，不再挤成两列
     const columns = await cards
       .nth(0)
-      .locator(".product-card-desc ul")
+      .locator(".desc-block ul")
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns);
     expect(columns.trim().split(/\s+/)).toHaveLength(1);
   });
@@ -744,7 +769,7 @@ test.describe("选购页统一路由与展示方式", () => {
     const directoryUrl = page.url();
 
     await card.locator(".product-card-name").click();
-    await card.locator(".product-card-desc").click();
+    await card.locator(".desc-block").click();
     await expect(page).toHaveURL(directoryUrl);
     await expect(page.locator(".product-card-grid")).toBeVisible();
 

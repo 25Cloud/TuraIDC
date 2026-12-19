@@ -36,13 +36,13 @@
           白名单消毒；自动生成的描述是「键: 值」列表，不含下单时才选的系统维度。
           整段完整展示，不做截断——卡片描述必须和点进配置页看到的一致。
         -->
-        <!-- eslint-disable vue/no-v-html -- 描述入库前已过 RichHtmlSanitizer 白名单消毒 -->
-        <div
+        <!-- 描述渲染收在 ProductDescriptionBlock：卡片、列表式商品介绍、移动端
+             商品介绍抽屉共用同一份，换哪个形态看到的描述都一致。 -->
+        <ProductDescriptionBlock
           v-if="card.description"
-          class="product-card-desc"
-          v-html="card.description"
+          :html="card.description"
+          compact
         />
-        <!-- eslint-enable vue/no-v-html -->
         <p v-else class="product-card-desc product-card-desc--empty">
           {{ $t("product.card.noDescription") }}
         </p>
@@ -124,6 +124,7 @@ import {
 } from "@/utils/websiteProductConfig";
 import { resolveProductTypeIcon } from "@/utils/productGroupIcon";
 import { buildWebsiteProductPath } from "@/utils/productRoute";
+import ProductDescriptionBlock from "./ProductDescriptionBlock.vue";
 import { preloadProductDetail } from "./productDetailPreload";
 import { resolveCardPrice } from "./productPrice";
 

@@ -653,6 +653,42 @@ test.describe("独立配置页移动端抽屉选择器", () => {
     );
     expect(indent).toBeGreaterThan(10);
   });
+
+  /**
+   * 费用明细：桌面端在右侧栏，手机端侧栏被隐藏，入口放进底部结算栏。
+   * 两处必须是同一份行结构（商品 + 各配置项 + 总价），与列表式的明细表同款。
+   */
+  test("卡片式配置页的费用明细：桌面在侧栏，手机在底栏抽屉", async ({ page }) => {
+    await mockSiteApi(page);
+
+    // 桌面：右侧栏有费用明细块
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(detailPath);
+    await expect(page.locator(".pd-aside .cost-breakdown")).toBeVisible();
+    await expect(page.locator(".pd-aside .cost-breakdown")).toContainText(
+      "基础价格",
+    );
+
+    // 手机：侧栏隐藏，底栏出现「费用明细」入口，点开是同一张明细表
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.locator(".pd-aside")).toBeHidden();
+
+    const costEntry = page
+      .locator(".allocation-footer-coupon-btn")
+      .filter({ hasText: "费用明细" });
+    await expect(costEntry).toBeVisible();
+    await costEntry.click();
+
+    const sheet = page.locator(".ms-drawer");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator(".cost-table-row").first()).toContainText("商品");
+    // 商品行 + 至少一条配置项行
+    await expect
+      .poll(async () => sheet.locator(".cost-table-row").count())
+      .toBeGreaterThan(1);
+    await expect(sheet).toContainText("总价");
+  });
 });
 
 test.describe("独立配置页视觉快照", () => {

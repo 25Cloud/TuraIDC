@@ -183,6 +183,11 @@
   padding: 12px 16px 14px;
 }
 
+/*
+ * 描述本体的排版在 ProductDescriptionBlock 里（卡片、列表式商品介绍、
+ * 移动端商品介绍抽屉共用一份）。这里只留卡片自己的空态文案样式，
+ * 不再写第二套 ul/li 规则 —— 两处各写一次就会长出两套外貌。
+ */
 .product-card-desc {
   margin: 0;
   font-size: 12.5px;
@@ -190,64 +195,6 @@
   color: $text-color-secondary;
   word-break: break-word;
   /* 不再限高截断：卡片描述必须和点进配置页看到的完整描述一致 */
-
-  /* 自动生成的规格列表 / 上游卡片列表：一行一项，两列会挤到看不清 */
-  :deep(ul) {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  :deep(li) {
-    min-width: 0;
-    padding: 5px 8px;
-    border: 1px solid $divider-color;
-    border-radius: 4px;
-    background: $bg-color-soft;
-    color: $text-color-secondary;
-    font-size: 12px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  /* v-html 渲染的是商家填写的富文本片段，scoped 选择器打不到内部节点 */
-  :deep(ol) {
-    margin: 0;
-    padding-left: 16px;
-  }
-
-  :deep(p) {
-    margin: 0 0 4px;
-  }
-
-  :deep(h1),
-  :deep(h2),
-  :deep(h3),
-  :deep(h4) {
-    margin: 0 0 4px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  :deep(table) {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  :deep(td),
-  :deep(th) {
-    padding: 2px 4px;
-    border: 1px solid $divider-color;
-  }
-
-  :deep(img) {
-    max-width: 100%;
-    height: auto;
-  }
 }
 
 .product-card-desc--empty {

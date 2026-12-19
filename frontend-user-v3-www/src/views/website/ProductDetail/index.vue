@@ -1053,6 +1053,15 @@
                         : $t("product.detail.coupon")
                     }}
                   </button>
+                  <!-- 手机端没有右侧栏：费用明细收在底栏抽屉里，与列表式同一个表 -->
+                  <button
+                    v-if="isMobile"
+                    type="button"
+                    class="allocation-footer-coupon-btn"
+                    @click="mobileCostSheet = true"
+                  >
+                    {{ $t("product.detail.costBreakdown") }}
+                  </button>
                 </div>
               </div>
               <button
@@ -1205,6 +1214,37 @@
         </ul>
       </div>
     </MobileSheet>
+
+    <!-- 费用明细抽屉：与列表式配置区的移动端明细同一个表（ProductCostTable） -->
+    <MobileSheet
+      :visible="mobileCostSheet"
+      size="78%"
+      :title="$t('product.detail.costBreakdown')"
+      :confirm-text="$t('common.close')"
+      @close="mobileCostSheet = false"
+      @cancel="mobileCostSheet = false"
+      @confirm="mobileCostSheet = false"
+    >
+      <div class="mobile-cost-sheet-body">
+        <el-alert
+          v-if="purchaseRequirementList.length"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="purchase-requirements-alert purchase-requirements-alert--mobile"
+        >
+          <template #title
+            >{{ $t("product.list.purchaseRequirements")
+            }}{{ purchaseRequirementSummary }}</template
+          >
+        </el-alert>
+        <ProductCostTable
+          :rows="costRows"
+          :total="totalAmount"
+          :discounted="hasAgentDiscount || Boolean(appliedCoupon)"
+        />
+      </div>
+    </MobileSheet>
   </div>
 </template>
 
@@ -1239,6 +1279,7 @@ import { resolveMachineSpecPresentation } from "@/domains/products/machineSpecRe
 import { formatProductListPrice } from "@/views/website/products/productPrice";
 import CatalogNavToggle from "@/views/website/products/CatalogNavToggle.vue";
 import PageWidthControl from "@/views/website/products/PageWidthControl.vue";
+import ProductCostTable from "@/views/website/products/ProductCostTable.vue";
 import ProductCatalogNav from "@/views/website/products/ProductCatalogNav.vue";
 import ProductConfigSkeleton from "@/views/website/products/ProductConfigSkeleton.vue";
 import {
@@ -1595,6 +1636,8 @@ const mobileSkuPicker = ref(false);
 const mobileConfigPicker = ref(null);
 const mobileConfigPickerVisible = ref(false);
 const mobileCouponSheet = ref(false);
+/** 移动端费用明细抽屉：桌面端这份明细在右侧侧栏，手机端没有侧栏 */
+const mobileCostSheet = ref(false);
 
 function updateMobileState() {
   if (typeof window === "undefined") return;
@@ -1921,6 +1964,41 @@ const summaryItems = computed(() => {
 const purchaseRequirementList = computed(() =>
   resolvePurchaseRequirementList(product.value),
 );
+
+/**
+ * 移动端「费用明细」表：与列表式配置区同一份行结构（商品一行 + 每个配置项一行，
+ * 金额取报价里同名配置项的加价），合计用最终应付金额。桌面端看侧栏的费用明细，
+ * 手机端没有侧栏，明细收在底栏的抽屉里。
+ */
+const costRows = computed(() => {
+  const rows = [];
+  const productBaseAmount =
+    Number(baseAmount.value || 0) + Number(setupFee.value || 0);
+
+  if (product.value) {
+    rows.push({
+      key: "product",
+      // 首行是商品本身：列头已经写了「配置名称」，这里再写一次「配置名称」等于重名
+      label: t("layout.nav.products"),
+      detail: selectedMachineSpec.value.displayName,
+      amount: normalizeMoneyText(productBaseAmount),
+    });
+  }
+
+  summaryItems.value.forEach((item) => {
+    const matched = quoteItems.value.find(
+      (quoteItem) => quoteItem.label === item.label,
+    );
+    rows.push({
+      key: item.key,
+      label: item.label,
+      detail: item.value,
+      amount: normalizeMoneyText(matched?.amount || 0),
+    });
+  });
+
+  return rows;
+});
 const purchaseRequirementSummary = computed(() =>
   resolvePurchaseRequirementSummary(product.value),
 );
@@ -4230,6 +4308,18 @@ button.sku-row {
       color: $color-warning;
     }
   }
+}
+
+/* 费用明细抽屉：抽屉内唯一的滚动容器，内容再长也不挤压底部按钮 */
+.mobile-cost-sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 0 18px;
+}
+
+/* 购买限制提示在抽屉里贴顶显示，与明细表之间留出间距 */
+.purchase-requirements-alert--mobile {
+  margin: 0 0 12px;
 }
 
 .agent-price-original {
