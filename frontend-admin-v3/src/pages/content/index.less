@@ -484,6 +484,15 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 16px;
+
+  /*
+   * 网格项默认 min-width: auto，轨道会按内容的 min-content 撑开：正文编辑器的工具栏
+   * 在窄屏有 483px 的 min-content，直接把卡片顶出 150px（手机端实测横向溢出）。
+   * 给所有网格项解除该下限，超宽内容由各自内部横向滚动处理。
+   */
+  > * {
+    min-width: 0;
+  }
 }
 
 .edit-section__body--single {

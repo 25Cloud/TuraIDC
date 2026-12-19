@@ -124,12 +124,7 @@
           <h3 class="edit-section__title">{{ $t('content.edit.body') }}</h3>
           <div class="edit-section__body edit-section__body--single">
             <t-form-item name="content">
-              <t-textarea
-                v-model="form.content"
-                :autosize="{ minRows: 14, maxRows: 24 }"
-                :maxlength="30000"
-                :placeholder="$t('content.edit.bodyPlaceholder')"
-              />
+              <markdown-editor v-model="form.content" :placeholder="$t('content.edit.bodyPlaceholder')" />
             </t-form-item>
           </div>
         </section>
@@ -231,6 +226,8 @@ import type { ContentArticlePayload, ContentArticleRecord, ContentCategoryRecord
 import { adminApi } from '@/api/admin';
 import MediaThumb from '@/components/media-thumb/index.vue';
 import { t } from '@/locales';
+
+import MarkdownEditor from './components/MarkdownEditor.vue';
 
 interface CoverMediaItem {
   url: string;
