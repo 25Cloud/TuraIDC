@@ -194,6 +194,53 @@ const {
     margin: 0 0 var(--td-comp-margin-m);
   }
 
+  /*
+   * style/reset.less 把 ul/dl/li 的 list-style 统一清成 none（布局列表要用），
+   * 正文链接过来的富文本会跟着丢符号——公告里写的「1. 维护时间」在控制台只剩缩进。
+   * 公告/帮助/站内信公告弹窗共用同一份 markdown 产出，任何一处新增正文容器
+   * 都要照着补这段。
+   */
+  :deep(ul),
+  :deep(ol) {
+    padding-left: 1.7em;
+  }
+
+  :deep(ul) {
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    list-style: decimal;
+  }
+
+  :deep(ul ul) {
+    list-style: circle;
+  }
+
+  :deep(ol ol) {
+    list-style: lower-alpha;
+  }
+
+  :deep(li) {
+    margin-bottom: var(--td-comp-margin-xs);
+    /* reset 在 li 上直接写了 list-style: none，只改 ol/ul 盖不回来 */
+    list-style: inherit;
+  }
+
+  /* 松散列表的 li > p 会被段落间距撑开，收紧到项间距 */
+  :deep(li > p) {
+    margin-bottom: var(--td-comp-margin-xs);
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(li > ul),
+  :deep(li > ol) {
+    margin-bottom: 0;
+  }
+
   :deep(a) {
     color: var(--td-brand-color);
   }

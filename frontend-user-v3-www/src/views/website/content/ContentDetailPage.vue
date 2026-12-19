@@ -658,11 +658,53 @@ watch(
   :deep(ul),
   :deep(ol) {
     margin: 0 0 16px;
-    padding-left: 22px;
+    padding-left: 1.7em;
+  }
+
+  /*
+   * 站点级 global.scss 给 ul/ol 设了 list-style: none（导航、栅格这类布局列表要用），
+   * 富文本正文不能跟着丢符号：站长在正文里写的「1. 维护时间」必须真的显示成编号列表，
+   * 否则作者看到的编号在页面上凭空消失。这段是正文列表的唯一定义点，
+   * 以后新增正文容器也要照着补。
+   */
+  :deep(ul) {
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    list-style: decimal;
+  }
+
+  /* 多级列表换符号，否则两层都用同一套符号，看不出层级 */
+  :deep(ul ul) {
+    list-style: circle;
+  }
+
+  :deep(ul ul ul) {
+    list-style: square;
+  }
+
+  :deep(ol ol) {
+    list-style: lower-alpha;
   }
 
   :deep(li) {
     margin-bottom: 8px;
+  }
+
+  /* markdown 松散列表（项之间有空行）会给每个 li 套一层 <p>，
+     段落 16px 的下边距搬进列表里就变成「四个独立段落」，这里收紧 */
+  :deep(li > p) {
+    margin-bottom: 6px;
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(li > ul),
+  :deep(li > ol) {
+    margin-bottom: 0;
   }
 
   :deep(a) {

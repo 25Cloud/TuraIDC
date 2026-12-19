@@ -765,6 +765,33 @@ onMounted(() => {
       background: var(--td-bg-color-component);
     }
 
+    /* 与内容详情的 .reader-content 同口径：reset 清掉了列表符号，公告正文要按语义补回 */
+    :deep(ul),
+    :deep(ol) {
+      padding-left: 1.7em;
+    }
+
+    :deep(ul) {
+      list-style: disc;
+    }
+
+    :deep(ol) {
+      list-style: decimal;
+    }
+
+    :deep(li) {
+      margin-bottom: var(--td-comp-margin-xs);
+      list-style: inherit;
+    }
+
+    :deep(li > p) {
+      margin-bottom: var(--td-comp-margin-xs);
+    }
+
+    :deep(li > p:last-child) {
+      margin-bottom: 0;
+    }
+
     &--text {
       white-space: pre-line;
     }
