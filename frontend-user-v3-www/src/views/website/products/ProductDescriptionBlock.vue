@@ -4,12 +4,13 @@
     共用这一份，保证同一商品在哪都是同一段描述、同一套排版。
     html 入库前已过 RichHtmlSanitizer 白名单消毒（见 ProductCardGrid 的调用注释）。
   -->
-  <!-- eslint-disable-next-line vue/no-v-html -- 描述入库前已过 RichHtmlSanitizer 白名单消毒 -->
+  <!-- eslint-disable vue/no-v-html -- 描述入库前已过 RichHtmlSanitizer 白名单消毒 -->
   <div
     class="desc-block"
     :class="{ 'desc-block--compact': compact }"
     v-html="html"
   />
+  <!-- eslint-enable vue/no-v-html -->
 </template>
 <script setup>
 defineOptions({ name: "WebsiteProductDescriptionBlock" });

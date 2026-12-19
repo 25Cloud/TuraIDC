@@ -2105,7 +2105,8 @@
 }
 
 .mobile-intro-sheet-body {
-  padding: 0 0 18px;
+  /* 侧边留白与卡片/面板一致：描述块里是一行一项的规格条，贴边会顶到抽屉边线 */
+  padding: 0 14px 18px;
 
   p {
     margin: 0;
