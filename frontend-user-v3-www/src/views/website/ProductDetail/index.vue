@@ -2666,8 +2666,39 @@ onBeforeUnmount(() => {
     padding-left: 18px;
   }
 
+  /*
+   * 站点级 global.scss 给 ul/ol 设了 list-style: none，商品描述里的规格清单
+   * （上游回填的 <ul><li>，928 个商品里 596 个是这种形态）会全部丢掉圆点，
+   * 只剩一行一项的缩进文字，看不出是列表。这里按语义补回符号，
+   * 下面的 li::marker 才有东西可上色。
+   */
+  :deep(ul) {
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    list-style: decimal;
+  }
+
+  :deep(ul ul) {
+    list-style: circle;
+  }
+
+  :deep(ol ol) {
+    list-style: lower-alpha;
+  }
+
   :deep(li) {
     margin: 2px 0;
+  }
+
+  /* li 里带 <p> 时（富文本常见）段落间距会把清单项撑成独立段落 */
+  :deep(li > p) {
+    margin-bottom: 2px;
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
   }
 
   :deep(li::marker) {

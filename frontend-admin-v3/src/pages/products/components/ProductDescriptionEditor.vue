@@ -287,6 +287,26 @@ function moveRow(index: number, offset: number) {
   :deep(ul) {
     margin: 0;
     padding-left: var(--td-comp-margin-l, 16px);
+    /* 管理端 reset 清掉了列表符号，预览里的规格清单会变成无符号的一行一项 */
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    margin: 0;
+    padding-left: var(--td-comp-margin-l, 16px);
+    list-style: decimal;
+  }
+
+  :deep(li) {
+    list-style: inherit;
+  }
+
+  :deep(li > p) {
+    margin-bottom: var(--td-comp-margin-xxs, 2px);
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
   }
 }
 

@@ -165,7 +165,12 @@ const PRICING_ENTRIES = [
   },
 ];
 
-function detailProduct(id: number, name: string, extraConfigs: unknown[] = []) {
+function detailProduct(
+  id: number,
+  name: string,
+  extraConfigs: unknown[] = [],
+  descriptionHtml = "<p>测试机型网络与规格说明。</p>",
+) {
   return {
     id,
     name,
@@ -199,7 +204,7 @@ function detailProduct(id: number, name: string, extraConfigs: unknown[] = []) {
     auto_setup: 1,
     spec_highlights: [],
     spec_highlight_text: "",
-    description_html: "<p>测试机型网络与规格说明。</p>",
+    description_html: descriptionHtml,
     config_options: [AREA_CONFIG, OS_CONFIG, ...extraConfigs],
     group: {
       id: THIRD_GROUP_ID,
@@ -327,7 +332,13 @@ function buildQuote(options: QuoteOptions = {}) {
 
 async function mockSiteApi(
   page: Page,
-  options: { quote?: QuoteOptions; siteConfig?: Record<string, unknown>; rangeConfig?: boolean } = {},
+  options: {
+    quote?: QuoteOptions;
+    siteConfig?: Record<string, unknown>;
+    rangeConfig?: boolean;
+    /** 商品描述富文本：正文清单符号的回归用例需要一条 <ul> */
+    descriptionHtml?: string;
+  } = {},
 ) {
   await page.route("**/api/v2/site/**", async (route) => {
     const url = new URL(route.request().url());
@@ -367,7 +378,12 @@ async function mockSiteApi(
       const product =
         id === SIBLING_PRODUCT_ID
           ? detailProduct(SIBLING_PRODUCT_ID, "计算型 S2", options.rangeConfig ? [QUOTA_CONFIG] : [])
-          : detailProduct(PRODUCT_ID, "计算型 S1", options.rangeConfig ? [QUOTA_CONFIG] : []);
+          : detailProduct(
+              PRODUCT_ID,
+              "计算型 S1",
+              options.rangeConfig ? [QUOTA_CONFIG] : [],
+              options.descriptionHtml,
+            );
 
       return respond({ product });
     }
@@ -601,6 +617,41 @@ test.describe("独立配置页移动端抽屉选择器", () => {
     await skuGroup.locator(".mobile-picker-trigger").click();
     await expect(page.locator(".mopt-item")).toHaveCount(GROUP_PRODUCTS.length);
     await expect(page.locator(".mopt-item", { hasText: "计算型 S2" })).toBeVisible();
+  });
+
+  test("商品描述里的清单保留圆点：站点级 reset 不能把它清成无符号散行", async ({ page }) => {
+    // 上游回填的描述就是这种形态（928 个在售商品里 596 个是 <ul><li>）
+    await mockSiteApi(page, {
+      descriptionHtml: [
+        "<ul>",
+        "<li>大陆方向：香港CFMT清洗</li>",
+        "<li>海外方向：10+国家</li>",
+        "<li>节点数量：100+</li>",
+        "</ul>",
+      ].join("\n"),
+    });
+    await page.goto(detailPath);
+
+    const body = page.locator(".pd-desc-body");
+    await expect(body).toBeVisible();
+    await expect(body).toContainText("大陆方向：香港CFMT清洗");
+
+    const list = body.locator("ul");
+    await expect(list.locator("li")).toHaveCount(3);
+
+    // 站点级 global.scss 给 ul/ol 设了 list-style: none；描述块必须按语义补回符号
+    expect(await list.evaluate((el) => getComputedStyle(el).listStyleType)).toBe("disc");
+    expect(
+      await list
+        .locator("li")
+        .first()
+        .evaluate((el) => getComputedStyle(el).listStyleType),
+    ).toBe("disc");
+
+    const indent = await list.evaluate(
+      (el) => Number.parseFloat(getComputedStyle(el).paddingLeft) || 0,
+    );
+    expect(indent).toBeGreaterThan(10);
   });
 });
 

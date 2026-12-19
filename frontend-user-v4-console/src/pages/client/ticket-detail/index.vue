@@ -482,6 +482,40 @@ onMounted(() => {
     padding-left: var(--td-comp-paddingLR-l);
   }
 
+  /*
+   * style/reset.less 把 ul/dl/li 的 list-style 统一清成 none（布局列表要用），
+   * 工单富文本正文跟着丢符号：客户贴过来的「1. 2.」「- 」在气泡里只剩缩进。
+   * reset 直接写在 li 上，所以 li 也要单独 inherit 回来。
+   */
+  :deep(ul) {
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    list-style: decimal;
+  }
+
+  :deep(ul ul) {
+    list-style: circle;
+  }
+
+  :deep(ol ol) {
+    list-style: lower-alpha;
+  }
+
+  :deep(li) {
+    list-style: inherit;
+  }
+
+  /* 松散列表的 li > p 会被段落间距撑开，收紧到项间距 */
+  :deep(li > p) {
+    margin-bottom: var(--td-comp-margin-xs);
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
+  }
+
   :deep(h1),
   :deep(h2),
   :deep(h3),
