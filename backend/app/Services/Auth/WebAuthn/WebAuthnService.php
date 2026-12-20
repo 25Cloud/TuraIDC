@@ -289,9 +289,11 @@ final class WebAuthnService
             return AdminUser::query()->where('username', $identifier)->first();
         }
 
+        // 客户侧没有 username 列：登录标识就是邮箱或手机号（与 clientLogin 同口径）。
+        // 之前这里按 username 查，客户侧一条请求都走不通——SQL 直接报未知列。
         return User::query()
-            ->where('username', $identifier)
-            ->orWhere('email', $identifier)
+            ->where('email', $identifier)
+            ->orWhere('phone', $identifier)
             ->first();
     }
 
