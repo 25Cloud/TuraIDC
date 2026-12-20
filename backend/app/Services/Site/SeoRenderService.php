@@ -204,16 +204,26 @@ class SeoRenderService
      */
     private function productsPage(array $segments): ?array
     {
+        $depth = count($segments);
+
+        // 分类页优先：/{type}、/{type}/{二级}、/{type}/{二级}/{三级}。
+        //
+        // 必须排在商品之前：分组 ID 与商品 ID 都是数字，而分组的 ID 空间与商品不相干，
+        // 「/products/cdn/1031/2030」里的 2030 正好也是一个商品 ID，先按商品解析就会
+        // 把 CDN 的三级分类页渲染成别的类型的商品详情（生产实测踩到过）。
+        // 分类链解析不出来（例如三级分组不存在）才回落到商品解析，
+        // 三段的旧商品深链 /products/{type}/{组}/{商品} 因此仍然可用。
+        if ($depth >= 2 && $depth <= 4) {
+            $category = $this->categoryPage($segments);
+            if ($category !== null) {
+                return $category;
+            }
+        }
+
         $productId = $this->resolveProductIdFromSegments($segments);
 
         if ($productId > 0) {
             $product = $this->siteProductReadService->productDetail($productId);
-
-            // 末段数字不一定是商品：分组 ID 也是数字（/products/cdn/1031/2030）。
-            // 查不到商品就继续往「分类页」解析，别在这里直接判死。
-            if ($product === null && count($segments) > 1) {
-                return $this->categoryPage($segments);
-            }
 
             if ($product === null) {
                 return null;
