@@ -22,6 +22,9 @@ class AdminAuthProfileResource extends JsonResource
                 'email' => (string) ($this->resource['email'] ?? ''),
                 'role' => (string) ($this->resource['role'] ?? 'unknown'),
                 'permissions' => array_values((array) ($this->resource['permissions'] ?? [])),
+                'created_at' => $this->resource['created_at'] ?? null,
+                'last_login_at' => $this->resource['last_login_at'] ?? null,
+                'last_login_ip' => $this->resource['last_login_ip'] ?? null,
             ];
         }
 
@@ -32,6 +35,10 @@ class AdminAuthProfileResource extends JsonResource
             'email' => (string) ($this->resource->email ?? ''),
             'role' => (string) ($this->resource->resolvedRoleLabel() ?: 'unknown'),
             'permissions' => $this->resource->resolvedPermissions(),
+            // 个人资料页要展示「加入时间 / 最近登录」，此前只下发登录态所需的最小字段
+            'created_at' => optional($this->resource->created_at)?->toIso8601String(),
+            'last_login_at' => optional($this->resource->last_login_at)?->toIso8601String(),
+            'last_login_ip' => (string) ($this->resource->last_login_ip ?? ''),
         ];
     }
 }

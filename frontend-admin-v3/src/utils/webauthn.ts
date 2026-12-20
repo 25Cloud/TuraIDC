@@ -102,3 +102,37 @@ export function prepareRequestOptions(options: ServerRequestOptions): PublicKeyC
     })),
   } as PublicKeyCredentialRequestOptions;
 }
+
+/**
+ * 把 WebAuthn 抛出的 DOMException 收敛成可解释的原因。
+ *
+ * 浏览器抛出的英文原文（"The operation either timed out or was not allowed"）对
+ * 管理员等于没说：他看到的只有一个一闪而过的错误提示，然后以为按钮没反应。
+ * 这里只做分类，文案与处置建议由调用方按语言给。
+ */
+export type WebAuthnFailure = 'insecure' | 'unsupported' | 'noCredential' | 'cancelled' | 'timeout' | 'unknown';
+
+export function classifyWebAuthnFailure(error: unknown): WebAuthnFailure {
+  const name = (error as { name?: string } | null)?.name ?? '';
+
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    // 非 https（且非 localhost）时浏览器直接拒绝，与用户操作无关
+    return 'insecure';
+  }
+
+  switch (name) {
+    case 'NotAllowedError':
+      // 浏览器把「没有匹配的通行密钥 / 用户取消 / 验证超时」都塞进这一个名字，
+      // 无法区分；提示里三条都写上，比只说「失败」有用
+      return 'noCredential';
+    case 'AbortError':
+      return 'cancelled';
+    case 'TimeoutError':
+      return 'timeout';
+    case 'NotSupportedError':
+    case 'SecurityError':
+      return 'unsupported';
+    default:
+      return 'unknown';
+  }
+}

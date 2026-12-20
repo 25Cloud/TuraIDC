@@ -4893,6 +4893,16 @@
         }
     },
     "login": {
+        "passkeyOr": "或",
+        "passkeyHint": "通行金鑰保存在這台裝置的系統裡（Windows Hello / 觸控 ID / 安全金鑰），不用輸入密碼",
+        "passkeyError": {
+            "insecure": "目前位址不是安全連線（https），瀏覽器禁止使用通行金鑰；請用密碼登入",
+            "unsupported": "目前瀏覽器或系統不支援通行金鑰；請用密碼登入，或換用新版 Chrome / Edge",
+            "noCredential": "這台裝置上找不到可用的通行金鑰（可能換過裝置、系統重設或金鑰已失效）。請用密碼登入，到「個人中心」刪掉舊金鑰再重新綁定",
+            "cancelled": "已取消通行金鑰驗證",
+            "timeout": "通行金鑰驗證逾時，請重試或改用密碼登入",
+            "unknown": "通行金鑰登入失敗，請改用密碼登入"
+        },
         "account": "賬號",
         "accountPlaceholder": "請輸入管理員賬號",
         "consoleTitle": "管理後臺",
@@ -5457,6 +5467,15 @@
     },
     "user": {
         "profile": {
+            "greeting": "你好，{name}",
+            "greetingSub": "這是你在管理後台的第 {days} 天",
+            "greetingFallback": "歡迎回到管理後台",
+            "accountId": "帳號 ID",
+            "joinedAt": "加入時間",
+            "lastLogin": "最近登入",
+            "lastLoginIp": "登入 IP",
+            "emptyValue": "--",
+            "editTitle": "編輯資料",
             "cancel": "取消",
             "editProfile": "編輯資料",
             "email": "電子郵件",

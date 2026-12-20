@@ -29,6 +29,13 @@ const defaultRouterList: Array<RouteRecordRaw> = [
     redirect: '/admin/login',
   },
   {
+    // 历史/手输的 /login 不是真实路由，会落到下面的 404；先把它归位到规范登录页。
+    // 不归位时，在 /login 上用 Passkey 登录成功后会被守卫弹回 ?redirect=/login，
+    // 表现就是「登录成功却看到页面不存在」。
+    path: '/login',
+    redirect: '/admin/login',
+  },
+  {
     path: '/admin/403',
     name: 'AdminForbidden',
     component: () => import('@/pages/result/403/index.vue'),

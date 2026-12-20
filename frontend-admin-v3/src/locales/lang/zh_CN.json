@@ -4893,6 +4893,16 @@
         }
     },
     "login": {
+        "passkeyOr": "或",
+        "passkeyHint": "通行密钥保存在这台设备的系统里（Windows Hello / 触控 ID / 安全密钥），不用输入密码",
+        "passkeyError": {
+            "insecure": "当前地址不是安全连接（https），浏览器禁止使用通行密钥；请用密码登录",
+            "unsupported": "当前浏览器或系统不支持通行密钥；请用密码登录，或换用新版 Chrome / Edge",
+            "noCredential": "这台设备上没有找到可用的通行密钥（可能换过设备、系统重置或密钥已失效）。请用密码登录，到「个人中心」删掉旧密钥再重新绑定",
+            "cancelled": "已取消通行密钥验证",
+            "timeout": "通行密钥验证超时，请重试或改用密码登录",
+            "unknown": "通行密钥登录失败，请改用密码登录"
+        },
         "account": "账号",
         "accountPlaceholder": "请输入管理员账号",
         "consoleTitle": "管理后台",
@@ -5457,6 +5467,15 @@
     },
     "user": {
         "profile": {
+            "greeting": "你好，{name}",
+            "greetingSub": "这是你在管理后台的第 {days} 天",
+            "greetingFallback": "欢迎回到管理后台",
+            "accountId": "账号 ID",
+            "joinedAt": "加入时间",
+            "lastLogin": "最近登录",
+            "lastLoginIp": "登录 IP",
+            "emptyValue": "--",
+            "editTitle": "编辑资料",
             "cancel": "取消",
             "editProfile": "编辑资料",
             "email": "邮箱",

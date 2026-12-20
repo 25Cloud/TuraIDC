@@ -35,6 +35,15 @@ final class WebAuthnService
     /** challenge 缓存时长（秒） */
     private const CHALLENGE_TTL_SECONDS = 300;
 
+    /**
+     * 浏览器侧认证器弹窗的超时（秒）。
+     *
+     * 与 challenge 缓存时长分开：原来两处共用 300，等于让 Windows Hello / 安全密钥
+     * 的弹窗挂满 5 分钟，用户看到的就是「点了没反应」，最后等来一个超时；服务端
+     * 校验窗口不需要跟着缩短，一次性 challenge 该留多久还留多久。
+     */
+    private const AUTHENTICATOR_TIMEOUT_SECONDS = 60;
+
     /** Passkey 允许的 attestation 传输格式：我们不做 attestation 白名单校验 */
     private const ATTESTATION_FORMATS = ['none', 'android-key', 'android-safetynet', 'apple', 'fido-u2f', 'packed', 'tpm'];
 
@@ -64,7 +73,7 @@ final class WebAuthnService
             $userId.':'.$username,
             $username,
             $displayName !== '' ? $displayName : $username,
-            self::CHALLENGE_TTL_SECONDS,
+            self::AUTHENTICATOR_TIMEOUT_SECONDS,
             true,   // resident key：支持无用户名登录
             true,   // 要求用户验证（生物识别 / PIN）
             null,
@@ -159,7 +168,7 @@ final class WebAuthnService
                 ->filter()
                 ->values()
                 ->all(),
-            self::CHALLENGE_TTL_SECONDS,
+            self::AUTHENTICATOR_TIMEOUT_SECONDS,
             true,
             true,
             true,
