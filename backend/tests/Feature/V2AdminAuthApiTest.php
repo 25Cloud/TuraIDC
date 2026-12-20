@@ -172,6 +172,11 @@ class V2AdminAuthApiTest extends TestCase
             'email',
             'role',
             'permissions',
+            // 个人中心要展示「加入时间 / 最近登录 / 登录 IP」，由同一个 profile resource 下发；
+            // 只是三个标量，不影响登录响应的紧凑度（下面仍有 100KB 上限断言）
+            'created_at',
+            'last_login_at',
+            'last_login_ip',
         ];
     }
 

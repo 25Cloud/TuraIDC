@@ -185,13 +185,13 @@ const handleSave = async () => {
 };
 </script>
 <style lang="less" scoped>
+/* 参照 TDesign 个人中心：顶部问候条 + 左主栏（资料 / 安全）+ 右账号卡，窄屏收成一列 */
 .user-center {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-/* 顶部问候条：参照 TDesign 个人中心的「问候 + 身份」两段式，不占大面积 */
 .user-center__hero {
   display: flex;
   align-items: center;
@@ -209,7 +209,6 @@ const handleSave = async () => {
     margin: 0;
     font-size: 20px;
     font-weight: 600;
-    color: var(--td-text-color-primary);
   }
 
   p {
@@ -238,10 +237,8 @@ const handleSave = async () => {
   top: 16px;
 }
 
-.account-card {
-  :deep(.t-card__body) {
-    padding: 0;
-  }
+.account-card :deep(.t-card__body) {
+  padding: 0;
 }
 
 .account-card__banner {
@@ -251,7 +248,7 @@ const handleSave = async () => {
   padding: 20px;
   border-radius: 8px 8px 0 0;
   color: #fff;
-  background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
+  background: linear-gradient(135deg, var(--td-brand-color), var(--td-brand-color-active));
 }
 
 .account-card__avatar {
@@ -269,9 +266,9 @@ const handleSave = async () => {
 .account-card__name {
   font-size: 16px;
   font-weight: 600;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .account-card__role {
@@ -298,20 +295,21 @@ const handleSave = async () => {
   }
 }
 
+.account-card__label,
+.account-card__value {
+  font-size: 13px;
+}
+
 .account-card__label {
   flex: none;
-  font-size: 13px;
   color: var(--td-text-color-secondary);
 }
 
 .account-card__value {
-  font-size: 13px;
-  color: var(--td-text-color-primary);
   text-align: right;
   word-break: break-all;
 }
 
-/* 窄屏：右侧账号卡落到主栏下方，避免两列各占一半挤成一条 */
 @media (max-width: 1100px) {
   .user-center__grid {
     grid-template-columns: minmax(0, 1fr);

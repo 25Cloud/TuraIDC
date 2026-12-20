@@ -31,8 +31,9 @@ const BUDGETS = {
   // 带四语言包 19 键与表单逻辑，属真实功能增量，非重复打包。
   // 2026-12-19 +45KB / js +15KB：公告与帮助正文的 Markdown 工具栏与预览。预览渲染器
   // 复用 shared/content（线上同款），走动态导入不进首屏；四语言包 12 键。
-  // 实测 total=8333KB / js=4874KB，按增量上调用作余量。
-  'frontend-admin-v3': { total: 8345, js: 4885 },
+  // 2026-12-20 +40KB：个人中心按 TDesign 官方版式重排（问候条 + 左主栏 + 右账号卡）
+  // 并补 Passkey 失败原因与资料页四语言包 28 键；实测 total=8356KB / js=4881KB。
+  'frontend-admin-v3': { total: 8385, js: 4885 },
 }
 
 // 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）
