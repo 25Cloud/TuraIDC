@@ -692,6 +692,23 @@ php artisan schedule:list
 | 功能扩展      | `backend/plugins/addons/auto_refund`              | 自助退款：控制台申请、上游 AutoRefund 串联、台账结算与作废 |
 | 功能扩展      | `backend/plugins/addons/demo_style`               | Addon、调度任务和 hook 示例插件                            |
 | 功能扩展      | `backend/plugins/addons/zjmf_bridge`              | ZJMF Bridge 兼容接口插件                                   |
+| 功能扩展      | `backend/plugins/addons/seo`                      | SEO 收录加速：IndexNow 增量提交（钥匙文件由核心托管）      |
+
+### SEO 插件（IndexNow）
+
+`addons/seo` 把「内容变了」直接推给 IndexNow 参与引擎（Bing / Yandex / Seznam 等），
+不必等它们按 sitemap 轮询。它只管时机与配额，「推哪些地址」由核心
+`SeoRenderService::indexableUrls()` / `recentlyChangedUrls()` 决定——sitemap 与主动提交
+共用一份真源，插件停用也不会让两边对不上。
+
+- 动作：`seo.indexnow.submit`（`mode=recent|all` 或直接给 `urls`）、`seo.indexnow.status`、
+  `seo.indexnow.key`（供核心钥匙文件出口使用）
+- 定时：`info.extra.scheduled_tasks` 声明 `addons-seo-indexnow`，每 4 个心跳（约 1 小时）
+  推一次增量；插件停用任务自动消失，核心无需知情
+- 钥匙文件：插件不自己注册路由（插件不能注册路由），由核心在
+  `GET /seo/indexnow-key.txt` 提供，Nginx 把站点根目录的 `/indexnow-key.txt` 转发过去；
+  插件未安装/未启用/密钥为空一律 404
+- 配置项：启用开关、密钥、提交接口、单批上限、每次增量上限（管理端插件配置页维护）
 
 每个 demo 包都包含：
 

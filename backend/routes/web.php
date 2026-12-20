@@ -45,6 +45,8 @@ Route::get('/seo/www/{path?}', [SeoController::class, 'render'])
 
 Route::get('/robots.txt', [SeoController::class, 'robots']);
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap']);
+// IndexNow 钥匙文件：由 SEO 插件提供内容，Nginx 把 /indexnow-key.txt 转发到这里
+Route::get('/seo/indexnow-key.txt', [SeoController::class, 'indexNowKey']);
 
 Route::get('/api/secure-assets/view', [SecureAssetController::class, 'show'])
     ->middleware('signed:relative')

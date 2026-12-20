@@ -1760,6 +1760,84 @@ HTML;
 
     private function buildSitemapXml(): string
     {
+        $xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+        foreach ($this->sitemapEntries() as $url) {
+            $xml .= '<url>'
+                .'<loc>'.e((string) $url['loc']).'</loc>'
+                .(isset($url['lastmod']) ? '<lastmod>'.e((string) $url['lastmod']).'</lastmod>' : '')
+                .'<changefreq>'.e((string) $url['changefreq']).'</changefreq>'
+                .'<priority>'.e((string) $url['priority']).'</priority>'
+                .'</url>';
+        }
+
+        return $xml.'</urlset>';
+    }
+
+    /**
+     * 可索引页面的规范 URL 清单。
+     *
+     * sitemap 与 IndexNow 必须共用这一份真源：两处各算一遍，早晚会出现「sitemap 里有、
+     * 主动提交里没有」的地址，而这种差异没人会去对数。
+     *
+     * @return array<int, string> 带协议与域名的绝对地址
+     */
+    public function indexableUrls(): array
+    {
+        return array_values(array_map(
+            static fn (array $entry): string => (string) ($entry['loc'] ?? ''),
+            $this->sitemapEntries()
+        ));
+    }
+
+    /**
+     * 自 $since 以来内容发生变化的规范地址（IndexNow 增量提交用）。
+     *
+     * 只挑「真的改过」的地址：IndexNow 会按提交量计入抓取配额，每次心跳把 900 多条
+     * 全推一遍既浪费配额也会被限流。商品按 updated_at 取，文章按发布时间/更新时间取；
+     * 只要商品有变动，目录页本身也算变过。
+     *
+     * @return array<int, string>
+     */
+    public function recentlyChangedUrls(?\Illuminate\Support\Carbon $since = null): array
+    {
+        $since ??= now()->subDay();
+        $siteUrl = $this->siteUrl();
+        $urls = [];
+
+        $products = Product::query()
+            ->onSale()
+            ->where('updated_at', '>=', $since)
+            ->orderByDesc('updated_at')
+            ->limit(500)
+            ->get(['id', 'updated_at']);
+
+        if ($products->isNotEmpty()) {
+            $paths = $this->productCanonicalPaths($products->pluck('id')->all());
+            foreach ($products as $product) {
+                $urls[] = $siteUrl.($paths[(int) $product->id] ?? '/products/'.(int) $product->id);
+            }
+            // 目录页随商品增减/改序而变化
+            $urls[] = $siteUrl.'/products';
+        }
+
+        foreach ([ContentArticle::TYPE_NOTICE, ContentArticle::TYPE_HELP] as $articleType) {
+            $prefix = $articleType === ContentArticle::TYPE_NOTICE ? 'notices' : 'help';
+            foreach ($this->contentArticleService->publishedList($articleType, [], 200)->items() as $article) {
+                $changedAt = $article->updated_at ?? $article->publish_at;
+                if ($changedAt !== null && $changedAt->greaterThanOrEqualTo($since)) {
+                    $urls[] = $siteUrl.'/'.$prefix.'/'.(int) $article->id;
+                }
+            }
+        }
+
+        return array_values(array_unique($urls));
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    public function sitemapEntries(): array
+    {
         $siteUrl = $this->siteUrl();
         $now = now()->toDateString();
         $urls = [];
@@ -1834,17 +1912,7 @@ HTML;
             }
         }
 
-        $xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-        foreach ($urls as $url) {
-            $xml .= '<url>'
-                .'<loc>'.e((string) $url['loc']).'</loc>'
-                .(isset($url['lastmod']) ? '<lastmod>'.e((string) $url['lastmod']).'</lastmod>' : '')
-                .'<changefreq>'.e((string) $url['changefreq']).'</changefreq>'
-                .'<priority>'.e((string) $url['priority']).'</priority>'
-                .'</url>';
-        }
-
-        return $xml.'</urlset>';
+        return $urls;
     }
 
     /**

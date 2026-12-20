@@ -110,6 +110,8 @@ return [
         // 把全站规范化到 API 域名是错的，因此优先取官网域名 FRONTEND_URL；两者都未配置时留空，
         // 由部署方显式设置 SEO_SITE_URL（留空会让 sitemap/canonical 退化为相对路径，必须配置）。
         'site_url' => env('SEO_SITE_URL', (string) (env('FRONTEND_URL', env('APP_URL', '')))),
+        // IndexNow 的密钥/接口/批量配置不在这里：它属于 SEO 插件（plugins/addons/seo），
+        // 由管理端插件配置页维护，避免同一份密钥出现两个真源。
     ],
 
 ];

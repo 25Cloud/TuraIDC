@@ -1,6 +1,6 @@
 ---
 source: develop/plugins/index.md
-sourceHash: b6edabb38f273ad9f2362a91cce99ff9a5f301c8853b3e676c7aaac30e167bf9
+sourceHash: 4fb4ce5ac8c99cfbdd1426014cb3ba5d5a1a3dbaa899067fe3d0afbbde42471f
 generated: zh-tw
 ---
 
@@ -699,6 +699,23 @@ php artisan schedule:list
 | 功能擴充套件      | `backend/plugins/addons/auto_refund`              | 自助退款：控制台申請、上游 AutoRefund 串聯、臺賬結算與作廢 |
 | 功能擴充套件      | `backend/plugins/addons/demo_style`               | Addon、排程任務和 hook 示例外掛                            |
 | 功能擴充套件      | `backend/plugins/addons/zjmf_bridge`              | ZJMF Bridge 相容介面外掛                                   |
+| 功能擴充套件      | `backend/plugins/addons/seo`                      | SEO 收錄加速：IndexNow 增量提交（鑰匙檔案由核心託管）      |
+
+### SEO 外掛（IndexNow）
+
+`addons/seo` 把「內容變了」直接推給 IndexNow 參與引擎（Bing / Yandex / Seznam 等），
+不必等它們按 sitemap 輪詢。它只管時機與配額，「推哪些地址」由核心
+`SeoRenderService::indexableUrls()` / `recentlyChangedUrls()` 決定——sitemap 與主動提交
+共用一份真源，外掛停用也不會讓兩邊對不上。
+
+- 動作：`seo.indexnow.submit`（`mode=recent|all` 或直接給 `urls`）、`seo.indexnow.status`、
+  `seo.indexnow.key`（供核心鑰匙檔案出口使用）
+- 定時：`info.extra.scheduled_tasks` 宣告 `addons-seo-indexnow`，每 4 個心跳（約 1 小時）
+  推一次增量；外掛停用任務自動消失，核心無需知情
+- 鑰匙檔案：外掛不自己註冊路由（外掛不能註冊路由），由核心在
+  `GET /seo/indexnow-key.txt` 提供，Nginx 把站點根目錄的 `/indexnow-key.txt` 轉發過去；
+  外掛未安裝/未啟用/金鑰為空一律 404
+- 配置項：啟用開關、金鑰、提交介面、單批上限、每次增量上限（管理端外掛配置頁維護）
 
 每個 demo 包都包含：
 
