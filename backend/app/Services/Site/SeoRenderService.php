@@ -1798,7 +1798,7 @@ HTML;
      *
      * @return array<int, string>
      */
-    public function recentlyChangedUrls(?\Illuminate\Support\Carbon $since = null): array
+    public function recentlyChangedUrls(?Carbon $since = null): array
     {
         $since ??= now()->subDay();
         $siteUrl = $this->siteUrl();
