@@ -384,7 +384,18 @@ class SeoRenderService
 
             $catalog = $this->siteProductReadService->groupCatalog($groupId);
             $children = (array) ($catalog['children'] ?? []);
-            $itemsByGroup = (array) ($catalog['items_by_group'] ?? []);
+            // items_by_group 是**列表**（每项带 effective_product_group_id），不是以分组 ID
+            // 为键的字典——直接按 ID 下标取值会永远取不到商品。这里先按分组 ID 建索引。
+            $itemsByGroup = [];
+            foreach ((array) ($catalog['items_by_group'] ?? []) as $bucket) {
+                if (! is_array($bucket)) {
+                    continue;
+                }
+                $bucketKey = (int) ($bucket['effective_product_group_id'] ?? 0);
+                if ($bucketKey > 0) {
+                    $itemsByGroup[$bucketKey] = $bucket;
+                }
+            }
             $childId = $depth === 4 ? (int) $segments[3] : 0;
 
             if ($childId > 0) {
