@@ -177,17 +177,24 @@ export function applyRouteMeta(to, baseConfig = {}) {
         })
       : meta.structuredData;
 
-  // 仅当标题未包含站点名时追加后缀，避免静态页（已含完整标题）与详情页（短标题）重复拼接；
-  // 页面未声明标题（如首页）时回退到站点名，保证 og:title 等 meta 不被清空。
-  const fullTitle = pageTitle
-    ? siteName && !pageTitle.includes(siteName)
-      ? `${pageTitle} - ${siteName}`
-      : pageTitle
-    : siteName;
-
   // 路由 meta 未声明的字段不传给 updatePageMeta（保留后端 SEO 渲染注入的值，
   // 等详情页数据返回后由 syncProductMeta/syncArticleMeta 覆写）。
-  const payload = { title: fullTitle, ogTitle: fullTitle };
+  //
+  // title 显式写成 null 表示「这个页面的标题由页面按数据自己同步」：分类页的标题
+  // 取决于当前分组（服务端 SEO 渲染时已按分组写死），布局层不能拿站点名盖掉它，
+  // 否则同一个 URL 在客户端接管后就变成了通用标题。
+  const payload = {};
+  if (meta.title !== null) {
+    // 仅当标题未包含站点名时追加后缀，避免静态页（已含完整标题）与详情页（短标题）重复拼接；
+    // 页面未声明标题（如首页）时回退到站点名，保证 og:title 等 meta 不被清空。
+    const fullTitle = pageTitle
+      ? siteName && !pageTitle.includes(siteName)
+        ? `${pageTitle} - ${siteName}`
+        : pageTitle
+      : siteName;
+    payload.title = fullTitle;
+    payload.ogTitle = fullTitle;
+  }
   if (meta.description !== undefined) {
     payload.description = description;
     payload.ogDescription = description;
