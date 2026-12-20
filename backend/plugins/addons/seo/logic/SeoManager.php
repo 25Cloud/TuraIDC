@@ -60,7 +60,10 @@ final class SeoManager
     {
         return [
             'healthy' => true,
-            'message' => 'SEO 插件加载正常（钥匙文件可访问性请在管理端「测试」里验证）',
+            // 健康检查只代表「插件本身能加载」；是否真的就绪取决于配置里的密钥与
+            // 站点根 /indexnow-key.txt 是否返回同一串内容——那两件事在插件配置页与
+            // 提交结果里看，不要在这里假装验证过。
+            'message' => 'SEO 插件加载正常；就绪状态看配置页，钥匙文件地址 /indexnow-key.txt',
         ];
     }
 
