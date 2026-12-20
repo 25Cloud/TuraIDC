@@ -350,12 +350,30 @@ class SeoRenderService
                 $subGroups[] = [
                     'name' => trim((string) ($group['name'] ?? '')),
                     'href' => "/products/{$typeSlug}/".(int) $group['id'],
-                    'count' => (int) ($group['child_product_count'] ?? 0),
+                    // 二级分组下发的在售数叫 product_count（不是 child_product_count，
+                    // 后者是 SQL 里的别名、transform 之后改名了）
+                    'count' => (int) ($group['product_count'] ?? 0),
                 ];
             }
 
             if ($subGroups === []) {
                 return null;
+            }
+
+            // 类型页也要给出商品清单：用户点进某个类型就是想看这一类的全部配置，
+            // 只有子分类入口的页面在搜索结果里几乎没有价值。
+            foreach ((array) ($this->siteProductReadService->productGroups((string) ($type['value'] ?? ''))['list'] ?? []) as $group) {
+                $groupId = is_array($group) ? (int) ($group['id'] ?? 0) : 0;
+                if ($groupId <= 0) {
+                    continue;
+                }
+                foreach ((array) ($this->siteProductReadService->groupCatalog($groupId)['items_by_group'] ?? []) as $bucket) {
+                    foreach ((array) ($bucket['products'] ?? []) as $card) {
+                        if (is_array($card)) {
+                            $cards[] = $card;
+                        }
+                    }
+                }
             }
         }
 
@@ -581,7 +599,9 @@ class SeoRenderService
             $groups = (array) ($this->siteProductReadService->productGroups((string) ($type['value'] ?? ''))['list'] ?? []);
             $typeHasProducts = false;
             foreach ($groups as $group) {
-                if (is_array($group) && (int) ($group['child_product_count'] ?? 0) > 0) {
+                // 二级分组的在售数在接口里叫 product_count（child_product_count 只是 SQL 别名，
+                // transform 之后改名了；用旧名会永远判成 0，整批分类页都进不了 sitemap）
+                if (is_array($group) && (int) ($group['product_count'] ?? 0) > 0) {
                     $typeHasProducts = true;
                     break;
                 }
