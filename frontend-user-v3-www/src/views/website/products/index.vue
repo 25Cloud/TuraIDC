@@ -2103,16 +2103,18 @@ function syncCatalogMeta() {
   const groupName = String(activeGroupName.value || "").trim();
   const childName = String(activeChildName.value || "").trim();
 
-  let pageTitle = "";
-  if (depth === 1) {
-    pageTitle = `${typeLabel} 全部配置与价格`;
-  } else if (depth === 2) {
-    if (!groupName) return;
-    pageTitle = `${groupName} - ${typeLabel} 配置与价格`;
-  } else {
-    if (!groupName || !childName) return;
-    pageTitle = `${childName} - ${groupName} 配置与价格`;
-  }
+  const pageTitle =
+    depth === 1
+      ? `${typeLabel} 全部配置与价格`
+      : depth === 2
+        ? groupName
+          ? `${groupName} - ${typeLabel} 配置与价格`
+          : ""
+        : groupName && childName
+          ? `${childName} - ${groupName} 配置与价格`
+          : "";
+  // 名字还没加载到就先不写，等下一次 watch 触发（写半截标题比不写更糟）
+  if (pageTitle === "") return;
 
   const siteName = String(
     siteBranding.siteName || siteBranding.browserTitle || "",
