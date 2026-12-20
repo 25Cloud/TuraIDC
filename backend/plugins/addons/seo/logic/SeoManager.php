@@ -179,7 +179,11 @@ final class SeoManager
             'message' => (string) ($result['skipped'] ?? ''),
             'batches' => $result['batches'] ?? [],
         ];
-        Cache::forever(self::CACHE_LAST_RUN, $summary);
+        // 只有成功才推进增量水位线：失败（403 钥匙文件、429 限流）时若也推进，
+        // 这批地址下次就再也不会被算进"最近变更"，等于永久丢掉。
+        if ($summary['ok']) {
+            Cache::forever(self::CACHE_LAST_RUN, $summary);
+        }
 
         return [
             'success' => $summary['ok'],
