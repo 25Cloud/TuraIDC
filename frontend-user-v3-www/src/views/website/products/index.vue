@@ -1792,7 +1792,9 @@ import MobileOptionPicker from "@/components/MobileOptionPicker.vue";
 import MobileRangePicker from "@/components/MobileRangePicker.vue";
 import MobileSheet from "@/components/MobileSheet.vue";
 import { t } from "@/locales";
+import { updatePageMeta } from "@/utils/pageMeta";
 import { resolveProductDisplayName } from "@/utils/websiteProductConfig";
+import { useSiteBrandingStore } from "@/app/stores/siteBranding";
 import CatalogNavToggle from "./CatalogNavToggle.vue";
 import DisplayModeSwitch from "./DisplayModeSwitch.vue";
 import MobileCatalogPicker from "./MobileCatalogPicker.vue";
@@ -1829,6 +1831,8 @@ import {
  * 卡片式读 description_html 填卡片描述。
  */
 const { displayMode, setDisplayMode } = useProductDisplayMode();
+/** 分类页标题后缀跟站点名走，与服务端 SEO 渲染同一口径 */
+const siteBranding = useSiteBrandingStore();
 
 // 版心：站点默认值兜底，访客可选固定宽度（含档位）或撑满；面板在 PageWidthControl 内
 const { isContained, contentMaxWidthVar, cardShowStock } =
@@ -2074,6 +2078,48 @@ onBeforeUnmount(() => {
 
 watch([isMobile, selectedProduct], () => {
   nextTick(setupAllocationFooterObserver);
+});
+
+/**
+ * 分类页 meta：与服务端 SEO 渲染同一套标题规则（SeoRenderService::categoryPage）。
+ *
+ * 分类页现在服务端也渲染了（/products/{类型}、/{类型}/{二级}、/{类型}/{二级}/{三级}），
+ * 客户端接管后如果还让路由 meta 的通用标题「商品与服务」盖上去，同一个 URL 在
+ * 执行 JS 前后就是两个标题，搜索引擎按渲染后的那个算，等于白渲染。
+ * 这里按当前分组层级拼出与 SSR 完全一致的标题，并清掉可能残留的 robots noindex。
+ */
+function syncCatalogMeta() {
+  const typeLabel = String(activeTypeLabel.value || "").trim();
+  if (!typeLabel) return;
+
+  const groupName = String(activeGroupName.value || "").trim();
+  const childName = String(activeChildName.value || "").trim();
+
+  let pageTitle = `${typeLabel} 全部配置与价格`;
+  if (groupName && childName) {
+    pageTitle = `${childName} - ${groupName} 配置与价格`;
+  } else if (groupName) {
+    pageTitle = `${groupName} - ${typeLabel} 配置与价格`;
+  }
+
+  const siteName = String(
+    siteBranding.siteName || siteBranding.browserTitle || "",
+  ).trim();
+  const title =
+    siteName && !pageTitle.includes(siteName)
+      ? `${pageTitle} - ${siteName}`
+      : pageTitle;
+  // canonical 用当前路径（与 SSR 的 canonical 同一口径）：分类页的规范地址就是它自己
+  const canonicalBase = String(
+    import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin,
+  ).replace(/\/+$/, "");
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+
+  updatePageMeta({ title, canonical: `${canonicalBase}${path}`, robots: "" });
+}
+
+watch([activeTypeLabel, activeGroupName, activeChildName], syncCatalogMeta, {
+  immediate: true,
 });
 
 function normalizeInstanceSpecNote(value) {

@@ -282,8 +282,11 @@ class SeoRenderService
 
         return [
             'type' => 'products',
-            'title' => '产品与服务',
-            'description' => '浏览云服务器、独立服务器、云电脑与 IDC 产品方案。',
+            // 与前端路由 meta（locales 的 seo.products.*）保持同一文案：
+            // 服务端先把标题写进 HTML，客户端接管后又会按路由 meta 重写，
+            // 两边不一致时同一 URL 会出现两个标题。
+            'title' => '商品与服务',
+            'description' => '浏览云服务器、独立服务器、云电脑与 IDC 商品方案。',
             'keywords' => '产品,云服务器,独立服务器,高防服务器,云电脑',
             'canonical' => '/products',
             'robots' => '',

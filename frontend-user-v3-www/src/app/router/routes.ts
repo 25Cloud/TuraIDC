@@ -74,11 +74,10 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
-        meta: {
-          title: () => t("seo.products.title"),
-          noSitemap: true,
-          robots: "noindex,nofollow",
-        },
+        // 分类页现在由服务端渲染（SeoRenderService::categoryPage）并进了 sitemap，
+        // 这里不能再打 noindex；标题由页面按分组数据同步（见 products/index.vue 的
+        // syncCatalogMeta），规则与服务端一致。
+        meta: {},
       },
       {
         // 目录态（二级分组）：卡片式展示该分组下的商品卡；列表式会自动补全
@@ -88,11 +87,8 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
-        meta: {
-          title: () => t("seo.products.title"),
-          noSitemap: true,
-          robots: "noindex,nofollow",
-        },
+        // 同 WwwProductsChild：分类页可收录，meta 由页面同步
+        meta: {},
       },
       {
         // 一级分组目录态：card 式自动补全到第一个二级/三级分组展示卡片，
@@ -102,11 +98,8 @@ export const clientRoutes: RouteRecordRaw[] = [
         component: lazyRouteView(
           () => import("@/pages/website/products/ProductsRoute.vue"),
         ),
-        meta: {
-          title: () => t("seo.products.title"),
-          noSitemap: true,
-          robots: "noindex,nofollow",
-        },
+        // 同 WwwProductsChild：分类页可收录，meta 由页面同步
+        meta: {},
       },
       {
         // 旧版卡片式配置页地址：/products/{商品 ID}。保留兼容，页面会把地址
