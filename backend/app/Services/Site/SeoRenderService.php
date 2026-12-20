@@ -17,8 +17,8 @@ use App\Support\Seo\SeoLandingPages;
 use App\Support\SiteConfigPayload;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -200,7 +200,7 @@ class SeoRenderService
 
     /**
      * @param  array<int, string>  $segments
-     * @return array<string, mixed>|null  null 表示这条路径不是可渲染页面（由上游落 404）
+     * @return array<string, mixed>|null null 表示这条路径不是可渲染页面（由上游落 404）
      */
     private function productsPage(array $segments): ?array
     {
