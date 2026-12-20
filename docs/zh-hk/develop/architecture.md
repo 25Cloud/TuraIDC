@@ -3,7 +3,7 @@ status: current
 updated: 2026-09-13
 owner: backend-platform
 source: develop/architecture.md
-sourceHash: 965039831acfd7259096942bba5e8222dbec842228c65395a536ef6b89f2d703
+sourceHash: 366cfaf8a3e3c2a0c62abf7f99affbf575cfdfd01bec58ca3e063a8163a4dceb
 generated: zh-hk
 ---
 
@@ -125,6 +125,8 @@ API 直接重構路由口徑：
 - 領域邏輯：`src/domains/`（當前僅 `products`）。
 - 樣式：`src/assets/styles/`。
 - SEO：官網公開頁面（首頁、產品、落地頁、公告/幫助等）由後端 Laravel 動態渲染完整 HTML（讀數據庫站名/Logo/meta + 正文快照），前端 Nginx 將公開路徑轉發到後端 `/seo/www/{path}`；sitemap.xml / robots.txt 亦由後端動態生成。詳見 `backend/app/Services/Site/SeoRenderService.php`。
+  - 商品詳情頁的**規範地址是四段** `/products/{typeSlug}/{二级}/{三级}/{商品}`（與前端 `utils/productRoute.js` 的 `buildWebsiteProductPath` 同一口徑，PHP 側實現見 `backend/app/Support/Seo/ProductCanonicalPath.php`）；兩段 `/products/{id}` 只作兼容入口，canonical 一律指向四段。sitemap、正文內鏈、canonical 都必須用同一個地址，否則同一商品會出現兩個"自稱規範"的入口。
+  - Nginx 白名單必須跟着站點路由一起改：商品地址改成四段後白名單沒跟上，四段地址會落到 SPA 回退、變成無 canonical 的裸殼（2026-12 收錄掉光的直接原因）。未進白名單的路徑由 `location /` 統一加 `X-Robots-Tag: noindex`，不允許以 200 裸殼冒充可索引頁面。生產偽靜態的倉庫參考副本在 `deploy/nginx/idc.25y.cn.rewrite.conf`（真實生效文件在寶塔面板，兩處同步改）。
 - 驗證：`cd frontend-user-v3-www && pnpm run build`，重構時追加 `pnpm run verify:refactor`。
 
 ### 3.3 `frontend-user-v4-console`
@@ -172,7 +174,7 @@ pnpm run dev:user-v4-console
   - `frontend-admin-v3/dist`
   - `frontend-user-v3-www/dist`
   - `frontend-user-v4-console/dist`
-- 官網 SEO 渲染（容器部署下）：`frontends` 容器內 Nginx 將官網公開路徑（`/`、`/products`、落地頁、`/notices`、`/help` 及其詳情、`/products/{id}`）轉發到 `app` 容器的 `/seo/www/{path}`；Laravel 以 `http://frontends:8081/index.html`（或源碼部署下 `file://` 本地路徑）為模板組裝完整 HTML。相關配置見 `config/idc.php → idc.seo` 與 `deploy/docker/frontends/nginx-default.conf`。
+- 官網 SEO 渲染（容器部署下）：`frontends` 容器內 Nginx 將官網公開路徑（`/`、`/products`、落地頁、`/notices`、`/help` 及其詳情、商品詳情 `{两段|四段}`）轉發到 `app` 容器的 `/seo/www/{path}`；Laravel 以 `http://frontends:8081/index.html`（或源碼部署下 `file://` 本地路徑）為模板組裝完整 HTML。其餘路徑由 `location /` 回退到 SPA 殼並帶 `X-Robots-Tag: noindex`。相關配置見 `config/idc.php → idc.seo` 與 `deploy/docker/frontends/nginx-default.conf`。
 
 ## 6. 數據庫口徑
 

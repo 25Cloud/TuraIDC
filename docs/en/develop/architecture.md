@@ -3,7 +3,7 @@ status: current
 updated: 2026-09-13
 owner: backend-platform
 source: develop/architecture.md
-sourceHash: 965039831acfd7259096942bba5e8222dbec842228c65395a536ef6b89f2d703
+sourceHash: 366cfaf8a3e3c2a0c62abf7f99affbf575cfdfd01bec58ca3e063a8163a4dceb
 translatedAt: 2026-10-26
 ---
 
@@ -124,6 +124,8 @@ Responsibility boundaries for orders, invoices, and top-up records:
 - Domain logic: `src/domains/` (currently only `products`).
 - Styles: `src/assets/styles/`.
 - SEO: the public pages of the official website (home, products, landing pages, notices/help, and so on) are dynamically rendered as complete HTML by the Laravel backend (reading the database site name/Logo/meta plus a body snapshot); the frontend Nginx forwards public paths to the backend `/seo/www/{path}`; sitemap.xml and robots.txt are also generated dynamically by the backend. See `backend/app/Services/Site/SeoRenderService.php` for details.
+  - A product detail page's **canonical address is the four-segment form** `/products/{typeSlug}/{secondGroup}/{thirdGroup}/{product}` (same rule as `utils/productRoute.js`'s `buildWebsiteProductPath`; the PHP side lives in `backend/app/Support/Seo/ProductCanonicalPath.php`). The two-segment `/products/{id}` stays as a compatibility entry only, and its canonical always points at the four-segment URL. Sitemap, in-body links and canonical must all use that one address, otherwise the same product exposes two self-canonicalising URLs.
+  - The Nginx allowlist has to change together with the site's routing: when product URLs moved to four segments and the allowlist did not follow, those URLs fell through to the SPA fallback and became shells without a canonical (the direct cause of the December 2026 de-indexing). Paths outside the allowlist get `X-Robots-Tag: noindex` from `location /`, so a bare 200 shell can never masquerade as an indexable page. The repository copy of the production rewrite rules is `deploy/nginx/idc.25y.cn.rewrite.conf` (the live file lives in the BT panel; keep both in sync).
 - Verification: `cd frontend-user-v3-www && pnpm run build`; for refactors, additionally run `pnpm run verify:refactor`.
 
 ### 3.3 `frontend-user-v4-console`
@@ -171,7 +173,7 @@ Do not use `php artisan serve` in place of `app:serve`.
   - `frontend-admin-v3/dist`
   - `frontend-user-v3-www/dist`
   - `frontend-user-v4-console/dist`
-- Official website SEO rendering (under container deployment): Nginx inside the `frontends` container forwards the official website's public paths (`/`, `/products`, landing pages, `/notices`, `/help` and their details, `/products/{id}`) to `/seo/www/{path}` on the `app` container; Laravel assembles the complete HTML using `http://frontends:8081/index.html` (or a local `file://` path under source deployment) as the template. Related configuration is in `config/idc.php → idc.seo` and `deploy/docker/frontends/nginx-default.conf`.
+- Official website SEO rendering (under container deployment): Nginx inside the `frontends` container forwards the official website's public paths (`/`, `/products`, landing pages, `/notices`, `/help` and their details, product details in both the two-segment and four-segment form) to `/seo/www/{path}` on the `app` container; Laravel assembles the complete HTML using `http://frontends:8081/index.html` (or a local `file://` path under source deployment) as the template. Every other path falls back to the SPA shell via `location /` and carries `X-Robots-Tag: noindex`. Related configuration is in `config/idc.php → idc.seo` and `deploy/docker/frontends/nginx-default.conf`.
 
 ## 6. Database Conventions
 

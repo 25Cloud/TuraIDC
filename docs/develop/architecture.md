@@ -121,6 +121,8 @@ API 直接重构路由口径：
 - 领域逻辑：`src/domains/`（当前仅 `products`）。
 - 样式：`src/assets/styles/`。
 - SEO：官网公开页面（首页、产品、落地页、公告/帮助等）由后端 Laravel 动态渲染完整 HTML（读数据库站名/Logo/meta + 正文快照），前端 Nginx 将公开路径转发到后端 `/seo/www/{path}`；sitemap.xml / robots.txt 亦由后端动态生成。详见 `backend/app/Services/Site/SeoRenderService.php`。
+  - 商品详情页的**规范地址是四段** `/products/{typeSlug}/{二级}/{三级}/{商品}`（与前端 `utils/productRoute.js` 的 `buildWebsiteProductPath` 同一口径，PHP 侧实现见 `backend/app/Support/Seo/ProductCanonicalPath.php`）；两段 `/products/{id}` 只作兼容入口，canonical 一律指向四段。sitemap、正文内链、canonical 都必须用同一个地址，否则同一商品会出现两个"自称规范"的入口。
+  - Nginx 白名单必须跟着站点路由一起改：商品地址改成四段后白名单没跟上，四段地址会落到 SPA 回退、变成无 canonical 的裸壳（2026-12 收录掉光的直接原因）。未进白名单的路径由 `location /` 统一加 `X-Robots-Tag: noindex`，不允许以 200 裸壳冒充可索引页面。生产伪静态的仓库参考副本在 `deploy/nginx/idc.25y.cn.rewrite.conf`（真实生效文件在宝塔面板，两处同步改）。
 - 验证：`cd frontend-user-v3-www && pnpm run build`，重构时追加 `pnpm run verify:refactor`。
 
 ### 3.3 `frontend-user-v4-console`
@@ -168,7 +170,7 @@ pnpm run dev:user-v4-console
   - `frontend-admin-v3/dist`
   - `frontend-user-v3-www/dist`
   - `frontend-user-v4-console/dist`
-- 官网 SEO 渲染（容器部署下）：`frontends` 容器内 Nginx 将官网公开路径（`/`、`/products`、落地页、`/notices`、`/help` 及其详情、`/products/{id}`）转发到 `app` 容器的 `/seo/www/{path}`；Laravel 以 `http://frontends:8081/index.html`（或源码部署下 `file://` 本地路径）为模板组装完整 HTML。相关配置见 `config/idc.php → idc.seo` 与 `deploy/docker/frontends/nginx-default.conf`。
+- 官网 SEO 渲染（容器部署下）：`frontends` 容器内 Nginx 将官网公开路径（`/`、`/products`、落地页、`/notices`、`/help` 及其详情、商品详情 `{两段|四段}`）转发到 `app` 容器的 `/seo/www/{path}`；Laravel 以 `http://frontends:8081/index.html`（或源码部署下 `file://` 本地路径）为模板组装完整 HTML。其余路径由 `location /` 回退到 SPA 壳并带 `X-Robots-Tag: noindex`。相关配置见 `config/idc.php → idc.seo` 与 `deploy/docker/frontends/nginx-default.conf`。
 
 ## 6. 数据库口径
 
