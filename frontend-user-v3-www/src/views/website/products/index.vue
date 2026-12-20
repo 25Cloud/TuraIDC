@@ -2089,17 +2089,29 @@ watch([isMobile, selectedProduct], () => {
  * 这里按当前分组层级拼出与 SSR 完全一致的标题，并清掉可能残留的 robots noindex。
  */
 function syncCatalogMeta() {
+  // 层级必须按地址判断，不能按「当前选中项」：目录页可能自动选中了某个三级分组/
+  // 商品，选中项一变标题就会跑到更深的层级（实测 /products/cdn 因此显示成了
+  // 「亚太普防型 - CNMCDN 配置与价格」）。SSR 是按路径层级出标题的，这里必须对齐。
+  const pathParts = window.location.pathname.split("/").filter(Boolean);
+  const depth = pathParts[0] === "products" ? pathParts.length - 1 : 0;
+  // /products 本身走路由 meta，商品页（四段）由商品页自己同步，这里都不插手
+  if (depth < 1 || depth > 3) return;
+
   const typeLabel = String(activeTypeLabel.value || "").trim();
   if (!typeLabel) return;
 
   const groupName = String(activeGroupName.value || "").trim();
   const childName = String(activeChildName.value || "").trim();
 
-  let pageTitle = `${typeLabel} 全部配置与价格`;
-  if (groupName && childName) {
-    pageTitle = `${childName} - ${groupName} 配置与价格`;
-  } else if (groupName) {
+  let pageTitle = "";
+  if (depth === 1) {
+    pageTitle = `${typeLabel} 全部配置与价格`;
+  } else if (depth === 2) {
+    if (!groupName) return;
     pageTitle = `${groupName} - ${typeLabel} 配置与价格`;
+  } else {
+    if (!groupName || !childName) return;
+    pageTitle = `${childName} - ${groupName} 配置与价格`;
   }
 
   const siteName = String(
