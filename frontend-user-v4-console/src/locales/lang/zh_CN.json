@@ -1460,6 +1460,18 @@
     }
   },
   "clientAuth": {
+    "passkeyOr": "或",
+    "passkeyLogin": "用通行密钥登录",
+    "passkeyHint": "通行密钥保存在这台设备的系统里（Windows Hello / 触控 ID / 安全密钥），不用输密码",
+    "passkeyNeedAccount": "请先填写账号（邮箱或手机号），再用通行密钥登录",
+    "passkeyError": {
+      "insecure": "当前地址不是安全连接（https），浏览器禁止使用通行密钥；请用密码登录",
+      "unsupported": "当前浏览器或系统不支持通行密钥；请用密码登录，或换用新版 Chrome / Edge",
+      "noCredential": "这台设备上没有找到可用的通行密钥（可能换过设备、系统重置或密钥已失效）。请用密码登录，到「安全设置」删掉旧密钥再重新绑定",
+      "cancelled": "已取消通行密钥验证",
+      "timeout": "通行密钥验证超时，请重试或改用密码登录",
+      "unknown": "通行密钥登录失败，请改用密码登录"
+    },
     "social": {
       "title": "第三方账号登录",
       "divider": "或使用第三方账号登录",
@@ -2417,6 +2429,33 @@
     "backToPayments": "返回充值记录"
   },
   "profile": {
+    "passkeyBoundTag": "已绑定 {count} 个",
+    "passkeyBoundDesc": "已绑定 {count} 个通行密钥，可免密登录控制台",
+    "passkeyManage": "管理",
+    "passkeyAdd": "添加通行密钥",
+    "passkeyDialogIntro": "通行密钥用系统里的生物识别或安全密钥替代密码。它绑定在这台设备上，换设备或重置系统后需要重新绑定。",
+    "passkeyUnsupported": "当前浏览器不支持通行密钥（WebAuthn）",
+    "passkeySecurityKeyHint": "本机没有可用的平台验证器，可插入 USB 安全密钥使用",
+    "passkeyUnnamed": "未命名设备",
+    "passkeyCreatedAt": "绑定于",
+    "passkeyLastUsedAt": "最近使用",
+    "passkeyDeleteConfirm": "删除后这台设备将不能再使用通行密钥登录，确定删除？",
+    "passkeyDelete": "删除",
+    "passkeyEmpty": "还没有绑定通行密钥。",
+    "passkeyLoadFailed": "加载通行密钥失败",
+    "passkeyCancelled": "已取消通行密钥绑定",
+    "passkeyAddSuccess": "通行密钥已添加",
+    "passkeyAddFailed": "添加通行密钥失败",
+    "passkeyDeleteSuccess": "通行密钥已删除",
+    "passkeyDeleteFailed": "删除通行密钥失败",
+    "passkeyError": {
+      "insecure": "当前地址不是安全连接（https），浏览器禁止使用通行密钥",
+      "unsupported": "当前浏览器或系统不支持通行密钥",
+      "noCredential": "这台设备上找不到可用的通行密钥，请换用绑定的设备或改用密码登录",
+      "cancelled": "已取消通行密钥验证",
+      "timeout": "通行密钥验证超时，请重试",
+      "unknown": "通行密钥操作失败"
+    },
     "basicInfo": "基础信息",
     "notifications": {
       "loginAlert": "账号登录提醒",
@@ -2528,8 +2567,8 @@
     "twoFactorEnabledDesc": "已启用，登录时需要二次验证",
     "twoFactorManage": "管理",
     "passkeyName": "通行密钥",
-    "passkeyHint": "即将上线",
-    "passkeyDesc": "用指纹或人脸替代密码登录，即将上线",
+    "passkeyHint": "已上线",
+    "passkeyDesc": "用设备生物识别或安全密钥替代密码登录，比密码更难被钓鱼",
     "socialBindings": "社交账号绑定",
     "socialBound": "已绑定",
     "socialNotBound": "未绑定",

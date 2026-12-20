@@ -1460,6 +1460,18 @@
     }
   },
   "clientAuth": {
+    "passkeyOr": "or",
+    "passkeyLogin": "Sign in with a passkey",
+    "passkeyHint": "The passkey lives in this device's system (Windows Hello / Touch ID / security key); no password needed",
+    "passkeyNeedAccount": "Fill in your account (email or phone) first, then sign in with a passkey",
+    "passkeyError": {
+      "insecure": "This address is not a secure (https) connection, so the browser blocks passkeys. Please sign in with a password",
+      "unsupported": "This browser or system does not support passkeys. Sign in with a password, or use a recent Chrome / Edge",
+      "noCredential": "No usable passkey was found on this device (device changed, system reset, or a stale key). Sign in with your password, then remove and re-bind it in Security settings",
+      "cancelled": "Passkey verification was cancelled",
+      "timeout": "Passkey verification timed out. Try again or sign in with a password",
+      "unknown": "Passkey sign-in failed. Please sign in with a password"
+    },
     "social": {
       "title": "Sign in with a third-party account",
       "divider": "Or sign in with a third-party account",
@@ -2417,6 +2429,33 @@
     "backToPayments": "Back to top-up records"
   },
   "profile": {
+    "passkeyBoundTag": "{count} bound",
+    "passkeyBoundDesc": "{count} passkey(s) bound; you can sign in without a password",
+    "passkeyManage": "Manage",
+    "passkeyAdd": "Add passkey",
+    "passkeyDialogIntro": "A passkey replaces your password with the device's biometrics or a security key. It is bound to this device, so re-bind after switching devices or resetting the system.",
+    "passkeyUnsupported": "This browser does not support passkeys (WebAuthn)",
+    "passkeySecurityKeyHint": "No platform authenticator on this device; you can plug in a USB security key",
+    "passkeyUnnamed": "Unnamed device",
+    "passkeyCreatedAt": "Bound at",
+    "passkeyLastUsedAt": "Last used",
+    "passkeyDeleteConfirm": "After deletion this device can no longer sign in with the passkey. Delete it?",
+    "passkeyDelete": "Delete",
+    "passkeyEmpty": "No passkey bound yet.",
+    "passkeyLoadFailed": "Failed to load passkeys",
+    "passkeyCancelled": "Passkey binding was cancelled",
+    "passkeyAddSuccess": "Passkey added",
+    "passkeyAddFailed": "Failed to add passkey",
+    "passkeyDeleteSuccess": "Passkey deleted",
+    "passkeyDeleteFailed": "Failed to delete passkey",
+    "passkeyError": {
+      "insecure": "This is not a secure (https) connection, so the browser blocks passkeys",
+      "unsupported": "This browser or system does not support passkeys",
+      "noCredential": "No usable passkey on this device. Use the bound device or sign in with a password",
+      "cancelled": "Passkey verification was cancelled",
+      "timeout": "Passkey verification timed out. Try again",
+      "unknown": "Passkey operation failed"
+    },
     "basicInfo": "Basic Information",
     "notifications": {
       "loginAlert": "Account Login Alert",
@@ -2528,8 +2567,8 @@
     "twoFactorEnabledDesc": "Enabled. A second factor is required at sign-in.",
     "twoFactorManage": "Manage",
     "passkeyName": "Passkeys",
-    "passkeyHint": "Coming soon",
-    "passkeyDesc": "Sign in with fingerprint or face instead of a password. Coming soon.",
+    "passkeyHint": "Available",
+    "passkeyDesc": "Sign in with the device biometrics or a security key instead of a password; far harder to phish",
     "socialBindings": "Linked Accounts",
     "socialBound": "Linked",
     "socialNotBound": "Not linked",

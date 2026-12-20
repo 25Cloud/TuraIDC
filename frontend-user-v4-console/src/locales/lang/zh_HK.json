@@ -1460,6 +1460,18 @@
     }
   },
   "clientAuth": {
+    "passkeyOr": "或",
+    "passkeyLogin": "用通行金鑰登入",
+    "passkeyHint": "通行金鑰保存在這台裝置的系統裡（Windows Hello / 觸控 ID / 安全金鑰），不用輸入密碼",
+    "passkeyNeedAccount": "請先填寫帳號（郵箱或手機號），再用通行金鑰登入",
+    "passkeyError": {
+      "insecure": "目前位址不是安全連線（https），瀏覽器禁止使用通行金鑰；請用密碼登入",
+      "unsupported": "目前瀏覽器或系統不支援通行金鑰；請用密碼登入，或換用新版 Chrome / Edge",
+      "noCredential": "這台裝置上找不到可用的通行金鑰（可能換過裝置、系統重設或金鑰已失效）。請用密碼登入，到「安全設定」刪掉舊金鑰再重新綁定",
+      "cancelled": "已取消通行金鑰驗證",
+      "timeout": "通行金鑰驗證逾時，請重試或改用密碼登入",
+      "unknown": "通行金鑰登入失敗，請改用密碼登入"
+    },
     "social": {
       "title": "第三方帳號登入",
       "divider": "或使用第三方帳號登入",
@@ -2417,6 +2429,33 @@
     "backToPayments": "返回充值記錄"
   },
   "profile": {
+    "passkeyBoundTag": "已綁定 {count} 個",
+    "passkeyBoundDesc": "已綁定 {count} 個通行金鑰，可免密登入控制台",
+    "passkeyManage": "管理",
+    "passkeyAdd": "新增通行金鑰",
+    "passkeyDialogIntro": "通行金鑰用系統裡的生物辨識或安全金鑰取代密碼。它綁定在這台裝置上，換裝置或重設系統後需要重新綁定。",
+    "passkeyUnsupported": "目前瀏覽器不支援通行金鑰（WebAuthn）",
+    "passkeySecurityKeyHint": "本機沒有可用的平台驗證器，可插入 USB 安全金鑰使用",
+    "passkeyUnnamed": "未命名裝置",
+    "passkeyCreatedAt": "綁定於",
+    "passkeyLastUsedAt": "最近使用",
+    "passkeyDeleteConfirm": "刪除後這台裝置將不能再使用通行金鑰登入，確定刪除？",
+    "passkeyDelete": "刪除",
+    "passkeyEmpty": "還沒有綁定通行金鑰。",
+    "passkeyLoadFailed": "載入通行金鑰失敗",
+    "passkeyCancelled": "已取消通行金鑰綁定",
+    "passkeyAddSuccess": "通行金鑰已新增",
+    "passkeyAddFailed": "新增通行金鑰失敗",
+    "passkeyDeleteSuccess": "通行金鑰已刪除",
+    "passkeyDeleteFailed": "刪除通行金鑰失敗",
+    "passkeyError": {
+      "insecure": "目前位址不是安全連線（https），瀏覽器禁止使用通行金鑰",
+      "unsupported": "目前瀏覽器或系統不支援通行金鑰",
+      "noCredential": "這台裝置上找不到可用的通行金鑰，請換用綁定的裝置或改用密碼登入",
+      "cancelled": "已取消通行金鑰驗證",
+      "timeout": "通行金鑰驗證逾時，請重試",
+      "unknown": "通行金鑰操作失敗"
+    },
     "basicInfo": "基礎信息",
     "notifications": {
       "loginAlert": "賬號登錄提醒",
@@ -2528,8 +2567,8 @@
     "twoFactorEnabledDesc": "已啟用，登錄時需要二次驗證",
     "twoFactorManage": "管理",
     "passkeyName": "通行密鑰",
-    "passkeyHint": "即將上線",
-    "passkeyDesc": "用指紋或人臉替代密碼登錄，即將上線",
+    "passkeyHint": "已上線",
+    "passkeyDesc": "用裝置生物辨識或安全金鑰取代密碼登入，比密碼更難被釣魚",
     "socialBindings": "社交帳號綁定",
     "socialBound": "已綁定",
     "socialNotBound": "未綁定",

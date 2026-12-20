@@ -153,6 +153,21 @@
       >
     </t-form>
 
+    <!--
+      Passkey 无密码登录：放在账号密码/验证码之后、第三方登录之前。
+      通行密钥是「另一条登录方式」，不是第三个标签页——不需要让用户先在
+      tab 之间切换才发现它。
+    -->
+    <section v-if="!twoFactorChallenge && passkeySupported" class="client-auth-passkey">
+      <div class="client-auth-passkey__divider">
+        <span>{{ $t('clientAuth.passkeyOr') }}</span>
+      </div>
+      <t-button block size="large" variant="outline" :loading="passkeyLoading" @click="handlePasskeyLogin">{{
+        $t('clientAuth.passkeyLogin')
+      }}</t-button>
+      <p class="client-auth-passkey__hint">{{ $t('clientAuth.passkeyHint') }}</p>
+    </section>
+
     <!-- 第三方登录：仅在后端配置了渠道时渲染，未启用时整块不出现 -->
     <section
       v-if="!twoFactorChallenge && socialProviders.length"
@@ -312,7 +327,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 
 import type { SocialProvider } from '@/api/auth';
-import { clientAuthApi } from '@/api/auth';
+import { clientAuthApi, clientPasskeyApi } from '@/api/auth';
 import AuthShell from '@/components/auth/AuthShell.vue';
 import PasswordToggle from '@/components/auth/PasswordToggle.vue';
 import SocialChannelIcon from '@/components/auth/SocialChannelIcon.vue';
@@ -321,6 +336,12 @@ import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { buildAccountPayload, detectAccountType, normalizeAccountValue } from '@/utils/account';
 import { toUserMessage } from '@/utils/userMessage';
+import {
+  bufferToBase64Url,
+  classifyWebAuthnFailure,
+  isWebAuthnSupported,
+  prepareRequestOptions,
+} from '@/utils/webauthn';
 
 interface LoginForm {
   account: string;
@@ -363,6 +384,11 @@ const DEMO_ACCOUNT = { username: 'demo@example.com', password: 'demo123456' };
 const formRef = ref<FormInstanceFunctions<LoginForm>>();
 const loading = ref(false);
 const showPassword = ref(false);
+
+// Passkey 无密码登录：能力探测失败（老浏览器 / 非 https）时整块入口不渲染，
+// 免得用户点了才被告知「不支持」。
+const passkeySupported = isWebAuthnSupported();
+const passkeyLoading = ref(false);
 // 验证 SDK 在点击提交时才加载。渲染形态由后端下发：
 // popup（极验）由插件自行弹窗，inline（Turnstile）则渲染进下方容器。
 const captchaContainer = ref<HTMLElement>();
@@ -631,6 +657,63 @@ async function submitForm() {
     return;
   }
   await runLogin();
+}
+
+/**
+ * Passkey 无密码登录。
+ *
+ * 账号取当前标签页已填的值（密码页的 account / 验证码页的 account）：后端要按账号
+ * 下发 allowCredentials，这是 WebAuthn 无密码登录的固有约束——不知道是谁就给不出候选。
+ */
+async function handlePasskeyLogin() {
+  const account =
+    loginMode.value === 'code' ? normalizeAccountValue(codeForm.account) : normalizeAccountValue(form.account);
+
+  if (!account) {
+    MessagePlugin.warning(t('clientAuth.passkeyNeedAccount'));
+    return;
+  }
+
+  passkeyLoading.value = true;
+  try {
+    const options = await clientPasskeyApi.loginOptions(account);
+    const payload = options.data;
+    if (!payload?.publicKey || !payload?.challenge_token) {
+      MessagePlugin.error(t('clientAuth.passkeyError.unknown'));
+      return;
+    }
+
+    const assertion = (await navigator.credentials.get({
+      publicKey: prepareRequestOptions(payload.publicKey),
+    })) as PublicKeyCredential | null;
+    if (!assertion) return;
+
+    const response = assertion.response as AuthenticatorAssertionResponse;
+    await userStore.clientLoginWithPasskey({
+      challenge_token: payload.challenge_token,
+      user_id: payload.user_id,
+      credential_id: bufferToBase64Url(assertion.rawId),
+      client_data_json: bufferToBase64Url(response.clientDataJSON),
+      authenticator_data: bufferToBase64Url(response.authenticatorData),
+      signature: bufferToBase64Url(response.signature),
+    });
+
+    MessagePlugin.success(t('pages.login.loginSuccess'));
+    await router.push(redirectPath.value);
+  } catch (error: unknown) {
+    // 浏览器把「没有匹配的通行密钥 / 取消 / 超时」都塞进 NotAllowedError，
+    // 直接抛英文原文等于没提示；这里按原因给可执行的中文说明。
+    const failure = classifyWebAuthnFailure(error);
+    // unknown 一类多半是后端返回的业务错误（如「该账号未绑定 Passkey」），
+    // 那种要原样透出后端口径，不再套浏览器侧文案。
+    const message =
+      failure === 'unknown'
+        ? toUserMessage(error, t('clientAuth.passkeyError.unknown'))
+        : t(`clientAuth.passkeyError.${failure}`);
+    MessagePlugin.error(message);
+  } finally {
+    passkeyLoading.value = false;
+  }
 }
 
 async function handleLogin(ctx: SubmitContext) {
@@ -1135,6 +1218,35 @@ onBeforeUnmount(() => {
 /* ===== 第三方登录 ===== */
 .social-login {
   margin-top: 1.25rem;
+}
+
+/* ===== Passkey 无密码登录 ===== */
+.client-auth-passkey {
+  margin-top: 1.25rem;
+}
+
+.client-auth-passkey__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--td-text-color-placeholder);
+  font-size: 0.8125rem;
+
+  &::before,
+  &::after {
+    height: 1px;
+    background: var(--td-component-stroke);
+    content: '';
+    flex: 1 1 auto;
+  }
+}
+
+.client-auth-passkey__hint {
+  margin: 0.625rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--td-text-color-placeholder);
+  text-align: center;
 }
 
 .social-login__divider {

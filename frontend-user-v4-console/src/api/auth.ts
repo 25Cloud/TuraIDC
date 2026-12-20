@@ -121,6 +121,61 @@ export const clientAuthApi = {
     }),
 };
 
+/** 客户端 Passkey（WebAuthn）：无密码登录 + 自助管理，与管理员侧同一套动作名 */
+export const clientPasskeyApi = {
+  list: () => getEnvelope<{ items: ClientPasskeyCredential[] }>('/v2/client/auth/passkey'),
+  registerOptions: () => postEnvelope<ClientPasskeyChallenge>('/v2/client/auth/passkey/register/options'),
+  register: (data: {
+    challenge_token: string;
+    client_data_json: string;
+    attestation_object: string;
+    label?: string;
+    transports?: string[];
+  }) => postEnvelope<{ credential: ClientPasskeyCredential }>('/v2/client/auth/passkey/register', data),
+  remove: (credentialId: number) =>
+    request.delete(`/v2/client/auth/passkey/${credentialId}`) as Promise<ApiEnvelope<null>>,
+  loginOptions: (username: string) =>
+    postEnvelope<ClientPasskeyChallenge & { user_id: number }>(
+      '/v2/client/auth/passkey/login/options',
+      { username },
+      SILENT_ERROR_CONFIG,
+    ),
+  login: (data: {
+    challenge_token: string;
+    user_id: number;
+    credential_id: string;
+    client_data_json: string;
+    authenticator_data: string;
+    signature: string;
+  }) => postEnvelope<ClientAuthSessionPayload>('/v2/client/auth/passkey/login', data, SILENT_ERROR_CONFIG),
+};
+
+export interface ClientPasskeyCredential {
+  id: number;
+  label: string;
+  transports: string[];
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface ClientPasskeyChallenge {
+  publicKey: {
+    challenge: string;
+    rp?: { id?: string; name?: string };
+    user?: { id: string; name?: string; displayName?: string };
+    pubKeyCredParams?: PublicKeyCredentialParameters[];
+    timeout?: number;
+    excludeCredentials?: Array<{ id: string; type?: PublicKeyCredentialType; transports?: AuthenticatorTransport[] }>;
+    authenticatorSelection?: AuthenticatorSelectionCriteria;
+    attestation?: AttestationConveyancePreference;
+    rpId?: string;
+    allowCredentials?: Array<{ id: string; type?: PublicKeyCredentialType; transports?: AuthenticatorTransport[] }>;
+    userVerification?: UserVerificationRequirement;
+    extensions?: AuthenticationExtensionsClientInputs;
+  };
+  challenge_token: string;
+}
+
 /** 两步验证登录第二步的请求体：身份由 challenge_token 在服务端解出，不接受账号标识 */
 export interface ClientTwoFactorVerifyLoginPayload {
   challenge_token: string;

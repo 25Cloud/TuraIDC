@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 
-import { clientAuthApi } from '@/api/auth';
+import { clientAuthApi, clientPasskeyApi } from '@/api/auth';
 import { getClientToken, removeClientToken, setClientToken } from '@/app/runtime/session';
 import { resetProfileState } from '@/domains/account/profileState';
 import { store } from '@/store';
@@ -101,6 +101,25 @@ export const useUserStore = defineStore('user', {
         return res;
       }
       this.applySessionPayload(payload);
+      return res;
+    },
+
+    /**
+     * Passkey 登录：断言在页面侧完成，这里只负责把后端签发的会话落到 store。
+     *
+     * 与密码登录共用 applySessionPayload；passkey 是强因子，服务端不会再回
+     * requires_2fa（与管理员侧同口径），所以这里不需要挑战分支。
+     */
+    async clientLoginWithPasskey(data: Record<string, unknown>) {
+      const res = await clientPasskeyApi.login({
+        challenge_token: String(data.challenge_token || ''),
+        user_id: Number(data.user_id || 0),
+        credential_id: String(data.credential_id || ''),
+        client_data_json: String(data.client_data_json || ''),
+        authenticator_data: String(data.authenticator_data || ''),
+        signature: String(data.signature || ''),
+      });
+      this.applySessionPayload(res.data as ClientAuthSessionPayload | undefined);
       return res;
     },
     /**

@@ -13,6 +13,7 @@ use App\Http\Controllers\Client\V2\LedgerController;
 use App\Http\Controllers\Client\V2\NotificationController;
 use App\Http\Controllers\Client\V2\OAuthController;
 use App\Http\Controllers\Client\V2\OrderController;
+use App\Http\Controllers\Client\V2\PasskeyController;
 use App\Http\Controllers\Client\V2\PaymentCallbackController;
 use App\Http\Controllers\Client\V2\PaymentController;
 use App\Http\Controllers\Client\V2\RechargeController;
@@ -43,6 +44,13 @@ Route::post('/auth/login-by-code', [AuthController::class, 'loginByCode'])->midd
 // 命名限流器 client-auth-2fa（5/分钟/IP）在 AppServiceProvider 注册。
 Route::post('/login/2fa', [TwoFactorController::class, 'verifyLogin'])
     ->middleware('throttle:client-auth-2fa');
+
+// Passkey（WebAuthn）无密码登录：免鉴权（此时还没有 token），challenge 一次性 +
+// 限流；断言通过即签发会话（Passkey 是强因子，不叠加 TOTP——与管理员侧同口径）。
+Route::prefix('auth/passkey')->middleware('throttle:client-auth-2fa')->group(function (): void {
+    Route::post('/login/options', [PasskeyController::class, 'loginOptions']);
+    Route::post('/login', [PasskeyController::class, 'login']);
+});
 
 // 两步验证自助恢复（邮箱/手机验证码找回）：同样在未登录态。三道闸与登录
 // 第二步同口径：挑战一次性 + UA 绑定 + 与账号绑定邮箱/手机比对。发码与
@@ -115,6 +123,14 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
         Route::post('/enable', [TwoFactorController::class, 'enable']);
         Route::post('/disable', [TwoFactorController::class, 'disable']);
         Route::post('/recovery-codes', [TwoFactorController::class, 'regenerate']);
+    });
+
+    // 个人安全设置：Passkey 自助管理（添加 / 列表 / 删除，不限权限）
+    Route::prefix('auth/passkey')->group(function (): void {
+        Route::get('/', [PasskeyController::class, 'index']);
+        Route::post('/register/options', [PasskeyController::class, 'registerOptions']);
+        Route::post('/register', [PasskeyController::class, 'register']);
+        Route::delete('/{credential}', [PasskeyController::class, 'destroy'])->whereNumber('credential');
     });
 
     // 第三方账号绑定：必须已登录，绑定意图写进一次性 state（含 user_id），

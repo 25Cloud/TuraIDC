@@ -276,6 +276,8 @@
 
     <!-- 两步验证管理：安全页的「管理」入口与登录页共用同一套 2FA 接口 -->
     <two-factor-setup-dialog v-model:visible="twoFactorDialogVisible" @changed="loadTwoFactorStatus" />
+    <!-- Passkey 管理：安全页那条入口的弹窗，列表/添加/删除都在里面 -->
+    <passkey-manage-dialog v-model:visible="passkeyDialogVisible" @changed="loadPasskeyStatus" />
   </section>
 </template>
 <script setup lang="ts">
@@ -285,6 +287,7 @@ import { useRoute } from 'vue-router';
 
 import type { OAuthProviderSummary } from '@/api/auth';
 import { clientAuthApi } from '@/api/auth';
+import PasskeyManageDialog from '@/components/auth/PasskeyManageDialog.vue';
 import TwoFactorSetupDialog from '@/components/auth/TwoFactorSetupDialog.vue';
 import { useProfile } from '@/domains/account/useProfile';
 import { t } from '@/locales';
@@ -312,6 +315,8 @@ const {
   emailDialogVisible,
   twoFactorDialogVisible,
   loadTwoFactorStatus,
+  passkeyDialogVisible,
+  loadPasskeyStatus,
   passwordMode,
   profileForm,
   agentGroup,
