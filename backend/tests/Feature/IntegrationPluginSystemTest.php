@@ -17,8 +17,10 @@ use App\Services\Mail\MailDriverManager;
 use App\Services\Sms\SmsDriverManager;
 use App\Support\SmsTemplateCatalog;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Factory;
 use Tests\TestCase;
@@ -310,6 +312,51 @@ class IntegrationPluginSystemTest extends TestCase
     private function installPlugin(string $domain, string $slug): IntegrationPlugin
     {
         return app(PluginInstaller::class)->install($domain, $slug);
+    }
+
+    /**
+     * 清单哈希不一致只告警一次（按当前哈希去重）。
+     *
+     * 插件升级后 config.php 变了是常态，而 requireManifest 每次插件执行都会走一遍；
+     * 不去重就等于按调用频率刷日志——生产实测每秒数条，把真正的错误全埋掉了。
+     * 这里在同一个哈希上连续取两次清单，断言只写一条 warning。
+     */
+    public function test_manifest_hash_mismatch_warns_once_per_hash(): void
+    {
+        $plugin = $this->installPlugin('addons', 'demo_style');
+
+        // 模拟「安装之后清单被改过」：把记录里的哈希改成别的值
+        DB::table('integration_plugins')->where('id', (int) $plugin->id)->update(['manifest_hash' => str_repeat('0', 64)]);
+        Cache::forget('plugins:manifest-mismatch:addons:demo_style:'.app(PluginScanner::class)->manifestContentHash('addons', 'demo_style'));
+
+        Log::spy();
+
+        app(PluginScanner::class)->requireManifest('addons', 'demo_style');
+        app(PluginScanner::class)->requireManifest('addons', 'demo_style');
+
+        Log::shouldHaveReceived('warning')
+            ->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, '插件清单被篡改')
+                && ($context['slug'] ?? '') === 'demo_style')
+            ->once();
+    }
+
+    /**
+     * 重新安装会同步清单哈希（且不动已保存的配置与启用状态）——这是告警里给出的处置办法。
+     */
+    public function test_reinstall_syncs_manifest_hash_and_keeps_enabled_state(): void
+    {
+        $plugin = $this->activatePlugin('addons', 'demo_style', ['theme_name' => 'classic-blue']);
+        $this->assertTrue($plugin->isEnabled());
+
+        DB::table('integration_plugins')->where('id', (int) $plugin->id)->update(['manifest_hash' => str_repeat('0', 64)]);
+
+        $synced = $this->installPlugin('addons', 'demo_style');
+
+        $this->assertSame(
+            app(PluginScanner::class)->manifestContentHash('addons', 'demo_style'),
+            (string) $synced->fresh()->manifest_hash,
+        );
+        $this->assertTrue($synced->fresh()->isEnabled());
     }
 
     private function activatePlugin(string $domain, string $slug, array $config): IntegrationPlugin

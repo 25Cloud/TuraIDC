@@ -7,6 +7,7 @@ namespace App\Services\Integrations\Plugins;
 use App\Exceptions\BusinessException;
 use App\Support\DatabaseSchema;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -156,6 +157,12 @@ class PluginScanner
 
     /**
      * 轻量篡改检测：已安装插件清单内容哈希与安装时记录不一致时记 warning（不阻断运行）。
+     *
+     * 告警按「域名 + 插件 + 当前哈希」去重一次，24 小时内不再重复：插件清单在版本
+     * 升级后本就会变（config.php 里声明了新配置项），而 requireManifest 在每次插件
+     * 执行时都会走一遍，不去重就等于按调用频率刷日志——实测生产每秒数条，把真正
+     * 的错误全埋掉了。处理办法是重新安装该插件（updateOrCreate 会重写 manifest_hash，
+     * 且不动已保存的配置与启用状态），所以告警文案里直接写出这一步。
      */
     private function assertManifestHash(string $domain, string $slug, PluginManifest $manifest): void
     {
@@ -174,11 +181,18 @@ class PluginScanner
 
             $current = $this->configHashFor($manifest);
             if ($current !== null && hash_equals((string) $recorded, $current) === false) {
+                $dedupeKey = 'plugins:manifest-mismatch:'.$domain.':'.$slug.':'.$current;
+                if (Cache::has($dedupeKey)) {
+                    return;
+                }
+                Cache::put($dedupeKey, true, now()->addDay());
+
                 Log::warning('[plugins] 插件清单被篡改：清单文件内容与安装时记录不一致', [
                     'domain' => $domain,
                     'slug' => $slug,
                     'recorded_hash' => $recorded,
                     'current_hash' => $current,
+                    'action' => '确认改动来自预期升级后，重新安装该插件以同步清单哈希（已保存的配置与启用状态不受影响）',
                 ]);
             }
         } catch (\Throwable $exception) {
