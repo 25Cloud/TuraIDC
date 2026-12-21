@@ -150,6 +150,53 @@
               <t-tag theme="primary" variant="light" size="small">{{ agentGroup.name }}</t-tag>
             </li>
           </ul>
+
+          <!--
+            分区概览：右侧那一列在安全/提醒页不该只是身份信息，顺手给出「还差什么」，
+            这样用户不用把左边每一条都读一遍才知道自己还有几项没做。
+          -->
+          <div v-if="activeTab === 'security'" class="account-summary__section">
+            <div class="account-summary__section-head">
+              <span class="account-summary__section-title">{{ t('profile.securitySummaryTitle') }}</span>
+              <span class="account-summary__section-count">{{
+                t('profile.summaryRatio', { done: securityDoneCount, total: securityItems.length })
+              }}</span>
+            </div>
+            <t-progress
+              :percentage="securityPercent"
+              theme="line"
+              :status="securityPercent >= 80 ? 'success' : securityPercent >= 50 ? 'warning' : 'error'"
+              :label="false"
+              size="small"
+            />
+            <p v-if="securityPending.length" class="account-summary__section-hint">
+              {{ t('profile.securitySummaryPending', { items: securityPending.join('、') }) }}
+            </p>
+            <p v-else class="account-summary__section-hint">{{ t('profile.securitySummaryDone') }}</p>
+          </div>
+
+          <div v-else-if="activeTab === 'notification'" class="account-summary__section">
+            <div class="account-summary__section-head">
+              <span class="account-summary__section-title">{{ t('profile.notificationSummaryTitle') }}</span>
+              <span class="account-summary__section-count">{{
+                t('profile.summaryRatio', { done: enabledNotificationCount, total: notificationList.length })
+              }}</span>
+            </div>
+            <!-- 0% 时只留一句提示：空进度条看起来像一条分隔线，反而让人以为坏了 -->
+            <t-progress
+              v-if="notificationPercent > 0"
+              :percentage="notificationPercent"
+              theme="line"
+              :label="false"
+              size="small"
+              :status="notificationPercent >= 50 ? 'success' : 'warning'"
+            />
+            <p class="account-summary__section-hint">
+              {{
+                notificationPercent > 0 ? t('profile.notificationSummaryHint') : t('profile.notificationSummaryNone')
+              }}
+            </p>
+          </div>
         </t-card>
       </aside>
     </div>
@@ -408,6 +455,21 @@ const joinedDaysText = computed(() => {
 /** 注册时间按 `YYYY-MM-DD HH:mm` 展示，别把后端 ISO 原文直接摆给用户 */
 const registeredAtText = computed(() => formatDateTime(profileForm.createdAt));
 
+// 分区概览：安全项按 securityItems 的完成状态计数（theme 为 success 视为已完成），
+// 提醒项按开关计数。两个数字都来自左侧同一份数据，不会出现左右不一致。
+const securityDoneCount = computed(() => securityItems.value.filter((item) => item.theme === 'success').length);
+const securityPercent = computed(() => {
+  const total = securityItems.value.length;
+  return total === 0 ? 0 : Math.round((securityDoneCount.value / total) * 100);
+});
+const securityPending = computed(() =>
+  securityItems.value.filter((item) => item.theme !== 'success').map((item) => item.name),
+);
+const notificationPercent = computed(() => {
+  const total = notificationList.length;
+  return total === 0 ? 0 : Math.round((enabledNotificationCount.value / total) * 100);
+});
+
 // ── 社交账号绑定（配置驱动的第三方登录）──
 const socialBindingRows = ref<Array<{ key: string; channel: string; label: string; bound: boolean }>>([]);
 const socialBindingLoading = ref('');
@@ -612,6 +674,38 @@ onMounted(() => {
 .account-summary__copy-icon {
   font-size: 0.875rem;
   color: var(--td-text-color-placeholder);
+}
+
+/* 分区概览（安全 / 提醒页）：接在身份信息下方，用分隔线与上方区分 */
+.account-summary__section {
+  padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-l) var(--td-comp-paddingTB-l);
+  border-top: thin solid var(--td-border-color);
+}
+
+.account-summary__section-head {
+  display: flex;
+  gap: var(--td-comp-margin-s);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--td-comp-margin-xs);
+}
+
+.account-summary__section-title {
+  color: var(--td-text-color-primary);
+  font: var(--td-font-body-medium);
+  font-weight: 600;
+}
+
+.account-summary__section-count {
+  color: var(--td-text-color-secondary);
+  font: var(--td-font-body-small);
+}
+
+.account-summary__section-hint {
+  margin: var(--td-comp-margin-s) 0 0;
+  color: var(--td-text-color-secondary);
+  font: var(--td-font-body-small);
+  line-height: 1.6;
 }
 
 .bind-code-row {

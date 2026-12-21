@@ -2429,6 +2429,13 @@
     "backToPayments": "返回充值記錄"
   },
   "profile": {
+    "summaryRatio": "{done}/{total} 項",
+    "securitySummaryTitle": "安全項目",
+    "securitySummaryPending": "還差：{items}",
+    "securitySummaryDone": "全部安全項目都已開啟",
+    "notificationSummaryTitle": "提醒設定",
+    "notificationSummaryNone": "還沒有開啟任何提醒；開啟後記得在左側點「儲存設定」。",
+    "notificationSummaryHint": "改動後記得在左側點「儲存設定」。",
     "summaryHint": "帳號概覽",
     "summaryDays": "已註冊 {days} 天",
     "passkeyBoundTag": "已綁定 {count} 個",

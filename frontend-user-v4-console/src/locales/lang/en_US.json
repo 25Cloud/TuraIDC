@@ -2429,6 +2429,13 @@
     "backToPayments": "Back to top-up records"
   },
   "profile": {
+    "summaryRatio": "{done}/{total}",
+    "securitySummaryTitle": "Security",
+    "securitySummaryPending": "Missing: {items}",
+    "securitySummaryDone": "All security items are enabled",
+    "notificationSummaryTitle": "Notifications",
+    "notificationSummaryNone": "No alerts enabled yet; click Save settings on the left after enabling any.",
+    "notificationSummaryHint": "Click Save settings on the left after changing anything.",
     "summaryHint": "Account overview",
     "summaryDays": "Registered {days} days",
     "passkeyBoundTag": "{count} bound",

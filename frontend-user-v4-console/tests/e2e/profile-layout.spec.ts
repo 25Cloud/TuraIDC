@@ -98,4 +98,39 @@ test.describe('控制台个人中心版式', () => {
     await expect(form.getByText('登录邮箱')).toBeVisible();
     await expect(form.locator('input[value="1024"]')).toHaveCount(0);
   });
+
+  test('账户安全页：概览卡给出安全项目完成度与待办项', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page);
+    await page.goto('/client/security', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.account-summary').getByText('安全项目')).toBeVisible();
+    await page.waitForTimeout(600);
+
+    const aside = page.locator('.account-summary');
+    await expect(aside.getByText('安全项目')).toBeVisible();
+    // 概览卡在安全页也存在（三处分区共用同一列）
+    await expect(aside.getByText('测试用户')).toBeVisible();
+
+    // 已开启项 / 总项数，与左侧列表同源
+    const ratio = await aside.locator('.account-summary__section-count').textContent();
+    expect(ratio).toMatch(/\d+\/\d+/);
+
+    // 左侧每一条都读得出「是否开启」，右侧待办提示来自同一份数据
+    await expect(page.locator('.security-list')).toBeVisible();
+    await expect(aside.locator('.account-summary__section-hint')).toBeVisible();
+  });
+
+  test('消息提醒页：概览卡给出已开启的提醒项数量', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page);
+    await page.goto('/client/notification', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.account-summary').getByText('提醒设置')).toBeVisible();
+    await page.waitForTimeout(600);
+
+    const aside = page.locator('.account-summary');
+    await expect(aside.getByText('提醒设置')).toBeVisible();
+    await expect(aside.getByText(/记得在左侧点「保存设置」/)).toBeVisible();
+    const ratio = await aside.locator('.account-summary__section-count').textContent();
+    expect(ratio).toMatch(/\d+\/\d+/);
+  });
 });
