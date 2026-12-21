@@ -98,7 +98,10 @@ test.describe('控制台个人中心版式', () => {
     await expect(aside.getByText('金牌代理')).toBeVisible();
     // 登录记录与会员等级也在概览卡里（数据来自 /auth/info 的 last_login_* / member_level）
     await expect(aside.getByText('最近登录')).toBeVisible();
-    await expect(aside.getByText('2026-12-20 21:05')).toBeVisible();
+    // 时间按浏览器本地时区格式化，CI 跑在 UTC，所以断言格式而不是具体钟点
+    await expect(aside.locator('li', { hasText: '最近登录' }).locator('.account-summary__value')).toHaveText(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/,
+    );
     await expect(aside.getByText('203.0.113.7')).toBeVisible();
     await expect(aside.getByText('黄金会员')).toBeVisible();
 
