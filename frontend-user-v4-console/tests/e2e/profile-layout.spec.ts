@@ -1,0 +1,101 @@
+import type { Page, Route } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+/**
+ * 控制台个人中心的版式（个人资料页改版）。
+ *
+ * 锁住三件事：
+ *  1. 宽屏两列：左表单 / 右账号概览卡（概览在右侧，不压在主栏上）；
+ *  2. 窄屏收成一列：概览卡落到表单下方，不再吸顶；
+ *  3. 身份类信息只出现一次：账号 ID / 注册时间 / 余额 在概览卡里，表单只留有可编辑项。
+ */
+
+const PROFILE_INFO = {
+  id: 1024,
+  email: 'user@example.com',
+  nickname: '测试用户',
+  phone: '13300000000',
+  qq: '10001',
+  cash_balance: '128.50',
+  created_at: '2026-01-10T09:00:00+08:00',
+  is_verified: 1,
+  real_name: '张三',
+  id_card_masked: '110***********0011',
+  agent_group: { id: 3, name: '金牌代理' },
+};
+
+async function seedClientSession(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('client_token', 'profile-e2e-token');
+  });
+}
+
+async function mockClientApi(page: Page): Promise<void> {
+  await page.route('**/api/v2/site/**', async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 0, data: { site_name: '测试站点' } }),
+    });
+  });
+
+  await page.route('**/api/v2/client/**', async (route: Route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const ok = (data: unknown) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data }) });
+
+    if (pathname.endsWith('/auth/info')) return ok(PROFILE_INFO);
+    if (pathname.endsWith('/auth/passkey')) return ok({ items: [] });
+    if (pathname.endsWith('/auth/2fa/status')) return ok({ enabled: false });
+    if (pathname.endsWith('/auth/notification-preferences')) return ok({ items: [] });
+
+    return ok({});
+  });
+}
+
+test.describe('控制台个人中心版式', () => {
+  test('宽屏两列：概览卡在表单右侧', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto('/client/profile', { waitUntil: 'domcontentloaded' });
+
+    const main = page.locator('.profile-main');
+    const aside = page.locator('.account-summary');
+    await expect(aside).toBeVisible();
+
+    const mainBox = await main.boundingBox();
+    const asideBox = await aside.boundingBox();
+    expect(asideBox?.x ?? 0).toBeGreaterThan((mainBox?.x ?? 0) + (mainBox?.width ?? 0) - 1);
+  });
+
+  test('窄屏单列：概览卡落到表单下方', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/client/profile', { waitUntil: 'domcontentloaded' });
+
+    const mainBox = await page.locator('.profile-main').boundingBox();
+    const asideBox = await page.locator('.account-summary').boundingBox();
+    expect(asideBox?.y ?? 0).toBeGreaterThan((mainBox?.y ?? 0) + (mainBox?.height ?? 0) - 1);
+  });
+
+  test('概览卡承载身份信息，表单只留可编辑项', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page);
+    await page.goto('/client/profile', { waitUntil: 'domcontentloaded' });
+
+    const aside = page.locator('.account-summary');
+    await expect(aside.getByText('测试用户')).toBeVisible();
+    await expect(aside.getByText('已注册')).toBeVisible();
+    await expect(aside.getByText('1024')).toBeVisible();
+    await expect(aside.getByText('¥128.50')).toBeVisible();
+    await expect(aside.getByText('金牌代理')).toBeVisible();
+
+    // 表单里仍然是可编辑的昵称 / QQ，且不再重复展示账号 ID 与余额
+    const form = page.locator('.profile-form');
+    await expect(form).toBeVisible();
+    await expect(form.getByText('登录邮箱')).toBeVisible();
+    await expect(form.locator('input[value="1024"]')).toHaveCount(0);
+  });
+});

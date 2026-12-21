@@ -2429,6 +2429,8 @@
     "backToPayments": "返回充值记录"
   },
   "profile": {
+    "summaryHint": "账号概览",
+    "summaryDays": "已注册 {days} 天",
     "passkeyBoundTag": "已绑定 {count} 个",
     "passkeyBoundDesc": "已绑定 {count} 个通行密钥，可免密登录控制台",
     "passkeyManage": "管理",

@@ -16,13 +16,32 @@ const pad = (num: number) => String(num).padStart(2, '0');
 const DASH_RE = /-/g;
 
 /**
+ * 解析后端下发的日期。
+ *
+ * 后端给的多是 ISO 8601（`2026-01-10T09:00:00+08:00`）：先把 `-` 换成 `/` 再交给
+ * `new Date` 是 Safari 时代的老兼容做法，对 ISO 反而会解析成 Invalid Date，
+ * 于是页面直接把 ISO 原文摆给用户。这里先按原样解析（现代引擎都认 ISO），
+ * 失败再退回斜杠兼容写法。
+ */
+function parseDate(value: unknown): Date | null {
+  const raw = String(value ?? '');
+  if (raw === '' || raw === '--') return null;
+
+  const direct = new Date(raw);
+  if (!Number.isNaN(direct.getTime())) return direct;
+
+  const fallback = new Date(raw.replace(DASH_RE, '/'));
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+/**
  * 日期时间格式化为 `YYYY-MM-DD HH:mm`。
  * 兼容 `YYYY-MM-DD HH:mm:ss` 与带 `-` 分隔的字符串（Safari 友好）。
  */
 export function formatDateTime(value: unknown): string {
   if (!value) return '--';
-  const date = new Date(String(value).replace(DASH_RE, '/'));
-  if (Number.isNaN(date.getTime())) return String(value);
+  const date = parseDate(value);
+  if (!date) return String(value);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
@@ -31,8 +50,8 @@ export function formatDateTime(value: unknown): string {
  */
 export function formatShortDateTime(value: unknown): string {
   if (!value) return '--';
-  const date = new Date(String(value).replace(DASH_RE, '/'));
-  if (Number.isNaN(date.getTime())) return '--';
+  const date = parseDate(value);
+  if (!date) return '--';
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 

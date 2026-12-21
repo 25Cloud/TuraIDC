@@ -2429,6 +2429,8 @@
     "backToPayments": "Back to top-up records"
   },
   "profile": {
+    "summaryHint": "Account overview",
+    "summaryDays": "Registered {days} days",
     "passkeyBoundTag": "{count} bound",
     "passkeyBoundDesc": "{count} passkey(s) bound; you can sign in without a password",
     "passkeyManage": "Manage",
