@@ -256,8 +256,8 @@ test.describe("商品试用展示", () => {
 
     await trialBtn.click();
 
-    // 选中试用后：合计区显示「试用 N 天」，且不再渲染「/月」周期后缀
-    const total = page.locator(".cost-price-wrap");
+    // 选中试用后：统一结算栏显示「试用 N 天」，且不再渲染「/月」周期后缀
+    const total = page.locator(".checkout-bar-price");
     await expect(total).toContainText(`试用 ${TRIAL_DAYS} 天`);
     await expect(total).toContainText("¥0.00");
     await expect(total).not.toContainText("/月");

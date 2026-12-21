@@ -196,11 +196,11 @@ test("报价接口失败在费用面板给出提示与重试，重试成功后�
   await expect(quoteError).toBeVisible();
   await expect(quoteError).toContainText("费用计算失败");
   // 没有报价凭证时不可结算，错误提示要解释这个置灰
-  await expect(page.locator(".buy-btn")).toBeDisabled();
+  await expect(page.locator(".checkout-bar-action")).toBeDisabled();
 
   state.fail = false;
   await quoteError.getByRole("button", { name: "重试" }).click();
 
   await expect(page.locator(".quote-error")).toHaveCount(0);
-  await expect(page.locator(".buy-btn")).toBeEnabled();
+  await expect(page.locator(".checkout-bar-action")).toBeEnabled();
 });

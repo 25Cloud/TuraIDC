@@ -1153,6 +1153,33 @@ test.describe("选购页统一路由与展示方式", () => {
     await page.screenshot({ path: shot("mobile-catalog-drawer") });
   });
 
+  /**
+   * 一致性守卫：卡片式与列表式必须是同一份结算栏、同一份商品描述。
+   * 过去三处各写一套（列表式右侧栏只有按钮、卡片式配置页自带价格、手机吸底又是第三份），
+   * 同一个「立即购买」在不同入口排版不同，所以这条用同一组类名锁住两种形态。
+   */
+
+  test("两种形态共用同一份结算栏与商品描述", async ({ page }) => {
+    test.skip(
+      test.info().project.name === "mobile",
+      "断言桌面侧栏布局，窄屏形态不同，由窄视口巡检覆盖",
+    );
+
+    await mockSiteApi(page, "list");
+    await page.goto(productPath);
+    await expect(page.locator(".desktop-machine-table")).toBeVisible();
+    await expect(page.locator(".cost-footer .checkout-bar--rail")).toBeVisible();
+    await expect(page.locator(".cost-footer .checkout-bar-price")).toBeVisible();
+    await expect(page.locator(".desc-block")).toHaveCount(1);
+
+    await page.unroute("**/api/v2/site/**");
+    await mockSiteApi(page, "card");
+    await page.goto(productPath);
+    await expect(page.locator(".pd-desc .desc-block")).toBeVisible();
+    await expect(page.locator(".pd-aside .checkout-bar--rail")).toBeVisible();
+    await expect(page.locator(".pd-aside .checkout-bar-action")).toBeVisible();
+  });
+
   test("列表式：点二级分组一次即出商品，快速连续切换不错位", async ({ page }) => {
       test.skip(test.info().project.name === "mobile", "断言桌面列表式/网格布局与卡片形态，窄屏形态不同，由窄视口巡检覆盖");
     await mockSiteApi(page, "list", {}, { extraRootGroup: true, catalogDelayMs: 300 });

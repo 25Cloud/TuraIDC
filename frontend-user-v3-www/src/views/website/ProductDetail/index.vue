@@ -104,8 +104,16 @@
             <h2 class="pd-desc-title">
               {{ $t("product.detail.description") }}
             </h2>
-            <!-- eslint-disable-next-line vue/no-v-html -- 描述入库前已过 RichHtmlSanitizer 白名单消毒 -->
-            <div class="pd-desc-body" v-html="productDescription" />
+            <!--
+              描述排版与选购页卡片、列表式商品介绍共用 ProductDescriptionBlock：
+              此前这里自己写了一份 v-html 容器，同一个商品在卡片上和配置页上是两种字号、
+              两种列表样式，看起来像两个产品。
+            -->
+            <!-- pd-desc-body 这个类名是既有 e2e 与站点样式的锚点，保留在同一个节点上 -->
+            <ProductDescriptionBlock
+              class="pd-desc-body"
+              :html="productDescription"
+            />
           </section>
 
           <!--
@@ -916,164 +924,59 @@
                   </button>
                 </div>
 
-                <div
-                  class="cost-total"
-                  :class="{ 'cost-total--loading': quoteLoading }"
-                >
-                  <span class="cost-total-label">{{
-                    $t("product.detail.totalCost")
-                  }}</span>
-                  <div class="cost-price-wrap">
-                    <template v-if="quoteLoading">
-                      <span class="cost-currency">¥</span>
-                      <span class="cost-amount cost-amount--loading">{{
-                        $t("product.detail.calculating")
-                      }}</span>
-                    </template>
-                    <!-- 命中代理折扣：原价划线 + 折扣标签 + 折后应付 -->
-                    <template v-else-if="hasAgentDiscount">
-                      <span class="cost-currency">¥</span>
-                      <span class="cost-amount">{{ totalAmount }}</span>
-                      <span class="agent-price-meta">
-                        <em v-if="agentDiscountPercent" class="discount-tag">{{
-                          agentDiscountPercent
-                        }}</em>
-                        <span class="cost-amount cost-amount--original"
-                          >¥{{ agentOriginalAmount }}</span
-                        >
-                      </span>
-                    </template>
-                    <template v-else-if="isTrialCycle">
-                      <span class="cost-cycle">{{
-                        trialIsHour
-                          ? $t("product.price.trialBadgeHour", {
-                              days: trialCycleDays,
-                            })
-                          : $t("product.price.trialBadgeDay", {
-                              days: trialCycleDays,
-                            })
-                      }}</span>
-                      <span class="cost-currency">¥</span>
-                      <span class="cost-amount">{{ totalAmount }}</span>
-                    </template>
-                    <template v-else>
-                      <span class="cost-currency">¥</span>
-                      <span class="cost-amount">{{ totalAmount }}</span>
-                    </template>
-                    <span v-if="!isTrialCycle" class="cost-cycle"
-                      >/{{
-                        selectedCycleLabel || $t("product.list.monthly")
-                      }}</span
-                    >
-                  </div>
-                </div>
-
-                <button
-                  class="buy-btn"
-                  :disabled="!canSubmit || submitting || quoteLoading"
-                  :class="{ loading: submitting, 'is-sold-out': soldOut }"
-                  @click="submitOrder"
-                >
-                  <span>{{ submitButtonText }}</span>
-                </button>
+                <!-- 结算栏与选购页（列表式/卡片式）共用同一个组件 -->
+                <ProductCheckoutBar
+                  v-if="!isMobile"
+                  variant="rail"
+                  :label="$t('product.detail.totalCost')"
+                  :loading="quoteLoading"
+                  :amount="totalAmount"
+                  :agent-amount="totalAmount"
+                  :agent-original-amount="agentOriginalAmount"
+                  :has-discount="hasAgentDiscount"
+                  :discount-percent="agentDiscountPercent"
+                  :trial-badge="isTrialCycle ? trialBadgeLabel : ''"
+                  :cycle-suffix="isTrialCycle ? '' : cycleSuffixLabel"
+                  :discount-note="hasAgentDiscount ? discountLabel : ''"
+                  :meta-chips="checkoutMetaChips"
+                  :coupon-label="checkoutCouponLabel"
+                  :action-label="$t('product.list.buyNow')"
+                  :action-disabled="!canSubmit || submitting || quoteLoading"
+                  :action-loading="submitting"
+                  :sold-out="soldOut"
+                  @action="submitOrder"
+                  @coupon="mobileCouponSheet = true"
+                />
               </div>
             </aside>
           </div>
           <!-- /pd-body -->
 
-          <div class="allocation-footer">
-            <div class="allocation-footer-inner">
-              <div class="allocation-footer-main">
-                <div class="allocation-footer-label">
-                  {{ $t("product.detail.totalCost") }}
-                </div>
-                <div class="allocation-footer-price">
-                  <template v-if="quoteLoading">
-                    <span class="allocation-footer-symbol">¥</span>
-                    <span class="allocation-footer-num">…</span>
-                  </template>
-                  <template v-else-if="hasAgentDiscount">
-                    <span class="allocation-footer-symbol">¥</span>
-                    <span class="allocation-footer-num">{{ totalAmount }}</span>
-                    <span class="agent-price-meta">
-                      <em v-if="agentDiscountPercent" class="discount-tag">{{
-                        agentDiscountPercent
-                      }}</em>
-                      <span class="allocation-footer-original"
-                        >¥{{ agentOriginalAmount }}</span
-                      >
-                    </span>
-                  </template>
-                  <template v-else-if="isTrialCycle">
-                    <span class="allocation-footer-cycle">{{
-                      trialIsHour
-                        ? $t("product.price.trialBadgeHour", {
-                            days: trialCycleDays,
-                          })
-                        : $t("product.price.trialBadgeDay", {
-                            days: trialCycleDays,
-                          })
-                    }}</span>
-                    <span class="allocation-footer-symbol">¥</span>
-                    <span class="allocation-footer-num">{{ totalAmount }}</span>
-                  </template>
-                  <template v-else>
-                    <span class="allocation-footer-symbol">¥</span>
-                    <span class="allocation-footer-num">{{ totalAmount }}</span>
-                  </template>
-                </div>
-                <!-- 只说明折扣来源，不重复 9折 tag：价格行已带折扣标签，
-                     两个 9折 并排是冗余（真机反馈）。 -->
-                <div
-                  v-if="isMobile && hasAgentDiscount"
-                  class="allocation-footer-discount-note"
-                >
-                  {{ discountLabel }}
-                </div>
-                <div class="allocation-footer-meta">
-                  <span v-if="stockLabel">{{ stockLabel }}</span>
-                  <span v-if="selectedCycleLabel">{{
-                    selectedCycleLabel
-                  }}</span>
-                  <span v-if="selectedRegionLabel">{{
-                    selectedRegionLabel
-                  }}</span>
-                  <span v-if="currentOsVerLabel">{{ currentOsVerLabel }}</span>
-                  <button
-                    v-if="isMobile"
-                    type="button"
-                    class="allocation-footer-coupon-btn"
-                    @click="mobileCouponSheet = true"
-                  >
-                    {{
-                      appliedCoupon
-                        ? $t("product.detail.couponUsed", {
-                            amount: appliedCoupon.discount_amount,
-                          })
-                        : $t("product.detail.coupon")
-                    }}
-                  </button>
-                  <!-- 手机端没有右侧栏：费用明细收在底栏抽屉里，与列表式同一个表 -->
-                  <button
-                    v-if="isMobile"
-                    type="button"
-                    class="allocation-footer-coupon-btn"
-                    @click="mobileCostSheet = true"
-                  >
-                    {{ $t("product.detail.costBreakdown") }}
-                  </button>
-                </div>
-              </div>
-              <button
-                class="allocation-footer-action"
-                :disabled="!canSubmit || submitting || quoteLoading"
-                :class="{ loading: submitting, 'is-sold-out': soldOut }"
-                @click="submitOrder"
-              >
-                <span>{{ submitButtonText }}</span>
-              </button>
-            </div>
-          </div>
+          <!-- 手机吸底：与选购页（列表式）同一份结算栏 -->
+          <ProductCheckoutBar
+            v-if="isMobile"
+            variant="anchored"
+            :label="$t('product.detail.totalCost')"
+            :loading="quoteLoading"
+            :amount="totalAmount"
+            :agent-amount="totalAmount"
+            :agent-original-amount="agentOriginalAmount"
+            :has-discount="hasAgentDiscount"
+            :discount-percent="agentDiscountPercent"
+            :trial-badge="isTrialCycle ? trialBadgeLabel : ''"
+            :cycle-suffix="isTrialCycle ? '' : cycleSuffixLabel"
+            :discount-note="hasAgentDiscount ? discountLabel : ''"
+            :meta-chips="checkoutMetaChips"
+            :coupon-label="checkoutCouponLabel"
+            :links="checkoutLinks"
+            :action-label="$t('product.list.buyNow')"
+            :action-disabled="!canSubmit || submitting || quoteLoading"
+            :action-loading="submitting"
+            :sold-out="soldOut"
+            @action="submitOrder"
+            @coupon="mobileCouponSheet = true"
+            @link="handleCheckoutLink"
+          />
         </div>
 
         <!--
@@ -1281,6 +1184,8 @@ import { formatProductListPrice } from "@/views/website/products/productPrice";
 import CatalogNavToggle from "@/views/website/products/CatalogNavToggle.vue";
 import PageWidthControl from "@/views/website/products/PageWidthControl.vue";
 import ProductCostTable from "@/views/website/products/ProductCostTable.vue";
+import ProductCheckoutBar from "@/views/website/products/ProductCheckoutBar.vue";
+import ProductDescriptionBlock from "@/views/website/products/ProductDescriptionBlock.vue";
 import ProductCatalogNav from "@/views/website/products/ProductCatalogNav.vue";
 import ProductConfigSkeleton from "@/views/website/products/ProductConfigSkeleton.vue";
 import {
@@ -1596,6 +1501,45 @@ const productDetailRef = computed(() => product.value);
 const productDescription = computed(() =>
   String(product.value?.description_html || ""),
 );
+
+// ---- 结算栏（ProductCheckoutBar）入参：与选购页同一套口径 ----
+const trialBadgeLabel = computed(() =>
+  trialIsHour.value
+    ? t("product.price.trialBadgeHour", { days: trialCycleDays.value })
+    : t("product.price.trialBadgeDay", { days: trialCycleDays.value }),
+);
+
+const cycleSuffixLabel = computed(
+  () => "/" + (selectedCycleLabel.value || t("product.list.monthly")),
+);
+
+const checkoutMetaChips = computed(() =>
+  [
+    stockLabel.value,
+    selectedCycleLabel.value,
+    selectedRegionLabel.value,
+    currentOsVerLabel.value,
+  ].filter(Boolean),
+);
+
+const checkoutCouponLabel = computed(() =>
+  appliedCoupon.value
+    ? t("product.detail.couponUsed", {
+        amount: appliedCoupon.value.discount_amount,
+      })
+    : t("product.detail.coupon"),
+);
+
+/** 手机端没有右侧栏：费用明细只能从底栏进，商品介绍就在正文里，不必再给入口 */
+const checkoutLinks = computed(() => [
+  { key: "cost", label: t("product.detail.costBreakdown") },
+]);
+
+function handleCheckoutLink(key) {
+  if (key === "cost") {
+    mobileCostSheet.value = true;
+  }
+}
 const configurator = useWebsiteProductConfigurator(productDetailRef);
 const configForm = configurator.configForm;
 const quoteResult = ref(null);
@@ -2203,12 +2147,6 @@ const canSubmit = computed(() => {
     stock !== 0
   );
 });
-const submitButtonText = computed(() => {
-  if (submitting.value) return t("product.list.submitting");
-  if (soldOut.value) return t("product.card.soldOut");
-  return t("product.list.buyNow");
-});
-
 function buildOrderPayload() {
   const payload = {
     product_id: Number(product.value?.id || 0),
@@ -4442,6 +4380,13 @@ button.sku-row {
     .cpu-brand-badge__icon {
       background: #0071c5;
     }
+  }
+}
+
+/* 统一结算栏（手机吸底）是 fixed 元素，本身不占位：给页面尾部留出等高安全区。 */
+@media (max-width: 900px) {
+  .pd-shell {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

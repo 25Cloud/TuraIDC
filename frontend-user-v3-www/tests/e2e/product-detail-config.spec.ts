@@ -505,10 +505,10 @@ test.describe("独立配置页选配与报价", () => {
     await expect(discountRow).toContainText("金牌代理");
     await expect(discountRow).toContainText("-¥15.00");
 
-    // 合计区：原价划线 + 折后应付
-    await expect(page.locator(".cost-amount--original")).toContainText("100.00");
-    await expect(page.locator(".cost-price-wrap")).toContainText("85.00");
-    await expect(page.locator(".cost-price-wrap .discount-tag")).toContainText(
+    // 合计区（统一结算栏）：原价划线 + 折后应付 + 折扣标签
+    await expect(page.locator(".checkout-bar-original")).toContainText("100.00");
+    await expect(page.locator(".checkout-bar-price")).toContainText("85.00");
+    await expect(page.locator(".checkout-bar-discount-tag")).toContainText(
       "8.5折",
     );
   });
@@ -674,9 +674,8 @@ test.describe("独立配置页移动端抽屉选择器", () => {
     await page.reload();
     await expect(page.locator(".pd-aside")).toBeHidden();
 
-    const costEntry = page
-      .locator(".allocation-footer-coupon-btn")
-      .filter({ hasText: "费用明细" });
+    // 统一结算栏的入口区（与选购页同一份组件）
+    const costEntry = page.locator(".checkout-bar-link").filter({ hasText: "费用明细" });
     await expect(costEntry).toBeVisible();
     await costEntry.click();
 

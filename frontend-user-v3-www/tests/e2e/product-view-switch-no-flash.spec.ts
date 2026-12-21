@@ -507,7 +507,7 @@ test.describe("试用折后价与折扣布局", () => {
     await expect(page.locator("body")).toBeVisible({ timeout: 20000 });
 
     // 折扣说明独立行（不在 meta 行里挤）
-    const note = page.locator(".allocation-footer-discount-note");
+    const note = page.locator(".checkout-bar-discount-note");
     await expect(note).toBeVisible({ timeout: 15000 });
     const noteText = (await note.innerText()).replace(/\s+/g, " ");
     // 无空括号

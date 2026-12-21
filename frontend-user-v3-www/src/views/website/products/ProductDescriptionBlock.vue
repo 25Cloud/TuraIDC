@@ -33,26 +33,21 @@ defineProps({
     font-size: 12.5px;
   }
 
-  /* 上游/自动生成的描述是「键: 值」清单：一行一项，不并排挤成两列。
-     这里刻意不做成圆点列表——卡片宽度有限，圆点会让右侧的值参差不齐。 */
+  /* 上游 928 个在售商品里 596 个的描述就是 <ul><li> 键值清单，站点级
+     global.scss 把 ul 的 list-style 清零了：这里按语义补回圆点，
+     不做成无符号散行，也不做成卡片式条框——同一段描述在卡片、列表式、
+     配置页三处必须长得一样。 */
   :deep(ul) {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    margin: 0 0 4px;
+    padding-left: 18px;
+    list-style: disc;
   }
 
   :deep(li) {
     min-width: 0;
-    padding: 5px 8px;
-    border: 1px solid $divider-color;
-    border-radius: 4px;
-    background: $bg-color-soft;
-    color: $text-color-secondary;
-    font-size: 12px;
-    line-height: 1.5;
+    padding: 0;
+    list-style: inherit;
+    line-height: 1.7;
     overflow-wrap: anywhere;
     white-space: normal;
   }

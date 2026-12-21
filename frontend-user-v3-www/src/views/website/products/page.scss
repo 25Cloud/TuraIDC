@@ -2265,3 +2265,11 @@
     animation: none;
   }
 }
+
+/* 统一结算栏（手机吸底）是 fixed 元素，本身不占位：给页面尾部留出等高安全区，
+   否则最后一屏内容会被固定条压住（旧实现靠 --allocation-footer-height 预留）。 */
+@media (max-width: 900px) {
+  .shop-wrap {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+}
