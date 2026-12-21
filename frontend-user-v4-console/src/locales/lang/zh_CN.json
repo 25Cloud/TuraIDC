@@ -2429,6 +2429,10 @@
     "backToPayments": "返回充值记录"
   },
   "profile": {
+    "lastLoginAt": "最近登录",
+    "lastLoginIp": "登录 IP",
+    "neverLogin": "还没有登录记录",
+    "memberLevel": "会员等级",
     "summaryRatio": "{done}/{total} 项",
     "securitySummaryTitle": "安全项目",
     "securitySummaryPending": "还差：{items}",

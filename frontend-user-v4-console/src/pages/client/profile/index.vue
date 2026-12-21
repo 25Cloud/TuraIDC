@@ -115,7 +115,17 @@
       <aside class="profile-aside">
         <t-card :bordered="false" class="account-summary">
           <div class="account-summary__banner">
-            <t-avatar size="56px" class="account-summary__avatar">{{ avatarText }}</t-avatar>
+            <!-- 填了 QQ 就有官方头像；没填或加载失败退回昵称首字母占位 -->
+            <t-avatar
+              v-if="profileForm.avatar"
+              size="56px"
+              class="account-summary__avatar"
+              :image="profileForm.avatar"
+              @error="avatarFailed = true"
+            />
+            <t-avatar v-if="!profileForm.avatar || avatarFailed" size="56px" class="account-summary__avatar">
+              {{ avatarText }}
+            </t-avatar>
             <div class="account-summary__identity">
               <div class="account-summary__name">{{ displayName }}</div>
               <div class="account-summary__days">{{ joinedDaysText }}</div>
@@ -138,6 +148,18 @@
             <li>
               <span class="account-summary__label">{{ t('profile.balanceLabel') }}</span>
               <span class="account-summary__value account-summary__value--strong">{{ balanceText }}</span>
+            </li>
+            <li>
+              <span class="account-summary__label">{{ t('profile.lastLoginAt') }}</span>
+              <span class="account-summary__value">{{ lastLoginText }}</span>
+            </li>
+            <li v-if="profileForm.lastLoginIp">
+              <span class="account-summary__label">{{ t('profile.lastLoginIp') }}</span>
+              <span class="account-summary__value">{{ profileForm.lastLoginIp }}</span>
+            </li>
+            <li v-if="profileForm.memberLevelName">
+              <span class="account-summary__label">{{ t('profile.memberLevel') }}</span>
+              <t-tag theme="warning" variant="light" size="small">{{ profileForm.memberLevelName }}</t-tag>
             </li>
             <li>
               <span class="account-summary__label">{{ t('profile.accountStatus') }}</span>
@@ -442,6 +464,9 @@ const avatarText = computed(() => {
   return name === '' ? 'U' : name.slice(0, 1).toUpperCase();
 });
 
+// QQ 头像偶尔会 404（号没设头像 / 接口限流），失败后退回首字母占位，别留个破图
+const avatarFailed = ref(false);
+
 /** 注册天数：拿不到注册时间时退回一句中性文案，不显示「第 0 天」 */
 const joinedDaysText = computed(() => {
   const started = new Date(String(profileForm.createdAt || '')).getTime();
@@ -454,6 +479,11 @@ const joinedDaysText = computed(() => {
 
 /** 注册时间按 `YYYY-MM-DD HH:mm` 展示，别把后端 ISO 原文直接摆给用户 */
 const registeredAtText = computed(() => formatDateTime(profileForm.createdAt));
+
+/** 最近登录：从没登录过（新账号或被重置）时给一句明确文案，而不是空白或 1970 */
+const lastLoginText = computed(() =>
+  profileForm.lastLoginAt ? formatDateTime(profileForm.lastLoginAt) : t('profile.neverLogin'),
+);
 
 // 分区概览：安全项按 securityItems 的完成状态计数（theme 为 success 视为已完成），
 // 提醒项按开关计数。两个数字都来自左侧同一份数据，不会出现左右不一致。

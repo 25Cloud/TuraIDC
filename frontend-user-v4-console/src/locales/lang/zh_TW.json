@@ -2429,6 +2429,10 @@
     "backToPayments": "返回充值記錄"
   },
   "profile": {
+    "lastLoginAt": "最近登入",
+    "lastLoginIp": "登入 IP",
+    "neverLogin": "還沒有登入記錄",
+    "memberLevel": "會員等級",
     "summaryRatio": "{done}/{total} 項",
     "securitySummaryTitle": "安全項目",
     "securitySummaryPending": "還差：{items}",

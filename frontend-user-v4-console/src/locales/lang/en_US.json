@@ -2429,6 +2429,10 @@
     "backToPayments": "Back to top-up records"
   },
   "profile": {
+    "lastLoginAt": "Last sign-in",
+    "lastLoginIp": "Sign-in IP",
+    "neverLogin": "No sign-in recorded yet",
+    "memberLevel": "Member level",
     "summaryRatio": "{done}/{total}",
     "securitySummaryTitle": "Security",
     "securitySummaryPending": "Missing: {items}",

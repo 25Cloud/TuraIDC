@@ -18,6 +18,10 @@ const PROFILE_INFO = {
   qq: '10001',
   cash_balance: '128.50',
   created_at: '2026-01-10T09:00:00+08:00',
+  last_login_at: '2026-12-20T21:05:00+08:00',
+  last_login_ip: '203.0.113.7',
+  avatar: 'https://q1.qlogo.cn/g?b=qq&nk=10001&s=100',
+  member_level: { id: 2, name: '黄金会员', code: 'gold', reward_rate: '5.00' },
   is_verified: 1,
   real_name: '张三',
   id_card_masked: '110***********0011',
@@ -30,7 +34,7 @@ async function seedClientSession(page: Page): Promise<void> {
   });
 }
 
-async function mockClientApi(page: Page): Promise<void> {
+async function mockClientApi(page: Page, infoOverrides: Partial<typeof PROFILE_INFO> = {}): Promise<void> {
   await page.route('**/api/v2/site/**', async (route: Route) => {
     await route.fulfill({
       status: 200,
@@ -44,7 +48,7 @@ async function mockClientApi(page: Page): Promise<void> {
     const ok = (data: unknown) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data }) });
 
-    if (pathname.endsWith('/auth/info')) return ok(PROFILE_INFO);
+    if (pathname.endsWith('/auth/info')) return ok({ ...PROFILE_INFO, ...infoOverrides });
     if (pathname.endsWith('/auth/passkey')) return ok({ items: [] });
     if (pathname.endsWith('/auth/2fa/status')) return ok({ enabled: false });
     if (pathname.endsWith('/auth/notification-preferences')) return ok({ items: [] });
@@ -88,15 +92,32 @@ test.describe('控制台个人中心版式', () => {
     const aside = page.locator('.account-summary');
     await expect(aside.getByText('测试用户')).toBeVisible();
     await expect(aside.getByText('已注册')).toBeVisible();
+    await page.waitForTimeout(700);
     await expect(aside.getByText('1024')).toBeVisible();
     await expect(aside.getByText('¥128.50')).toBeVisible();
     await expect(aside.getByText('金牌代理')).toBeVisible();
+    // 登录记录与会员等级也在概览卡里（数据来自 /auth/info 的 last_login_* / member_level）
+    await expect(aside.getByText('最近登录')).toBeVisible();
+    await expect(aside.getByText('2026-12-20 21:05')).toBeVisible();
+    await expect(aside.getByText('203.0.113.7')).toBeVisible();
+    await expect(aside.getByText('黄金会员')).toBeVisible();
 
     // 表单里仍然是可编辑的昵称 / QQ，且不再重复展示账号 ID 与余额
     const form = page.locator('.profile-form');
     await expect(form).toBeVisible();
     await expect(form.getByText('登录邮箱')).toBeVisible();
     await expect(form.locator('input[value="1024"]')).toHaveCount(0);
+  });
+
+  test('从未登录过时概览卡给明确文案而不是空白', async ({ page }) => {
+    await seedClientSession(page);
+    await mockClientApi(page, { last_login_at: '', last_login_ip: '', avatar: '' });
+    await page.goto('/client/profile', { waitUntil: 'domcontentloaded' });
+
+    const aside = page.locator('.account-summary');
+    await expect(aside.getByText('还没有登录记录')).toBeVisible();
+    // 没有 QQ 头像时退回昵称首字母占位
+    await expect(aside.locator('.t-avatar').first()).toContainText('测');
   });
 
   test('账户安全页：概览卡给出安全项目完成度与待办项', async ({ page }) => {

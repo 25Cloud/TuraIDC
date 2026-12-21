@@ -466,6 +466,10 @@ export function useProfile() {
     profileForm.qq = String(info.qq || '');
     profileForm.cash_balance = String(info.cash_balance || '0.00');
     profileForm.createdAt = String(info.created_at || '');
+    profileForm.lastLoginAt = String(info.last_login_at || '');
+    profileForm.lastLoginIp = String(info.last_login_ip || '');
+    profileForm.avatar = String(info.avatar || '');
+    profileForm.memberLevelName = String(info.member_level?.name || '');
     profileForm.is_verified = Number(info.is_verified || 0);
     profileForm.real_name = String(info.real_name || '');
     profileForm.id_card_masked = String(info.id_card_masked || '');

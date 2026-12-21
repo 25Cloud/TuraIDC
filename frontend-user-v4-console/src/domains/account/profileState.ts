@@ -30,6 +30,11 @@ export const profileForm = reactive({
   qq: '',
   cash_balance: '0.00',
   createdAt: '',
+  lastLoginAt: '',
+  lastLoginIp: '',
+  // 后端按 QQ 号拼好的公开头像地址；为空时展示昵称首字母占位
+  avatar: '',
+  memberLevelName: '',
   is_verified: 0,
   real_name: '',
   id_card_masked: '',
@@ -96,6 +101,10 @@ export function resetProfileState() {
   profileForm.qq = '';
   profileForm.cash_balance = '0.00';
   profileForm.createdAt = '';
+  profileForm.lastLoginAt = '';
+  profileForm.lastLoginIp = '';
+  profileForm.avatar = '';
+  profileForm.memberLevelName = '';
   profileForm.is_verified = 0;
   profileForm.real_name = '';
   profileForm.id_card_masked = '';
