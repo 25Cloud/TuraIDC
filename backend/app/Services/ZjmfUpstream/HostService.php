@@ -9,6 +9,7 @@ use App\Constants\PaymentGatewayCode;
 use App\Constants\PaymentStatus;
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
+use App\Exceptions\BusinessException;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Order;
 use App\Models\Payment;
@@ -19,6 +20,7 @@ use App\Models\ZjmfUpstreamBinding;
 use App\Services\ClientServiceConsole\ServiceConsoleAreaService;
 use App\Services\ClientServiceConsole\ServiceTransformService;
 use App\Services\Provisioning\ServiceRenewService;
+use App\Support\PublicHttpUrl;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
@@ -402,6 +404,21 @@ class HostService
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
             return ['status' => 400, 'msg' => '下游回推地址必须是 http(s) 地址'];
+        }
+
+        // SSRF 防线：该地址是后续 host/sync 的 POST 目标，必须确认它指向公网主机，
+        // 不能是内网/回环/保留地址（见 PublicHttpUrl）。失败沿用本协议的 {status,msg}
+        // 约定返回，不让异常冒到中间件层被渲染成 HTTP 错误响应。
+        try {
+            PublicHttpUrl::assertPublicTarget($url);
+        } catch (BusinessException $exception) {
+            Log::warning('[zjmf-upstream] 下游回推地址被拒绝', [
+                'service_id' => (int) $service->id,
+                'url' => $url,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['status' => 400, 'msg' => $exception->getMessage()];
         }
 
         try {

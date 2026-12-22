@@ -211,7 +211,9 @@ class ZjmfDownstreamPushTest extends TestCase
         $binding = ZjmfUpstreamBinding::query()->create([
             'user_id' => (int) $user->id,
             'service_id' => (int) $service->id,
-            'downstream_url' => $withBinding ? 'https://downstream-'.$suffix.'.example.test' : '',
+            // 用公网字面 IP 而不是域名：出口守卫会解析下游域名并要求每个地址都是公网，
+            // .example.test 解析不出 IP 会被判为「无法确认归属」直接拒绝
+            'downstream_url' => $withBinding ? 'http://93.184.216.34' : '',
             'downstream_token' => $token,
             'downstream_id' => random_int(1000, 9999),
             'domain' => 'push-'.$suffix.'.example.test',

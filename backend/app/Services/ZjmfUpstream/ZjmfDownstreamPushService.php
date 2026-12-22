@@ -8,6 +8,7 @@ use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Models\Service;
 use App\Models\ZjmfUpstreamBinding;
+use App\Support\PublicHttpUrl;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -166,8 +167,25 @@ class ZjmfDownstreamPushService
      */
     private function send(string $url, array $payload): array
     {
+        // 出口再校验一次：库里可能躺着历史脏数据（改防线之前登记的私网地址），
+        // 写入口的校验只约束新登记。失败按本方法既有约定记日志并返回失败，
+        // 绝不抛给 Job，否则一条脏绑定就会把整个推送任务炸掉、影响其它绑定。
+        try {
+            PublicHttpUrl::assertPublicTarget($url);
+        } catch (BusinessException $exception) {
+            Log::warning('[zjmf-upstream] 下游状态推送地址被拒绝', [
+                'url' => $url,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['ok' => false, 'http_status' => 0, 'body' => []];
+        }
+
         try {
             $response = Http::asForm()
+                // 关掉 302→GET：默认最多跟 5 次重定向，等于允许下游用 302
+                // 把这次 POST 变成对任意内网 URL 的 GET，SSRF 防线会被绕过。
+                ->withOptions(['allow_redirects' => false])
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
                 ->timeout(self::TIMEOUT_SECONDS)
                 ->post($url, $payload);
