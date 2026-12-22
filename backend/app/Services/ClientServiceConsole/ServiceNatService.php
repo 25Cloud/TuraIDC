@@ -210,6 +210,14 @@ class ServiceNatService
 
         [$runtime, $supplier, $hostId, $jwt, $natContext] = $this->resolveNatAclContext($service, true);
 
+        // 归属校验必须发生在任何删除请求之前：原生分支只是把 forwardingId 转发给上游，
+        // HTML 分支即使查不到该行也照样提交删除请求，两条分支都要先过这一关。
+        // resolveNatAclContext 正常总是返回数组（异常已在其内部抛出），这里的 is_array
+        // 只是不让将来的空返回值把原来的删除链路带崩。
+        if (is_array($natContext)) {
+            $this->assertNatForwardingOwned($natContext, (int) $forwardingId);
+        }
+
         if ($this->isNativeNatContext($natContext)) {
             throw_if(
                 ! is_callable([$runtime, 'deleteNatRule']),
@@ -469,6 +477,51 @@ class ServiceNatService
         throw_if(
             $allowed === [] || ! in_array($protocol, $allowed, true),
             new BusinessException('NAT 转发协议不在当前上游允许范围内', 42200)
+        );
+    }
+
+    /**
+     * 端口转发规则必须属于当前实例：上游的删除端点只看规则 ID，
+     * 不校验它挂在哪台机器上（同族 DELETE 的注释见 LegacyCloudOperations）。
+     *
+     * 少了这道断言，任意名下有 mofang_cloud 实例的用户，凭自己的 service_id 加他人的
+     * forwardingId（上游自增整数）就能删掉别人的端口转发规则。
+     *
+     * @param  array<string, mixed>  $natContext
+     */
+    private function assertNatForwardingOwned(array $natContext, int $forwardingId): void
+    {
+        if ($forwardingId <= 0) {
+            throw new BusinessException('端口转发规则不存在或不属于当前实例', 42200);
+        }
+
+        // 规则项可能是数组、也可能不是；只有带数字 id 的数组才算数，
+        // 顺手把 id <= 0 的占位行（模板没给 data-id）过滤掉。
+        $resolveRuleId = static function (mixed $item): int {
+            if (! is_array($item)) {
+                return 0;
+            }
+
+            $id = $item['id'] ?? 0;
+
+            return is_numeric($id) ? (int) $id : 0;
+        };
+
+        $ownedIds = array_values(array_filter(
+            array_map($resolveRuleId, is_array($natContext['list'] ?? null) ? $natContext['list'] : []),
+            static fn (int $id): bool => $id > 0
+        ));
+
+        // 收集不到任何规则 ID 时放行：模板没有删除入口（规则行的 can_delete 全为 false），
+        // 或者某类模板解析不出 data-id，此时「规则集为空」是「不知道」而不是「不属于」。
+        // 硬拦会把正常用户的删除全部挡掉，所以这里刻意保留这条兼容行为。
+        if ($ownedIds === []) {
+            return;
+        }
+
+        throw_if(
+            ! in_array($forwardingId, $ownedIds, true),
+            new BusinessException('端口转发规则不存在或不属于当前实例', 42200)
         );
     }
 
