@@ -920,9 +920,14 @@ class GorixPayClient
         unset($payload['sign'], $payload['sign_type']);
 
         foreach ($payload as $key => $value) {
-            // 与 canonicalString() 同一口径：空值、数组、对象不参与签名串
-            if ($value === null || $value === '' || is_array($value) || is_object($value)) {
+            // 空值在 canonicalString() 里同样被跳过，保持原有语义
+            if ($value === null || $value === '') {
                 continue;
+            }
+
+            // 签名字段必须是标量：数组/对象不被签名串覆盖，却会被下游当标量消费，一律拒绝
+            if (is_array($value) || is_object($value)) {
+                return true;
             }
 
             if (preg_match('/[&=]/', (string) $key) === 1 || preg_match('/[&=]/', (string) $value) === 1) {

@@ -657,6 +657,68 @@ class EpayGatewayPluginTest extends TestCase
         $this->assertFalse($client->verifyNotify($withKey));
     }
 
+    /**
+     * canonicalString() 跳过数组值，签名串因此覆盖不到它；但下游会把 total_amount / param
+     * 当标量取用（`(float) ['x'] === 1.0`），所以这类值的通知必须按验签失败处理。
+     */
+    public function test_epay_notify_rejects_non_scalar_signed_fields(): void
+    {
+        $this->loadEpayPlugin();
+        $client = new EpayClient($this->config());
+        $payload = [
+            'pid' => 'merchant-10001',
+            'name' => '图拉云 测试订单',
+            'money' => '12.30',
+            'out_trade_no' => 'PAY202607020008',
+            'trade_no' => 'EPAY202607020008',
+            'param' => 'PAY202607020008',
+            'trade_status' => 'TRADE_SUCCESS',
+            'type' => 'alipay',
+            'sign_type' => 'MD5',
+        ];
+        $payload['sign'] = $this->sign($payload);
+        $this->assertTrue($client->verifyNotify($payload));
+
+        // 数组不参与签名串，签名与正常回调字节相同，签名本身合法
+        $withArrayAmount = $payload;
+        $withArrayAmount['total_amount'] = ['x'];
+        $withArrayAmount['sign'] = $this->sign($withArrayAmount);
+        $this->assertSame($payload['sign'], $withArrayAmount['sign']);
+        $this->assertFalse($client->verifyNotify($withArrayAmount), '数组字段不被签名串覆盖，必须拒绝');
+
+        // param 同样是下游消费字段，也不能被数组顶替
+        $withArrayParam = $payload;
+        $withArrayParam['param'] = ['a', 'b'];
+        $withArrayParam['sign'] = $this->sign($withArrayParam);
+        $this->assertFalse($client->verifyNotify($withArrayParam), '数组字段不被签名串覆盖，必须拒绝');
+    }
+
+    /**
+     * 空串仍按 canonicalString() 的口径跳过：进不了签名串，也不该被这次改动误拒。
+     */
+    public function test_epay_notify_still_accepts_empty_non_signed_field(): void
+    {
+        $this->loadEpayPlugin();
+        $client = new EpayClient($this->config());
+        $payload = [
+            'pid' => 'merchant-10001',
+            'name' => '图拉云 测试订单',
+            'money' => '12.30',
+            'out_trade_no' => 'PAY202607020009',
+            'trade_no' => 'EPAY202607020009',
+            'param' => 'PAY202607020009',
+            'trade_status' => 'TRADE_SUCCESS',
+            'type' => 'alipay',
+            'sign_type' => 'MD5',
+        ];
+        $payload['sign'] = $this->sign($payload);
+
+        $withEmptyAmount = $payload;
+        $withEmptyAmount['total_amount'] = '';
+        $this->assertSame($payload['sign'], $this->sign($withEmptyAmount));
+        $this->assertTrue($client->verifyNotify($withEmptyAmount), '空串不参与签名串，保持原有放行语义');
+    }
+
     public function test_epay_precreate_replaces_separators_in_order_name(): void
     {
         $this->loadEpayPlugin();

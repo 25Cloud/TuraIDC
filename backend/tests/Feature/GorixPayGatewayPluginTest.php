@@ -336,6 +336,68 @@ class GorixPayGatewayPluginTest extends TestCase
         $this->assertFalse($client->verifyNotify($withKey));
     }
 
+    /**
+     * canonicalString() 跳过数组值，签名串因此覆盖不到它；但下游会把 total_amount / param
+     * 当标量取用（`(float) ['x'] === 1.0`），所以这类值的通知必须按验签失败处理。
+     */
+    public function test_notify_rejects_non_scalar_signed_fields(): void
+    {
+        $this->loadPlugin();
+        $client = new GorixPayClient($this->config(['version' => 'V1']));
+
+        $notify = [
+            'pid' => '10001',
+            'trade_no' => 'GX20261213007',
+            'out_trade_no' => 'ORDER008',
+            'name' => '图拉云 测试订单',
+            'money' => '10.00',
+            'param' => 'ORDER008',
+            'trade_status' => 'TRADE_SUCCESS',
+            'sign_type' => 'MD5',
+        ];
+        $notify['sign'] = $this->md5Sign($notify);
+        $this->assertTrue($client->verifyNotify($notify));
+
+        // 数组不参与签名串，签名与正常通知字节相同，签名本身合法
+        $withArrayAmount = $notify;
+        $withArrayAmount['total_amount'] = ['x'];
+        $withArrayAmount['sign'] = $this->md5Sign($withArrayAmount);
+        $this->assertSame($notify['sign'], $withArrayAmount['sign']);
+        $this->assertFalse($client->verifyNotify($withArrayAmount), '数组字段不被签名串覆盖，必须拒绝');
+
+        // param 同样是下游消费字段，也不能被数组顶替
+        $withArrayParam = $notify;
+        $withArrayParam['param'] = ['a', 'b'];
+        $withArrayParam['sign'] = $this->md5Sign($withArrayParam);
+        $this->assertFalse($client->verifyNotify($withArrayParam), '数组字段不被签名串覆盖，必须拒绝');
+    }
+
+    /**
+     * 空串仍按 canonicalString() 的口径跳过：进不了签名串，也不该被这次改动误拒。
+     */
+    public function test_notify_still_accepts_empty_non_signed_field(): void
+    {
+        $this->loadPlugin();
+        $client = new GorixPayClient($this->config(['version' => 'V1']));
+
+        $notify = [
+            'pid' => '10001',
+            'trade_no' => 'GX20261213008',
+            'out_trade_no' => 'ORDER009',
+            'name' => '图拉云 测试订单',
+            'money' => '10.00',
+            'param' => 'ORDER009',
+            'trade_status' => 'TRADE_SUCCESS',
+            'sign_type' => 'MD5',
+        ];
+        $notify['sign'] = $this->md5Sign($notify);
+
+        $withEmptyAmount = $notify;
+        $withEmptyAmount['total_amount'] = '';
+        $this->assertSame($notify['sign'], $this->md5Sign($withEmptyAmount));
+        $this->assertTrue($client->verifyNotify($withEmptyAmount), '空串不参与签名串，保持原有放行语义');
+    }
+
     public function test_epay_plugin_carries_security_notice_and_drops_gorixpay_copy(): void
     {
         $manifest = app(PluginScanner::class)->requireManifest('payment', 'epay');
