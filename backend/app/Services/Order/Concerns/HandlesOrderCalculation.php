@@ -13,6 +13,7 @@ use App\Services\Upstream\Contracts\ProvidesUpstreamQuoting;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\Money;
 use App\Support\ProductConfigOptionPresenter;
+use App\Support\ProductPayType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -67,6 +68,12 @@ trait HandlesOrderCalculation
         // 免费领取（pay_type=free 的 free 周期）同口径：0 元、不计配置项与设置费。
         $isTrial = $billingCycle === BillingCycle::ON_TRIAL;
         $isZeroCycle = $isTrial || $billingCycle === BillingCycle::FREE;
+        // free 周期只属于 pay_type=free 的「免费领取」商品。付费商品带着 free 进来时，
+        // 下面的零元口径会把基础价、配置项与设置费全部清零，等于 0 元买走付费商品。
+        throw_if(
+            $billingCycle === BillingCycle::FREE && $product->payType() !== ProductPayType::FREE,
+            new BusinessException('无效的计费周期')
+        );
         $baseAmount = $isTrial
             ? $product->trialPrice()
             : (float) $product->getPriceByBillingCycle($billingCycle);
