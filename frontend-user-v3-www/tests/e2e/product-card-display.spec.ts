@@ -1171,6 +1171,8 @@ test.describe("选购页统一路由与展示方式", () => {
     await expect(page.locator(".cost-footer .checkout-bar--rail")).toBeVisible();
     await expect(page.locator(".cost-footer .checkout-bar-price")).toBeVisible();
     await expect(page.locator(".desc-block")).toHaveCount(1);
+    // 旧的 allocation-footer 结算栏已彻底下线（类名与样式一起删掉），别再被加回来
+    await expect(page.locator(".allocation-footer")).toHaveCount(0);
 
     await page.unroute("**/api/v2/site/**");
     await mockSiteApi(page, "card");
@@ -1178,6 +1180,7 @@ test.describe("选购页统一路由与展示方式", () => {
     await expect(page.locator(".pd-desc .desc-block")).toBeVisible();
     await expect(page.locator(".pd-aside .checkout-bar--rail")).toBeVisible();
     await expect(page.locator(".pd-aside .checkout-bar-action")).toBeVisible();
+    await expect(page.locator(".allocation-footer")).toHaveCount(0);
   });
 
   test("列表式：点二级分组一次即出商品，快速连续切换不错位", async ({ page }) => {

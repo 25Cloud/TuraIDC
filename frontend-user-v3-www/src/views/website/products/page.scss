@@ -524,7 +524,7 @@
     color: $text-color-secondary;
     font-size: 13px;
     line-height: 1.8;
-    // 规格摘要按「一条一行」渲染（productIntroText 用具名换行拼接）
+    /* 规格摘要按「一条一行」渲染（productIntroText 用具名换行拼接）*/
     white-space: pre-line;
   }
 }
@@ -915,8 +915,8 @@
 }
 
 .machine-spec-cell--price {
-  // 折扣价改两行式：第一行折后价，第二行「折扣 + 原价」小字。
-  // 原来三者挤一行，窄卡片上折扣标签和划线原价容易被截断看不见。
+  /* 折扣价改两行式：第一行折后价，第二行「折扣 + 原价」小字。*/
+  /* 原来三者挤一行，窄卡片上折扣标签和划线原价容易被截断看不见。*/
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1604,70 +1604,6 @@
   }
 }
 
-.allocation-footer {
-  display: none;
-}
-
-.allocation-footer-inner {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 12px;
-  border-top: 1px solid $divider-color;
-  background: #fff;
-}
-
-.allocation-footer-main {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.allocation-footer-summary {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-}
-
-.allocation-footer-label {
-  flex-shrink: 0;
-  font-size: 14px;
-  line-height: 1.2;
-  color: $text-color-primary;
-  font-weight: 500;
-}
-
-.allocation-footer-price {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
-  color: #ff1f1f;
-}
-
-.allocation-footer-symbol {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.allocation-footer-num {
-  font-size: 22px;
-  line-height: 1.1;
-  font-weight: 700;
-}
-
-.allocation-footer-original {
-  font-size: 13px;
-  line-height: 1.2;
-  font-weight: 500;
-  color: #b7bcc5;
-  text-decoration: line-through;
-  margin-right: 6px;
-}
-
 .discount-tag {
   display: inline-flex;
   align-items: center;
@@ -1695,142 +1631,6 @@
   color: $color-warning;
   font-size: 15px;
   font-weight: 700;
-}
-
-.allocation-footer-discount-text {
-  min-width: 0;
-  font-size: 12px;
-  color: #b7bcc5;
-  line-height: 1.2;
-  /* 代理折扣文案可能较长（如「代理折扣（顶级代理）7.5折」），窄屏一行放不下。
-     之前是 nowrap，作为 min-width:0 的 flex 项会直接溢出被裁掉；
-     改为可换行，overflow-wrap 保证长代理组名也能断开，不会顶出容器。 */
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.allocation-footer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: $text-color-secondary;
-
-  span + span {
-    position: relative;
-
-    &::before {
-      content: "";
-      position: absolute;
-      left: -6px;
-      top: 50%;
-      width: 1px;
-      height: 10px;
-      background: #d9dde4;
-      transform: translateY(-50%);
-    }
-  }
-}
-
-.allocation-footer-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.allocation-footer-links {
-  position: absolute;
-  right: 16px;
-  bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.allocation-footer-detail-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: $text-color-secondary;
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: color $motion-fast ease;
-
-  &:hover {
-    color: $text-color-primary;
-  }
-}
-
-.allocation-footer-detail-icon {
-  font-size: 13px;
-}
-
-.allocation-footer-coupon-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: $text-color-secondary;
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: color $motion-fast ease;
-
-  &:hover {
-    color: $text-color-primary;
-  }
-}
-
-.allocation-footer-coupon-icon {
-  font-size: 13px;
-}
-
-.allocation-footer-action {
-  flex: 0 0 112px;
-  height: 42px;
-  border: none;
-  border-radius: 4px;
-  background: $color-primary;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background-color $motion-fast ease,
-    opacity $motion-fast ease;
-
-  &:hover:not(:disabled) {
-    background: $color-primary-hover;
-  }
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  &.loading {
-    opacity: 0.7;
-  }
-
-  &.is-sold-out {
-    background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
-    box-shadow: 0 0 0 0 rgba(#ef4444, 0.28);
-    animation: soldOutPulse 1.7s ease-in-out infinite;
-  }
-
-  &.is-sold-out:hover:not(:disabled) {
-    background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
-  }
 }
 
 @keyframes costLoadingSweep {
@@ -2070,7 +1870,7 @@
   color: $text-color-secondary;
   font-size: 13px;
   white-space: nowrap;
-  // 与桌面卡片同款两行式：折后价在上，折扣与原价小字在下。
+  /* 与桌面卡片同款两行式：折后价在上，折扣与原价小字在下。*/
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2113,7 +1913,7 @@
     color: $text-color-secondary;
     font-size: 14px;
     line-height: 1.8;
-    // 与桌面列表式一致：一条规格一行
+    /* 与桌面列表式一致：一条规格一行*/
     white-space: pre-line;
   }
 }
@@ -2187,36 +1987,6 @@
 
   .coupon-panel-form {
     grid-template-columns: 1fr;
-  }
-
-  .allocation-footer {
-    position: relative;
-    z-index: 30;
-    display: block;
-    min-height: calc(
-      var(--allocation-footer-height, 136px) + env(safe-area-inset-bottom, 0px)
-    );
-    margin-top: 24px;
-
-    .allocation-footer-inner {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 30;
-      padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-      box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.08);
-    }
-  }
-
-  .allocation-footer--anchored {
-    .allocation-footer-inner {
-      position: relative;
-      left: auto;
-      right: auto;
-      bottom: auto;
-      box-shadow: none;
-    }
   }
 }
 

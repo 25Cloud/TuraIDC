@@ -2659,8 +2659,7 @@ onBeforeUnmount(() => {
   }
 
   .agent-price-original,
-  .cost-amount--original,
-  .allocation-footer-original {
+  .cost-amount--original {
     color: rgba(0, 0, 0, 0.4);
     font-size: 12px;
     text-decoration: line-through;
@@ -3760,141 +3759,8 @@ onBeforeUnmount(() => {
   }
 }
 
-.allocation-footer {
-  display: none;
-
-  @media (max-width: 900px) {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 30;
-    display: block;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: rgba(247, 248, 250, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-top: 1px solid rgba(208, 211, 217, 0.78);
-  }
-}
-
-.allocation-footer-inner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #e8e8e8;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.98);
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
-}
-
-.allocation-footer-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.allocation-footer-label {
-  font-size: 11px;
-  line-height: 1;
-  color: #86909c;
-}
-
-.allocation-footer-price {
-  /* 窄屏（支付宝内嵌 WebView ~360px）下原价与折扣标签不折行：
-     单字竖排比整体换行更难读，宁可用省略号。 */
-  .allocation-footer-original,
-  .discount-tag {
-    white-space: nowrap;
-  }
-
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  margin-top: 6px;
-  color: #165dff;
-}
-
-.allocation-footer-symbol {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.allocation-footer-num {
-  font-size: 24px;
-  line-height: 1;
-  font-weight: 700;
-}
-
-.allocation-footer-cycle {
-  font-size: 12px;
-  color: #86909c;
-}
-
 /* 折扣说明独占一行贴在价格下方：塞进 meta 行会在 390px 下与
    库存 / 周期 / 优惠券入口挤成两三行。 */
-.allocation-footer-discount-note {
-  margin-top: 6px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #e37318;
-  font-weight: 600;
-
-  .discount-tag {
-    margin-left: 4px;
-  }
-}
-
-.allocation-footer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-top: 6px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #4e5969;
-
-  span {
-    min-width: 0;
-  }
-}
-
-.allocation-footer-action {
-  flex-shrink: 0;
-  width: 112px;
-  height: 44px;
-  border: none;
-  border-radius: 3px;
-  background: #165dff;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    opacity 0.15s;
-
-  &:hover:not(:disabled) {
-    background: #0e4ee0;
-  }
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  &.loading {
-    opacity: 0.7;
-  }
-
-  &.is-sold-out {
-    background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
-    box-shadow: 0 0 0 0 rgba(#ef4444, 0.34);
-    animation: soldOutPulse 1.7s ease-in-out infinite;
-  }
-
-  &.is-sold-out:hover {
-    background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
-  }
-}
 
 @keyframes costLoadingSweep {
   0% {
@@ -4199,35 +4065,6 @@ button.sku-row {
   margin-right: 2px;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.allocation-footer-original {
-  font-size: 13px;
-  line-height: 1.2;
-  font-weight: 500;
-  color: #b7bcc5;
-  text-decoration: line-through;
-  margin-right: 2px;
-}
-
-.allocation-footer-coupon-btn {
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: $color-primary;
-  font-size: 12px;
-  line-height: 1.2;
-  font-weight: 600;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-
-  &:disabled {
-    color: #b7bcc5;
-    font-weight: 500;
-    cursor: default;
-  }
 }
 
 /* 移动端优惠券抽屉 */
