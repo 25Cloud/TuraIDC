@@ -104,6 +104,47 @@ class ServiceConsoleAreaService
     ];
 
     /**
+     * 内置 tab 专用、且专用端点自带归属断言的 func 保留集合：自定义面板不得回发。
+     *
+     * 这些 func 由内置 tab 承载，专用端点在转发前都会先断言「子资源确实属于当前主机/当前用户」：
+     *   - 安全组（ServiceSecurityGroupService）：showSecurityRules / createSecurityGroup /
+     *     delSecurityGroup / createSecurityRule / delSecurityRule / linkSecurityGroup 是
+     *     resolveNativeSecurityGroupCall() 的 func 字面量，入口处用
+     *     assertSecurityGroupVisibleToCurrentHost / assertSecurityRuleBelongsToGroup 做归属断言；
+     *     qzmf 模板把规则动作写在 func 里（AddFirewallRule / DeleteFirewallRule），
+     *     归属由 assertQzmfSecurityRuleExists 断言「规则确实在本次解析到的列表里」。
+     *   - NAT / 端口转发（ServiceNatService）：addNatAcl / delNatAcl 是旧模板的写法，
+     *     AddNatAcl / DelNatAcl 是 qzmf 模板的写法（大小写不同、字段名也不同，故四个都要收），
+     *     入口处先按当前主机的转发列表断言 forwardingId 归属。
+     *
+     * 为什么要拦：自定义面板的两条通道（票据 actions 与 ZJMF provision/custom）都把请求体
+     * **原样**转给上游 /provision/custom/{hostId}，只受「服务本身属于当前用户」这一层约束。
+     * 攻击者把 func 换成上表里的字面量、再带上同主机上别人的 groupId / ruleId / natid，
+     * 就能跳过专用端点的归属断言，删改他人的安全组与端口转发。
+     *
+     * 代价：商家自定义模块里若出现同名字面量会被拒（例如商家自己写了一个也叫 delNatAcl
+     * 的按钮，操作的其实是自己的业务数据）。这是有意的取舍——这类字面量本就该走内置 tab。
+     * 新增「带共享子资源 ID」的 func 时必须同步扩这张表，否则新的提权口子不会被封住。
+     */
+    private const RESERVED_AREA_FUNCS = [
+        // 安全组（ServiceSecurityGroupService::resolveNativeSecurityGroupCall 的 func 字面量）
+        'showSecurityRules',
+        'createSecurityGroup',
+        'delSecurityGroup',
+        'createSecurityRule',
+        'delSecurityRule',
+        'linkSecurityGroup',
+        // 安全组（qzmf 模板：动作写在 func 里，见 createSecurityRuleForUser / deleteSecurityRuleForUser）
+        'AddFirewallRule',
+        'DeleteFirewallRule',
+        // NAT / 端口转发（ServiceNatService::buildNatCreatePayload / buildNatDeletePayload）
+        'addNatAcl',
+        'AddNatAcl',
+        'delNatAcl',
+        'DelNatAcl',
+    ];
+
+    /**
      * 面板运行时（jQuery / Bootstrap / SweetAlert2）静态资源的基路径，
      * 其下的 4 个文件必须真实存在于 backend/public/media/console-panel/。
      *
@@ -392,6 +433,11 @@ class ServiceConsoleAreaService
     {
         $service = $this->resolveTicketService($ticket, $serviceId);
 
+        // 必须在下面 try 之外：抛出的 BusinessException 要在发请求之前传到调用方，
+        // 落进 catch 就会被换成「操作失败，请稍后重试」的普通回包，看起来像上游出错而不是被拒。
+        // 也放在 resolveUpstreamContext 之前——登录上游同样是一次外呼，被拒的请求不该走到那里。
+        $this->assertAreaFuncAllowed($data);
+
         [$runtime, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
         $rootUrl = $this->detailService->resolveSupplierRootUrl($supplier);
         $endpoint = rtrim($rootUrl, '/').'/provision/custom/'.$hostId;
@@ -470,6 +516,11 @@ class ServiceConsoleAreaService
      */
     public function proxyModuleAction(Service $service, array $data): ?array
     {
+        // 必须在下面 try 之外：放到 try 里，catch 会返回 null，PushService 随即走
+        // 「status 200 操作成功」的幂等兜底——攻击者收到成功、实际没有转发，
+        // 日志里也只剩一条「透传失败」，和真实拒绝原因对不上。
+        $this->assertAreaFuncAllowed($data);
+
         try {
             if (! $this->detailService->canManageService($service)) {
                 return null;
@@ -951,6 +1002,33 @@ class ServiceConsoleAreaService
     private function normalizeKeywordText(string $value): string
     {
         return preg_replace('/\s+/u', '', mb_strtolower(trim($value), 'UTF-8')) ?? '';
+    }
+
+    /**
+     * 自定义面板动作的保留 func 校验。
+     *
+     * 两个入口（submitAreaActionForTicket / proxyModuleAction）都必须在自己的 try **之外**
+     * 调用它：放进 try 会被 catch 吞掉——票据入口变成 422「操作失败」回包、ZJMF 入口变成
+     * null 让 PushService 走「status 200 操作成功」的兜底。攻击者收到成功、实际根本没转发，
+     * 日志也和真实结果对不上。
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertAreaFuncAllowed(array $data): void
+    {
+        $func = $data['func'] ?? null;
+
+        // 不是 func 型请求（面板也可能提交纯查询参数或别的载荷形态）一律放行，
+        // 这里只拦「把内置 tab 的 func 借自定义面板回发」这一种。
+        if (! is_string($func)) {
+            return;
+        }
+
+        // trim 后再比：上游不认带空白的 func，但攻击者正是靠这种变体试探；
+        // 宁可拒绝一个本就不会生效的请求，也不放过任何命中保留集合的形态。
+        if (in_array(trim($func), self::RESERVED_AREA_FUNCS, true)) {
+            throw new BusinessException('该操作只能在对应的管理页面发起', 40300);
+        }
     }
 
     /**
