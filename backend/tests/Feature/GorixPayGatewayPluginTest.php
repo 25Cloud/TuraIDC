@@ -164,6 +164,60 @@ class GorixPayGatewayPluginTest extends TestCase
         $this->assertSame($this->md5Sign($sent), $sent['sign'] ?? null);
     }
 
+    public function test_v1_precreate_replaces_separators_in_order_name(): void
+    {
+        $this->loadPlugin();
+        $sent = [];
+
+        Http::fake(function ($request) use (&$sent) {
+            parse_str($request->body(), $sent);
+
+            return Http::response([
+                'code' => 1,
+                'msg' => 'ok',
+                'qrcode' => 'https://gorix.example.test/pay/alipay/GX2/',
+            ]);
+        });
+
+        $client = new GorixPayClient($this->config(['version' => 'V1']));
+        $client->precreate('ORDER008', 10, '图拉云&充值=测试');
+
+        // 出站 name 不带 & / =，否则平台原样回传后会被通知验签的歧义校验拒掉
+        $this->assertSame('图拉云 充值 测试', $sent['name'] ?? null);
+        $this->assertSame($this->md5Sign($sent), $sent['sign'] ?? null);
+    }
+
+    public function test_v2_precreate_replaces_separators_in_order_name(): void
+    {
+        $this->loadPlugin();
+        $keys = $this->rsaKeyPair();
+        $sent = [];
+
+        Http::fake(function ($request) use (&$sent, $keys) {
+            parse_str($request->body(), $sent);
+
+            $body = [
+                'code' => 0,
+                'trade_no' => 'GX20261213006',
+                'pay_type' => 'jump',
+                'pay_info' => 'https://gorix.example.test/cashier.php?trade_no=GX20261213006',
+                'timestamp' => (string) time(),
+                'sign_type' => 'RSA',
+            ];
+            $body['sign'] = $this->rsaSign($this->canonicalString($body), $keys['private_key']);
+
+            return Http::response($body);
+        });
+
+        $client = new GorixPayClient($this->config([
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+        ]));
+        $client->precreate('ORDER009', 10, '图拉云&充值=测试');
+
+        $this->assertSame('图拉云 充值 测试', $sent['name'] ?? null);
+    }
+
     public function test_notify_verification_follows_the_sign_type_carried_by_the_notification(): void
     {
         $this->loadPlugin();
@@ -207,6 +261,79 @@ class GorixPayGatewayPluginTest extends TestCase
         $tampered = $rsaNotify;
         $tampered['money'] = '0.01';
         $this->assertFalse($client->verifyNotify($tampered));
+    }
+
+    /**
+     * 签名串是 `k=v&k=v` 直接拼接、不转义：把 param 改成 `x&pid=20002` 再删掉 pid，
+     * 签名串字节不变。RSA 平台公钥对所有商户通用，同平台别的商户的合法通知就能被改写成本站的通知。
+     */
+    public function test_notify_rejects_rewritten_params_that_keep_signed_string_unchanged(): void
+    {
+        $this->loadPlugin();
+        $keys = $this->rsaKeyPair();
+        $client = new GorixPayClient($this->config([
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+        ]));
+
+        // 同平台其他商户（pid=20002）收到的合法 RSA 通知
+        $notify = [
+            'pid' => '20002',
+            'trade_no' => 'GX20261213004',
+            'out_trade_no' => 'ORDER006',
+            'money' => '10.00',
+            'param' => 'x',
+            'trade_status' => 'TRADE_SUCCESS',
+            'timestamp' => (string) time(),
+            'sign_type' => 'RSA',
+        ];
+        $notify['sign'] = $this->rsaSign($this->canonicalString($notify), $keys['private_key']);
+        $this->assertTrue($client->verifyNotify($notify));
+
+        // 改写：pid 并进 param，签名串字节不变
+        $forged = $notify;
+        unset($forged['pid']);
+        $forged['param'] = 'x&pid=20002';
+        $this->assertSame($this->canonicalString($notify), $this->canonicalString($forged));
+
+        $this->assertFalse($client->verifyNotify($forged), '含 & 的字段会让签名串被重新切分，必须拒绝');
+    }
+
+    public function test_md5_notify_rejects_signed_fields_containing_separators(): void
+    {
+        $this->loadPlugin();
+        $client = new GorixPayClient($this->config(['version' => 'V1']));
+
+        $notify = [
+            'pid' => '10001',
+            'trade_no' => 'GX20261213005',
+            'out_trade_no' => 'ORDER007',
+            'name' => '图拉云 测试订单',
+            'money' => '10.00',
+            'param' => 'ORDER007',
+            'trade_status' => 'TRADE_SUCCESS',
+            'sign_type' => 'MD5',
+        ];
+        $notify['sign'] = $this->md5Sign($notify);
+        $this->assertTrue($client->verifyNotify($notify));
+
+        // name 含 &：即使平台按该内容正确签名，也因签名串有歧义而拒绝
+        $withAmpersand = $notify;
+        $withAmpersand['name'] = '图拉云 A&B 订单';
+        $withAmpersand['sign'] = $this->md5Sign($withAmpersand);
+        $this->assertFalse($client->verifyNotify($withAmpersand));
+
+        // = 同理
+        $withEquals = $notify;
+        $withEquals['name'] = '图拉云 a=b 订单';
+        $withEquals['sign'] = $this->md5Sign($withEquals);
+        $this->assertFalse($client->verifyNotify($withEquals));
+
+        // 键名带分隔符同样拒绝
+        $withKey = $notify;
+        $withKey['x&pid'] = '10001';
+        $withKey['sign'] = $this->md5Sign($withKey);
+        $this->assertFalse($client->verifyNotify($withKey));
     }
 
     public function test_epay_plugin_carries_security_notice_and_drops_gorixpay_copy(): void

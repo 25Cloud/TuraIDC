@@ -77,8 +77,10 @@ class PaymentCallbackGatewayBindingTest extends TestCase
     /**
      * 省掉商户号字段也不能绕过绑定。
      *
-     * 商户号那道校验是 `$merchantId !== '' && ! matchesMerchantId(...)`，攻击者控制
+     * 商户号那道校验早先是 `$merchantId !== '' && ! matchesMerchantId(...)`，攻击者控制
      * 整个 params，不传 pid/app_id/mch_id 即可让它整段跳过——所以绑定校验不能依赖它。
+     * 现在商户号缺失本身也会被拒绝（见 test_gateway_notify_rejects_callback_without_merchant_id），
+     * 本用例保留不带商户号字段的跨网关场景作为回归。
      */
     public function test_gateway_notify_rejects_cross_gateway_even_without_merchant_id(): void
     {
@@ -204,6 +206,79 @@ class PaymentCallbackGatewayBindingTest extends TestCase
         $this->assertDatabaseHas('invoices', [
             'id' => (int) $invoice->id,
             'status' => InvoiceStatus::PAID,
+        ]);
+    }
+
+    /**
+     * 同网关、金额正确、验签通过，但回调不带商户号（pid / app_id / mch_id）必须拒绝。
+     *
+     * 缺省放行会让同平台的其他商户凭平台签名（RSA 模式下平台公钥对所有商户通用）
+     * 伪造出本站的回调。这里除商户号外所有校验都满足。
+     */
+    public function test_gateway_notify_rejects_callback_without_merchant_id(): void
+    {
+        [$user, $order, $invoice] = $this->createUserOrderInvoice('nomid', '77.00');
+        $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::EPAY, '77.00');
+
+        $epay = $this->makeFakePaymentGateway([
+            'key' => PaymentGatewayCode::EPAY,
+            'verify_notify' => true,
+            // 即使网关侧对任何商户号都匹配，缺失商户号也不能放行
+            'matches_merchant' => true,
+        ]);
+        $service = $this->makePaymentService($epay);
+
+        $base = [
+            'out_trade_no' => (string) $payment->payment_no,
+            'trade_status' => 'TRADE_SUCCESS',
+            'trade_no' => 'NOMID-'.strtoupper(bin2hex(random_bytes(4))),
+            'money' => '77.00',
+        ];
+
+        // 完全不带 / 空串 / 纯空白 / 数组（is_scalar 为 false）都视为缺失
+        foreach ([[], ['pid' => ''], ['pid' => '   '], ['pid' => ['mock-pid']]] as $extra) {
+            $accepted = $service->handleGatewayNotify(PaymentGatewayCode::EPAY, array_merge($base, $extra));
+
+            $this->assertFalse($accepted, '缺少商户号的回调必须被拒绝');
+        }
+
+        $this->assertSame(0, $epay->countCalls('matchesMerchantId'), '商户号缺失时不应走到网关的商户号比对');
+        $this->assertDatabaseHas('payments', [
+            'id' => (int) $payment->id,
+            'status' => PaymentStatus::PENDING,
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'id' => (int) $invoice->id,
+            'status' => InvoiceStatus::UNPAID,
+            'paid_amount' => '0.00',
+        ]);
+    }
+
+    /** 带了商户号但与网关配置不一致，同样拒绝（与「缺失」是两条不同的拒绝路径）。 */
+    public function test_gateway_notify_rejects_callback_with_mismatched_merchant_id(): void
+    {
+        [$user, $order, $invoice] = $this->createUserOrderInvoice('badmid', '55.00');
+        $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::EPAY, '55.00');
+
+        $epay = $this->makeFakePaymentGateway([
+            'key' => PaymentGatewayCode::EPAY,
+            'verify_notify' => true,
+            'matches_merchant' => fn (?string $merchantId): bool => $merchantId === 'mock-pid',
+        ]);
+
+        $accepted = $this->makePaymentService($epay)->handleGatewayNotify(PaymentGatewayCode::EPAY, [
+            'out_trade_no' => (string) $payment->payment_no,
+            'trade_status' => 'TRADE_SUCCESS',
+            'trade_no' => 'BADMID-'.strtoupper(bin2hex(random_bytes(4))),
+            'money' => '55.00',
+            'pid' => 'other-merchant',
+        ]);
+
+        $this->assertFalse($accepted);
+        $this->assertSame(1, $epay->countCalls('matchesMerchantId'));
+        $this->assertDatabaseHas('payments', [
+            'id' => (int) $payment->id,
+            'status' => PaymentStatus::PENDING,
         ]);
     }
 

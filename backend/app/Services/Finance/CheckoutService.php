@@ -145,6 +145,13 @@ class CheckoutService
                         $this->assertTrialQualification($product, $user, $quantity);
                     }
 
+                    // free 周期只属于 pay_type=free 的免费领取商品；付费商品带 free 进来
+                    // 不能借零元豁免绕过金额校验（quote() 内同样拦截，这里是结算入口的兜底）。
+                    throw_if(
+                        $billingCycle === BillingCycle::FREE && $product->payType() !== ProductPayType::FREE,
+                        new BusinessException('无效的计费周期')
+                    );
+
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
                     // 配置项联动：依赖条件不满足的组合直接拒绝
                     $this->assertConfigDependencies($product, $normalizedConfig);
@@ -213,9 +220,8 @@ class CheckoutService
                     $invoiceConfigSnapshot['stock_reserved'] = StockReservation::reserve($product, $quantity);
                     // 试用单可以是 0 元（免费试用）：金额校验只对普通周期生效，
                     // 试用资格与「每人一次」在进事务前已校验过。
-                    // 免费领取（pay_type=free + free 周期）同样是 0 元单，走既有零元收口链路。
-                    $isFreeClaim = $billingCycle === BillingCycle::FREE
-                        && $product->payType() === ProductPayType::FREE;
+                    // 免费领取（pay_type=free + free 周期）同样是 0 元单，走既有零元收口链路；
+                    // 付费商品的 free 周期已在前面拦截，这里的豁免只会落到真正的免费商品上。
                     throw_if(
                         ! in_array($billingCycle, [BillingCycle::ON_TRIAL, BillingCycle::FREE], true)
                         && $amount <= 0,

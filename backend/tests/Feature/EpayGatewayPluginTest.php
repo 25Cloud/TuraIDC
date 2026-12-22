@@ -580,6 +580,106 @@ class EpayGatewayPluginTest extends TestCase
         $this->assertFalse($client->verifyNotify($payload));
     }
 
+    /**
+     * 签名串是 `k=v&k=v` 直接拼接、不转义：把 param 改成 `x&pid=10001` 再删掉 pid，
+     * 签名串字节不变，RSA 平台公钥又对所有商户通用，同平台别的商户的合法回调就能被改写成本站的回调。
+     */
+    public function test_epay_notify_rejects_rewritten_params_that_keep_signed_string_unchanged(): void
+    {
+        $this->loadEpayPlugin();
+        $keys = $this->rsaKeyPair();
+        $client = new EpayClient(array_merge($this->config(), [
+            'merchant_key' => '',
+            'sign_type' => 'RSA',
+            'merchant_private_key' => $keys['private_key'],
+            'platform_public_key' => $keys['public_key'],
+        ]));
+        $payload = [
+            'pid' => '10001',
+            'name' => '图拉云 RSA 测试订单',
+            'money' => '12.30',
+            'out_trade_no' => 'PAY202607020005',
+            'trade_no' => 'EPAY202607020005',
+            'param' => 'x',
+            'trade_status' => 'TRADE_SUCCESS',
+            'type' => 'wxpay',
+            'sign_type' => 'RSA',
+        ];
+        openssl_sign($this->canonicalString($payload), $signature, $keys['private_key'], OPENSSL_ALGO_SHA256);
+        $payload['sign'] = base64_encode($signature);
+
+        // 同平台其他商户的合法回调：验签通过
+        $this->assertTrue($client->verifyNotify($payload));
+
+        // 改写：pid 并进 param，签名串字节不变
+        $forged = $payload;
+        unset($forged['pid']);
+        $forged['param'] = 'x&pid=10001';
+        $this->assertSame($this->canonicalString($payload), $this->canonicalString($forged));
+
+        $this->assertFalse($client->verifyNotify($forged), '含 & 的字段会让签名串被重新切分，必须拒绝');
+    }
+
+    public function test_epay_md5_notify_rejects_signed_fields_containing_separators(): void
+    {
+        $this->loadEpayPlugin();
+        $client = new EpayClient($this->config());
+        $payload = [
+            'pid' => 'merchant-10001',
+            'name' => '图拉云 测试订单',
+            'money' => '12.30',
+            'out_trade_no' => 'PAY202607020006',
+            'trade_no' => 'EPAY202607020006',
+            'param' => 'PAY202607020006',
+            'trade_status' => 'TRADE_SUCCESS',
+            'type' => 'alipay',
+            'sign_type' => 'MD5',
+        ];
+        $payload['sign'] = $this->sign($payload);
+        $this->assertTrue($client->verifyNotify($payload));
+
+        // name 含 &：即使平台按该内容正确签名，也因签名串有歧义而拒绝
+        $withAmpersand = $payload;
+        $withAmpersand['name'] = '图拉云 A&B 订单';
+        $withAmpersand['sign'] = $this->sign($withAmpersand);
+        $this->assertFalse($client->verifyNotify($withAmpersand));
+
+        // = 同理
+        $withEquals = $payload;
+        $withEquals['name'] = '图拉云 a=b 订单';
+        $withEquals['sign'] = $this->sign($withEquals);
+        $this->assertFalse($client->verifyNotify($withEquals));
+
+        // 键名带分隔符同样拒绝
+        $withKey = $payload;
+        $withKey['x&pid'] = '10001';
+        $withKey['sign'] = $this->sign($withKey);
+        $this->assertFalse($client->verifyNotify($withKey));
+    }
+
+    public function test_epay_precreate_replaces_separators_in_order_name(): void
+    {
+        $this->loadEpayPlugin();
+        $sentPayload = [];
+
+        Http::fake(function ($request) use (&$sentPayload) {
+            parse_str($request->body(), $sentPayload);
+
+            return Http::response([
+                'code' => 1,
+                'msg' => 'ok',
+                'qrcode' => 'https://zpayz.cn/pay/alipay/ZPAY124/',
+            ]);
+        });
+
+        $client = new EpayClient($this->config());
+        $client->precreate('PAY202607020007', 12.3, '图拉云&充值=测试');
+
+        // 出站 name 不带 & / =，否则平台原样回传后会被通知验签的歧义校验拒掉
+        $this->assertSame('图拉云 充值 测试', $sentPayload['name'] ?? null);
+        $this->assertSame($this->sign($sentPayload), $sentPayload['sign'] ?? null);
+    }
+
     public function test_epay_get_notify_callback_completes_recharge_idempotently(): void
     {
         $this->activateEpayPlugin();
