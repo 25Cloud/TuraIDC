@@ -46,7 +46,24 @@ class OrphanUpstreamBindingsReportTest extends TestCase
             'provision_data' => [],
         ]);
 
+        // 这条用例原先直接取 integration_plugins 的第一行；表为空（单独跑、
+        // 或分片顺序变化时）会拿到 0，触发 service_upstream_bindings 的外键报错。
+        // 自己建一行，用例不再依赖其它用例留下的数据。
         $pluginId = (int) DB::table('integration_plugins')->value('id');
+        if ($pluginId <= 0) {
+            $pluginId = (int) DB::table('integration_plugins')->insertGetId([
+                'domain' => 'upstream',
+                'slug' => 'orphan_report_'.$suffix,
+                'plugin_key' => 'zjmf_finance_'.$suffix,
+                'name' => 'Orphan Report Fixture',
+                'version' => '1.0.0',
+                'entry_class' => 'App\\Services\\Upstream\\Drivers\\ZjmfFinanceDriver',
+                'status' => 1,
+                'installed_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         // 同一服务两条绑定：88002 是最新（id 更大），88001 是孤儿。
         DB::table('service_upstream_bindings')->insert([
