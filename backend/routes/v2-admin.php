@@ -12,8 +12,10 @@ use App\Http\Controllers\Admin\V2\CouponProductGroupController;
 use App\Http\Controllers\Admin\V2\CpuModelCatalogController;
 use App\Http\Controllers\Admin\V2\CustomerGroupController;
 use App\Http\Controllers\Admin\V2\CustomerGroupDiscountController;
+use App\Http\Controllers\Admin\V2\ContractController;
 use App\Http\Controllers\Admin\V2\DashboardController;
 use App\Http\Controllers\Admin\V2\DatabaseStatusController;
+use App\Http\Controllers\Admin\V2\ExportController;
 use App\Http\Controllers\Admin\V2\FinanceLedgerController;
 use App\Http\Controllers\Admin\V2\FinanceMenuController;
 use App\Http\Controllers\Admin\V2\HomeHeroController;
@@ -102,6 +104,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
 
     Route::middleware(['permission:'.AdminPermissions::ORDER_LIST])->group(function (): void {
         Route::get('/orders', [OrderController::class, 'index']);
+        Route::get('/exports/orders', [ExportController::class, 'orders'])->middleware('throttle:5,1,admin-export');
     });
 
     Route::middleware(['permission:'.AdminPermissions::ORDER_DETAIL])->group(function (): void {
@@ -112,10 +115,22 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::middleware(['permission:'.AdminPermissions::ORDER_MANAGE])->group(function (): void {
         Route::post('/orders/quote', [AdminOrderController::class, 'quote'])->middleware('throttle:30,1,admin-order-quote');
         Route::post('/orders', [AdminOrderController::class, 'store'])->middleware('throttle:10,1,admin-order-store');
+
+        // 合同管理：合同与订单同属交易文件，能管订单的人管理合同是合理授权范围
+        Route::get('/contracts/templates', [ContractController::class, 'templates']);
+        Route::get('/contracts/placeholders', [ContractController::class, 'placeholders']);
+        Route::post('/contracts/templates', [ContractController::class, 'saveTemplate']);
+        Route::delete('/contracts/templates/{template}', [ContractController::class, 'destroyTemplate'])->whereNumber('template');
+        Route::get('/contracts', [ContractController::class, 'index']);
+        Route::get('/contracts/{contract}', [ContractController::class, 'show'])->whereNumber('contract');
+        Route::post('/users/{user}/contracts', [ContractController::class, 'store'])->whereNumber('user');
+        Route::post('/contracts/{contract}/transitions', [ContractController::class, 'transition'])->whereNumber('contract');
     });
 
     Route::middleware(['permission:'.AdminPermissions::INVOICE_LIST])->group(function (): void {
         Route::get('/invoices', [InvoiceController::class, 'index']);
+        // 导出沿用列表权限：能看到列表就能导出，否则「能看不能导」很割裂。
+        Route::get('/exports/invoices', [ExportController::class, 'invoices'])->middleware('throttle:5,1,admin-export');
         Route::get('/finance/ledger', [FinanceLedgerController::class, 'index']);
         Route::get('/finance/ledger/summary', [FinanceLedgerController::class, 'summary']);
         Route::get('/finance/recharges', [FinanceMenuController::class, 'recharges']);
@@ -156,6 +171,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
 
     Route::middleware(['permission:'.AdminPermissions::USER_LIST])->group(function (): void {
         Route::get('/users', [UserController::class, 'index']);
+        Route::get('/exports/users', [ExportController::class, 'users'])->middleware('throttle:5,1,admin-export');
     });
 
     Route::middleware(['permission:'.AdminPermissions::USER_DETAIL])->group(function (): void {
