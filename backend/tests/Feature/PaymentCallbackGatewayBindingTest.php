@@ -56,6 +56,8 @@ class PaymentCallbackGatewayBindingTest extends TestCase
             'trade_status' => 'TRADE_SUCCESS',
             'trade_no' => 'FORGED-'.strtoupper(bin2hex(random_bytes(4))),
             'money' => '66.00',
+            // 商户号照常匹配（回调确实是「本站」收到的），这样拒绝只可能来自跨网关绑定
+            'pid' => 'mock-pid',
         ]);
 
         $this->assertFalse($accepted, '跨网关回调必须被拒绝');
@@ -75,14 +77,13 @@ class PaymentCallbackGatewayBindingTest extends TestCase
     }
 
     /**
-     * 省掉商户号字段也不能绕过绑定。
+     * 商户号匹配、验签通过，也仍然过不了跨网关绑定。
      *
-     * 商户号那道校验早先是 `$merchantId !== '' && ! matchesMerchantId(...)`，攻击者控制
-     * 整个 params，不传 pid/app_id/mch_id 即可让它整段跳过——所以绑定校验不能依赖它。
-     * 现在商户号缺失本身也会被拒绝（见 test_gateway_notify_rejects_callback_without_merchant_id），
-     * 本用例保留不带商户号字段的跨网关场景作为回归。
+     * 这条钉的是「顺序」：商户号那一关先放行（`matchesMerchantId` 恰好调用一次），
+     * 真正拦住跨渠道伪造的是绑定校验本身——不能因为商户号闸门变严就以为绑定可以省。
+     * 商户号缺失的场景见 test_gateway_notify_rejects_callback_without_merchant_id。
      */
-    public function test_gateway_notify_rejects_cross_gateway_even_without_merchant_id(): void
+    public function test_gateway_notify_rejects_cross_gateway_after_merchant_check_passes(): void
     {
         [$user, $order, $invoice] = $this->createUserOrderInvoice('nomerch', '42.00');
         $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::ALIPAY, '42.00');
@@ -90,8 +91,7 @@ class PaymentCallbackGatewayBindingTest extends TestCase
         $epay = $this->makeFakePaymentGateway([
             'key' => PaymentGatewayCode::EPAY,
             'verify_notify' => true,
-            // 商户号一律不匹配，证明拒绝不是由这道校验产生的
-            'matches_merchant' => false,
+            'matches_merchant' => true,
         ]);
 
         $accepted = $this->makePaymentService($epay)->handleGatewayNotify(PaymentGatewayCode::EPAY, [
@@ -99,10 +99,11 @@ class PaymentCallbackGatewayBindingTest extends TestCase
             'trade_status' => 'TRADE_SUCCESS',
             'trade_no' => 'FORGED-'.strtoupper(bin2hex(random_bytes(4))),
             'money' => '42.00',
-            // 刻意不带 pid / app_id / mch_id
+            'pid' => 'mock-pid',
         ]);
 
         $this->assertFalse($accepted);
+        $this->assertSame(1, $epay->countCalls('matchesMerchantId'), '商户号校验确实放行了，拦截只能来自绑定校验');
         $this->assertDatabaseHas('payments', [
             'id' => (int) $payment->id,
             'status' => PaymentStatus::PENDING,

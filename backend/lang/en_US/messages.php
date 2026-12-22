@@ -617,4 +617,7 @@ return [
     'VNC 兑换来源未获授权' => 'The VNC redemption source is not authorized',
     'VNC 链接已过期或无效，请重新获取' => 'The VNC link has expired or is invalid, please request a new one',
     'VNC 中转参数解析失败，请联系管理员检查上游 VNC 地址格式' => 'Failed to parse the VNC relay parameters, please contact the administrator to check the upstream VNC address format',
+    '端口转发规则不存在或不属于当前实例' => 'Port forwarding rule does not exist or does not belong to this service',
+    '该操作只能在对应的管理页面发起' => 'This action can only be performed from its dedicated management page',
+    '下游回推地址不可用：不允许指向内网、回环或保留地址' => 'The downstream URL is not allowed: private, loopback and reserved addresses are rejected',
 ];
