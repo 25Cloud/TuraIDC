@@ -383,11 +383,14 @@ class ZjmfDownstreamUrlGuardTest extends TestCase
         $product = $this->createProduct($suffix);
 
         $invoice = Invoice::query()->create([
+            'invoice_no' => 'INVGURD'.strtoupper($suffix),
             'user_id' => (int) $user->id,
             'product_id' => (int) $product->id,
+            'order_id' => null,
             'type' => 'new',
             'billing_cycle' => 'monthly',
             'amount' => '30.00',
+            'paid_amount' => '0.00',
             'status' => InvoiceStatus::UNPAID,
         ]);
         $this->invoiceIds[] = (int) $invoice->id;
