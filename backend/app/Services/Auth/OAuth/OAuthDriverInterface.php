@@ -41,8 +41,11 @@ interface OAuthDriverInterface
     /**
      * 用令牌取用户资料。
      *
+     * `email_verified` 表示该邮箱已被上游服务商验证：只有为 true 时，登录服务才允许
+     * 按邮箱认领同邮箱的本地账号；拿不准一律返回 false。
+     *
      * @param  array{access_token: string, refresh_token?: string, id_token?: string, raw: array<string, mixed>}  $token
-     * @return array{uid: string, nickname: string, email: string, avatar: string}
+     * @return array{uid: string, nickname: string, email: string, email_verified: bool, avatar: string}
      */
     public function fetchProfile(OAuthProvider $provider, array $token): array;
 }

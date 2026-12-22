@@ -83,7 +83,7 @@ class OAuthLoginService
      *
      * redirect_to 只在绑定流程出现（回调 302 落回发起页），登录流程固定回登录页。
      *
-     * @return array{action: string, code: string, token?: string, requires_2fa?: bool, challenge_token?: string, profile?: array<string, string>, redirect_to?: string}
+     * @return array{action: string, code: string, token?: string, requires_2fa?: bool, challenge_token?: string, profile?: array<string, bool|string>, redirect_to?: string}
      */
     public function handleCallback(string $code, string $state, string $ip, ?string $userAgent): array
     {
@@ -123,8 +123,11 @@ class OAuthLoginService
         $boundUser = $this->socialLoginService->findBoundUser($provider->code, $provider->code, $profile['uid']);
 
         if (! $boundUser instanceof User) {
-            // 没绑过：看有没有同邮箱账号可直接关联（仅当邮箱来自上游且已验证）
-            $boundUser = $profile['email'] !== ''
+            // 没绑过：只有上游确认「邮箱已验证」才能按邮箱认领同邮箱的本地账号。
+            // 未验证的邮箱谁都能在上游填成别人的地址，直接认领等于任意账号接管。
+            $emailVerified = $profile['email'] !== '' && $profile['email_verified'];
+            $emailUnverified = $profile['email'] !== '' && ! $profile['email_verified'];
+            $boundUser = $emailVerified
                 ? User::query()->where('email', $profile['email'])->first()
                 : null;
 
@@ -135,8 +138,9 @@ class OAuthLoginService
                     'email' => $profile['email'],
                     'avatar' => $profile['avatar'],
                 ]);
-            } elseif (! $provider->auto_register) {
-                // 不允许自动注册：把资料交给前端预填注册表单，用户补完资料再注册
+            } elseif (! $provider->auto_register || $emailUnverified) {
+                // 不允许自动注册，或邮箱未验证（自动建号会抢注他人邮箱）：
+                // 把资料交给前端预填注册表单，用户补完资料再注册
                 return [
                     'action' => 'register',
                     'code' => $this->issueExchangeCode([
@@ -208,7 +212,7 @@ class OAuthLoginService
     }
 
     /**
-     * @param  array{uid: string, nickname: string, email: string, avatar: string}  $profile
+     * @param  array{uid: string, nickname: string, email: string, email_verified: bool, avatar: string}  $profile
      */
     private function registerFromProfile(OAuthProvider $provider, array $profile): User
     {

@@ -124,6 +124,9 @@ class GithubDriver implements OAuthDriverInterface
             'uid' => (string) $user['id'],
             'nickname' => trim((string) ($user['name'] ?? '')) ?: (string) ($user['login'] ?? ''),
             'email' => $email,
+            // GitHub 只允许把已验证邮箱设为公开邮箱，/user/emails 分支也只取 primary + verified，
+            // 所以能拿到的邮箱都是已验证的
+            'email_verified' => $email !== '',
             'avatar' => (string) ($user['avatar_url'] ?? ''),
         ];
     }
