@@ -1595,9 +1595,20 @@ class PaymentService
             return false;
         }
 
-        // 商户号校验（支付宝: app_id, 微信: mch_id, 易支付: pid）
-        $merchantId = $params['app_id'] ?? $params['mch_id'] ?? $params['pid'] ?? '';
-        if ($merchantId !== '' && ! $resolvedGateway->matchesMerchantId($merchantId)) {
+        // 商户号校验（支付宝: app_id, 微信: mch_id, 易支付: pid）。
+        // 商户号缺失同样拒绝：缺省放行会让同平台的其他商户凭平台签名
+        // （如 RSA 模式下平台公钥对所有商户通用）伪造出本站的回调。
+        $rawMerchantId = $params['app_id'] ?? $params['mch_id'] ?? $params['pid'] ?? '';
+        $merchantId = is_scalar($rawMerchantId) ? trim((string) $rawMerchantId) : '';
+        if ($merchantId === '') {
+            Log::warning("[{$gatewayLabel}回调] 商户号缺失，已拒绝入账", [
+                'payment_no' => $paymentNo,
+            ]);
+
+            return false;
+        }
+
+        if (! $resolvedGateway->matchesMerchantId($merchantId)) {
             Log::warning("[{$gatewayLabel}回调] 商户号不匹配", [
                 'payment_no' => $paymentNo,
                 'merchant_id' => $merchantId,
