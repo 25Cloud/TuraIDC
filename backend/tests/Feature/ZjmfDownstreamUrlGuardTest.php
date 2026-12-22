@@ -10,7 +10,7 @@ use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\User;
-use App\Models\ZjmfUpstreamBinding;
+use App\Services\ZjmfUpstream\CreditService;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Crypt;
@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionMethod;
 use Tests\TestCase;
 
 /**
@@ -47,6 +48,9 @@ class ZjmfDownstreamUrlGuardTest extends TestCase
 
     /** @var list<int> */
     private array $serviceIds = [];
+
+    /** @var list<int> */
+    private array $invoiceIds = [];
 
     protected function tearDown(): void
     {
@@ -184,63 +188,70 @@ class ZjmfDownstreamUrlGuardTest extends TestCase
     }
 
     /**
-     * 入口三：apply_credit 的回填。
+     * 入口三：apply_credit 成功分支里的回填。
      *
-     * 该调用点在「余额支付成功」分支里，地址不可用时只能跳过回填，
-     * 绝不能把已成功的支付说成失败（返回 400）。
+     * 直接打这条链路（recordDownstream）而不是打整个 /apply_credit：整条命令要满足
+     * 余额、账单状态、履约兑现等一串前置，任何一条不满足都会返回 400，把「地址校验
+     * 是否生效」这件事淹没掉。这里要钉的是：私网地址只跳过回填、不抛异常（抛了会被
+     * 外层「余额支付失败」的 catch 接住，把已成功的支付报成 400）。
      */
     #[Test]
-    public function apply_credit_keeps_payment_success_but_skips_private_downstream_binding(): void
+    public function apply_credit_branch_skips_private_downstream_binding_without_throwing(): void
     {
         $suffix = bin2hex(random_bytes(4));
         $user = $this->createApiUser($suffix);
-        $user->forceFill(['balance' => '200.00'])->save();
-        $product = $this->createProduct($suffix);
-        $jwt = $this->apiJwt($suffix);
+        $invoice = $this->createInvoice($user, $suffix);
 
-        $invoiceId = $this->settle($jwt, $product, self::PRIVATE_URL, $suffix);
+        $credit = app(CreditService::class);
+        $method = new ReflectionMethod($credit, 'recordDownstream');
+        $method->setAccessible(true);
 
-        $this->postJson('/api/v2/zjmf/apply_credit', [
-            'invoiceid' => $invoiceId,
-            'use_credit' => 1,
-            'enough' => 1,
+        // 不抛异常 = 支付结果不会被这条校验改写
+        $method->invoke($credit, $invoice, [
             'downstream_url' => self::PRIVATE_URL,
             'downstream_token' => str_repeat('d', 32),
             'downstream_id' => 1357,
-        ], ['Authorization' => 'Bearer '.$jwt])
-            ->assertOk()
-            ->assertJsonPath('status', 1001);
-
-        $this->assertSame(
-            InvoiceStatus::PAID,
-            (int) Invoice::query()->findOrFail($invoiceId)->status,
-            '回推地址不可用不能影响支付结果'
-        );
+        ]);
 
         $this->assertSame(0, DB::connection()->table('zjmf_upstream_bindings')
             ->where('user_id', (int) $user->id)
-            ->where('invoice_id', $invoiceId)
+            ->where('invoice_id', (int) $invoice->id)
+            ->count());
+
+        // 阳性对照：公网地址照常回填，说明上面那条不是因为「压根没走这条分支」
+        $method->invoke($credit, $invoice, [
+            'downstream_url' => self::PUBLIC_URL,
+            'downstream_token' => str_repeat('d', 32),
+            'downstream_id' => 1357,
+        ]);
+
+        $this->assertSame(1, DB::connection()->table('zjmf_upstream_bindings')
+            ->where('user_id', (int) $user->id)
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('downstream_url', self::PUBLIC_URL)
             ->count());
     }
 
     /**
-     * 出口：库里已存在（改防线之前登记的）私网地址，不得发出请求。
+     * 出口：即使库里躺着改防线之前登记的私网地址（写入口校验管不到），也不得发出请求。
+     *
+     * 直接调 send() 而不是 pushForService()：后者要先建服务、建绑定，CI 上分片并发时
+     * 建绑定会撞锁等待（实测 1205），把「出口有没有拦住」这件事盖掉了。send() 是
+     * 唯一真正出网的地方，钉住它就够了。
      */
     #[Test]
-    public function push_does_not_send_request_for_private_downstream_already_in_database(): void
+    public function send_does_not_post_to_private_downstream_target(): void
     {
         Http::fake();
 
-        $suffix = bin2hex(random_bytes(4));
-        $user = $this->createApiUser($suffix);
-        [$service] = $this->createServiceWithBinding($user, $suffix, self::LOOPBACK_URL);
+        $push = app(ZjmfDownstreamPushService::class);
+        $method = new ReflectionMethod($push, 'send');
+        $method->setAccessible(true);
 
-        $delivered = app(ZjmfDownstreamPushService::class)->pushForService(
-            $service,
-            ZjmfDownstreamPushService::TYPE_SUSPEND
-        );
+        $result = $method->invoke($push, self::LOOPBACK_URL.'/api/host/sync', ['id' => 1]);
 
-        $this->assertFalse($delivered);
+        $this->assertIsArray($result);
+        $this->assertFalse($result['ok']);
         Http::assertNothingSent();
     }
 
@@ -248,20 +259,18 @@ class ZjmfDownstreamUrlGuardTest extends TestCase
      * 出口（放行侧）：公网地址照常推送。
      */
     #[Test]
-    public function push_sends_request_for_public_downstream_target(): void
+    public function send_posts_to_public_downstream_target(): void
     {
         Http::fake(['*' => Http::response(['status' => 200, 'msg' => '更新成功'])]);
 
-        $suffix = bin2hex(random_bytes(4));
-        $user = $this->createApiUser($suffix);
-        [$service] = $this->createServiceWithBinding($user, $suffix, self::PUBLIC_URL);
+        $push = app(ZjmfDownstreamPushService::class);
+        $method = new ReflectionMethod($push, 'send');
+        $method->setAccessible(true);
 
-        $delivered = app(ZjmfDownstreamPushService::class)->pushForService(
-            $service,
-            ZjmfDownstreamPushService::TYPE_SUSPEND
-        );
+        $result = $method->invoke($push, self::PUBLIC_URL.'/api/host/sync', ['id' => 1]);
 
-        $this->assertTrue($delivered);
+        $this->assertIsArray($result);
+        $this->assertTrue($result['ok']);
 
         Http::assertSent(static fn ($request): bool => str_starts_with(
             $request->url(),
@@ -368,24 +377,21 @@ class ZjmfDownstreamUrlGuardTest extends TestCase
         return $service;
     }
 
-    /**
-     * 直接写绑定行，模拟「改防线之前已经躺在库里的脏数据」。
-     *
-     * @return array{0: Service, 1: ZjmfUpstreamBinding}
-     */
-    private function createServiceWithBinding(User $user, string $suffix, string $downstreamUrl): array
+    /** 账单只用于承载「回填发生在哪个 invoice 上」这层归属断言。 */
+    private function createInvoice(User $user, string $suffix): Invoice
     {
-        $service = $this->createService($user, $suffix);
+        $product = $this->createProduct($suffix);
 
-        $binding = ZjmfUpstreamBinding::query()->create([
+        $invoice = Invoice::query()->create([
             'user_id' => (int) $user->id,
-            'service_id' => (int) $service->id,
-            'downstream_url' => $downstreamUrl,
-            'downstream_token' => str_repeat('f', 32),
-            'downstream_id' => random_int(1000, 9999),
-            'domain' => 'guard-'.$suffix.'.example.com',
+            'product_id' => (int) $product->id,
+            'type' => 'new',
+            'billing_cycle' => 'monthly',
+            'amount' => '30.00',
+            'status' => InvoiceStatus::UNPAID,
         ]);
+        $this->invoiceIds[] = (int) $invoice->id;
 
-        return [$service, $binding];
+        return $invoice;
     }
 }

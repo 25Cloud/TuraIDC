@@ -77,13 +77,13 @@ class PaymentCallbackGatewayBindingTest extends TestCase
     }
 
     /**
-     * 商户号匹配、验签通过，也仍然过不了跨网关绑定。
+     * 带可匹配商户号的跨网关回调同样被拒，且拒绝发生在商户号比对**之前**。
      *
-     * 这条钉的是「顺序」：商户号那一关先放行（`matchesMerchantId` 恰好调用一次），
-     * 真正拦住跨渠道伪造的是绑定校验本身——不能因为商户号闸门变严就以为绑定可以省。
-     * 商户号缺失的场景见 test_gateway_notify_rejects_callback_without_merchant_id。
+     * 顺序是「先绑定、后商户号」：绑定不匹配直接返回，`matchesMerchantId` 一次都不调。
+     * 这条钉住这个顺序——既保证商户号闸门变严不会让绑定校验失效，也保证绑定校验
+     * 不是靠商户号兜底。商户号缺失的场景见 test_gateway_notify_rejects_callback_without_merchant_id。
      */
-    public function test_gateway_notify_rejects_cross_gateway_after_merchant_check_passes(): void
+    public function test_gateway_notify_rejects_cross_gateway_before_merchant_check(): void
     {
         [$user, $order, $invoice] = $this->createUserOrderInvoice('nomerch', '42.00');
         $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::ALIPAY, '42.00');
@@ -103,7 +103,11 @@ class PaymentCallbackGatewayBindingTest extends TestCase
         ]);
 
         $this->assertFalse($accepted);
-        $this->assertSame(1, $epay->countCalls('matchesMerchantId'), '商户号校验确实放行了，拦截只能来自绑定校验');
+        $this->assertSame(
+            0,
+            $epay->countCalls('matchesMerchantId'),
+            '绑定校验必须先于商户号校验返回，不能靠商户号兜底'
+        );
         $this->assertDatabaseHas('payments', [
             'id' => (int) $payment->id,
             'status' => PaymentStatus::PENDING,
