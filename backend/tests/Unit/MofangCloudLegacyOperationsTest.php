@@ -657,6 +657,58 @@ class MofangCloudLegacyOperationsTest extends TestCase
             && (string) ($request->data()['name'] ?? '') === 'snap-1');
     }
 
+    public function test_create_snapshot_accepts_specified_disk_of_host(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/disks/12/snapshots' => ['status' => 200, 'data' => ['id' => 556]],
+            '/v1/clouds/88' => [
+                'id' => 88,
+                'disk' => [
+                    ['id' => 11, 'type' => 'system'],
+                    ['id' => 12, 'type' => 'data'],
+                ],
+            ],
+        ]);
+
+        // 指定的是本实例的数据盘：照常创建
+        $result = $this->operations()->createSnapshot(88, ['name' => 'snap-data', 'disk_id' => 12]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(556, $result['snapshot_id']);
+
+        Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/v1/disks/12/snapshots')
+            && (string) ($request->data()['name'] ?? '') === 'snap-data');
+    }
+
+    public function test_create_snapshot_rejects_disk_outside_host(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            // 99 是别的实例的磁盘：上游只看磁盘 ID，本地不拦就会替别人的盘建快照
+            '/v1/disks/99/snapshots' => ['status' => 200, 'data' => ['id' => 557]],
+            '/v1/clouds/88' => [
+                'id' => 88,
+                'disk' => [
+                    ['id' => 11, 'type' => 'system'],
+                    ['id' => 12, 'type' => 'data'],
+                ],
+            ],
+        ]);
+
+        try {
+            $this->operations()->createSnapshot(88, ['name' => 'snap-x', 'disk_id' => 99]);
+            $this->fail('指定了不属于该实例的磁盘必须拒绝');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('磁盘不属于该实例', $exception->getMessage());
+        }
+
+        // 越权路径不允许发出任何写请求
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/disks/99/snapshots'));
+    }
+
     public function test_create_snapshot_requires_name_and_rejects_bad_type(): void
     {
         $this->seedToken();
@@ -683,6 +735,11 @@ class MofangCloudLegacyOperationsTest extends TestCase
         $this->seedToken();
         $this->fakeUpstream([
             '/v1/snapshots/555/restore' => ['status' => 'success'],
+            // 归属校验先拉本实例的快照列表
+            '/v1/clouds/88/snapshots' => [
+                'status' => 'success',
+                'data' => [['id' => 555, 'name' => 's1', 'type' => 'snap']],
+            ],
         ]);
 
         $result = $this->operations()->restoreSnapshot(88, 555);
@@ -697,12 +754,77 @@ class MofangCloudLegacyOperationsTest extends TestCase
         $this->seedToken();
         $this->fakeUpstream([
             '/v1/snapshots/555' => ['status' => 200],
+            // 归属校验先拉本实例的快照列表
+            '/v1/clouds/88/snapshots' => [
+                'status' => 'success',
+                'data' => [['id' => 555, 'name' => 's1', 'type' => 'snap']],
+            ],
         ]);
 
         $this->assertTrue($this->operations()->deleteSnapshot(88, 555)['ok']);
 
         Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
             && str_ends_with($request->url(), '/v1/snapshots/555'));
+    }
+
+    public function test_delete_and_restore_snapshot_reject_snapshot_outside_host(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/snapshots/999/restore' => ['status' => 'success'],
+            '/v1/snapshots/999' => ['status' => 200],
+            // 本实例的快照列表里只有 555，999 是别的实例的快照
+            '/v1/clouds/88/snapshots' => [
+                'status' => 'success',
+                'data' => [['id' => 555, 'name' => 's1', 'type' => 'snap']],
+            ],
+        ]);
+
+        try {
+            $this->operations()->deleteSnapshot(88, 999);
+            $this->fail('删除不属于该实例的快照必须拒绝');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('快照不属于该实例', $exception->getMessage());
+        }
+
+        try {
+            $this->operations()->restoreSnapshot(88, 999);
+            $this->fail('回滚到不属于该实例的快照必须拒绝');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('快照不属于该实例', $exception->getMessage());
+        }
+
+        // 越权路径不允许发出任何写请求
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'DELETE');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/restore'));
+    }
+
+    public function test_snapshot_ownership_check_fails_closed_when_list_fails(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/snapshots/555/restore' => ['status' => 'success'],
+            '/v1/snapshots/555' => ['status' => 200],
+            // 列表读取失败：snapshots() 返回空列表，归属无法确认，按拒绝处理
+            '/v1/clouds/88/snapshots' => ['status' => 'error', 'msg' => '读取失败'],
+        ]);
+
+        try {
+            $this->operations()->deleteSnapshot(88, 555);
+            $this->fail('列表读取失败时不能放行删除');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('快照不属于该实例', $exception->getMessage());
+        }
+
+        try {
+            $this->operations()->restoreSnapshot(88, 555);
+            $this->fail('列表读取失败时不能放行回滚');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('快照不属于该实例', $exception->getMessage());
+        }
+
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'DELETE');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/restore'));
     }
 
     /* ------------------------------ ISO / 启动项 ------------------------------ */

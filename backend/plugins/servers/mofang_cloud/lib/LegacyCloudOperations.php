@@ -595,7 +595,13 @@ final class LegacyCloudOperations implements CloudOperations
         }
 
         $diskId = (int) ($params['disk_id'] ?? 0);
-        if ($diskId <= 0) {
+        if ($diskId > 0) {
+            // 调用方指定了磁盘：上游 `POST /disks/{id}/snapshots` 只看磁盘 ID，
+            // 不校验它属于哪台实例，必须先确认它在本实例的磁盘里
+            if (! in_array($diskId, $this->hostDiskIds($hostId), true)) {
+                throw new CloudApiException('磁盘不属于该实例', null, CloudApiMode::Legacy);
+            }
+        } else {
             // 没指定磁盘就落到系统盘（契约 §3.8 的 `disks/{diskId}/snapshots` 是磁盘维度）
             $diskId = $this->systemDiskId($hostId);
         }
@@ -622,6 +628,8 @@ final class LegacyCloudOperations implements CloudOperations
     /** {@inheritDoc} */
     public function deleteSnapshot(int $hostId, int $snapshotId): array
     {
+        $this->assertOwnedSnapshot($hostId, $snapshotId);
+
         $body = $this->client->request('DELETE', '/snapshots/'.$snapshotId);
         $this->assertLooseSuccess($body, '删除快照失败');
 
@@ -635,6 +643,8 @@ final class LegacyCloudOperations implements CloudOperations
     /** {@inheritDoc} */
     public function restoreSnapshot(int $hostId, int $snapshotId): array
     {
+        $this->assertOwnedSnapshot($hostId, $snapshotId);
+
         // hostid 放 query：上游靠它校验快照归属（契约 §3.8）
         $body = $this->client->request('POST', '/snapshots/'.$snapshotId.'/restore', [], ['hostid' => $hostId]);
         $this->assertLooseSuccess($body, '回滚实例失败');
@@ -1631,6 +1641,25 @@ final class LegacyCloudOperations implements CloudOperations
     }
 
     /**
+     * 快照归属校验：快照必须在该实例自己的快照列表里。
+     *
+     * 上游用的是转售账号的管理凭据，`DELETE /snapshots/{id}` 只看快照 ID（自增），
+     * 不校验它属于哪台实例；不先比对，任何租户都能按 ID 删别人的快照。
+     * 列表拉取失败时 snapshots() 返回空列表，这里按「不属于」处理（失败即拒绝）。
+     */
+    private function assertOwnedSnapshot(int $hostId, int $snapshotId): void
+    {
+        $ownedIds = array_map(
+            static fn (array $item): int => (int) ($item['id'] ?? 0),
+            $this->snapshots($hostId)
+        );
+
+        if ($snapshotId <= 0 || ! in_array($snapshotId, $ownedIds, true)) {
+            throw new CloudApiException('快照不属于该实例', null, CloudApiMode::Legacy);
+        }
+    }
+
+    /**
      * 快照/备份列表归一化（契约 §3.8 的 9 个键）。
      *
      * @param  array<string, mixed>  $body
@@ -1747,6 +1776,30 @@ final class LegacyCloudOperations implements CloudOperations
         }
 
         return 0;
+    }
+
+    /**
+     * 实例详情里全部磁盘（系统盘 + 数据盘）的 ID，用于校验调用方指定的磁盘归属。
+     *
+     * @return array<int, int>
+     */
+    private function hostDiskIds(int $hostId): array
+    {
+        $detail = $this->client->request('GET', '/clouds/'.$hostId);
+
+        $ids = [];
+        foreach ((array) ($detail['disk'] ?? []) as $disk) {
+            if (! is_array($disk)) {
+                continue;
+            }
+
+            $id = (int) ($disk['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
     }
 
     /**
