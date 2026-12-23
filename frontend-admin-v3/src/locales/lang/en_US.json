@@ -5080,6 +5080,8 @@
         "fieldScopes": "Scopes",
         "fieldIssuer": "Issuer (OIDC discovery)",
         "fieldAutoRegister": "Allow auto register",
+        "fieldEmailClaim": "Trust verified email claim",
+        "fieldEmailClaimHelp": "When off, never claim an existing local account or auto-register by email. Enable only for providers that reliably return email_verified=true.",
         "fieldSortOrder": "Sort order"
     },
     "plugins": {

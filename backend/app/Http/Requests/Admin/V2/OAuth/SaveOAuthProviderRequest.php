@@ -41,6 +41,7 @@ class SaveOAuthProviderRequest extends FormRequest
             'scopes' => ['nullable', 'string', 'max:255'],
             'issuer' => ['nullable', 'string', 'max:500', 'url'],
             'auto_register' => ['nullable', 'boolean'],
+            'email_claim_enabled' => ['nullable', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],
             'icon' => ['nullable', 'string', 'max:100'],
         ];
