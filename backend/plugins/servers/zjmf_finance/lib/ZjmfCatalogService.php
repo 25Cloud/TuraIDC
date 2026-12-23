@@ -611,7 +611,9 @@ final class ZjmfCatalogService
 
         $enabled = $status && $cycle > 0 && $maxPerUser !== 0;
 
-        $trialPrice = '0.00';
+        // 上游 ontrial<0（常见 -1）表示「未配置试用价」，不是 0 元免费试用。
+        // 未配置时必须把试用判为不可用，否则本地会导入一个免费的试用商品。
+        $trialPrice = null;
         $pricings = is_array($data['product_pricings'] ?? null) ? $data['product_pricings'] : [];
         foreach ($pricings as $pricing) {
             if (! is_array($pricing)) {
@@ -624,17 +626,19 @@ final class ZjmfCatalogService
             }
 
             if (is_numeric($pricing['ontrial'] ?? null) && (float) $pricing['ontrial'] >= 0) {
-                $trialPrice = number_format((float) $pricing['ontrial'], 2, '.', '');
+                $trialPrice = (float) $pricing['ontrial'] > 0 ? number_format((float) $pricing['ontrial'], 2, '.', '') : null;
             }
 
             break;
         }
 
+        $enabled = $enabled && $trialPrice !== null;
+
         return [
             'ontrial' => $enabled ? 1 : 0,
             'ontrial_cycle' => $enabled ? min($cycle, $cycleType === 'hour' ? 8760 : 3650) : 0,
             'ontrial_cycle_type' => $cycleType,
-            'ontrial_price' => $enabled ? $trialPrice : '0.00',
+            'ontrial_price' => $enabled ? (string) $trialPrice : '0.00',
             'ontrial_max_per_user' => $enabled ? $maxPerUser : 0,
             'ontrial_num_rule' => $enabled ? $numRule : 0,
             'ontrial_conditions' => $enabled ? $conditions : [],

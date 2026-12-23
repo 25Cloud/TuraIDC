@@ -624,6 +624,35 @@ export function useInvoiceDetail() {
     }
   }
 
+  /**
+   * 零元账单（免费领取 / 试用价 0 等）：没有余额或网关可扣，直接走 0 元收口。
+   * 后端 payInvoiceByBalance 对金额 <= 0 的账单走 settleZeroAmountInvoice：
+   * 不建支付单、不动余额，只推进状态并触发履约。
+   */
+  async function handleSettleZeroAmount() {
+    const sessionToken = String(paySecurity.value.session_token || '');
+    if (!invoiceId.value || !sessionToken) {
+      MessagePlugin.warning(t('finance.invoice.sessionExpired'));
+      return;
+    }
+
+    paying.value = true;
+    try {
+      const res = await clientApi.payInvoiceByBalance(invoiceId.value, {
+        payment_session_token: sessionToken,
+      });
+      MessagePlugin.success(t('finance.invoice.paid'));
+      resetPaymentPayload();
+      await refreshClientInfo();
+      detail.value = res.data?.invoice || detail.value;
+      await loadDetail();
+    } catch (error) {
+      reportRequestError(error, t('finance.messages.balancePayFailed'));
+    } finally {
+      paying.value = false;
+    }
+  }
+
   function handlePayByBalance() {
     const dialog = DialogPlugin.confirm({
       header: t('finance.messages.balancePayTitle'),
@@ -797,6 +826,7 @@ export function useInvoiceDetail() {
     loadDetail,
     handleCancel,
     handlePayByBalance,
+    handleSettleZeroAmount,
     handlePayByAlipay,
     handleDeductionToggle,
     pollAlipayStatus,

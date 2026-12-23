@@ -509,7 +509,10 @@ class Product extends Model
     {
         return (int) ($this->trial_enabled ?? 0) === 1
             && (int) ($this->trial_days ?? 0) > 0
-            && $this->trialMaxPerUser() !== 0;
+            && $this->trialMaxPerUser() !== 0
+            // 试用必须有价：站点没有任何 0 元商品，试用价 0.00 只可能是
+            // 配置漏填或上游 ontrial=-1（未配置）被误当成免费，绝不能放行。
+            && round((float) ($this->trial_price ?? 0), 2) > 0;
     }
 
     /**

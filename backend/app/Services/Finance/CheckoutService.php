@@ -439,6 +439,33 @@ class CheckoutService
             return $freshInvoice;
         }
 
+        // 0 元账单不该被当成「超时未付」取消：前端对零元单只下发一个禁用按钮，
+        // 客户没有任何支付入口，等 5 分钟窗口过期就被取消，试用/免费单直接丢失。
+        // 这里改走 0 元收口链路（与 PaymentService 的语义一致）；收口失败再保留原账单，
+        // 交由定时清理重试。
+        if (round((float) $freshInvoice->amount, 2) <= 0
+            && round((float) ($freshInvoice->paid_amount ?? 0), 2) <= 0) {
+            $user = User::query()->find((int) $freshInvoice->user_id);
+            if ($user instanceof User) {
+                try {
+                    return $this->paymentService->settleZeroAmountInvoice($freshInvoice, $user, array_merge([
+                        'operator' => 'system',
+                        'operator_name' => 'payment-window-expired',
+                        'reason' => 'zero_amount_settlement',
+                    ], $context));
+                } catch (\Throwable $exception) {
+                    Log::warning('[账务] 0 元账单在支付窗口过期时收口失败，保留待支付', [
+                        'invoice_id' => (int) $freshInvoice->id,
+                        'invoice_no' => (string) $freshInvoice->invoice_no,
+                        'message' => $exception->getMessage(),
+                        'exception' => $exception::class,
+                    ]);
+                }
+            }
+
+            return $freshInvoice;
+        }
+
         if (! $this->checkoutSecurityService->isPaymentSessionExpired($freshInvoice)) {
             return $freshInvoice;
         }

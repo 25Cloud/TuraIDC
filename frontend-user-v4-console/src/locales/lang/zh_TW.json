@@ -2354,6 +2354,7 @@
     "payWithBalance": "使用餘額完成支付",
     "generateQr": "生成{method}二維碼",
     "zeroAmountNoAction": "零元賬單無需操作",
+    "zeroAmountConfirm": "確認支付（零元賬單）",
     "refreshStatus": "重新整理狀態",
     "notFound": "未找到賬單詳情",
     "alipayPay": "支付寶支付",

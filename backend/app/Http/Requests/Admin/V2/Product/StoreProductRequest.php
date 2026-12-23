@@ -79,7 +79,12 @@ class StoreProductRequest extends AdminFormRequest
             // 天数为 0 时后端视为不提供试用（Product::hasTrial 要求两者同时成立）。
             'trial_enabled' => ['nullable', 'boolean'],
             'trial_days' => ['nullable', 'integer', 'min:0', 'max:365'],
-            'trial_price' => ['nullable', 'numeric', 'min:0'],
+            // 试用必须有价：站点不卖 0 元，试用价 0 只会生成一张没有支付入口的 0 元账单。
+            // 只有显式开启试用时才强制必填且大于 0；普通商品不传试用价仍可正常保存。
+            'trial_price' => array_merge(
+                ['nullable', 'numeric', 'max:100000'],
+                $this->boolean('trial_enabled') ? ['required', 'gt:0'] : [],
+            ),
             'trial_once_per_user' => ['nullable', 'boolean'],
             // 试用资格（对齐魔方 pay_ontrial_condition / num / num_rule / cycle_type）
             'trial_cycle_type' => ['nullable', 'string', Rule::in(['day', 'hour'])],
@@ -110,6 +115,8 @@ class StoreProductRequest extends AdminFormRequest
     public function messages(): array
     {
         return [
+            'trial_price.gt' => '开启试用必须填写大于 0 的试用价（站点不提供 0 元试用）',
+            'trial_price.numeric' => '试用价必须是数字',
             'third_product_group_id.required' => '请选择三级分类：商品必须挂载到三级分组下（二级分组下需要先建三级分组）',
             'third_product_group_id.integer' => '三级分类不合法，请重新选择',
             'third_product_group_id.min' => '三级分类不合法，请重新选择',
