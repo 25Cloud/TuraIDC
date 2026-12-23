@@ -60,11 +60,37 @@ const hkp = OpenCC.Converter({ from: 'cn', to: 'hkp' })
 const toTW = (s) => twp(applyTerms(s, TW_TERMS))
 const toHK = (s) => applyTerms(hkp(applyTerms(s, HK_PRE_TERMS)), HK_POST_TERMS)
 
+const files = walk(APP_DIR)
+
+// BusinessException 的子类（如 ProvisionRetryNotAllowedException）同样是业务消息，
+// 抛出点写作 `new 子类('中文')`。只扫 BusinessException 会把它们漏掉，
+// 重新生成时还把这些已有翻译从 zh_* 里删掉，英文侧只能回落中文。
+const exceptionClasses = new Set(['BusinessException'])
+const subclassPattern = /class\s+(\w+)\s+extends\s+([\w\\]+)/g
+let grew = true
+while (grew) {
+  grew = false
+  for (const file of files) {
+    for (const m of readFileSync(file, 'utf8').matchAll(subclassPattern)) {
+      const base = m[2].split('\\').pop()
+      if (exceptionClasses.has(base) && !exceptionClasses.has(m[1])) {
+        exceptionClasses.add(m[1])
+        grew = true
+      }
+    }
+  }
+}
+
+const messagePattern = new RegExp(
+  `(?:${[...exceptionClasses].join('|')})\\(\\s*(['"])((?:\\\\.|(?!\\1)[^\\\\])*?)\\1`,
+  'g',
+)
+
 // 提取唯一中文消息
 const messages = new Set()
-for (const file of walk(APP_DIR)) {
+for (const file of files) {
   const src = readFileSync(file, 'utf8')
-  for (const m of src.matchAll(/BusinessException\(\s*(['"])((?:\\.|(?!\1)[^\\])*?)\1/g)) {
+  for (const m of src.matchAll(messagePattern)) {
     if (/[\u4e00-\u9fff]/.test(m[2])) messages.add(m[2])
   }
 }
