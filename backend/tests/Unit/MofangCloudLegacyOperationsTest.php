@@ -1117,6 +1117,31 @@ class MofangCloudLegacyOperationsTest extends TestCase
             && (string) ($request->data()['ip_group'] ?? '') === '5');
     }
 
+    public function test_change_config_rejects_data_disk_outside_host(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            // 99 是别的实例的数据盘：上游 PUT /disks/{id} 只看磁盘 ID
+            '/v1/disks/99' => ['status' => 'success'],
+            '/v1/clouds/88' => [
+                'id' => 88,
+                'disk' => [
+                    ['id' => 11, 'type' => 'system'],
+                    ['id' => 12, 'type' => 'data'],
+                ],
+            ],
+        ]);
+
+        try {
+            $this->operations()->changeConfig(88, ['disk_id' => 99, 'disk_size' => 80]);
+            $this->fail('指定了不属于该实例的磁盘必须拒绝');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('磁盘不属于该实例', $exception->getMessage());
+        }
+
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
+    }
+
     public function test_change_config_resizes_existing_data_disk(): void
     {
         $this->seedToken();

@@ -429,11 +429,12 @@ class SupplierBatchConnectRegressionTest extends TestCase
                 'monthly_price' => '99.00',
                 'setup_fee' => '0.00',
                 'stock' => -1,
-                // 上游开了试用：3 天、每人 1 台、需实名+手机
+                // 上游开了试用：3 天、每人 1 台、需实名+手机；试用价必须为正，
+                // 上游 ontrial<=0 表示未配置（不是 0 元免费试用），不会导入。
                 'ontrial' => 1,
                 'ontrial_cycle' => 3,
                 'ontrial_cycle_type' => 'day',
-                'ontrial_price' => '0.00',
+                'ontrial_price' => '1.50',
                 'ontrial_max_per_user' => 1,
                 'ontrial_conditions' => ['realname', 'phone'],
             ]],
@@ -455,6 +456,7 @@ class SupplierBatchConnectRegressionTest extends TestCase
         $fresh = $product->refresh();
         $this->assertSame(1, (int) $fresh->trial_enabled);
         $this->assertSame(3, (int) $fresh->trial_days);
+        $this->assertSame('1.50', number_format($fresh->trialPrice(), 2, '.', ''));
         $this->assertSame('day', $fresh->trial_cycle_type);
         $this->assertSame(1, (int) $fresh->trial_max_per_user);
         $this->assertSame(['phone', 'realname'], array_values((array) $fresh->trial_conditions));

@@ -291,8 +291,17 @@
                       : $t('invoiceDetail.generateQr', { method: selectedPayMethodName })
                   }}
                 </t-button>
-                <t-button v-else-if="selectedPayMethod === 'free'" theme="primary" size="large" block disabled>
-                  {{ $t('invoiceDetail.zeroAmountNoAction') }}
+                <t-button
+                  v-else-if="selectedPayMethod === 'free'"
+                  class="pay-actions__primary"
+                  theme="primary"
+                  size="large"
+                  block
+                  :loading="paying"
+                  :disabled="!canPay"
+                  @click="handleSettleZeroAmount"
+                >
+                  {{ $t('invoiceDetail.zeroAmountConfirm') }}
                 </t-button>
                 <t-button
                   class="pay-actions__secondary"
@@ -399,6 +408,7 @@ const {
   loadDetail,
   handleCancel,
   handlePayByBalance,
+  handleSettleZeroAmount,
   handlePayByAlipay,
   handleDeductionToggle,
   pollAlipayStatus,

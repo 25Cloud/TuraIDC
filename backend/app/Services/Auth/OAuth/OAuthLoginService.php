@@ -123,10 +123,14 @@ class OAuthLoginService
         $boundUser = $this->socialLoginService->findBoundUser($provider->code, $provider->code, $profile['uid']);
 
         if (! $boundUser instanceof User) {
-            // 没绑过：只有上游确认「邮箱已验证」才能按邮箱认领同邮箱的本地账号。
-            // 未验证的邮箱谁都能在上游填成别人的地址，直接认领等于任意账号接管。
-            $emailVerified = $profile['email'] !== '' && $profile['email_verified'];
-            $emailUnverified = $profile['email'] !== '' && ! $profile['email_verified'];
+            // 没绑过：只有上游确认「邮箱已验证」**且**站长显式开启该服务商的
+            // 「邮箱可信」开关，才能按邮箱认领同邮箱的本地账号 / 自动注册。
+            // - 未验证的邮箱谁都能在上游填成别人的地址，直接认领等于任意账号接管；
+            // - 部分服务商对 email_verified 的声明不可靠（漏填、写死 true、不强制验证邮箱），
+            //   所以默认关闭，由站长按服务商逐个启用（生产默认值见迁移）。
+            $emailTrusted = (bool) ($provider->email_claim_enabled ?? false);
+            $emailVerified = $emailTrusted && $profile['email'] !== '' && $profile['email_verified'];
+            $emailUnverified = $profile['email'] !== '' && ! $emailVerified;
             $boundUser = $emailVerified
                 ? User::query()->where('email', $profile['email'])->first()
                 : null;

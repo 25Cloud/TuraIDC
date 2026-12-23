@@ -55,15 +55,62 @@ class V2ProductTrialTest extends TestCase
             'pricing' => ['monthly' => '19.00'],
             'trial_enabled' => true,
             'trial_days' => 7,
-            'trial_price' => '0.00',
+            'trial_price' => '1.50',
             'trial_once_per_user' => true,
         ])->assertOk();
 
         $fresh = Product::query()->findOrFail((int) $product->id);
         $this->assertSame(1, (int) $fresh->trial_enabled);
         $this->assertSame(7, (int) $fresh->trial_days);
+        $this->assertSame('1.50', number_format($fresh->trialPrice(), 2, '.', ''));
         $this->assertTrue($fresh->hasTrial());
         $this->assertSame(now()->addDays(7)->toDateString(), $fresh->trialExpiry()->toDateString());
+    }
+
+    /**
+     * 站点没有任何 0 元商品：开启试用却把试用价填成 0 必须被拒，
+     * 不能生成一张没有支付入口的 0 元账单（生产账单 INV202612232034326855）。
+     */
+    public function test_admin_cannot_enable_trial_with_zero_price(): void
+    {
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::PRODUCT_MANAGE]));
+        $product = $this->createProduct();
+
+        $this->putJson('/api/v2/admin/products/'.$product->id, [
+            'display_name' => '零元试用必须被拒',
+            'third_product_group_id' => (int) $product->product_group_id,
+            'pricing' => ['monthly' => '19.00'],
+            'trial_enabled' => true,
+            'trial_days' => 3,
+            'trial_price' => '0.00',
+        ])->assertUnprocessable();
+
+        $fresh = Product::query()->findOrFail((int) $product->id);
+        $this->assertSame(0, (int) $fresh->trial_enabled);
+    }
+
+    /**
+     * 历史脏数据（trial_enabled=1 但 trial_price=0.00）也不能再被当成免费试用卖出。
+     */
+    public function test_zero_priced_trial_is_not_offered_even_if_flag_is_set(): void
+    {
+        $product = $this->createProduct(trial: true);
+        $product->forceFill(['trial_enabled' => 1, 'trial_days' => 3, 'trial_price' => '0.00'])->save();
+
+        $fresh = $product->fresh();
+        $this->assertFalse($fresh->hasTrial());
+        $detail = (new SiteProductDetailResource($fresh))->resolve();
+        $this->assertFalse((bool) ($detail['trial']['enabled'] ?? false));
+        $this->assertNull(collect($detail['pricing_entries'])->firstWhere('cycle', BillingCycle::ON_TRIAL));
+
+        $this->expectExceptionMessage('该商品未开放试用');
+        app(CheckoutService::class)->create((int) $this->createUser()->id, [
+            'product_id' => (int) $fresh->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => 'token',
+        ], ['idempotency_key' => 'trial-zero-price-'.uniqid()]);
     }
 
     /**
@@ -111,7 +158,7 @@ class V2ProductTrialTest extends TestCase
 
         $trialEntry = collect($detail['pricing_entries'])->firstWhere('cycle', BillingCycle::ON_TRIAL);
         $this->assertNotNull($trialEntry, '试用周期必须出现在 pricing_entries 里');
-        $this->assertSame('0.00', $trialEntry['amount']);
+        $this->assertSame('1.50', $trialEntry['amount']);
         $this->assertSame('0.00', $trialEntry['setup_fee']);
         $this->assertSame(7, (int) $trialEntry['trial_days']);
 
@@ -128,13 +175,13 @@ class V2ProductTrialTest extends TestCase
 
         $quote = $calculator->quote($product, BillingCycle::ON_TRIAL);
 
-        $this->assertSame('0.00', $quote['unit_base_amount']);
+        $this->assertSame('1.50', $quote['unit_base_amount']);
         $this->assertSame('0.00', $quote['unit_config_amount']);
         $this->assertSame('0.00', $quote['unit_setup_fee']);
-        $this->assertSame('0.00', $quote['total_amount']);
+        $this->assertSame('1.50', $quote['total_amount']);
     }
 
-    public function test_trial_order_settles_as_zero_amount_and_service_carries_trial_expiry(): void
+    public function test_trial_order_charges_trial_price_and_service_carries_trial_expiry(): void
     {
         $user = $this->createUser();
         $product = $this->createProduct(trial: true);
@@ -158,8 +205,9 @@ class V2ProductTrialTest extends TestCase
         ], ['idempotency_key' => 'trial-checkout-'.uniqid()]);
 
         $this->assertInstanceOf(Invoice::class, $invoice);
-        $this->assertSame('0.00', number_format((float) $invoice->amount, 2, '.', ''));
+        $this->assertSame('1.50', number_format((float) $invoice->amount, 2, '.', ''));
         $this->assertSame(BillingCycle::ON_TRIAL, (string) $invoice->billing_cycle);
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status, '试用单必须是待支付的正常账单，不能是 0 元单');
 
         // 支付链路的履约派发对「无供应商商品」会停在待人工开通并报
         // 「支付后履约未完成」（异步回调里抛，不属于本用例的验收点）。
@@ -276,6 +324,49 @@ class V2ProductTrialTest extends TestCase
         ], ['idempotency_key' => 'trial-max-'.uniqid()]);
     }
 
+    /**
+     * 试用名额必须把未付的试用账单也算上：只统计已建服务时，用户可以连下多张
+     * 待付试用单（每张都「还没占名额」），全部付款后拿到多台试用机。
+     */
+    public function test_pending_trial_invoice_counts_against_trial_quota(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+        $product->forceFill(['trial_max_per_user' => 1])->save();
+
+        $quote = app(CheckoutService::class)->quote($product->fresh(), BillingCycle::ON_TRIAL);
+        $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
+            (int) $product->id,
+            BillingCycle::ON_TRIAL,
+            [],
+            $quote,
+            ['user_id' => (int) $user->id],
+        )['quote_token'];
+
+        $invoice = app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-pending-1-'.uniqid()]);
+
+        // 试用价必须为正：这张单是正常待支付账单，不是 0 元单
+        $this->assertSame('1.50', number_format((float) $invoice->amount, 2, '.', ''));
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status);
+        $this->assertSame(0, Service::query()->where('user_id', (int) $user->id)->count());
+
+        // 第二张待付试用单在还没有任何服务时就必须被拒
+        $this->expectExceptionMessage('每人最多试用 1 台');
+        app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-pending-2-'.uniqid()]);
+    }
+
     public function test_trial_hour_unit_advances_by_hours(): void
     {
         $product = $this->createProduct(trial: true);
@@ -304,6 +395,21 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame('day', (string) ($payType['pay_ontrial_cycle_type'] ?? ''));
         $this->assertSame(1, (int) ($payType['pay_ontrial_num'] ?? 0));
         $this->assertSame([], (array) ($payType['pay_ontrial_condition'] ?? []));
+
+        // 下游按 pricing 行的 ontrial 读试用价（ZjmfCatalogService::extractTrialFromResponse）：
+        // 之前 toPricing 把 ontrial 当普通周期价取，永远是 -1 → 下游无法试用。
+        $pricing = $config['data']['product_pricings'][0] ?? [];
+        $this->assertSame('1.50', number_format((float) ($pricing['ontrial'] ?? -1), 2, '.', ''));
+        $this->assertSame('0.00', number_format((float) ($pricing['ontrialfee'] ?? -1), 2, '.', ''));
+    }
+
+    public function test_upstream_pricing_reports_no_trial_with_negative_ontrial(): void
+    {
+        $product = $this->createProduct(trial: false);
+        $config = app(UpstreamProductService::class)->config((int) $product->id);
+        $pricing = $config['data']['product_pricings'][0] ?? [];
+
+        $this->assertLessThan(0, (float) ($pricing['ontrial'] ?? 0));
     }
 
     private function createAdmin(array $permissions): AdminUser
@@ -381,7 +487,7 @@ class V2ProductTrialTest extends TestCase
             'auto_setup' => 1,
             'trial_enabled' => $trial ? 1 : 0,
             'trial_days' => $trial ? 7 : 0,
-            'trial_price' => '0.00',
+            'trial_price' => $trial ? '1.50' : '0.00',
             'trial_once_per_user' => 1,
             'trial_cycle_type' => 'day',
             'trial_max_per_user' => 1,

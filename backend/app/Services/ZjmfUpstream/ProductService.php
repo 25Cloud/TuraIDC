@@ -384,6 +384,12 @@ class ProductService
             $row[$setupColumn] = $setupFee;
         }
 
+        // 试用价必须按本地试用开关上报：不能从 pricing 周期映射里取（那里是 -1），
+        // 否则下游解析 ontrial<0 会认为「未配置试用价」而无法试用。
+        // 试用设置费本地无对应语义，按 0（不是全局 setup_fee，避免把免费试用加成付费）。
+        $row['ontrial'] = $product->hasTrial() ? round($product->trialPrice(), 2) : -1;
+        $row['ontrialfee'] = 0;
+
         return $row;
     }
 

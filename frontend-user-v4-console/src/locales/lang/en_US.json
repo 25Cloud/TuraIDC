@@ -2354,6 +2354,7 @@
     "payWithBalance": "Pay with balance",
     "generateQr": "Generate the {method} QR code",
     "zeroAmountNoAction": "Nothing to do for a zero-amount invoice",
+    "zeroAmountConfirm": "Confirm payment (zero-amount invoice)",
     "refreshStatus": "Refresh status",
     "notFound": "Invoice details not found",
     "alipayPay": "Alipay payment",

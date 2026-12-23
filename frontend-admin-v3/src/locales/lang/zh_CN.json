@@ -5080,6 +5080,8 @@
         "fieldScopes": "授权范围（scopes）",
         "fieldIssuer": "Issuer（OIDC 自动发现）",
         "fieldAutoRegister": "允许自动注册",
+        "fieldEmailClaim": "信任邮箱已验证声明",
+        "fieldEmailClaimHelp": "关闭时不会按邮箱认领本地账号或自动注册；仅对确实返回 email_verified=true 的服务商开启。",
         "fieldSortOrder": "排序"
     },
     "plugins": {

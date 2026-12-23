@@ -2866,12 +2866,18 @@ class ProductSyncService
 
     private function buildImportedTrialPayload(array $supplierProduct): array
     {
-        $enabled = (int) ($supplierProduct['ontrial'] ?? 0) === 1;
+        $rawPrice = $this->normalizeImportedAmount($supplierProduct['ontrial_price'] ?? null);
+        $price = $rawPrice ?? '0.00';
+        // 上游 ontrial=-1（或未填）表示「没有配置试用价」，不是 0 元免费试用。
+        // 之前这里把未配置回落成 0.00：本地凭空多出「试用 N 天 ¥0.00」，
+        // 客户下了 0 元单却因为零元单没有支付入口卡住（生产商品 2049）。
+        // 没有明确正试用价就不导试用；站点不卖 0 元。
+        $hasPrice = $rawPrice !== null && (float) $rawPrice > 0;
+        $enabled = (int) ($supplierProduct['ontrial'] ?? 0) === 1 && $hasPrice;
         $duration = max((int) ($supplierProduct['ontrial_cycle'] ?? 0), 0);
         $cycleType = strtolower(trim((string) ($supplierProduct['ontrial_cycle_type'] ?? 'day')));
         $cycleType = $cycleType === 'hour' ? 'hour' : 'day';
         $days = $duration;
-        $price = $this->normalizeImportedAmount($supplierProduct['ontrial_price'] ?? null) ?? '0.00';
         // 台数：上游给了 max_per_user 就按它（-1 不限），否则按魔方默认 1 台/人。
         // 必须归一：上游常用极大值（生产实测 9999999999）表达「不限」，原样落库会
         // 撑爆 products.trial_max_per_user（int）→ SQLSTATE 1264，整批同步中断。

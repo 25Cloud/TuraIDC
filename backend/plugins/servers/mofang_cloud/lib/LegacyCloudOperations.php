@@ -1811,6 +1811,7 @@ final class LegacyCloudOperations implements CloudOperations
     {
         $detail = $this->client->request('GET', '/clouds/'.$hostId);
         $storeId = 0;
+        $ownedDiskIds = [];
 
         foreach ((array) ($detail['disk'] ?? []) as $disk) {
             if (! is_array($disk)) {
@@ -1818,14 +1819,24 @@ final class LegacyCloudOperations implements CloudOperations
             }
 
             $type = $this->string($disk['type'] ?? '');
+            $id = (int) ($disk['id'] ?? 0);
+            if ($id > 0) {
+                $ownedDiskIds[] = $id;
+            }
 
             if ($diskId <= 0 && $type === 'data') {
-                $diskId = (int) ($disk['id'] ?? 0);
+                $diskId = $id;
             }
 
             if ($storeId <= 0 && $type === 'system') {
                 $storeId = (int) ($disk['store_id'] ?? 0);
             }
+        }
+
+        // 调用方指定了磁盘时先校验归属：上游 `PUT /disks/{id}` 只看磁盘 ID，
+        // 不校验它属于哪台实例，不校验就能改到别人的磁盘（扩容直通）。
+        if ($diskId > 0 && ! in_array($diskId, $ownedDiskIds, true)) {
+            throw new CloudApiException('磁盘不属于该实例', null, CloudApiMode::Legacy);
         }
 
         if ($diskId > 0) {

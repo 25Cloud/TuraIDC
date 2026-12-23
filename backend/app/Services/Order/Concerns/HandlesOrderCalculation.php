@@ -68,6 +68,8 @@ trait HandlesOrderCalculation
         // 免费领取（pay_type=free 的 free 周期）同口径：0 元、不计配置项与设置费。
         $isTrial = $billingCycle === BillingCycle::ON_TRIAL;
         $isZeroCycle = $isTrial || $billingCycle === BillingCycle::FREE;
+        // 试用必须有正试用价：未开放试用（或历史上被写成 0 元的假试用）不接受报价。
+        throw_if($isTrial && ! $product->hasTrial(), new BusinessException('该商品未开放试用'));
         // free 周期只属于 pay_type=free 的「免费领取」商品。付费商品带着 free 进来时，
         // 下面的零元口径会把基础价、配置项与设置费全部清零，等于 0 元买走付费商品。
         throw_if(

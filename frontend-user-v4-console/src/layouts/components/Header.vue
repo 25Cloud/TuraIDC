@@ -238,7 +238,12 @@ const { changeLocale, localeSwitching } = useLocale();
 
 // 语言包按需加载：加载失败保持当前语言并提示，切换期间忽略其它切换请求。
 async function handleLanguageCommand(dropdownItem: string | number | { [key: string]: unknown }) {
-  const next = String(dropdownItem ?? '');
+  // t-dropdown 的 click 回调给的是选项对象本身（{ value, content, ... }），
+  // 不是裸值。直接 String(对象) 会得到 '[object Object]'，changeLocale 拿它
+  // 不匹配任何 locale，于是顶栏语言切换看起来「点了没反应」；
+  // 设置抽屉里是 radio 直接传字符串，所以那边正常。
+  const rawValue = dropdownItem && typeof dropdownItem === 'object' ? dropdownItem.value : dropdownItem;
+  const next = String(rawValue ?? '');
   if (!next || next === locale.value) return;
   const applied = await changeLocale(next);
   if (!applied && !localeSwitching.value) {

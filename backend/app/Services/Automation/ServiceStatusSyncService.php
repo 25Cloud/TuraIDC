@@ -726,22 +726,27 @@ class ServiceStatusSyncService
             ]);
         }
         $shouldResetRuntimeSnapshot = $normalizedHostStatus !== '' && $normalizedHostStatus !== 'active';
-        $mergedConnection = [
-            'hostname' => ServiceHostname::resolveConnectionHostname($service, $currentProvisionData, $cachedConnection, $host),
-            'username' => trim((string) ($host['username'] ?? ($cachedConnection['username'] ?? ''))),
-            'password' => $this->resolveConnectionPassword($host, $cachedConnection),
-            'port' => (int) (($host['port'] ?? ($cachedConnection['port'] ?? 0)) ?: 0),
-            'internal_ip' => trim((string) ($host['internalip'] ?? $host['privateip'] ?? ($cachedConnection['internal_ip'] ?? ''))),
-        ];
+        // 上游状态同步的 host 是定长结构（缺失字段被补成 ''/0/[]），
+        // 不能拿这些空默认值覆盖本地快照：重装期间会因此把密码、端口、连接地址
+        // 一起清成 `-`，等下一次完整详情同步才恢复。
+        $mergedConnection = ServiceHostname::mergeConnection(
+            $host,
+            $cachedConnection,
+            $service,
+            $currentProvisionData
+        );
 
         $provisionData = array_merge($currentProvisionData, [
             'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
             'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
             'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
-            'dedicated_ip' => (string) ($host['dedicatedip'] ?? ($currentProvisionData['dedicated_ip'] ?? '')),
-            'assigned_ips' => is_array($host['assignedips'] ?? null) ? $host['assignedips'] : (array) ($currentProvisionData['assigned_ips'] ?? []),
+            'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
+            // 附加 IP 是数组：空数组同样视为「本次没读到」，保留原列表
+            'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
+                ? $host['assignedips']
+                : (array) ($currentProvisionData['assigned_ips'] ?? []),
             'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
-            'os' => (string) ($host['os'] ?? ($currentProvisionData['os'] ?? '')),
+            'os' => ServiceHostname::preferNonEmpty($host['os'] ?? null, $currentProvisionData['os'] ?? ''),
             'runtime_status' => array_key_exists('status', $runtime)
                 ? (string) ($runtime['status'] ?? '')
                 : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_status'] ?? '')),
@@ -760,7 +765,7 @@ class ServiceStatusSyncService
         $persistedProvisionData = $this->bindingResolver()->sanitizeServiceProvisionData($provisionData);
         $service->forceFill([
             'name' => ServiceHostname::resolveInstanceName($service, $provisionData, $host),
-            'domain' => trim((string) ($host['domain'] ?? $service->domain)),
+            'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $service->domain),
             'status' => $resolvedServiceStatus,
             'expires_at' => $this->resolveExpiry($host, $service),
             'suspended_reason' => $this->resolveSyncedSuspendedReason($service, $resolvedServiceStatus, $resolvedUpstreamStatus),
@@ -942,29 +947,6 @@ class ServiceStatusSyncService
             'port' => (int) (($connection['port'] ?? 0) ?: 0),
             'internal_ip' => trim((string) ($connection['internal_ip'] ?? '')),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    }
-
-    private function resolveConnectionPassword(array $host, array $cachedConnection): string
-    {
-        $remotePassword = trim((string) ($host['password'] ?? ''));
-
-        if ($this->isMaskedRemotePassword($remotePassword)) {
-            return trim((string) ($cachedConnection['password'] ?? ''));
-        }
-
-        return $remotePassword !== ''
-            ? $remotePassword
-            : trim((string) ($cachedConnection['password'] ?? ''));
-    }
-
-    private function isMaskedRemotePassword(string $password): bool
-    {
-        if ($password === '') {
-            return false;
-        }
-
-        return preg_match('/^[*]+$/', $password) === 1
-            || in_array(mb_strtolower($password), ['hidden', 'masked', 'secret'], true);
     }
 
     private function resolveServiceStatusFromUpstream(string $status): int

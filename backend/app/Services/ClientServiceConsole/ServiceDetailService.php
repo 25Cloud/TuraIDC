@@ -449,21 +449,27 @@ class ServiceDetailService
             && $normalizedHostStatus !== ''
             && $normalizedHostStatus !== 'active';
 
-        $mergedConnection = [
-            'hostname' => ServiceHostname::resolveConnectionHostname($service, $currentProvisionData, $cachedConnection, $host),
-            'username' => trim((string) ($host['username'] ?? ($cachedConnection['username'] ?? ''))),
-            'password' => $this->resolveConnectionPasswordFromHost($host, $cachedConnection),
-            'port' => $this->resolveConnectionPort($service, $host, $cachedConnection),
-            'internal_ip' => trim((string) ($host['internalip'] ?? $host['privateip'] ?? ($cachedConnection['internal_ip'] ?? ''))),
-        ];
+        // 上游空值不覆盖本地快照（重装/迁移期间上游只回一部分字段）。
+        $mergedConnection = ServiceHostname::mergeConnection(
+            $host,
+            $cachedConnection,
+            $service,
+            $currentProvisionData
+        );
+        if ($mergedConnection['port'] <= 0) {
+            // 机器类产品上游不下发 SSH 端口：沿用原口径兜底 22，面板类保持 0。
+            $mergedConnection['port'] = $this->resolveConnectionPort($service, $host, $cachedConnection);
+        }
 
         $provisionData = array_merge($currentProvisionData, [
             'provision_error' => null,
             'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
             'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
             'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
-            'dedicated_ip' => (string) ($host['dedicatedip'] ?? ($currentProvisionData['dedicated_ip'] ?? '')),
-            'assigned_ips' => is_array($host['assignedips'] ?? null) ? $host['assignedips'] : (array) ($currentProvisionData['assigned_ips'] ?? []),
+            'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
+            'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
+                ? $host['assignedips']
+                : (array) ($currentProvisionData['assigned_ips'] ?? []),
             'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
             'bw_usage' => is_numeric($host['bwusage'] ?? null)
                 ? number_format((float) $host['bwusage'], 2, '.', '')
@@ -495,7 +501,7 @@ class ServiceDetailService
         $persistedProvisionData = $this->bindingResolver->sanitizeServiceProvisionData($provisionData);
         $service->forceFill([
             'name' => ServiceHostname::resolveInstanceName($service, $provisionData, $host),
-            'domain' => trim((string) ($host['domain'] ?? $service->domain)),
+            'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $service->domain),
             'status' => $resolvedStatus,
             'expires_at' => $host !== []
                 ? $this->transformService->resolveExpiry($host, $service)
@@ -1771,21 +1777,6 @@ class ServiceDetailService
         }
 
         return '';
-    }
-
-    private function resolveConnectionPasswordFromHost(array $host, array $cachedConnection): string
-    {
-        $remotePassword = trim((string) ($host['password'] ?? ''));
-        if ($remotePassword === '') {
-            return trim((string) ($cachedConnection['password'] ?? ''));
-        }
-
-        $isMasked = preg_match('/^[*]+$/', $remotePassword) === 1
-            || in_array(mb_strtolower($remotePassword), ['hidden', 'masked', 'secret'], true);
-
-        return $isMasked
-            ? trim((string) ($cachedConnection['password'] ?? ''))
-            : $remotePassword;
     }
 
     /**

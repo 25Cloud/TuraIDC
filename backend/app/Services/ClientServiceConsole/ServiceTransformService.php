@@ -224,14 +224,18 @@ class ServiceTransformService
             ];
         }
 
+        // 上游空字段不得覆盖本地快照（重装/迁移期间上游会短暂返回空串）：
+        // 否则实例概览会整块显示 `-`，而真实凭据其实还在本地缓存里。
+        // resolveDisplayDomain 本身对空 host.domain 逐级回落（自定义主机名 → 上游 → 本地），
+        // 这里不用再兜一次。
         $displayDomain = ServiceHostname::resolveDisplayDomain($service, $provisionData, $host);
-        $serviceStatus = trim((string) ($host['domainstatus'] ?? ($provisionData['upstream_status'] ?? '')));
+        $serviceStatus = ServiceHostname::preferNonEmpty($host['domainstatus'] ?? null, $provisionData['upstream_status'] ?? '');
         $dedicatedIp = $this->sanitizeIpValue(
-            (string) ($host['dedicatedip'] ?? ($provisionData['dedicated_ip'] ?? ''))
+            ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $provisionData['dedicated_ip'] ?? '')
         );
         $assignedIps = array_values(array_filter(array_map(
             fn ($ip) => $this->sanitizeIpValue((string) $ip),
-            is_array($host['assignedips'] ?? null)
+            is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
                 ? $host['assignedips']
                 : (is_array($provisionData['assigned_ips'] ?? null) ? $provisionData['assigned_ips'] : [])
         )));
@@ -327,12 +331,17 @@ class ServiceTransformService
             ],
             'connection' => [
                 'hostname' => ServiceHostname::resolveConnectionHostname($service, $provisionData, $cachedConnection, $host),
-                'username' => trim((string) ($host['username'] ?? ($cachedConnection['username'] ?? ''))),
+                // 上游空值回落本地缓存：重装期间上游会短暂返回空凭据，
+                // 直接透出会让整块登录信息变成 `-`。
+                'username' => ServiceHostname::preferNonEmpty($host['username'] ?? null, $cachedConnection['username'] ?? ''),
                 'password' => $this->resolveConnectionPassword($host, $cachedConnection),
                 'has_password' => $this->resolveConnectionPassword($host, $cachedConnection) !== '',
-                'port' => (int) (($host['port'] ?? ($cachedConnection['port'] ?? 0)) ?: 0),
+                'port' => (int) ((($host['port'] ?? 0) ?: ($cachedConnection['port'] ?? 0)) ?: 0),
                 'dedicated_ip' => $dedicatedIp,
-                'internal_ip' => trim((string) ($host['internalip'] ?? $host['privateip'] ?? ($cachedConnection['internal_ip'] ?? ''))),
+                'internal_ip' => ServiceHostname::preferNonEmpty(
+                    $host['internalip'] ?? ($host['privateip'] ?? null),
+                    $cachedConnection['internal_ip'] ?? ''
+                ),
                 'assigned_ips' => array_values(array_filter(array_map('strval', $assignedIps))),
                 'nat_remote_address' => $natRemote['remote_address'],
                 'nat_remote_host' => $natRemote['host'],

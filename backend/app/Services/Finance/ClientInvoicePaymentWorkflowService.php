@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\Integrations\Payments\PaymentGatewayManager;
 use App\Support\VersionedJson;
+use Illuminate\Support\Facades\Log;
 
 class ClientInvoicePaymentWorkflowService
 {
@@ -62,9 +63,48 @@ class ClientInvoicePaymentWorkflowService
         $invoice = $this->checkout->create((int) $user->id, $payload, array_merge($context, [
             'idempotency_key' => $idempotencyKey,
         ]));
+        $invoice = $this->settleZeroAmountIfNeeded($invoice, $user, $context);
         $invoice->loadMissing($this->invoiceRelations());
 
         return $this->invoicePayload($invoice);
+    }
+
+    /**
+     * 0 元账单（免费试用 / 免费领取 / 100% 优惠券）在下单当场收口。
+     *
+     * 前端对 0 元账单只下发「零元账单」这一种支付方式，且按钮是禁用态
+     * （「零元账单无需操作」），客户根本没有任何入口把它付掉。只靠定时收口时，
+     * 账单会长时间停在待支付，并在 5 分钟支付窗口过期后被当成超时未付取消，
+     * 试用/免费单随之丢失（生产账单 INV202612232034326855 即此）。
+     *
+     * 收口失败不阻断下单：账单仍保持可支付，定时任务会再收口一次。
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function settleZeroAmountIfNeeded(Invoice $invoice, User $user, array $context): Invoice
+    {
+        $amount = round((float) $invoice->amount - (float) ($invoice->paid_amount ?? 0), 2);
+        if ($amount > 0
+            || ! in_array((int) $invoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true)) {
+            return $invoice;
+        }
+
+        try {
+            return $this->payments->settleZeroAmountInvoice($invoice, $user, [
+                'trace_id' => (string) ($context['trace_id'] ?? ''),
+                'operator' => 'system',
+                'operator_name' => 'checkout:zero-amount-settle',
+            ]);
+        } catch (\Throwable $exception) {
+            Log::warning('[购买链路] 0 元账单当场收口失败，保留待支付等定时任务重试', [
+                'invoice_id' => (int) $invoice->id,
+                'invoice_no' => (string) $invoice->invoice_no,
+                'message' => $exception->getMessage(),
+                'exception' => $exception::class,
+            ]);
+
+            return $invoice;
+        }
     }
 
     /**

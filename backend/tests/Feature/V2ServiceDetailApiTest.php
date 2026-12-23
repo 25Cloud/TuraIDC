@@ -116,7 +116,8 @@ class V2ServiceDetailApiTest extends TestCase
         $response = $this->getJson('/api/v2/client/services/'.$service->id.'/connection')
             ->assertOk()
             ->assertJsonPath('code', 0)
-            ->assertJsonPath('data.connection.hostname', (string) $service->domain)
+            // 连接地址是客户真正能连上的地址（独立 IP），不是实例主机名 domain
+            ->assertJsonPath('data.connection.hostname', '203.0.113.'.((int) $service->id % 200 + 1))
             ->assertJsonPath('data.connection.username', 'root')
             ->assertJsonPath('data.connection.has_password', true)
             ->assertJsonPath('data.connection.dedicated_ip', '203.0.113.'.((int) $service->id % 200 + 1))

@@ -15,6 +15,7 @@ export interface OAuthProviderRecord {
   scopes: string;
   issuer: string;
   auto_register: boolean;
+  email_claim_enabled: boolean;
   sort_order: number;
   icon: string;
   callback_url: string;
@@ -34,6 +35,7 @@ export interface OAuthProviderSavePayload {
   scopes?: string;
   issuer?: string;
   auto_register?: boolean;
+  email_claim_enabled?: boolean;
   sort_order?: number;
   icon?: string;
 }

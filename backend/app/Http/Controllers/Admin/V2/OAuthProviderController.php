@@ -38,6 +38,7 @@ class OAuthProviderController extends Controller
             'scopes' => $provider->scopes,
             'issuer' => $provider->issuer,
             'auto_register' => (bool) $provider->auto_register,
+            'email_claim_enabled' => (bool) $provider->email_claim_enabled,
             'sort_order' => (int) $provider->sort_order,
             'icon' => $provider->icon,
             'callback_url' => $this->callbackUrl(),
@@ -136,6 +137,7 @@ class OAuthProviderController extends Controller
         $provider->scopes = trim((string) ($data['scopes'] ?? ''));
         $provider->issuer = trim((string) ($data['issuer'] ?? ''));
         $provider->auto_register = (bool) ($data['auto_register'] ?? true);
+        $provider->email_claim_enabled = (bool) ($data['email_claim_enabled'] ?? false);
         $provider->sort_order = (int) ($data['sort_order'] ?? 0);
         $provider->icon = trim((string) ($data['icon'] ?? ''));
 

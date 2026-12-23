@@ -68,7 +68,7 @@ class OAuthLoginEmailClaimTest extends TestCase
     {
         $email = $this->uniqueEmail('victim');
         $victim = $this->makeUser($email);
-        $provider = $this->makeProvider(false);
+        $provider = $this->makeProvider(false, emailClaim: true);
         // 上游没有 email_verified：攻击者在上游用受害者邮箱注册即可走到这里
         $this->fakeIdp(['sub' => 'attacker-uid', 'email' => $email, 'name' => 'Attacker']);
 
@@ -93,7 +93,7 @@ class OAuthLoginEmailClaimTest extends TestCase
     {
         $email = $this->uniqueEmail('owner');
         $owner = $this->makeUser($email);
-        $provider = $this->makeProvider(false);
+        $provider = $this->makeProvider(false, emailClaim: true);
         $this->fakeIdp(['sub' => 'owner-uid', 'email' => $email, 'email_verified' => true, 'name' => 'Owner']);
 
         $authService = $this->createMock(AuthService::class);
@@ -120,7 +120,7 @@ class OAuthLoginEmailClaimTest extends TestCase
     {
         $email = $this->uniqueEmail('squat');
         $this->emails[] = $email;
-        $provider = $this->makeProvider(true);
+        $provider = $this->makeProvider(true, emailClaim: true);
         // 本地没有该邮箱的账号，且站长开了自动注册：未验证邮箱不能直接建号（会抢注他人邮箱）
         $this->fakeIdp(['sub' => 'squatter-uid', 'email' => $email, 'name' => 'Squatter']);
 
@@ -139,7 +139,7 @@ class OAuthLoginEmailClaimTest extends TestCase
     {
         $email = $this->uniqueEmail('newbie');
         $this->emails[] = $email;
-        $provider = $this->makeProvider(true);
+        $provider = $this->makeProvider(true, emailClaim: true);
         $this->fakeIdp(['sub' => 'newbie-uid', 'email' => $email, 'email_verified' => 'true', 'name' => 'Newbie']);
 
         $authService = $this->createMock(AuthService::class);
@@ -234,6 +234,45 @@ class OAuthLoginEmailClaimTest extends TestCase
         $this->assertFalse($driver->fetchProfile($provider, $token)['email_verified']);
     }
 
+    /**
+     * 「邮箱可信」开关默认关闭：即使上游明确声明 email_verified=true，
+     * 也不得按邮箱认领本地账号或自动注册。站长没显式信任该服务商时，
+     * 只能走注册表单，避免声明不可靠的服务商被用来接管同邮箱账号。
+     */
+    public function test_verified_email_does_not_claim_by_default_when_trust_switch_is_off(): void
+    {
+        $email = $this->uniqueEmail('untrusted');
+        $victim = $this->makeUser($email);
+        $provider = $this->makeProvider(false);
+        $this->fakeIdp(['sub' => 'attacker-uid', 'email' => $email, 'email_verified' => true, 'name' => 'Attacker']);
+
+        $authService = $this->createMock(AuthService::class);
+        $authService->expects($this->never())->method('issueClientSession');
+
+        $result = $this->runLogin($this->makeService($authService), $provider);
+
+        $this->assertSame('register', $result['action']);
+        $this->assertSame(0, UserSocialBinding::query()->where('user_id', (int) $victim->id)->count());
+        $this->assertSame(0, $victim->tokens()->count());
+    }
+
+    /** 开关关闭且 auto_register 开着：已验证邮箱同样不得自动建号。 */
+    public function test_verified_email_does_not_auto_register_when_trust_switch_is_off(): void
+    {
+        $email = $this->uniqueEmail('untrusted-new');
+        $this->emails[] = $email;
+        $provider = $this->makeProvider(true);
+        $this->fakeIdp(['sub' => 'new-uid', 'email' => $email, 'email_verified' => true, 'name' => 'New']);
+
+        $authService = $this->createMock(AuthService::class);
+        $authService->expects($this->never())->method('issueClientSession');
+
+        $result = $this->runLogin($this->makeService($authService), $provider);
+
+        $this->assertSame('register', $result['action']);
+        $this->assertSame(0, User::query()->where('email', $email)->count());
+    }
+
     public function test_github_driver_marks_email_verified_only_when_an_email_is_available(): void
     {
         $user = [];
@@ -306,7 +345,7 @@ class OAuthLoginEmailClaimTest extends TestCase
     /**
      * 启用且配齐的 OIDC 提供商：显式填 auth / token / userinfo 三个地址，避免触发 discovery。
      */
-    private function makeProvider(bool $autoRegister): OAuthProvider
+    private function makeProvider(bool $autoRegister, bool $emailClaim = false): OAuthProvider
     {
         $provider = OAuthProvider::query()->create([
             'code' => 'oidc-t-'.bin2hex(random_bytes(4)),
@@ -321,6 +360,7 @@ class OAuthLoginEmailClaimTest extends TestCase
             'scopes' => 'openid profile email',
             'issuer' => '',
             'auto_register' => $autoRegister,
+            'email_claim_enabled' => $emailClaim,
             'sort_order' => 0,
             'icon' => '',
         ]);
