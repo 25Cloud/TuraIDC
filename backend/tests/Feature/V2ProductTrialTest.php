@@ -395,6 +395,21 @@ class V2ProductTrialTest extends TestCase
         $this->assertSame('day', (string) ($payType['pay_ontrial_cycle_type'] ?? ''));
         $this->assertSame(1, (int) ($payType['pay_ontrial_num'] ?? 0));
         $this->assertSame([], (array) ($payType['pay_ontrial_condition'] ?? []));
+
+        // 下游按 pricing 行的 ontrial 读试用价（ZjmfCatalogService::extractTrialFromResponse）：
+        // 之前 toPricing 把 ontrial 当普通周期价取，永远是 -1 → 下游无法试用。
+        $pricing = $config['data']['product_pricings'][0] ?? [];
+        $this->assertSame('1.50', number_format((float) ($pricing['ontrial'] ?? -1), 2, '.', ''));
+        $this->assertSame('0.00', number_format((float) ($pricing['ontrialfee'] ?? -1), 2, '.', ''));
+    }
+
+    public function test_upstream_pricing_reports_no_trial_with_negative_ontrial(): void
+    {
+        $product = $this->createProduct(trial: false);
+        $config = app(UpstreamProductService::class)->config((int) $product->id);
+        $pricing = $config['data']['product_pricings'][0] ?? [];
+
+        $this->assertLessThan(0, (float) ($pricing['ontrial'] ?? 0));
     }
 
     private function createAdmin(array $permissions): AdminUser
