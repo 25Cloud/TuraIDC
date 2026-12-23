@@ -34,6 +34,13 @@ class Setting extends Model
         'alipay_public_key',
         // AI 网关密钥（group=ai）：只存密文，接口只回 has_value 与掩码
         'provider_api_key',
+        // 运维告警 webhook（group=alert）：地址里带 key / access_token / hook 凭证，
+        // 泄露即可被任意人往运维群里发消息，按凭据处理
+        'webhook_wecom',
+        'webhook_dingtalk',
+        'webhook_feishu',
+        'secret_dingtalk',
+        'secret_feishu',
     ];
 
     /**

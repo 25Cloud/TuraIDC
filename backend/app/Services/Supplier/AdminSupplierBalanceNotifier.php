@@ -7,6 +7,7 @@ namespace App\Services\Supplier;
 use App\Models\AdminUser;
 use App\Models\Supplier;
 use App\Models\SupplierBalance;
+use App\Services\System\AlertSceneDetector;
 use App\Services\System\NotificationService;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Collection;
@@ -18,11 +19,16 @@ use Illuminate\Support\Facades\Log;
  * 走既有的通知模板体系（notification_templates + NotificationService::sendTemplateEmail），
  * 与管理员订单通知使用同一套模板格式与变量占位符，管理端「通知模板」页面可直接
  * 编辑内容、开关启用、发送测试邮件。
+ *
+ * 同时把余额告警转发到运维 webhook 通道（AlertSceneDetector）：邮件只在管理员
+ * 登录邮箱时才被看到，而余额不足是「几分钟内就会造成用户开通失败」的事，
+ * 需要推送到运维群。两条链路互不影响，邮件失败不影响 webhook，反之亦然。
  */
 class AdminSupplierBalanceNotifier
 {
     public function __construct(
         private readonly NotificationService $notificationService,
+        private readonly AlertSceneDetector $alertDetector,
     ) {}
 
     /**
@@ -45,6 +51,18 @@ class AdminSupplierBalanceNotifier
                 'synced_at' => optional($record->last_synced_at)->format('Y-m-d H:i:s') ?? '-',
             ],
             ['supplier_id' => (int) $supplier->id]
+        );
+
+        // webhook 推送：邮件是异步旁路，运维不一定盯着邮箱；余额不足会直接导致
+        // 后续开通失败，需要推到群里即时可见。异常已在 AlertService 内部吞掉。
+        $this->alertDetector->reportSupplierLowBalance(
+            (string) $supplier->name,
+            (int) $supplier->id,
+            [
+                '当前余额' => $this->money($record->balance),
+                '告警阈值' => $this->money($record->low_balance_threshold),
+                '币种' => (string) ($record->currency ?? '-'),
+            ]
         );
     }
 
@@ -69,6 +87,19 @@ class AdminSupplierBalanceNotifier
                 'failed_at' => now()->format('Y-m-d H:i:s'),
             ],
             ['supplier_id' => (int) $supplier->id, 'order_no' => (string) ($context['order_no'] ?? '')]
+        );
+
+        // 开通失败是最高优先级：用户已付款但拿不到服务，必须立刻推送。
+        $this->alertDetector->reportProvisionFailed(
+            (string) $supplier->name,
+            (int) $supplier->id,
+            [
+                '订单号' => (string) ($context['order_no'] ?? '-'),
+                '商品' => (string) ($context['product_name'] ?? '-'),
+                '客户' => (string) ($context['user_name'] ?? '-'),
+                '失败原因' => mb_substr((string) ($context['error_message'] ?? '-'), 0, 200),
+                '当前余额' => $record->balance === null ? '-' : $this->money($record->balance),
+            ]
         );
     }
 
