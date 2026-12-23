@@ -35,8 +35,6 @@ final class PublicHttpUrl
      */
     private const ERROR_CODE = 42200;
 
-    private const ERROR_MESSAGE = '下游回推地址不可用：不允许指向内网、回环或保留地址';
-
     private const ALLOWED_SCHEMES = ['http', 'https'];
 
     /**
@@ -377,6 +375,6 @@ final class PublicHttpUrl
      */
     private static function reject(): never
     {
-        throw new BusinessException(self::ERROR_MESSAGE, self::ERROR_CODE);
+        throw new BusinessException('下游回推地址不可用：不允许指向内网、回环或保留地址', self::ERROR_CODE);
     }
 }
