@@ -626,7 +626,12 @@ class CheckoutService
                 ->where('billing_cycle', BillingCycle::ON_TRIAL)
                 ->when($product->trialCountsActiveOnly(), fn ($builder) => $builder->where('status', ServiceStatus::ACTIVE));
 
-            $held = (int) $query->count() + max($quantity, 1);
+            // 未付的试用账单同样占名额：只统计已建服务的话，用户可以连下多张待付
+            // 试用单（每张都不超过上限），全部支付后拿到多台试用机。
+            // 支付窗口过期取消后会自然释放名额，所以只算未付/逾期两类。
+            $held = (int) $query->count()
+                + $this->countPendingTrialInvoices((int) $user->id, (int) $product->id)
+                + max($quantity, 1);
 
             throw_if(
                 $held > $maxPerUser,
@@ -661,6 +666,19 @@ class CheckoutService
             $missing !== [],
             new BusinessException('试用需要'.implode('、', $missing), 40301)
         );
+    }
+
+    /**
+     * 该用户在该商品上尚未支付的试用账单数量（同样占试用名额）。
+     */
+    private function countPendingTrialInvoices(int $userId, int $productId): int
+    {
+        return Invoice::query()
+            ->where('user_id', $userId)
+            ->where('product_id', $productId)
+            ->where('billing_cycle', BillingCycle::ON_TRIAL)
+            ->whereIn('status', [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE])
+            ->count();
     }
 
     /**

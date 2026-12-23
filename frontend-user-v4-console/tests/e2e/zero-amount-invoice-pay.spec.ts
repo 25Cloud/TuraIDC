@@ -39,10 +39,7 @@ function invoiceDetail(status: number) {
       },
       timestamps: { created_at: '2026-12-23 20:34:32', updated_at: '2026-12-23 20:34:32' },
       payment_options: {
-        pay_methods:
-          status === 1
-            ? []
-            : [{ key: 'free', name: '确认支付', label: '零元账单', option_key: 'free' }],
+        pay_methods: status === 1 ? [] : [{ key: 'free', name: '确认支付', label: '零元账单', option_key: 'free' }],
         payment_security: {
           can_pay: status !== 1,
           session_token: status === 1 ? '' : 'zero-pay-session-token',
@@ -50,7 +47,7 @@ function invoiceDetail(status: number) {
         },
         can_cancel: status !== 1,
       },
-      items: [],
+      items: [] as Array<Record<string, unknown>>,
     },
   };
 }

@@ -324,6 +324,49 @@ class V2ProductTrialTest extends TestCase
         ], ['idempotency_key' => 'trial-max-'.uniqid()]);
     }
 
+    /**
+     * 试用名额必须把未付的试用账单也算上：只统计已建服务时，用户可以连下多张
+     * 待付试用单（每张都「还没占名额」），全部付款后拿到多台试用机。
+     */
+    public function test_pending_trial_invoice_counts_against_trial_quota(): void
+    {
+        $user = $this->createUser();
+        $product = $this->createProduct(trial: true);
+        $product->forceFill(['trial_max_per_user' => 1])->save();
+
+        $quote = app(CheckoutService::class)->quote($product->fresh(), BillingCycle::ON_TRIAL);
+        $quoteToken = app(CheckoutSecurityService::class)->issueQuoteToken(
+            (int) $product->id,
+            BillingCycle::ON_TRIAL,
+            [],
+            $quote,
+            ['user_id' => (int) $user->id],
+        )['quote_token'];
+
+        $invoice = app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-pending-1-'.uniqid()]);
+
+        // 试用价必须为正：这张单是正常待支付账单，不是 0 元单
+        $this->assertSame('1.50', number_format((float) $invoice->amount, 2, '.', ''));
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status);
+        $this->assertSame(0, Service::query()->where('user_id', (int) $user->id)->count());
+
+        // 第二张待付试用单在还没有任何服务时就必须被拒
+        $this->expectExceptionMessage('每人最多试用 1 台');
+        app(CheckoutService::class)->create((int) $user->id, [
+            'product_id' => (int) $product->id,
+            'billing_cycle' => BillingCycle::ON_TRIAL,
+            'quantity' => 1,
+            'config' => [],
+            'quote_token' => $quoteToken,
+        ], ['idempotency_key' => 'trial-pending-2-'.uniqid()]);
+    }
+
     public function test_trial_hour_unit_advances_by_hours(): void
     {
         $product = $this->createProduct(trial: true);

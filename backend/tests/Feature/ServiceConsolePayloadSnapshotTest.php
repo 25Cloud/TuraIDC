@@ -66,7 +66,8 @@ class ServiceConsolePayloadSnapshotTest extends TestCase
         $this->assertSame(8001, (int) $detail['upstream']['upstream_product_id']);
         $this->assertSame(88001, (int) $detail['upstream']['host_id']);
         $this->assertSame('running', $detail['runtime']['power_state']);
-        $this->assertSame((string) $fixture['service']->domain, $detail['connection']['hostname']);
+        // 连接地址取客户真正能连上的独立 IP，不是实例主机名 domain（ser...）
+        $this->assertSame('203.0.113.80', $detail['connection']['hostname']);
         $this->assertSame('snapshot-root', $detail['connection']['username']);
         $this->assertSame('snapshot-secret', $detail['connection']['password']);
         $this->assertSame('203.0.113.80', $detail['connection']['dedicated_ip']);

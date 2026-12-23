@@ -23,7 +23,13 @@ async function mockConsoleShell(page: Page) {
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 0, data }) });
 
     if (url.pathname.endsWith('/auth/info')) {
-      return respond({ id: 1000, name: 'e2e用户', nickname: 'e2e用户', email: 'e2e@example.com', cash_balance: '0.00' });
+      return respond({
+        id: 1000,
+        name: 'e2e用户',
+        nickname: 'e2e用户',
+        email: 'e2e@example.com',
+        cash_balance: '0.00',
+      });
     }
     if (url.pathname.endsWith('/dashboard')) {
       return respond({});
