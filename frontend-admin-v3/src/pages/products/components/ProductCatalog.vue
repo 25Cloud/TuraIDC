@@ -1,13 +1,14 @@
 <template>
   <div>
     <t-card :bordered="false" class="type-card">
-      <div class="type-strip">
+      <div class="type-strip" @dragover="handleProductTypeStripDragOver" @drop.prevent="handleProductTypeDrop">
         <t-button
           v-for="item in productTypeOptions"
           :key="item.value"
           :theme="catalogFilters.product_type === item.value ? 'primary' : 'default'"
           :variant="catalogFilters.product_type === item.value ? 'base' : 'outline'"
           :aria-pressed="catalogFilters.product_type === item.value ? 'true' : 'false'"
+          :data-flip-id="`type-${item.value}`"
           :class="{
             'type-dragging': productTypeDragKey === String(item.value),
             'type-drag-over': Boolean(productTypeDragKey) && productTypeDragKey !== String(item.value),
@@ -17,7 +18,6 @@
           @click="handleProductTypeChange(item.value)"
           @dragstart="handleProductTypeDragStart(item, $event)"
           @dragover="handleProductTypeDragOver(item, $event)"
-          @drop="handleProductTypeDrop(item, $event)"
           @dragend="handleProductTypeDragEnd"
         >
           {{ item.label }}
@@ -79,6 +79,8 @@
           class="category-tree"
           role="tree"
           :aria-label="$t('products.catalog.categoryTree')"
+          @dragover="handleCategoryTreeDragOver"
+          @drop.prevent="handleCategoryDrop"
         >
           <div
             v-for="{ node: item, level, childCount } in categoryTreeRows"
@@ -97,7 +99,6 @@
             :aria-expanded="isCategoryExpanded(item) ? 'true' : 'false'"
             :aria-selected="isCategoryRowActive(item) ? 'true' : 'false'"
             @dragover.prevent="handleCategoryDragOver(item, $event)"
-            @drop.prevent="handleCategoryDrop(item, $event)"
             @contextmenu.prevent.stop="openCategoryMenu(item, 'desktop')"
           >
             <button
@@ -289,7 +290,12 @@
           @retry="loadProducts"
         >
           <!-- 卡片视图：字段与列表式同源（同一批行数据与格式化函数），不另建一份字段清单 -->
-          <div v-if="isProductCardView" class="admin-card-grid product-card-view">
+          <div
+            v-if="isProductCardView"
+            class="admin-card-grid product-card-view"
+            @dragover="handleProductDragHostOver"
+            @drop.prevent="handleProductDrop"
+          >
             <t-card
               v-for="row in products"
               :key="row.id"
@@ -298,7 +304,6 @@
               class="product-record-card"
               :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
               @dragover="handleProductDragOver(row, $event)"
-              @drop="handleProductDrop(row, $event)"
             >
               <div class="product-record-head">
                 <!-- 卡片视图与表格视图共用同一套排序实现：拖拽 + 键盘上下键 -->
@@ -371,13 +376,14 @@
             />
           </div>
 
-          <div v-else class="table-scroll">
+          <div v-else class="table-scroll" @dragover="handleProductTableDragOver" @drop.prevent="handleProductDrop">
             <t-table
               row-key="id"
               :data="products"
               :columns="productColumns"
               :loading="productLoading"
               :selected-row-keys="selectedProductKeys"
+              :row-attributes="productRowAttributes"
               hover
               table-layout="fixed"
               :aria-label="$t('products.catalog.productListAria')"
@@ -410,8 +416,6 @@
                 <div
                   class="product-name"
                   :class="{ 'is-drop-target': productDragState && productDragState.id !== row.id }"
-                  @dragover="handleProductDragOver(row, $event)"
-                  @drop="handleProductDrop(row, $event)"
                 >
                   <button
                     v-if="canSortProducts"
@@ -597,11 +601,14 @@
             class="category-tree mobile-category-tree"
             role="tree"
             aria-label="$t('products.catalog.categoryTree')"
+            @dragover="handleCategoryTreeDragOver"
+            @drop.prevent="handleCategoryDrop"
           >
             <div
               v-for="{ node: item, level, childCount } in categoryTreeRows"
               :key="categoryIdKey(item)"
               class="category-tree-row"
+              :data-flip-id="`cat-${productGroupLevel(item)}-${categoryIdKey(item)}`"
               :class="{
                 active: isCategoryRowActive(item),
                 'active-parent': isCategoryRowParentOfSelected(item),
@@ -615,7 +622,6 @@
               :aria-expanded="isCategoryExpanded(item) ? 'true' : 'false'"
               :aria-selected="isCategoryRowActive(item) ? 'true' : 'false'"
               @dragover.prevent="handleCategoryDragOver(item, $event)"
-              @drop.prevent="handleCategoryDrop(item, $event)"
               @contextmenu.prevent.stop="openCategoryMenu(item, 'mobile')"
             >
               <button
@@ -1581,7 +1587,7 @@ import {
 } from 'tdesign-icons-vue-next';
 import type { DropdownOption, FormRules, PageInfo, PrimaryTableCol, SelectValue, TableRowData } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
-import { computed, onActivated, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onActivated, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { productDiscountGroupsApi } from '@/api/admin/agentDiscount';
@@ -1854,14 +1860,37 @@ const productRowMenuKey = ref<string | number | null>(null);
 const categoryMenuKey = ref<string | null>(null);
 const categoryDragState = ref<{ key: string; level: number; scopeKey: string } | null>(null);
 
+const FLIP_DURATION_MS = 220;
+const FLIP_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
+const flipAnimations = new WeakMap<HTMLElement, Animation>();
+
 /**
- * FLIP 重排动画：记录拖拽宿主里各行位置 → 执行顺序变更 → 反向平移 → 过渡归零。
+ * dragend 时指针是否还在拖拽宿主内。
  *
- * dragover 是高频事件，只在顺序真正变化时播放；记录的是当前实际位置
- * （getBoundingClientRect 含未完成的 transform），连续换位动画自然衔接。
- * 三处宿主（卡片网格 / 分类树 / 一级分组）的行元素上标 data-flip-id。
+ * 实时让位后指针经常落到「被拖项自身 / 容器空隙」上，Chromium 在这种位置
+ * 明明 dragover 已 preventDefault 也可能不派发 drop（只派发 dragend）。
+ * 此时用 dragend 的坐标做兜底：指针仍在宿主内就提交当前预览顺序，拖出宿主则还原。
  */
-function animateReorderFlip(container: HTMLElement | null | undefined, mutate: () => void) {
+function isPointerInsideDropHost(event: DragEvent | undefined, host: HTMLElement | null): boolean {
+  if (!event || !host) return false;
+  if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return false;
+  if (event.clientX === 0 && event.clientY === 0) return false;
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  return !!hit && host.contains(hit);
+}
+
+/**
+ * FLIP 重排动画：记录拖拽宿主里各行位置 → 执行顺序变更 → 等 DOM 更新 → 反向平移 → 过渡归零。
+ *
+ * 关键点：
+ * - Vue 的 DOM 更新是异步的：mutate() 后必须 await nextTick() 再量「落位后」位置。
+ *   旧实现同步量取，DOM 还没换序，前后顺序永远相同、动画从来没播过。
+ * - 记录 before 时用 getBoundingClientRect，拿到的是当前视觉位置（含尚未结束的
+ *   transform），所以连续 dragover 换位会从当前视觉位置继续滑，不会跳回。
+ * - 用 Web Animations API 播完自动回收，不在行元素上残留 transform / transition。
+ * - 四处宿主（卡片网格 / 表格行 / 分类树 / 一级分组）的行元素都标 data-flip-id。
+ */
+async function animateReorderFlip(container: HTMLElement | null | undefined, mutate: () => void) {
   if (!container) {
     mutate();
     return;
@@ -1871,34 +1900,45 @@ function animateReorderFlip(container: HTMLElement | null | undefined, mutate: (
   const before = new Map<string, DOMRect>();
   const beforeOrder: string[] = [];
   for (const el of rows) {
-    const id = el.dataset.flipId as string;
+    const id = el.dataset.flipId ?? '';
+    if (!id) continue;
     before.set(id, el.getBoundingClientRect());
     beforeOrder.push(id);
   }
 
   mutate();
+  await nextTick();
 
   const afterRows = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'));
-  const afterOrder = afterRows.map((el) => el.dataset.flipId as string);
+  const afterOrder = afterRows.map((el) => el.dataset.flipId ?? '');
   if (afterOrder.join('|') === beforeOrder.join('|')) return; // 顺序未变（贴边经过），不播动画
 
+  const reduceMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) return;
+
   for (const el of afterRows) {
-    const id = el.dataset.flipId as string;
-    const rect = before.get(id);
-    if (!rect) continue;
-    const dx = rect.left - el.getBoundingClientRect().left;
-    const dy = rect.top - el.getBoundingClientRect().top;
-    if (!dx && !dy) continue;
-    el.style.transition = 'none';
-    el.style.transform = `translate(${dx}px, ${dy}px)`;
-    requestAnimationFrame(() => {
-      el.style.transition = 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-      el.style.transform = '';
-      const cleanup = () => {
-        el.style.transition = '';
-        el.removeEventListener('transitionend', cleanup);
-      };
-      el.addEventListener('transitionend', cleanup);
+    const id = el.dataset.flipId ?? '';
+    const from = before.get(id);
+    if (!from) continue;
+    const running = flipAnimations.get(el);
+    if (running) {
+      running.cancel();
+      flipAnimations.delete(el);
+    }
+    const to = el.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    const animation = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
+      duration: FLIP_DURATION_MS,
+      easing: FLIP_EASING,
+    });
+    flipAnimations.set(el, animation);
+    animation.addEventListener('finish', () => {
+      if (flipAnimations.get(el) === animation) flipAnimations.delete(el);
     });
   }
 }
@@ -2775,13 +2815,16 @@ function handleProductTypeDragStart(item: ProductTypeRecord, event: DragEvent) {
 
 function handleProductTypeDragOver(item: ProductTypeRecord, event: DragEvent) {
   const state = productTypeDragKey.value;
-  if (!state || !item.value || String(item.value) === state) return;
+  if (!state) return;
+  // 拖动中任何位置（包括实时让位后落到被拖项自身、或落在按钮间隙）都要允许 drop：
+  // 否则浏览器不触发 drop，dragend 会把预览顺序还原，看着像「松手没反应」。
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  if (!item.value || String(item.value) === state) return;
   const list = productTypes.value;
   const fromIndex = list.findIndex((x) => String(x.value) === state);
   const targetIndex = list.findIndex((x) => String(x.value) === String(item.value));
   if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
 
   const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
   const pastMidline = rect ? event.clientX > rect.left + rect.width / 2 : false;
@@ -2793,21 +2836,33 @@ function handleProductTypeDragOver(item: ProductTypeRecord, event: DragEvent) {
     return;
   }
   next.splice(pastMidline ? insertIndex + 1 : insertIndex, 0, moved);
-  animateReorderFlip(document.querySelector('.type-strip'), () => {
+  if (next.every((x, index) => String(x.value) === String(list[index].value))) return;
+  const container =
+    (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.type-strip') ??
+    document.querySelector<HTMLElement>('.type-strip');
+  void animateReorderFlip(container, () => {
     productTypes.value = next;
   });
 }
 
-async function handleProductTypeDrop(item: ProductTypeRecord, event: DragEvent) {
+// 容器兜底：指针落在按钮之间的空隙时也要接受 drop，drop 后按当前预览顺序提交。
+function handleProductTypeStripDragOver(event: DragEvent) {
+  if (!productTypeDragKey.value) return;
   event.preventDefault();
-  productTypeDragCommitted = true;
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+}
+
+async function handleProductTypeDrop(event: DragEvent) {
+  event.preventDefault();
   const state = productTypeDragKey.value;
-  productTypeDragKey.value = '';
   if (!state) return;
-  if (!item.value || String(item.value) === state) return;
+  productTypeDragCommitted = true;
+  productTypeDragKey.value = '';
 
   const nextValues = productTypes.value.map((x) => String(x.value));
   if (nextValues.join(',') === productTypeOriginalValues.join(',')) return;
+  // dragend 紧跟着 drop 触发会清空 productTypeOriginal，失败回滚要用此刻的快照。
+  const original = productTypeOriginal;
 
   productTypeSortLoading.value = true;
   try {
@@ -2816,17 +2871,28 @@ async function handleProductTypeDrop(item: ProductTypeRecord, event: DragEvent) 
     // 回读服务端顺序，保证 usage_count 等字段与后端一致。
     await loadProductTypes();
   } catch (error) {
-    productTypes.value = productTypeOriginal;
+    productTypes.value = original;
     MessagePlugin.error(errorMessage(error, t('products.catalog.productTypeSortFailed')));
   } finally {
     productTypeSortLoading.value = false;
   }
 }
 
-function handleProductTypeDragEnd() {
+function handleProductTypeDragEnd(event?: DragEvent) {
+  const hadDragState = Boolean(productTypeDragKey.value);
+  const container = (event?.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.type-strip') ?? null;
+  // 同分类树：实时让位后指针落在被拖按钮自身 / 空隙时，Chromium 可能只派发 dragend。
+  if (hadDragState && !productTypeDragCommitted && isPointerInsideDropHost(event, container)) {
+    void handleProductTypeDrop(event as DragEvent);
+    productTypeOriginal = [];
+    return;
+  }
   productTypeDragKey.value = '';
   if (!productTypeDragCommitted && productTypeOriginal.length) {
-    productTypes.value = productTypeOriginal;
+    const original = productTypeOriginal;
+    void animateReorderFlip(hadDragState ? container : null, () => {
+      productTypes.value = original;
+    });
   }
   productTypeOriginal = [];
 }
@@ -3150,6 +3216,8 @@ async function commitCategoryReorder(row: ProductCategoryRecord, orderedSiblings
     await reloadCategoryScopedProducts();
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('products.catalog.updateCategorySortFailed')));
+    // 失败时按服务端真实顺序重读，避免界面停在没保存成功的预览顺序上。
+    await reloadCategoryScopedProducts();
   } finally {
     categorySortLoadingId.value = '';
   }
@@ -3178,50 +3246,94 @@ function handleCategoryDragStart(row: ProductCategoryRecord, event: DragEvent) {
 function handleCategoryDragOver(targetRow: ProductCategoryRecord, event: DragEvent) {
   const state = categoryDragState.value;
   if (!state) return;
-  if (productGroupLevel(targetRow) !== state.level || categoryScopeKey(targetRow) !== state.scopeKey) return;
-  const siblings = getCategorySiblings(targetRow);
-  const fromIndex = siblings.findIndex((item) => categoryIdKey(item) === state.key);
-  const targetIndex = siblings.findIndex((item) => categoryIdKey(item) === categoryIdKey(targetRow));
-  if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
+  // 实时让位后指针底下通常就是被拖的这一行（或它的子行）：任何位置都要声明可落，
+  // 否则浏览器不会派发 drop，松手后 dragend 只会把预览顺序还原。
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  let effectiveTarget = targetRow;
+  let forceBelow = false;
+  if (productGroupLevel(targetRow) !== state.level || categoryScopeKey(targetRow) !== state.scopeKey) {
+    // 拖二级分组时经过别组展开的三级子行：按它所属的二级分组落位（算在该组下半区）。
+    // 否则指针一进入子行列表就再也换不动——用户会以为「拖到展开的分组上没反应」。
+    if (state.level !== 2) return;
+    const parentSecondId = Number(targetRow.second_product_group_id || targetRow.parent_id || 0);
+    const parentRow = categoryOptions.value.find(
+      (item) =>
+        productGroupLevel(item) === 2 &&
+        categoryScopeKey(item) === state.scopeKey &&
+        productGroupEffectiveId(item) === parentSecondId,
+    );
+    if (!parentRow) return;
+    effectiveTarget = parentRow;
+    forceBelow = true;
+  }
+  const siblings = getCategorySiblings(effectiveTarget);
+  const fromIndex = siblings.findIndex((item) => categoryIdKey(item) === state.key);
+  const targetIndex = siblings.findIndex((item) => categoryIdKey(item) === categoryIdKey(effectiveTarget));
+  if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
 
   const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
-  const belowMidline = rect ? event.clientY > rect.top + rect.height / 2 : false;
+  const belowMidline = forceBelow || (rect ? event.clientY > rect.top + rect.height / 2 : false);
   const all = [...categoryOptions.value];
   const globalFrom = all.findIndex((item) => categoryIdKey(item) === state.key);
   if (globalFrom < 0) return;
   const [moved] = all.splice(globalFrom, 1);
-  const globalTarget = all.findIndex((item) => categoryIdKey(item) === categoryIdKey(targetRow));
+  const globalTarget = all.findIndex((item) => categoryIdKey(item) === categoryIdKey(effectiveTarget));
   if (globalTarget < 0) {
     all.splice(globalFrom, 0, moved);
     return;
   }
   all.splice(belowMidline ? globalTarget + 1 : globalTarget, 0, moved);
-  animateReorderFlip(document.querySelector('.category-tree'), () => {
+  if (all.every((item, index) => categoryIdKey(item) === categoryIdKey(categoryOptions.value[index]))) return;
+  const container = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.category-tree') ?? null;
+  void animateReorderFlip(container, () => {
     categoryOptions.value = all;
   });
 }
 
-function handleCategoryDrop(targetRow: ProductCategoryRecord, event: DragEvent) {
+// 容器兜底：落在分类树的空隙里同样算有效落点；drop 时只认当前预览顺序，不再要求
+// 指针必须停在「另一个同层兄弟」上——实时让位后它往往就是被拖行自己。
+function handleCategoryTreeDragOver(event: DragEvent) {
+  if (!categoryDragState.value) return;
   event.preventDefault();
-  categoryDragCommitted = true;
-  const state = categoryDragState.value;
-  categoryDragState.value = null;
-  if (!state) return;
-  if (productGroupLevel(targetRow) !== state.level || categoryScopeKey(targetRow) !== state.scopeKey) return;
-  if (categoryIdKey(targetRow) === state.key) return;
-
-  // dragover 已经把顺序实时改好了：这里只提交当前兄弟顺序。
-  const siblings = getCategorySiblings(targetRow);
-  void commitCategoryReorder(targetRow, siblings);
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
 }
 
-function handleCategoryDragEnd() {
+function handleCategoryDrop(event: DragEvent) {
+  event.preventDefault();
+  const state = categoryDragState.value;
+  if (!state) return;
+  categoryDragCommitted = true;
+  categoryDragState.value = null;
+  if (!categoryDragOriginal) return;
+  if (categoryOptions.value.map(categoryIdKey).join('|') === categoryDragOriginal.map(categoryIdKey).join('|')) {
+    return;
+  }
+
+  // dragover 已经把顺序实时改好了：这里按被拖行所在层级提交它当前的兄弟顺序。
+  const draggedRow = categoryOptions.value.find((item) => categoryIdKey(item) === state.key);
+  if (!draggedRow) return;
+  const siblings = getCategorySiblings(draggedRow);
+  if (siblings.length < 2) return;
+  void commitCategoryReorder(draggedRow, siblings);
+}
+
+function handleCategoryDragEnd(event?: DragEvent) {
+  const container = (event?.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.category-tree') ?? null;
+  // Chromium 在「指针落在被拖行自身 / 容器空隙」时可能只派发 dragend 不派发 drop。
+  // 只要指针还在分类树内，就按当前预览顺序提交，而不是把用户看到的结果还原掉。
+  if (!categoryDragCommitted && categoryDragOriginal && isPointerInsideDropHost(event, container)) {
+    handleCategoryDrop(event as DragEvent);
+    categoryDragOriginal = null;
+    return;
+  }
   categoryDragState.value = null;
   // 没落到任何行上（取消拖拽）就把顺序还原；drop 过的以提交结果为准。
   if (!categoryDragCommitted && categoryDragOriginal) {
-    categoryOptions.value = categoryDragOriginal;
+    const original = categoryDragOriginal;
+    void animateReorderFlip(container, () => {
+      categoryOptions.value = original;
+    });
   }
   categoryDragOriginal = null;
 }
@@ -3259,18 +3371,21 @@ function handleProductDragStart(row: TableRowData, event: DragEvent) {
   }
 }
 
-function handleProductDragOver(targetRow: TableRowData, event: DragEvent) {
+/**
+ * 单次换位：targetRow 是指针所在的商品，rowElement 是它对应的卡片 / 表格行。
+ * 指针越过目标元素中线才换位，贴着边缘经过时不来回翻转。
+ */
+function reorderProductOver(targetRow: TableRowData, rowElement: HTMLElement, event: DragEvent) {
   const state = productDragState.value;
   if (!state) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
   const list = products.value;
   const fromIndex = list.findIndex((item) => Number(item.id) === state.id);
   const targetIndex = list.findIndex((item) => Number(item.id) === Number(targetRow.id));
   if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
 
-  // 指针越过目标行中线才换位：贴着行边缘经过时不来回翻转。
-  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect?.();
+  const rect = rowElement.getBoundingClientRect();
   const belowMidline = rect ? event.clientY > rect.top + rect.height / 2 : false;
   const next = [...list];
   const [moved] = next.splice(fromIndex, 1);
@@ -3280,25 +3395,48 @@ function handleProductDragOver(targetRow: TableRowData, event: DragEvent) {
     return;
   }
   next.splice(belowMidline ? insertIndex + 1 : insertIndex, 0, moved);
-  const applyReorder = () => {
+  if (next.every((item, index) => Number(item.id) === Number(list[index].id))) return;
+  const container = rowElement.closest<HTMLElement>(isProductCardView.value ? '.product-card-view' : '.table-scroll');
+  void animateReorderFlip(container, () => {
     products.value = next;
-  };
-  if (isProductCardView.value) {
-    animateReorderFlip(document.querySelector('.product-card-view'), applyReorder);
-  } else {
-    // 列表式表格行由 t-table 内部渲染（拿不到 tr），让位瞬时完成；
-    // 移动行的 name cell 上已有 is-drop-target 高亮作视觉反馈。
-    applyReorder();
-  }
+  });
 }
 
-function handleProductDrop(targetRow: TableRowData, event: DragEvent) {
+// 卡片视图：事件委托到网格容器，按 data-flip-id=product-<id> 找回目标行。
+// 这样指针在卡片任意位置（包括手柄之外的文字区）都算落在该卡片上。
+function handleProductDragOver(targetRow: TableRowData, event: DragEvent) {
+  const rowElement = (event.currentTarget as HTMLElement | null) ?? null;
+  if (!rowElement) return;
+  reorderProductOver(targetRow, rowElement, event);
+}
+
+// 容器兜底（卡片网格 / 表格包裹层）：拖动状态下的任何位置都允许 drop。
+function handleProductDragHostOver(event: DragEvent) {
+  if (!productDragState.value) return;
   event.preventDefault();
-  productDragCommitted = true;
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+}
+
+// 表格视图：整行都是落点（此前只有 name 单元格响应 dragover，指针移到别列就没反应）。
+// t-table 的行是内部渲染的，拿不到逐行 ref，于是用事件委托 + rowAttributes 带来的 data-flip-id。
+function handleProductTableDragOver(event: DragEvent) {
   const state = productDragState.value;
-  productDragState.value = null;
   if (!state) return;
-  if (Number(targetRow.id) === state.id) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  const target = event.target instanceof Element ? event.target.closest<HTMLElement>('tr[data-flip-id]') : null;
+  if (!target) return;
+  const idText = (target.dataset.flipId ?? '').replace(/^product-/, '');
+  const targetRow = products.value.find((item) => Number(item.id) === Number(idText));
+  if (!targetRow) return;
+  reorderProductOver(targetRow, target, event);
+}
+
+function handleProductDrop(event: DragEvent) {
+  event.preventDefault();
+  if (!productDragState.value) return;
+  productDragCommitted = true;
+  productDragState.value = null;
 
   // dragover 已经实时重排好了：这里只提交当前页的最终顺序。
   const nextIds = products.value.map((item) => Number(item.id));
@@ -3309,12 +3447,29 @@ function handleProductDrop(targetRow: TableRowData, event: DragEvent) {
   void commitProductSort(nextIds);
 }
 
-function handleProductDragEnd() {
+function handleProductDragEnd(event?: DragEvent) {
+  // 落点宿主和动画容器要分开：表格的 drop 宿主是 .table-scroll（分页区域在卡片内但不在宿主内）。
+  const origin = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  const host =
+    origin?.closest<HTMLElement>('.product-card-view') ?? origin?.closest<HTMLElement>('.table-scroll') ?? null;
+  if (!productDragCommitted && productDragOriginal && isPointerInsideDropHost(event, host)) {
+    handleProductDrop(event as DragEvent);
+    productDragOriginal = null;
+    return;
+  }
   productDragState.value = null;
   if (!productDragCommitted && productDragOriginal) {
-    products.value = productDragOriginal;
+    const original = productDragOriginal;
+    void animateReorderFlip(host, () => {
+      products.value = original;
+    });
   }
   productDragOriginal = null;
+}
+
+/** 表格行也带 data-flip-id，FLIP 才能量到每一行的前后位置。 */
+function productRowAttributes({ row }: { row: TableRowData }): Record<string, string> {
+  return { 'data-flip-id': `product-${String(row.id)}` };
 }
 
 function canMoveProduct(row: TableRowData, direction: 'up' | 'down') {
