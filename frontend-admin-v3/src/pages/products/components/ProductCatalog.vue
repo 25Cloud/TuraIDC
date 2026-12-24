@@ -608,6 +608,7 @@
               v-for="{ node: item, level, childCount } in categoryTreeRows"
               :key="categoryIdKey(item)"
               class="category-tree-row"
+              :data-flip-id="`cat-${productGroupLevel(item)}-${categoryIdKey(item)}`"
               :class="{
                 active: isCategoryRowActive(item),
                 'active-parent': isCategoryRowParentOfSelected(item),
@@ -3395,9 +3396,7 @@ function reorderProductOver(targetRow: TableRowData, rowElement: HTMLElement, ev
   }
   next.splice(belowMidline ? insertIndex + 1 : insertIndex, 0, moved);
   if (next.every((item, index) => Number(item.id) === Number(list[index].id))) return;
-  const container = rowElement.closest<HTMLElement>(
-    isProductCardView.value ? '.product-card-view' : '.product-table-card',
-  );
+  const container = rowElement.closest<HTMLElement>(isProductCardView.value ? '.product-card-view' : '.table-scroll');
   void animateReorderFlip(container, () => {
     products.value = next;
   });
@@ -3449,10 +3448,11 @@ function handleProductDrop(event: DragEvent) {
 }
 
 function handleProductDragEnd(event?: DragEvent) {
-  const container =
-    (event?.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.product-card-view, .product-table-card') ??
-    null;
-  if (!productDragCommitted && productDragOriginal && isPointerInsideDropHost(event, container)) {
+  // 落点宿主和动画容器要分开：表格的 drop 宿主是 .table-scroll（分页区域在卡片内但不在宿主内）。
+  const origin = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  const host =
+    origin?.closest<HTMLElement>('.product-card-view') ?? origin?.closest<HTMLElement>('.table-scroll') ?? null;
+  if (!productDragCommitted && productDragOriginal && isPointerInsideDropHost(event, host)) {
     handleProductDrop(event as DragEvent);
     productDragOriginal = null;
     return;
@@ -3460,7 +3460,7 @@ function handleProductDragEnd(event?: DragEvent) {
   productDragState.value = null;
   if (!productDragCommitted && productDragOriginal) {
     const original = productDragOriginal;
-    void animateReorderFlip(container, () => {
+    void animateReorderFlip(host, () => {
       products.value = original;
     });
   }

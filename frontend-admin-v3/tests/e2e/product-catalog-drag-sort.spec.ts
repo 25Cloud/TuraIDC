@@ -228,7 +228,8 @@ function sortRequests(state: DragSortState, suffix: string) {
   return state.requests.filter((item) => item.url.endsWith(suffix));
 }
 
-test('分类树：慢拖让位后松手落在被拖行自身也提交排序，刷新后保持', async ({ page }) => {
+test('分类树：慢拖让位后松手落在被拖行自身也提交排序，刷新后保持', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
@@ -300,7 +301,8 @@ test('分类树：慢拖让位后松手落在被拖行自身也提交排序，�
   ]);
 });
 
-test('一级分组条：慢拖换位有动画，松手提交 values 顺序并持久化', async ({ page }) => {
+test('一级分组条：慢拖换位有动画，松手提交 values 顺序并持久化', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
@@ -335,7 +337,8 @@ test('一级分组条：慢拖换位有动画，松手提交 values 顺序并持
   expect(sortRequests(state, '/product-types/reorders')).toHaveLength(1);
 });
 
-test('商品卡片：慢拖让位有动画，松手提交当前页顺序', async ({ page }) => {
+test('商品卡片：慢拖让位有动画，松手提交当前页顺序', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: '卡片式' }).click();
@@ -367,7 +370,8 @@ test('商品卡片：慢拖让位有动画，松手提交当前页顺序', async
     .toEqual(['香港标准', '香港旗舰', '香港至尊', '香港轻量']);
 });
 
-test('商品表格：整行都是落点（指针移到价格列也换位），行有动画并提交排序', async ({ page }) => {
+test('商品表格：整行都是落点（指针移到价格列也换位），行有动画并提交排序', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
@@ -403,7 +407,8 @@ test('商品表格：整行都是落点（指针移到价格列也换位），�
   expect(sortRequests(state, '/products/sort-order')).toHaveLength(1);
 });
 
-test('分类树：拖出分类树后松手按取消处理，还原原顺序且不发请求', async ({ page }) => {
+test('分类树：拖出分类树后松手按取消处理，还原原顺序且不发请求', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
@@ -441,7 +446,8 @@ test('分类树：拖出分类树后松手按取消处理，还原原顺序且�
   expect(sortRequests(state, '/product-groups/reorders')).toHaveLength(0);
 });
 
-test('分类树：三级分组在同一二级分组内拖拽，提交 level=3 的 third_product_group_ids', async ({ page }) => {
+test('分类树：三级分组在同一二级分组内拖拽，提交 level=3 的 third_product_group_ids', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
   const state = await mockAdminApi(page);
   await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
 
@@ -478,4 +484,36 @@ test('分类树：三级分组在同一二级分组内拖拽，提交 level=3 �
     .poll(names)
     .toEqual(['香港', '香港B', '香港A', '日本', '日本A', '日本B', '美国', '美国A', '美国B', '游戏']);
   expect(state.thirdOrder[31]).toEqual([302, 301]);
+});
+
+test('商品表格：拖到卡片的分页区域（表格宿主外）松手按取消还原，不发请求', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '这些用例按桌面商品目录布局（一级分组条/分类树/商品表格）断言');
+  const state = await mockAdminApi(page);
+  await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
+
+  const rows = page.locator('.product-table-card .t-table__body tr[data-flip-id]');
+  await expect(rows).toHaveCount(4);
+  const initial = ['香港轻量', '香港标准', '香港旗舰', '香港至尊'];
+  await expect(rows.locator('.product-name-link')).toHaveText(initial);
+
+  const priceCell = rows.nth(3).locator('td').nth(4);
+  const targetBox = await priceCell.boundingBox();
+  if (!targetBox) throw new Error('目标商品行不可见');
+  await dragSlowlyTo(page, rows.first().locator('.product-drag'), {
+    x: targetBox.x + targetBox.width / 2,
+    y: targetBox.y + targetBox.height - 4,
+  });
+  // 预览已生效……
+  await expect(rows.locator('.product-name-link')).toHaveText(['香港标准', '香港旗舰', '香港至尊', '香港轻量']);
+
+  // ……但分页区在 .product-table-card 内、.table-scroll 外：不算落在表格宿主里，应还原而不是提交。
+  const paginationBox = await page.locator('.pagination-row').boundingBox();
+  if (!paginationBox) throw new Error('分页区不可见');
+  await page.mouse.move(paginationBox.x + paginationBox.width / 2, paginationBox.y + paginationBox.height / 2);
+  await page.mouse.move(paginationBox.x + paginationBox.width / 2 + 4, paginationBox.y + paginationBox.height / 2 + 2);
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+
+  await expect.poll(() => rows.locator('.product-name-link').allTextContents()).toEqual(initial);
+  expect(sortRequests(state, '/products/sort-order')).toHaveLength(0);
 });
