@@ -45,11 +45,13 @@ final class UpstreamJwt
         }
 
         $now = time();
-        if (isset($claims['exp']) && (int) $claims['exp'] < $now) {
+        // exp 必须存在且可解析：没有过期时间的令牌一旦签发就永久有效
+        // （登录换取的 JWT 本来带 exp，缺失说明不是本系统签发的正常令牌）。
+        if (! isset($claims['exp']) || ! is_numeric($claims['exp']) || (int) $claims['exp'] <= $now) {
             return null;
         }
 
-        if (isset($claims['nbf']) && (int) $claims['nbf'] > $now) {
+        if (isset($claims['nbf']) && (! is_numeric($claims['nbf']) || (int) $claims['nbf'] > $now)) {
             return null;
         }
 

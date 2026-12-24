@@ -57,6 +57,12 @@ v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑�
 
 ### 修复
 
+- **上游 JWT 不再接受没有 `exp` 的令牌**：`UpstreamJwt::decode()` 原来只在 `exp` 存在时检查有效期，缺 `exp` 的令牌（即便签名正确）也会被当作有效、永久不过期。现在 `exp` 必须存在且为可解析的时间戳、`nbf` 非法同样拒绝；签发端本来就总是写 `exp`（30 天），正常令牌不受影响。补 `UpstreamJwtTest`。
+- **支付宝当面付通知验签也拒绝含 `&` / `=` 或数组的可签名字段**：`AlipayClient::verifyNotify()` 的待签名串是 `urldecode(http_build_query($params))`，键或值含 `&` / `=` 就能让同一串签名被重新切分（同平台另一商户的合法回调可被改写成指向本站账单），数组/对象不被签名串覆盖却被下游当标量读。补上与易支付/GorixPay 同一道 `hasAmbiguousSignedField()` 护栏与回归测试。
+- **`console-area/asset` 不再让上游 302 把回源请求带走**：原来 `file_get_contents` 用 `follow_location=1` 自动跟最多 3 跳——上游只要对某个资源回 302 到内网地址就被代理过去。现在关闭自动跳转，改为手动跟同主机重定向，每跳都校验 scheme 仍为 http/https 且主机仍是同一供应商根域（拒绝跨域、回环、元数据地址、协议相对地址与非法 scheme），超过 3 跳同样拒绝。
+- **区间配置项极端值不再整数溢出**：无上限档位 + step=1 时，用户提交的 `PHP_INT_MAX` 会让 `ceil($value / $rangeStep)` 的浮点转 int 溢出成负数、总价变负。新增 `guardChargeSteps()`，步数非有限或超过 int 上限直接抛「配置项数量过大，超出可选范围」，不再靠下游总价检查兜底。
+- **部署脚本 `deploy/build-frontends.sh` 的 API 基址校验改为扫描全部 JS**：管理端请求模块被拆进 store/settings 等异步 chunk，只扫入口 chunk 会误报「无」并以非零退出（上次部署实际遇到）；现在汇总 `dist/assets/**/*.js` 的全部 /api 域名，必须恰好等于期望的 `VITE_API_BASE_URL`。
+
 - **余额支付的账单完全退不了款（提示「未找到可退款的支付记录」）**：余额扣款走 `account_transactions` 不产生 `payments` 记录，而退款可用性判定把「无第三方支付单」直接当成不可退款——`can_balance` 与 `can_original` 一起为 false。实际上 `PaymentService::refundInvoiceToBalance()` 只校验账单状态与用户归属，不依赖 payment。修复三处：① 无第三方支付单时按余额支付放行 `can_balance` 并给出原路退款不可用的原因；② 账单详情接口补返回 `refund_actions`（此前只有列表项有）；③ 前端 `normalizeInvoiceDetail()` 白名单漏了 `refund_actions`、退款弹窗自己按 `gateway === 'alipay'` 猜，改为读后端判定并展示原因。生产验证（`INV202612171944043199`：先充值 13 元再用余额付 20 元）：`can_balance=true`、原路退款禁用并提示「该账单以余额支付，没有第三方交易可原路退回」。
 - **手机端配置页底部留白不足，固定费用栏盖住最后一行**：`.pd-page` 的 `padding-bottom: 108px` 是折扣说明行加入**之前**的高度——折扣行把固定费用栏撑高约 30px，页面滚到底时「购买数量」最后一行被底栏盖住（真机反馈截图）。留白提到 150px；360px 视口量化验证：最后一行 bottom=607px < 底栏顶 629px，不再重叠。
 - **手机端费用合计行窄屏适配**：真机（支付宝内嵌 WebView ~360px）反馈三个问题一次修——① 价格行「¥30.00 /半年付」的周期后缀在窄屏被挤成单字竖排，去掉（meta 行已有周期名，不丢信息）；② 价格行 9折 与折扣说明行 9折 重复展示，说明行只保留折扣来源；③ 划线原价与折扣标签加 `white-space: nowrap`，宁可省略也不单字竖排。360px 视口截图验证：合计行、折扣说明、meta 三行结构清晰无折行。

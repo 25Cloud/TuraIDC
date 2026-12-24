@@ -39,8 +39,11 @@ for app in $APPS; do
   entry=$(grep -o 'assets/js/index-[A-Za-z0-9_-]*\.js' "$ROOT/$app/dist/index.html" | head -1 || true)
   [ -n "$entry" ] || fail "$app 产物里找不到入口 chunk"
 
-  domains=$(grep -ohE 'https?://[a-z0-9.-]+/api' "$ROOT/$app/dist/$entry" 2>/dev/null | sort -u || true)
-  [ "$domains" = "$API_BASE" ] || fail "$app 入口 chunk 里烧的 API 基址是 [${domains:-无}]，期望 [$API_BASE]"
+  # API 基址不一定落在入口 chunk：admin 的请求模块在 store/settings 等异步 chunk 里，
+  # 只扫入口会误报「无」。改为扫描 dist/assets 下全部 JS，汇总所有 /api 域名：
+  # 必须恰好等于期望的 API 基址（多一个别的域名同样算失败）。
+  domains=$(grep -rhoE 'https?://[a-z0-9.-]+/api' "$ROOT/$app/dist/assets" --include='*.js' 2>/dev/null | sort -u || true)
+  [ "$domains" = "$API_BASE" ] || fail "$app 产物 JS 里烧的 API 基址是 [${domains:-无}]，期望 [$API_BASE]"
 
   # 开发域名一个都不许漏进生产产物：coyjs.cn 是模板自带的演示域名
   if grep -rqE 'coyjs\.cn' "$ROOT/$app/dist/assets" 2>/dev/null; then

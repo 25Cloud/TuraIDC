@@ -276,6 +276,28 @@ class RangeOptionOverflowGuardTest extends TestCase
 
         $this->assertSame(500.0, $result['amount']);
     }
+
+    #[Test]
+    public function absurdly_large_range_value_does_not_overflow_to_negative_steps(): void
+    {
+        // 无上限阶梯档 + step=1：PHP 会把超大数字字符串饱和成 PHP_INT_MAX，
+        // ceil() 的浮点结果强转 int 会溢出成负数 → 总价变负。必须拒掉而不是靠下游兜底。
+        $probe = new CalculationProbe;
+
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('配置项数量过大，超出可选范围');
+
+        $probe->probeRangeOption([
+            'name' => '额外硬盘',
+            'field' => 'datadisk',
+            'qty_minimum' => 0,
+            'qty_maximum' => 0,
+            'qty_stage' => 1,
+            'sub' => [
+                ['qty_minimum' => 1, 'qty_maximum' => 0, 'pricing' => ['monthly' => '1.00']],
+            ],
+        ], 'monthly', ['datadisk' => (string) PHP_INT_MAX], 'datadisk');
+    }
 }
 
 final class CalculationProbe
