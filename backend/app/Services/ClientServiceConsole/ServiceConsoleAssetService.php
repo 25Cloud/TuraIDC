@@ -34,6 +34,9 @@ final class ServiceConsoleAssetService
 
     private const TIMEOUT_SECONDS = 8;
 
+    /** 最多跟几跳同主机重定向（每跳都重新校验主机） */
+    private const MAX_REDIRECTS = 3;
+
     /** 单个资源上限，超过不缓存也不回传（正常面板资源都在百 KB 级） */
     private const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -239,9 +242,10 @@ final class ServiceConsoleAssetService
                 'method' => 'GET',
                 'timeout' => self::TIMEOUT_SECONDS,
                 'ignore_errors' => true,
-                // 上游可能有跳转（如带版本号的 CDN 路径），跟随少量跳转
-                'follow_location' => 1,
-                'max_redirects' => 3,
+                // 不交给 PHP 自动跟跳转：上游的一次 302 就能把请求带到任意内网地址。
+                // 改为手动跟少量跳转，每一跳都重新校验仍是同一供应商主机。
+                'follow_location' => 0,
+                'max_redirects' => 1,
                 'user_agent' => 'Mozilla/5.0 (compatible; TuraIDC-ConsolePanel/1.0)',
                 'header' => implode("\r\n", [
                     'Accept: text/css,application/javascript,image/*,font/*,*/*;q=0.8',
@@ -255,14 +259,42 @@ final class ServiceConsoleAssetService
             ],
         ]);
 
-        error_clear_last();
-        $body = @file_get_contents($url, false, $context);
-        $lastError = error_get_last();
-        // 连接失败时 $http_response_header 不存在；裸 is_array() 会先抛
-        // "Undefined variable" 警告并把真实网络错误盖掉。
-        $responseHeaders = is_array($http_response_header ?? null) ? $http_response_header : [];
-        $httpCode = $this->resolveHttpCode($responseHeaders);
-        $contentType = $this->resolveHeaderValue($responseHeaders, 'Content-Type');
+        $httpCode = 0;
+        $contentType = '';
+        $body = false;
+        $lastError = null;
+        $currentUrl = $url;
+
+        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+            error_clear_last();
+            $body = @file_get_contents($currentUrl, false, $context);
+            $lastError = error_get_last();
+            // 连接失败时 $http_response_header 不存在；裸 is_array() 会先抛
+            // "Undefined variable" 警告并把真实网络错误盖掉。
+            $responseHeaders = is_array($http_response_header ?? null) ? $http_response_header : [];
+            $httpCode = $this->resolveHttpCode($responseHeaders);
+            $contentType = $this->resolveHeaderValue($responseHeaders, 'Content-Type');
+
+            if (! in_array($httpCode, [301, 302, 303, 307, 308], true)) {
+                break;
+            }
+
+            $location = $this->resolveHeaderValue($responseHeaders, 'Location');
+            $redirectUrl = $this->resolveSameHostRedirect($location, $rootUrl);
+            if ($redirectUrl === null || $hop === self::MAX_REDIRECTS) {
+                Log::warning('[服务控制台] 面板静态资源跳转被拒绝', [
+                    'supplier_id' => (int) $supplier->id,
+                    'path' => $path,
+                    'location' => mb_substr($location, 0, 200),
+                ]);
+                $httpCode = 0;
+                $body = false;
+
+                break;
+            }
+
+            $currentUrl = $redirectUrl;
+        }
 
         $failed = $body === false || $httpCode !== 200 || trim((string) $body) === '' || strlen((string) $body) > self::MAX_BYTES;
 
@@ -282,6 +314,49 @@ final class ServiceConsoleAssetService
             'body' => (string) $body,
             'content_type' => $this->sanitizeContentType($contentType),
         ];
+    }
+
+    /**
+     * 只允许跳转到同一供应商主机（scheme 仍限 http/https）；主机不同返回 null。
+     * 支持绝对地址与以 / 开头的站内绝对路径——其余形态无法确认目标，一律拒绝。
+     */
+    private function resolveSameHostRedirect(string $location, string $rootUrl): ?string
+    {
+        $location = trim(str_replace(["\r", "\n"], '', $location));
+        if ($location === '') {
+            return null;
+        }
+
+        $root = parse_url($rootUrl);
+        if (! is_array($root) || empty($root['host'])) {
+            return null;
+        }
+
+        // 协议相对地址（//host/...）不是站内路径，不能拼到供应商主机下
+        if (str_starts_with($location, '//')) {
+            return null;
+        }
+
+        if (str_starts_with($location, '/')) {
+            $scheme = (string) ($root['scheme'] ?? 'https');
+            $port = isset($root['port']) ? ':'.(int) $root['port'] : '';
+            $location = $scheme.'://'.$root['host'].$port.$location;
+        }
+
+        $target = parse_url($location);
+        if (! is_array($target) || empty($target['host'])) {
+            return null;
+        }
+
+        $scheme = strtolower((string) ($target['scheme'] ?? ''));
+        $targetHost = strtolower((string) $target['host']);
+        $rootHost = strtolower((string) $root['host']);
+
+        if (! in_array($scheme, ['http', 'https'], true) || $targetHost !== $rootHost) {
+            return null;
+        }
+
+        return $location;
     }
 
     /**
