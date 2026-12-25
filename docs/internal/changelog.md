@@ -1,11 +1,72 @@
 # 变更记录
 
-> **AI 不要通读本文件**：155KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
+> **AI 不要通读本文件**：185KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
 >
 > 用法：`grep` 功能名、模块名或日期定位到对应版本小节，读那一节即可。
 > 当前版本状态与待办看 [执行计划索引](execution-plans/README.md)，不要从变更记录推断现状。
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [v0.5.4] - 2026-12-25
+
+v0.5.3 之后的累计发布（67 个提交）。主题是**用户侧通行密钥与账号安全**、**SEO（分类浏览页服务端渲染、四段商品地址、IndexNow 主动提交）**、**控制台个人中心概览化与 Markdown 编辑器**、**商品试用与结算链路修复**、**魔方上游续费与到期巡检修正**，以及**支付 / 回调 / 下推安全加固**。
+
+### 新增
+
+- **用户侧通行密钥（Passkey）**：控制台登录页新增「用通行密钥登录」，安全设置页可查看 / 添加 / 删除已绑定密钥；后端新增客户端 Passkey 接口（列表、注册挑战与注册、删除、登录挑战与登录），与管理端共用 `WebAuthnService`；断言通过即签发会话（不叠加 TOTP），失败按 WebAuthn 原因给可执行中文。修复客户端登录挑战读取不存在的 `users.username` 导致 500。
+- **SEO：分类浏览页服务端渲染与商品四段地址统一**：`/products/{类型}`、`/{类型}/{二级}`、`/{类型}/{二级}/{三级}` 按分组数据服务端渲染面包屑、子分类与商品清单，仅含有在售商品的分组进入 sitemap；商品 canonical、sitemap 与站内链接统一为四段 `/products/{类型}/{二级}/{三级}/{商品}`（此前白名单只放行两段，762 条商品 sitemap 都指向无 canonical 的 SPA 空壳）；nginx 将 `/products` 全量交后端，旧两段 / 三段地址兼容，未识别形态落 404，SPA 回退补 `X-Robots-Tag: noindex`；分类链优先于商品解析，避免分组 ID 与商品 ID 相撞。
+- **SEO 插件（IndexNow）**：新增 `backend/plugins/addons/seo` 插件，按心跳把最近变更的地址增量提交给 IndexNow（Bing / Yandex 等）；提交地址与 sitemap 共用 `SeoRenderService` 同一真源，插件不能注册路由，密钥文件由核心 `/seo/indexnow-key.txt` 提供（未安装 / 未启用 / 无密钥 404）；配置启用开关、密钥、提交接口、单批上限与每次增量上限。
+- **控制台个人中心 / 安全 / 提醒页面概览化**：资料页改为「左表单 + 右账号概览」两列（窄屏收单列），概览卡承载头像、昵称、已注册天数、账号 ID（可复制）、注册时间、余额、实名状态、代理分组、最近登录、登录 IP、会员等级；安全页与提醒页也补上开启项计数与进度条；顺带修 ISO 日期解析失败原样吐回 ISO 字符串。
+- **公告与帮助正文 Markdown 工具栏与实时预览**：支持 H2/H3、加粗、斜体、无序 / 有序列表、引用、链接、图片、分隔线，按 DOM 选区改写并回填光标（行首前缀再点一次取消）；预览复用线上同一份 `createMarkdownRenderer` 并动态导入不进首屏，补回被全局 reset 清掉的列表符号；补「按 Markdown 解析」提示、窄屏工具栏横向滚动与单列表单项溢出修复。
+- **卡片式配置页费用明细抽屉与商品介绍同源**：卡片式手机端底栏新增「费用明细」入口（抽屉表格展示商品 + 各配置项 + 总价），与列表式移动端共用同一组件；卡片式与列表式商品介绍共用 `ProductDescriptionBlock`，都渲染商品自己的 `description_html`，无描述才回落原兜底文案。
+
+- **第三方登录「信任已验证邮箱」开关（`oauth_providers.email_claim_enabled`，默认关闭）**：只有该服务商显式开启，且上游声明 `email_verified=true`，才允许按邮箱认领同邮箱的本地账号 / 自动注册；关闭时未绑定的第三方身份一律走注册表单（已验证邮箱也不认领、不自动建号）。已有绑定仍按 `social_uid` 登录不受影响。管理端第三方登录配置抽屉新增开关与说明（四语言）。
+
+### 改进
+
+- **用户控制台主机名与实例 ID 同级展示**：主机名是实例的主唯一标识（客户对上游报障报的就是它）。实例概览「基本信息」卡在实例 ID 旁新增主机名（加粗 + 可复制）；登录凭据卡里原标「主机名」的那项实际是连接地址（IP / 域名），标签改为「连接地址」不再混淆概念；实例列表的卡片与表格在 ID 徽标旁并排展示主机名徽标（同规格、超长省略），列表接口新增下发 `domain`。
+
+- **后台侧栏版本号跟随变更记录**：版本号真源改为 `docs/internal/changelog.md` 的最新版本小节，构建期注入（后台侧栏不再读停留在旧版本的 `package.json`）；三个业务前端 `package.json` 的版本兜底同步到当前版本；系统名与版本号之间补不换行空格。
+- **后端业务消息英文补齐**：补齐后台业务错误消息英文词表并修复翻译生成器对子类的盲区，英文用户看到的业务异常不再回落中文。
+
+### 修复
+
+- **到期巡检每天 02:00 崩溃，续费后到期服务的暂停通知与终止阶段从不执行**：`ServiceLifecycleAutomationService::sendSuspendNotifications()` 声明返回 `int`，但局部 `$count` 从未初始化；没有待通知服务时闭包不执行、`return $count` 返回 `null` 触发 `TypeError`。`suspendExpiredServices()` 已在崩溃前跑完，所以「到期暂停」看起来正常；但同一 `handle()` 里的暂停通知与超期终止永远不执行（生产 `schedule_run_logs` 从 2026-11-26 起每天 02:xx 都是 `failed`）。补 `$count = 0` 与两条回归用例（无暂停服务返回 0；有暂停服务计数并落 `automation_logs`）。
+- **魔方上游续费把「支付失败」当成功，用户付了钱到期时间没动**：真实魔方 `/check_order` 已付回 `status=1000 支付成功`，未付回 `status=1001 支付失败`；插件却把 1000/1001 都当已付。供应商余额不足时 `/pay` 没扣款、上游回了 1001，本地仍记为续费成功（`renew_fulfillment_status=succeeded`），到期时间照抄未变的 `nextduedate`，也不重试、不告警。现在只有 1000（或带 `data.invoices.status=paid` 字符串状态）才算已付，1001 按未付走 pending / 恢复重试 / 失败告警链路。补 `ZjmfRenewAndStatusServiceTest` 回归用例并更正 `ZjmfUpstreamInvoiceStatusTest`。
+- **商品目录拖动排序松手不保存、换位没有动画**：实时让位后指针往往停在「被拖行自身」或展开的子行上，旧 drop 处理器要求目标必须是另一个同层兄弟而直接返回，浏览器有时也不再派发 drop——预览看似生效，松手却不发请求，刷新就还原。现在分类树（二级 / 三级）、一级分组条、商品卡片与列表式表格整行都按当前预览顺序提交：drop 落在宿主内或在宿主内触发 dragend（Chromium 不派发 drop 的兜底）都提交，拖出宿主才还原；拖二级分组经过别组展开的三级子行时按所属二级分组落位，表格整行都能作为落点（此前只有 name 单元格响应）。FLIP 动画改为等 Vue DOM 更新（nextTick）后再量落位、用 Web Animations 播反向位移，补齐一级分组与表格行的 `data-flip-id`，四处实时让位都可见换位滑动；取消拖拽还原同样走动画。新增 `product-catalog-drag-sort.spec.ts` 覆盖慢拖提交、刷新后保持、动画触发与取消还原。
+- **上游 JWT 不再接受没有 `exp` 的令牌**：`UpstreamJwt::decode()` 原来只在 `exp` 存在时检查有效期，缺 `exp` 的令牌（即便签名正确）也会被当作有效、永久不过期。现在 `exp` 必须存在且为可解析的时间戳、`nbf` 非法同样拒绝；签发端本来就总是写 `exp`（30 天），正常令牌不受影响。补 `UpstreamJwtTest`。
+- **支付宝当面付通知验签也拒绝含 `&` / `=` 或数组的可签名字段**：`AlipayClient::verifyNotify()` 的待签名串是 `urldecode(http_build_query($params))`，键或值含 `&` / `=` 就能让同一串签名被重新切分（同平台另一商户的合法回调可被改写成指向本站账单），数组/对象不被签名串覆盖却被下游当标量读。补上与易支付/GorixPay 同一道 `hasAmbiguousSignedField()` 护栏与回归测试。
+- **`console-area/asset` 不再让上游 302 把回源请求带走**：原来 `file_get_contents` 用 `follow_location=1` 自动跟最多 3 跳——上游只要对某个资源回 302 到内网地址就被代理过去。现在关闭自动跳转，改为手动跟同主机重定向，每跳都校验 scheme 仍为 http/https 且主机仍是同一供应商根域（拒绝跨域、回环、元数据地址、协议相对地址与非法 scheme），超过 3 跳同样拒绝。
+- **区间配置项极端值不再整数溢出**：无上限档位 + step=1 时，用户提交的 `PHP_INT_MAX` 会让 `ceil($value / $rangeStep)` 的浮点转 int 溢出成负数、总价变负。新增 `guardChargeSteps()`，步数非有限或超过 int 上限直接抛「配置项数量过大，超出可选范围」，不再靠下游总价检查兜底。
+- **部署脚本 `deploy/build-frontends.sh` 的 API 基址校验改为扫描全部 JS**：管理端请求模块被拆进 store/settings 等异步 chunk，只扫入口 chunk 会误报「无」并以非零退出（上次部署实际遇到）；现在汇总 `dist/assets/**/*.js` 的全部 /api 域名，必须恰好等于期望的 `VITE_API_BASE_URL`。
+
+- **余额支付的账单完全退不了款（提示「未找到可退款的支付记录」）**：余额扣款走 `account_transactions` 不产生 `payments` 记录，而退款可用性判定把「无第三方支付单」直接当成不可退款——`can_balance` 与 `can_original` 一起为 false。实际上 `PaymentService::refundInvoiceToBalance()` 只校验账单状态与用户归属，不依赖 payment。修复三处：① 无第三方支付单时按余额支付放行 `can_balance` 并给出原路退款不可用的原因；② 账单详情接口补返回 `refund_actions`（此前只有列表项有）；③ 前端 `normalizeInvoiceDetail()` 白名单漏了 `refund_actions`、退款弹窗自己按 `gateway === 'alipay'` 猜，改为读后端判定并展示原因。生产验证（`INV202612171944043199`：先充值 13 元再用余额付 20 元）：`can_balance=true`、原路退款禁用并提示「该账单以余额支付，没有第三方交易可原路退回」。
+- **手机端配置页底部留白不足，固定费用栏盖住最后一行**：`.pd-page` 的 `padding-bottom: 108px` 是折扣说明行加入**之前**的高度——折扣行把固定费用栏撑高约 30px，页面滚到底时「购买数量」最后一行被底栏盖住（真机反馈截图）。留白提到 150px；360px 视口量化验证：最后一行 bottom=607px < 底栏顶 629px，不再重叠。
+- **手机端费用合计行窄屏适配**：真机（支付宝内嵌 WebView ~360px）反馈三个问题一次修——① 价格行「¥30.00 /半年付」的周期后缀在窄屏被挤成单字竖排，去掉（meta 行已有周期名，不丢信息）；② 价格行 9折 与折扣说明行 9折 重复展示，说明行只保留折扣来源；③ 划线原价与折扣标签加 `white-space: nowrap`，宁可省略也不单字竖排。360px 视口截图验证：合计行、折扣说明、meta 三行结构清晰无折行。
+- **卡片试用角标显示折后价**：同一张卡主周期显示「¥4.50 9折」，试用角标却显示原价——同一套用户层级折扣两个口径，客户会以为试用要多花钱。卡片资源 trial 块新增 `discounted_price`（与主周期同一折扣率计算，无折扣 = 与 price 相同）；前端 `trialAmount` 优先折后价。生产实测角标显示「试用 6 小时 · ¥0.45」。
+- **手机端配置页折扣说明独立成行**：费用合计行塞了原价/折扣标签/折后价/「客户折扣 9折」四个元素，390px 下折行错位。折扣说明挪到价格下方独立一行（橙色 11px），meta 行保留库存/周期/地区/优惠券入口；顺带修「客户折扣（）」空括号——未登录无分组名时改用无参文案（四语言补 `customerDiscountPlain` / `agentDiscountPlain`）。
+- **报价接口对试用周期返回 0.00**：`SiteProductQuoteService::findSaleProductForQuote()` 的限列 select 漏了 `trial_*` 与 `pay_type`——报价链路读 `trialPrice()` / `hasTrial()` 时属性不存在静默读到 0，配置页选中试用后合计显示 ¥0.00（生产实测 2630，截图确认）。select 补齐（走 `optionalSelectColumns` 过滤）。
+- **配置页默认激活试用**：试用条目排在 `pricing_entries` 最前，`initProductDefaults` 直接取 `[0]` 导致一进页面就选中试用。改为默认选第一个常规周期（月付等）；仅当商品只有试用周期（或 free）时才选中它。截图确认默认态为「月付 ¥8.00 / 合计 ¥7.20」。
+- **手机端商品卡片试用角标与价格 / 购买按钮挤同一行**：价格与角标包进 `product-card-pricing` 纵向容器，角标独占一行贴在价格下方（390px 视口截图确认）。
+- **上游「每人试用台数」极大值撑爆 int 列，整批试用同步失败**：NM（CNMCDN）供应商的 22 个 CDN 商品上游 `pay_ontrial_status=1`、`pay_ontrial_num=9999999999`（魔方用极大值表达「不限」），原样透传落库触发 `SQLSTATE[22003] 1264 Out of range for products.trial_max_per_user`（int，管理端校验上限 1000），首个商品就抛错、整批同步中断——表现正是「上游开了试用但本地一直同步不下来」，22 个里只有早期偶然成功的 1 个落了库。新增 `ProductSyncService::normalizeImportedTrialMaxPerUser()`：语义与本地一致（-1 不限 / 0 不允许 / 1..上限 每人上限），超上限一律归一为 -1，上限常量 `TRIAL_MAX_PER_USER_CAP=1000` 与管理端校验对齐。生产实测：CNMCDN 全部 28 个商品一次同步成功（22 个开试用、6 个上游本就没开的保持关闭），台数全部归一为 -1。
+- **按小时卖的试用被显示成「试用 N 天」**：`pricing_entries` 的 ontrial 条目 label 写死 `sprintf('试用 %d 天')`，前端合计区与卡片角标也只用「试用 {days} 天」——而上游按小时卖试用（生产实测 CNMCDN 全是「6 小时 ¥0.50」），客户看到「试用 6 天」实际只有 6 小时。后端按 `trial_cycle_type` 选单位（小时/天）并额外下发 `trial_cycle_type` 与 `trial_unit_label`；前端 `productPrice.js` 与购买页合计区按 `trial.cycle_type` 分支到 `trialBadgeHour` / `trialBadgeDay` 两个键（四语言补齐）。
+- **独立 IP 实例不再显示端口转发面板**：上游按供应商级下发模块列表，里面带 NAT 转发模块，导致独立 IP 商品（生产实例 `ser111608170755`）的控制台也出现「端口转发」——独立 IP 直接 `IP:端口` 访问，端口转发是共享 IP 产品的补充手段。判定抽成 `ServiceConsoleAreaService::resolveNatSupported(moduleDeclaresNat, dedicatedIp)`（空 / `--` / `0.0.0.0` 视为未分配），具独立 IP 时关闭该能力。生产实测：实例 3993（独立 IP）`nat_supported=false`，实例 4094（共享 IP）仍为 `true`，未误伤。
+- **试用被导入成 0 元（「试用 3 天 ¥0.00」→ 0 元账单无入口支付）**：上游 `ontrial=-1` 表示未配置试用价，但 `ZjmfCatalogService::extractTrialFromResponse()` 以「`ontrial >= 0` 才算有效」判断，未配置时仍回落默认 `0.00`，`ProductSyncService::buildImportedTrialPayload()` 再把它写成 `trial_enabled=1, trial_price=0.00`。全站 23 个试用商品只有商品 2049（上游 904 `pay_ontrial_status=0, ontrial=-1.00`）是这样。修复：上游未配置试用价（`ontrial<=0`）不导试用；`Product::hasTrial()` 要求 `trial_price > 0`；`quote()` 拒绝未开放试用的试用周期；后台开启试用时 `trial_price` 必填且 `> 0`（关闭试用时可不传）。生产订正：商品 2049 关闭试用，待付的 0 元试用账单 `INV202612232034326855`（用户确认非站点零元售卖）取消。
+- **重装系统后密码 / 端口 / 连接地址有概率一起变 `-`**：状态同步把上游 `host` 规范化成定长结构（缺失字段补成 `''`/`0`/`[]`），随后 `syncServiceSnapshot()` 这些空默认值直接覆盖本地 `connection_secret` 与 `provision_data`，下次完整详情同步才恢复；上游那段时间本身是正常的。修复：新增 `ServiceHostname::mergeConnection()`（自定义主机名 → 独立 IP → 缓存主机名 → 展示域名；用户名 / 密码 / 端口 / 内网 IP 空值保留本地缓存，掩码密码同样回落缓存），`ServiceStatusSyncService` 与 `ServiceDetailService::syncServiceFromRemote` 共用；`ServiceTransformService::transformDetail` 同样只以非空上游值覆盖。
+- **实例控台的「连接地址」显示实例主机名（`ser955666174`）而不是 IP**：`ServiceHostname::resolveConnectionHostname()` 之前优先取 `resolveDisplayDomain()`（custom_hostname → `host.domain` → `service.domain` → `requested_host`），把实例标识当连接地址。改为优先独立 IP（上游 `dedicatedip` 或本地 `dedicated_ip`）；有自定义主机名仍优先。
+- **顶栏语言切换无效（设置抽屉里的切换正常）**：TDesign `t-dropdown` 的 `click` 回调给的是选项对象 `{ value, content, ... }`，管理端 / 控制台 Header 直接 `String(dropdownItem)` 得到 `[object Object]`，`changeLocale()` 不匹配任何 locale；设置抽屉用的是 radio 字符串因此正常。两端 Header 统一取 `dropdownItem.value`。
+- **0 元账单没有可点的支付入口**：前端对 `payable_amount<=0` 只下发 `free` 一种方式且渲染成禁用的「零元账单无需操作」按钮；后端只在清理任务里批量收口 0 元账单（生产 `order-cleanup` 配成每日 03:30，而非每 15 分钟），5 分钟支付窗口过期时还会被当超时未付取消。修复：前端 `free` 按钮改为可点的「确认支付（零元账单）」并调用 `pay/balance`（后端 0 元收口）；客户端下单后在 `ClientInvoicePaymentWorkflowService::create` 当场收口 0 元账单；`CheckoutService::cancelExpiredUnpaidInvoice()` 对 0 元账单改走收口而非取消。
+- **试用名额不计未付账单**：`CheckoutService::assertTrialQualification()` 只统计已建服务，用户可连下多张待付试用单（每张都「还没占名额」），支付后拿到多台试用机。现在把同商品 `billing_cycle=ontrial` 且 `status in (unpaid, overdue)` 的账单也计入名额；支付窗口过期取消后自然释放。
+- **魔方云（Legacy）改配的 `disk_id` 未校验归属**：`LegacyCloudOperations::resizeOrCreateDataDisk()` 直接 `PUT /disks/{id}`，上游只看磁盘 ID 不校验实例归属，可扩容别人的磁盘。现在指定 `disk_id` 时必须在本实例 `GET /clouds/{id}` 的 `disk[]` 里，否则抛「磁盘不属于该实例」，不发出写请求。
+- **作为上游时 `pricing` 行的试用价永远是 -1**：`ZjmfUpstream\ProductService::toPricing()` 把 `ontrial` 当普通周期价取 `priceForCycle()`，本地 `pricing` 无该键 → 下游 `extractTrialFromResponse()` 读到 `<0` → 下游判定未配置试用价、无法试用。现在按 `hasTrial()` 上报 `ontrial = trialPrice()`（否则 -1），`ontrialfee` 恒为 0（不把全局 `setup_fee` 加到免费试用上）。
+
+- **付费商品可用 `free` 周期 0 元下单**：`free` 周期只放行 `pay_type=free` 的免费领取商品；`HandlesOrderCalculation::quote()` 与 `CheckoutService::create()` 事务内双处拦截；站点、开放 API、魔方协议与管理端代客下单共用该链路。
+- **第三方支付回调商户号缺失放行 / 签名串可被重新切分**：通用回调 `app_id` / `mch_id` / `pid` 缺失、空白或数组一律拒绝，缺失与不匹配分开记日志；易支付 / GorixPay 验签前拒绝含 `&` / `=` 的签名字段，出站 `name` 字段替换 `&` / `=` 避免合法回调被误拒；验签同时拒绝数组与对象形式的签名字段。
+- **魔方云（Legacy）快照越权**：删除 / 回滚快照、指定磁盘创建快照前先比对当前实例自己的快照 / 磁盘列表，列表拉取失败按「不属于」处理。
+- **下游回推地址可指向内网 / 回环 / 保留地址**：新增 `PublicHttpUrl::assertPublicTarget()`，三处下游地址写入入口与发送出口都校验 http(s) 与 IP 段（私网、回环、保留、CGNAT、文档段、IPv4-mapped 等），关闭自动重定向，防止任意注册用户经 302 探测内网；默认拒绝内网，仅 `ZJMF_UPSTREAM_DOWNSTREAM_ALLOWED_HOSTS` 可显式放行。
+- **自定义面板与端口转发越权**：自定义面板禁止回发内置安全组与端口转发动作；删除端口转发前先校验规则归属当前实例，防止跨实例操作。
+
+## [未发布]
 
 ## [v0.5.3] - 2026-12-17
 
@@ -48,47 +109,6 @@ v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑�
 - **魔方财务上游的试用同步不下来（CDN / CNMCDN 等商品）**：这类商品的供应商走 `zjmf_finance_api` 驱动，目录来自 `/cart/all`——而魔方 3.7.6/3.8.0 的 `/cart/all` 商品节点只有 `id/type/name/description`，试用信息在 `cart/get_product_config`（`products.pay_type` 的 `pay_ontrial_*` 与 `product_pricings.ontrial`）。`ZjmfCatalogService` 新增 `hydrateSelectedTrial`（并发批量拉取 + WAF 挑战页回退，与价格 hydrate 同一套通道），批量对接与同步上游两个入口都接上，`ZjmfFinanceAdapter` 转发该能力。两版兼容：3.7.6 该接口整行直出 `pay_type`；3.8.0 过 `UpstreamProductExposurePolicy::forSync()` 白名单但 `SYNC_FIELDS` 含 `pay_type`——无需版本分支。生产实测 NM 供应商 11 个 CDN 商品：`国内CDN-试用版` 同步后落库 `6 小时 / ¥0.50 / 需实名 / 不限次数`。
 - **编辑页保存一次就把库存/设置费/购买要求/排序/试用重置**：`ProductAdminService::updateProduct()` 的 payload 组装对 `stock`、`setup_fee`、`purchase_requires`、`sort_order`（本期新增 `trial_*`）是无条件写默认值，而编辑页与「最小字段集」脚本都不传它们——保存一次就把库存改成不限、设置费清 0、实名/手机/主机名要求丢失、目录排序归零。现在更新路径按「未传即保持原值」回填（与 `console_template` 同一口径），编辑页也把五项原样回传并补上了库存、排序、设置费的输入入口。
 - **admin 端 i18n 脚本可写多端语言包**：`frontend-admin-v3/scripts/i18n-set.mjs` 增加 `--root` 参数，www / console 的语言包也能用同一个脚本写，不再因为脚本固定 admin 根目录而写错文件。
-
-## [未发布]
-
-### 改进
-
-- **用户控制台主机名与实例 ID 同级展示**：主机名是实例的主唯一标识（客户对上游报障报的就是它）。实例概览「基本信息」卡在实例 ID 旁新增主机名（加粗 + 可复制）；登录凭据卡里原标「主机名」的那项实际是连接地址（IP / 域名），标签改为「连接地址」不再混淆概念；实例列表的卡片与表格在 ID 徽标旁并排展示主机名徽标（同规格、超长省略），列表接口新增下发 `domain`。
-
-### 修复
-
-- **到期巡检每天 02:00 崩溃，续费后到期服务的暂停通知与终止阶段从不执行**：`ServiceLifecycleAutomationService::sendSuspendNotifications()` 声明返回 `int`，但局部 `$count` 从未初始化；没有待通知服务时闭包不执行、`return $count` 返回 `null` 触发 `TypeError`。`suspendExpiredServices()` 已在崩溃前跑完，所以「到期暂停」看起来正常；但同一 `handle()` 里的暂停通知与超期终止永远不执行（生产 `schedule_run_logs` 从 2026-11-26 起每天 02:xx 都是 `failed`）。补 `$count = 0` 与两条回归用例（无暂停服务返回 0；有暂停服务计数并落 `automation_logs`）。
-- **魔方上游续费把「支付失败」当成功，用户付了钱到期时间没动**：真实魔方 `/check_order` 已付回 `status=1000 支付成功`，未付回 `status=1001 支付失败`；插件却把 1000/1001 都当已付。供应商余额不足时 `/pay` 没扣款、上游回了 1001，本地仍记为续费成功（`renew_fulfillment_status=succeeded`），到期时间照抄未变的 `nextduedate`，也不重试、不告警。现在只有 1000（或带 `data.invoices.status=paid` 字符串状态）才算已付，1001 按未付走 pending / 恢复重试 / 失败告警链路。补 `ZjmfRenewAndStatusServiceTest` 回归用例并更正 `ZjmfUpstreamInvoiceStatusTest`。
-- **商品目录拖动排序松手不保存、换位没有动画**：实时让位后指针往往停在「被拖行自身」或展开的子行上，旧 drop 处理器要求目标必须是另一个同层兄弟而直接返回，浏览器有时也不再派发 drop——预览看似生效，松手却不发请求，刷新就还原。现在分类树（二级 / 三级）、一级分组条、商品卡片与列表式表格整行都按当前预览顺序提交：drop 落在宿主内或在宿主内触发 dragend（Chromium 不派发 drop 的兜底）都提交，拖出宿主才还原；拖二级分组经过别组展开的三级子行时按所属二级分组落位，表格整行都能作为落点（此前只有 name 单元格响应）。FLIP 动画改为等 Vue DOM 更新（nextTick）后再量落位、用 Web Animations 播反向位移，补齐一级分组与表格行的 `data-flip-id`，四处实时让位都可见换位滑动；取消拖拽还原同样走动画。新增 `product-catalog-drag-sort.spec.ts` 覆盖慢拖提交、刷新后保持、动画触发与取消还原。
-- **上游 JWT 不再接受没有 `exp` 的令牌**：`UpstreamJwt::decode()` 原来只在 `exp` 存在时检查有效期，缺 `exp` 的令牌（即便签名正确）也会被当作有效、永久不过期。现在 `exp` 必须存在且为可解析的时间戳、`nbf` 非法同样拒绝；签发端本来就总是写 `exp`（30 天），正常令牌不受影响。补 `UpstreamJwtTest`。
-- **支付宝当面付通知验签也拒绝含 `&` / `=` 或数组的可签名字段**：`AlipayClient::verifyNotify()` 的待签名串是 `urldecode(http_build_query($params))`，键或值含 `&` / `=` 就能让同一串签名被重新切分（同平台另一商户的合法回调可被改写成指向本站账单），数组/对象不被签名串覆盖却被下游当标量读。补上与易支付/GorixPay 同一道 `hasAmbiguousSignedField()` 护栏与回归测试。
-- **`console-area/asset` 不再让上游 302 把回源请求带走**：原来 `file_get_contents` 用 `follow_location=1` 自动跟最多 3 跳——上游只要对某个资源回 302 到内网地址就被代理过去。现在关闭自动跳转，改为手动跟同主机重定向，每跳都校验 scheme 仍为 http/https 且主机仍是同一供应商根域（拒绝跨域、回环、元数据地址、协议相对地址与非法 scheme），超过 3 跳同样拒绝。
-- **区间配置项极端值不再整数溢出**：无上限档位 + step=1 时，用户提交的 `PHP_INT_MAX` 会让 `ceil($value / $rangeStep)` 的浮点转 int 溢出成负数、总价变负。新增 `guardChargeSteps()`，步数非有限或超过 int 上限直接抛「配置项数量过大，超出可选范围」，不再靠下游总价检查兜底。
-- **部署脚本 `deploy/build-frontends.sh` 的 API 基址校验改为扫描全部 JS**：管理端请求模块被拆进 store/settings 等异步 chunk，只扫入口 chunk 会误报「无」并以非零退出（上次部署实际遇到）；现在汇总 `dist/assets/**/*.js` 的全部 /api 域名，必须恰好等于期望的 `VITE_API_BASE_URL`。
-
-- **余额支付的账单完全退不了款（提示「未找到可退款的支付记录」）**：余额扣款走 `account_transactions` 不产生 `payments` 记录，而退款可用性判定把「无第三方支付单」直接当成不可退款——`can_balance` 与 `can_original` 一起为 false。实际上 `PaymentService::refundInvoiceToBalance()` 只校验账单状态与用户归属，不依赖 payment。修复三处：① 无第三方支付单时按余额支付放行 `can_balance` 并给出原路退款不可用的原因；② 账单详情接口补返回 `refund_actions`（此前只有列表项有）；③ 前端 `normalizeInvoiceDetail()` 白名单漏了 `refund_actions`、退款弹窗自己按 `gateway === 'alipay'` 猜，改为读后端判定并展示原因。生产验证（`INV202612171944043199`：先充值 13 元再用余额付 20 元）：`can_balance=true`、原路退款禁用并提示「该账单以余额支付，没有第三方交易可原路退回」。
-- **手机端配置页底部留白不足，固定费用栏盖住最后一行**：`.pd-page` 的 `padding-bottom: 108px` 是折扣说明行加入**之前**的高度——折扣行把固定费用栏撑高约 30px，页面滚到底时「购买数量」最后一行被底栏盖住（真机反馈截图）。留白提到 150px；360px 视口量化验证：最后一行 bottom=607px < 底栏顶 629px，不再重叠。
-- **手机端费用合计行窄屏适配**：真机（支付宝内嵌 WebView ~360px）反馈三个问题一次修——① 价格行「¥30.00 /半年付」的周期后缀在窄屏被挤成单字竖排，去掉（meta 行已有周期名，不丢信息）；② 价格行 9折 与折扣说明行 9折 重复展示，说明行只保留折扣来源；③ 划线原价与折扣标签加 `white-space: nowrap`，宁可省略也不单字竖排。360px 视口截图验证：合计行、折扣说明、meta 三行结构清晰无折行。
-- **卡片试用角标显示折后价**：同一张卡主周期显示「¥4.50 9折」，试用角标却显示原价——同一套用户层级折扣两个口径，客户会以为试用要多花钱。卡片资源 trial 块新增 `discounted_price`（与主周期同一折扣率计算，无折扣 = 与 price 相同）；前端 `trialAmount` 优先折后价。生产实测角标显示「试用 6 小时 · ¥0.45」。
-- **手机端配置页折扣说明独立成行**：费用合计行塞了原价/折扣标签/折后价/「客户折扣 9折」四个元素，390px 下折行错位。折扣说明挪到价格下方独立一行（橙色 11px），meta 行保留库存/周期/地区/优惠券入口；顺带修「客户折扣（）」空括号——未登录无分组名时改用无参文案（四语言补 `customerDiscountPlain` / `agentDiscountPlain`）。
-- **报价接口对试用周期返回 0.00**：`SiteProductQuoteService::findSaleProductForQuote()` 的限列 select 漏了 `trial_*` 与 `pay_type`——报价链路读 `trialPrice()` / `hasTrial()` 时属性不存在静默读到 0，配置页选中试用后合计显示 ¥0.00（生产实测 2630，截图确认）。select 补齐（走 `optionalSelectColumns` 过滤）。
-- **配置页默认激活试用**：试用条目排在 `pricing_entries` 最前，`initProductDefaults` 直接取 `[0]` 导致一进页面就选中试用。改为默认选第一个常规周期（月付等）；仅当商品只有试用周期（或 free）时才选中它。截图确认默认态为「月付 ¥8.00 / 合计 ¥7.20」。
-- **手机端商品卡片试用角标与价格 / 购买按钮挤同一行**：价格与角标包进 `product-card-pricing` 纵向容器，角标独占一行贴在价格下方（390px 视口截图确认）。
-- **上游「每人试用台数」极大值撑爆 int 列，整批试用同步失败**：NM（CNMCDN）供应商的 22 个 CDN 商品上游 `pay_ontrial_status=1`、`pay_ontrial_num=9999999999`（魔方用极大值表达「不限」），原样透传落库触发 `SQLSTATE[22003] 1264 Out of range for products.trial_max_per_user`（int，管理端校验上限 1000），首个商品就抛错、整批同步中断——表现正是「上游开了试用但本地一直同步不下来」，22 个里只有早期偶然成功的 1 个落了库。新增 `ProductSyncService::normalizeImportedTrialMaxPerUser()`：语义与本地一致（-1 不限 / 0 不允许 / 1..上限 每人上限），超上限一律归一为 -1，上限常量 `TRIAL_MAX_PER_USER_CAP=1000` 与管理端校验对齐。生产实测：CNMCDN 全部 28 个商品一次同步成功（22 个开试用、6 个上游本就没开的保持关闭），台数全部归一为 -1。
-- **按小时卖的试用被显示成「试用 N 天」**：`pricing_entries` 的 ontrial 条目 label 写死 `sprintf('试用 %d 天')`，前端合计区与卡片角标也只用「试用 {days} 天」——而上游按小时卖试用（生产实测 CNMCDN 全是「6 小时 ¥0.50」），客户看到「试用 6 天」实际只有 6 小时。后端按 `trial_cycle_type` 选单位（小时/天）并额外下发 `trial_cycle_type` 与 `trial_unit_label`；前端 `productPrice.js` 与购买页合计区按 `trial.cycle_type` 分支到 `trialBadgeHour` / `trialBadgeDay` 两个键（四语言补齐）。
-- **独立 IP 实例不再显示端口转发面板**：上游按供应商级下发模块列表，里面带 NAT 转发模块，导致独立 IP 商品（生产实例 `ser111608170755`）的控制台也出现「端口转发」——独立 IP 直接 `IP:端口` 访问，端口转发是共享 IP 产品的补充手段。判定抽成 `ServiceConsoleAreaService::resolveNatSupported(moduleDeclaresNat, dedicatedIp)`（空 / `--` / `0.0.0.0` 视为未分配），具独立 IP 时关闭该能力。生产实测：实例 3993（独立 IP）`nat_supported=false`，实例 4094（共享 IP）仍为 `true`，未误伤。
-- **试用被导入成 0 元（「试用 3 天 ¥0.00」→ 0 元账单无入口支付）**：上游 `ontrial=-1` 表示未配置试用价，但 `ZjmfCatalogService::extractTrialFromResponse()` 以「`ontrial >= 0` 才算有效」判断，未配置时仍回落默认 `0.00`，`ProductSyncService::buildImportedTrialPayload()` 再把它写成 `trial_enabled=1, trial_price=0.00`。全站 23 个试用商品只有商品 2049（上游 904 `pay_ontrial_status=0, ontrial=-1.00`）是这样。修复：上游未配置试用价（`ontrial<=0`）不导试用；`Product::hasTrial()` 要求 `trial_price > 0`；`quote()` 拒绝未开放试用的试用周期；后台开启试用时 `trial_price` 必填且 `> 0`（关闭试用时可不传）。生产订正：商品 2049 关闭试用，待付的 0 元试用账单 `INV202612232034326855`（用户确认非站点零元售卖）取消。
-- **重装系统后密码 / 端口 / 连接地址有概率一起变 `-`**：状态同步把上游 `host` 规范化成定长结构（缺失字段补成 `''`/`0`/`[]`），随后 `syncServiceSnapshot()` 这些空默认值直接覆盖本地 `connection_secret` 与 `provision_data`，下次完整详情同步才恢复；上游那段时间本身是正常的。修复：新增 `ServiceHostname::mergeConnection()`（自定义主机名 → 独立 IP → 缓存主机名 → 展示域名；用户名 / 密码 / 端口 / 内网 IP 空值保留本地缓存，掩码密码同样回落缓存），`ServiceStatusSyncService` 与 `ServiceDetailService::syncServiceFromRemote` 共用；`ServiceTransformService::transformDetail` 同样只以非空上游值覆盖。
-- **实例控台的「连接地址」显示实例主机名（`ser955666174`）而不是 IP**：`ServiceHostname::resolveConnectionHostname()` 之前优先取 `resolveDisplayDomain()`（custom_hostname → `host.domain` → `service.domain` → `requested_host`），把实例标识当连接地址。改为优先独立 IP（上游 `dedicatedip` 或本地 `dedicated_ip`）；有自定义主机名仍优先。
-- **顶栏语言切换无效（设置抽屉里的切换正常）**：TDesign `t-dropdown` 的 `click` 回调给的是选项对象 `{ value, content, ... }`，管理端 / 控制台 Header 直接 `String(dropdownItem)` 得到 `[object Object]`，`changeLocale()` 不匹配任何 locale；设置抽屉用的是 radio 字符串因此正常。两端 Header 统一取 `dropdownItem.value`。
-- **0 元账单没有可点的支付入口**：前端对 `payable_amount<=0` 只下发 `free` 一种方式且渲染成禁用的「零元账单无需操作」按钮；后端只在清理任务里批量收口 0 元账单（生产 `order-cleanup` 配成每日 03:30，而非每 15 分钟），5 分钟支付窗口过期时还会被当超时未付取消。修复：前端 `free` 按钮改为可点的「确认支付（零元账单）」并调用 `pay/balance`（后端 0 元收口）；客户端下单后在 `ClientInvoicePaymentWorkflowService::create` 当场收口 0 元账单；`CheckoutService::cancelExpiredUnpaidInvoice()` 对 0 元账单改走收口而非取消。
-- **试用名额不计未付账单**：`CheckoutService::assertTrialQualification()` 只统计已建服务，用户可连下多张待付试用单（每张都「还没占名额」），支付后拿到多台试用机。现在把同商品 `billing_cycle=ontrial` 且 `status in (unpaid, overdue)` 的账单也计入名额；支付窗口过期取消后自然释放。
-- **魔方云（Legacy）改配的 `disk_id` 未校验归属**：`LegacyCloudOperations::resizeOrCreateDataDisk()` 直接 `PUT /disks/{id}`，上游只看磁盘 ID 不校验实例归属，可扩容别人的磁盘。现在指定 `disk_id` 时必须在本实例 `GET /clouds/{id}` 的 `disk[]` 里，否则抛「磁盘不属于该实例」，不发出写请求。
-- **作为上游时 `pricing` 行的试用价永远是 -1**：`ZjmfUpstream\ProductService::toPricing()` 把 `ontrial` 当普通周期价取 `priceForCycle()`，本地 `pricing` 无该键 → 下游 `extractTrialFromResponse()` 读到 `<0` → 下游判定未配置试用价、无法试用。现在按 `hasTrial()` 上报 `ontrial = trialPrice()`（否则 -1），`ontrialfee` 恒为 0（不把全局 `setup_fee` 加到免费试用上）。
-
-### 新增
-
-- **第三方登录「信任已验证邮箱」开关（`oauth_providers.email_claim_enabled`，默认关闭）**：只有该服务商显式开启，且上游声明 `email_verified=true`，才允许按邮箱认领同邮箱的本地账号 / 自动注册；关闭时未绑定的第三方身份一律走注册表单（已验证邮箱也不认领、不自动建号）。已有绑定仍按 `social_uid` 登录不受影响。管理端第三方登录配置抽屉新增开关与说明（四语言）。
 
 ## [v0.5.2] - 2026-12-15
 
