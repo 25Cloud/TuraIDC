@@ -252,7 +252,7 @@ final class ZjmfRenewService
 
     private function checkInvoicePayment(Supplier $supplier, int $upstreamInvoiceId, string $jwt): array
     {
-        // 账单查询必须保留 HTTP 状态：/check_order 既可能回业务码（1000/1001 已付），
+        // 账单查询必须保留 HTTP 状态：/check_order 既可能回业务码（1000 已付、1001 支付失败），
         // 也可能回账单对象（data.invoices.status=paid）；上游 5xx 时不能凭业务码判「已付」。
         $response = ZjmfUpstreamResponse::withHttpCode(
             $this->transport->requestWithMeta($supplier, 'POST', '/check_order', ['id' => $upstreamInvoiceId], $jwt)
@@ -343,7 +343,7 @@ final class ZjmfRenewService
     }
 
     /**
-     * 上游业务码（1000/1001 表示支付完成）。这是**业务结果**，不是账单支付状态：
+     * 上游业务码（1000 支付成功、1001 支付失败）。这是**业务结果**，不是账单支付状态：
      * 账单状态字符串请用 {@see ZjmfUpstreamResponse::invoiceStatus()}。
      */
     private function extractPaymentStatus(array $response): int
@@ -368,7 +368,9 @@ final class ZjmfRenewService
 
     /**
      * 上游「支付是否完成」：账单状态字符串优先（data.invoices.status=paid），
-     * 只有上游完全没给字符串状态时才回退业务码 1000/1001。
+     * 只有上游完全没给字符串状态时才回退业务码 1000。
+     * 真实魔方 `/check_order` 未付时回 `{"status":1001,"msg":"支付失败"}`——1001 不是已付；
+     * 把它当已付会让余额不足的续费被记成成功（到期时间不动、也不重试）。
      * 顶层 `status` 是业务码（200/1001），不能单独当作支付状态。
      */
     private function isPaymentCompleted(array $response): bool
@@ -377,7 +379,7 @@ final class ZjmfRenewService
             return ZjmfUpstreamResponse::isInvoicePaid($response);
         }
 
-        return in_array($this->extractPaymentStatus($response), [1000, 1001], true);
+        return $this->extractPaymentStatus($response) === 1000;
     }
 
     private function assertUpstreamSuccess(array $response, array $allowedStatuses, string $action): void

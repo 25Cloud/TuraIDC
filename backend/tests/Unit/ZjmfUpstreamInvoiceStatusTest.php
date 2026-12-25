@@ -85,9 +85,10 @@ class ZjmfUpstreamInvoiceStatusTest extends TestCase
 
     public function test_paid_detection_falls_back_to_payment_completed_business_codes(): void
     {
-        // /check_order 这类端点只回业务码：1000/1001 表示已付，其余都不是
-        $this->assertTrue(ZjmfUpstreamResponse::isInvoicePaid(['status' => 1001]));
+        // 真实 /check_order：1000 是「支付成功」，1001 是「支付失败」（未付）。
+        // 旧实现把 1001 也当已付，供应商余额不足的续费被记成成功、到期时间没动。
         $this->assertTrue(ZjmfUpstreamResponse::isInvoicePaid(['status' => 1000]));
+        $this->assertFalse(ZjmfUpstreamResponse::isInvoicePaid(['status' => 1001, 'msg' => '支付失败']));
         $this->assertFalse(ZjmfUpstreamResponse::isInvoicePaid(['status' => 200]));
         $this->assertFalse(ZjmfUpstreamResponse::isInvoicePaid(['status' => 400, 'msg' => 'Bill paid']));
     }

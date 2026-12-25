@@ -282,6 +282,111 @@ final class ZjmfRenewAndStatusServiceTest extends TestCase
     }
 
     #[Test]
+    public function renew_service_invoice_treats_check_order_1001_as_unpaid(): void
+    {
+        // 生产回归：真实魔方 /check_order 未付时回 {"status":1001,"msg":"支付失败"}。
+        // 供应商余额不足导致 /pay 未扣款时，这里必须是 payment_completed=false，
+        // 否则本地会记成续费成功：到期时间不动，也不会有重试/告警。
+        $fakeTransport = new class extends HostingPanelApiTransport
+        {
+            public array $requests = [];
+
+            public array $textRequests = [];
+
+            public function request(
+                Supplier $supplier,
+                string $method,
+                string $uri,
+                array|string $payload = [],
+                ?string $jwt = null,
+                array $headers = [],
+                array $query = []
+            ): array {
+                $this->requests[] = [
+                    'method' => $method,
+                    'uri' => $uri,
+                    'payload' => $payload,
+                    'jwt' => $jwt,
+                    'headers' => $headers,
+                    'query' => $query,
+                ];
+
+                return match ($uri) {
+                    '/zjmf_api_login' => [
+                        'status' => 200,
+                        'code' => 200,
+                        'jwt' => 'jwt-renew-1001-test',
+                    ],
+                    '/host/renew' => [
+                        'status' => 200,
+                        'data' => [
+                            'invoiceid' => 8899,
+                            'payment' => 'AliPay',
+                        ],
+                    ],
+                    '/check_order' => [
+                        'status' => 1001,
+                        'msg' => '支付失败',
+                    ],
+                    default => [
+                        'status' => 404,
+                        'msg' => 'not found',
+                    ],
+                };
+            }
+
+            public function requestWithMeta(
+                Supplier $supplier,
+                string $method,
+                string $uri,
+                array|string $payload = [],
+                ?string $jwt = null,
+                array $headers = [],
+                array $query = []
+            ): array {
+                return [
+                    'response' => $this->request($supplier, $method, $uri, $payload, $jwt, $headers, $query),
+                    'headers' => [],
+                    'http_code' => 200,
+                    'content_type' => 'application/json',
+                ];
+            }
+
+            public function requestText(
+                Supplier $supplier,
+                string $method,
+                string $uri,
+                array|string $payload = [],
+                ?string $jwt = null,
+                array $headers = [],
+                array $query = []
+            ): string {
+                $this->textRequests[] = [
+                    'method' => $method,
+                    'uri' => $uri,
+                    'payload' => $payload,
+                    'jwt' => $jwt,
+                    'headers' => $headers,
+                    'query' => $query,
+                ];
+
+                return '<!doctype html><html><body>payment submitted</body></html>';
+            }
+        };
+
+        $service = new ZjmfRenewService($this->makeZjmfTransport($fakeTransport));
+        $result = $service->renewServiceInvoice($this->makeSupplier(), 7788, 'monthly');
+
+        $this->assertSame(8899, $result['upstream_invoice_id']);
+        $this->assertSame(1001, $result['fund_status']);
+        $this->assertFalse($result['payment_completed']);
+        $this->assertSame([], $result['host_detail']);
+        $this->assertNotSame('', $result['fund_error']);
+        // 未支付完成时不应去读实例详情，更不能把旧到期时间当成本次续费结果写回。
+        $this->assertNull(collect($fakeTransport->requests)->firstWhere('uri', '/host/header'));
+    }
+
+    #[Test]
     public function sync_service_statuses_returns_platform_writable_snapshot_payloads(): void
     {
         $fakeTransport = new class extends HostingPanelApiTransport
