@@ -13,7 +13,9 @@ namespace TuraIDC\Plugins\Servers\ZjmfFinance\Lib;
  * - `/v1/invoices/{id}` 把账单支付状态放在 `data.invoices.status`（可能是对象，也可能是一行列表），
  *   而顶层 `data.status` 是业务码 `200`。按顶层读会恒得到 "200"，每张已付账单都被当成
  *   未付，重试时又去 `/fund` 补付，上游对已付账单回 400「Bill paid」，开通重试直接失败。
- * - `/check_order`、`/v1/invoices/{id}/fund` 的 `status` 才是业务码（1000/1001 表示已付）。
+ * - `/check_order` 的 `status` 才是业务码：真实上游 1000 是「支付成功」，
+ *   1001 是「支付失败」（未付）。旧实现把 1001 也当已付，供应商余额不足时
+ *   上游明确回了 1001，却被本地记成续费成功——用户付了钱、到期时间却没动。
  *
  * 因此：**纯数字一律视为业务码，不是支付状态**；拿不到字符串状态时才回退业务码判定。
  */
@@ -30,8 +32,8 @@ final class ZjmfUpstreamResponse
     /** 账单已付的字符串状态 */
     private const PAID_STATUS = 'paid';
 
-    /** 只有这两个业务码代表「账单支付已完成」 */
-    private const PAYMENT_COMPLETED_CODES = [1000, 1001];
+    /** `/check_order` 里只有 1000 代表「账单支付已完成」；1001 是支付失败（未付） */
+    private const PAYMENT_COMPLETED_CODES = [1000];
 
     /**
      * 把 `requestWithMeta()` 的返回转成「响应体 + HTTP 状态」。
@@ -131,7 +133,7 @@ final class ZjmfUpstreamResponse
     }
 
     /**
-     * 账单是否已付：字符串状态优先（unknown 时回退业务码 1000/1001）。
+     * 账单是否已付：字符串状态优先（unknown 时回退业务码 1000）。
      *
      * @param  array<string, mixed>  $response
      * @param  array<string, mixed>|null  $payload
