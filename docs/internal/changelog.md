@@ -68,6 +68,10 @@ v0.5.3 之后的累计发布（67 个提交）。主题是**用户侧通行密�
 
 ## [未发布]
 
+### 修复
+
+- **Docker 后端镜像构建长期失败（腾讯云 Composer 镜像 HTTP 567）**：`composer.lock` 的 dist 下载地址全部指向 `mirrors.cloud.tencent.com/repository/composer/...`，GitHub Actions 出口下载这些 zip 全部返回 HTTP/2 567，`deploy/docker/backend/Dockerfile` 的 `composer install` 退出码 100；后端镜像从 12 月下旬起持续构建失败（前端镜像正常）。现在 Dockerfile 先按 lock 原地址安装，任一包下载失败就切回官方 Packagist，用 `composer update --lock` 仅刷新下载地址（0 installs / 0 updates / 0 removals）后再安装；由于 lock 条目没有 `source`，更新前保存原 lock 并在更新后校验全部 122 条的分组 / 名称 / 版本 / `dist.reference`，不一致立即停止构建，校验后删掉临时备份。国内本地构建仍优先走腾讯镜像。
+
 ## [v0.5.3] - 2026-12-17
 
 v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑「必须做」11 项对齐**（单账户限购与计数规则、密码生成规则、主机名字符集、开通方式四档、配置项折扣豁免、多件购买、每周期独立初装费、付款类型、子项初装费与系数、商品级推介佣金、配置项联动）、**商品试用**（配置 / 展示 / 下单 / 上游透传与资格四项）、**管理员 Passkey 与账号安全入口**，以及 **选购与内容页体验修正**（返回选购页过渡帧、内容页宽屏留白、阅读数去重、开发态语言包加载、结构化数据语言）。

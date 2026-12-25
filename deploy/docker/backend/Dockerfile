@@ -100,7 +100,7 @@ RUN set -eux; \
         exit 1; \
     }
 
-# ---- Composer（国内镜像已在 backend/composer.json 配置为腾讯云源）----
+# ---- Composer（国内镜像已在 backend/composer.json 配置为腾讯云源；下载失败时回落官方源）----
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /opt/backend-src
@@ -115,7 +115,24 @@ COPY backend/composer.json backend/composer.lock /opt/backend-src/
 # ServiceProvider 启动时查询 settings 表（需数据库）；构建期无 MySQL。
 # packages.php 会在容器启动、MySQL 就绪后由 Laravel 自动重建。
 # --no-autoloader：此时业务代码还没拷进来，autoload 类映射要等代码到位后再生成。
-RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
+#
+# 腾讯云镜像会对 GitHub Actions 出口返回 HTTP 567（全部 zip 下载失败），
+# 而国内本地构建走镜像最快。因此先按 lock 里的原地址安装；只要失败就切回官方
+# Packagist，用 `composer update --lock` 仅刷新下载地址（锁定的版本与引用不变，
+# 实测 0 installs / 0 updates / 0 removals；lock 条目没有 source，更新前先存一份，
+# 更新后逐项校验版本与 dist.reference，不一致立即失败，不安装漂移的代码）后再 install。
+RUN set -e; \
+    if composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader; then \
+        echo "Composer 依赖安装完成（lock 原地址）"; \
+    else \
+        echo "lock 原地址下载失败，回落官方 Packagist（仅刷新下载地址，不升级版本）" >&2; \
+        cp composer.lock /tmp/composer.lock.before; \
+        composer config repositories.packagist composer https://repo.packagist.org; \
+        composer update --lock --no-install --no-interaction --no-progress --no-plugins --no-scripts; \
+        php -r 'function locked($f){$d=json_decode(file_get_contents($f),true);$o=[];foreach(["packages","packages-dev"] as $k){foreach(($d[$k]??[]) as $p){$o[]=$k."|".$p["name"]."|".$p["version"]."|".($p["dist"]["reference"]??"");}}sort($o);return $o;}$a=locked("/tmp/composer.lock.before");$b=locked("composer.lock");if($a!==$b){fwrite(STDERR,"锁定版本或引用已变化，停止构建\n");exit(1);}echo "composer.lock 锁定版本与引用一致\n";'; \
+        rm -f /tmp/composer.lock.before; \
+        composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader; \
+    fi
 
 # ---- 应用代码（vendor/.env/storage/tests 等由 .dockerignore 排除）----
 # 代码放在 /opt/backend-src（镜像层），entrypoint 启动时拷贝到
