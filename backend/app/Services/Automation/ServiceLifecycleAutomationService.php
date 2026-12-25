@@ -111,6 +111,7 @@ class ServiceLifecycleAutomationService
         }
 
         $siteName = (string) config('idc.site_name', config('app.name', '服务商'));
+        $count = 0;
 
         $services = Service::query()
             ->with('user:id,email,nickname')

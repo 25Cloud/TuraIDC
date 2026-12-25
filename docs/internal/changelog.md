@@ -57,6 +57,7 @@ v0.5.2 之后的累计发布（79 个提交）。主题是**魔方商品编辑�
 
 ### 修复
 
+- **到期巡检每天 02:00 崩溃，续费后到期服务的暂停通知与终止阶段从不执行**：`ServiceLifecycleAutomationService::sendSuspendNotifications()` 声明返回 `int`，但局部 `$count` 从未初始化；没有待通知服务时闭包不执行、`return $count` 返回 `null` 触发 `TypeError`。`suspendExpiredServices()` 已在崩溃前跑完，所以「到期暂停」看起来正常；但同一 `handle()` 里的暂停通知与超期终止永远不执行（生产 `schedule_run_logs` 从 2026-11-26 起每天 02:xx 都是 `failed`）。补 `$count = 0` 与两条回归用例（无暂停服务返回 0；有暂停服务计数并落 `automation_logs`）。
 - **魔方上游续费把「支付失败」当成功，用户付了钱到期时间没动**：真实魔方 `/check_order` 已付回 `status=1000 支付成功`，未付回 `status=1001 支付失败`；插件却把 1000/1001 都当已付。供应商余额不足时 `/pay` 没扣款、上游回了 1001，本地仍记为续费成功（`renew_fulfillment_status=succeeded`），到期时间照抄未变的 `nextduedate`，也不重试、不告警。现在只有 1000（或带 `data.invoices.status=paid` 字符串状态）才算已付，1001 按未付走 pending / 恢复重试 / 失败告警链路。补 `ZjmfRenewAndStatusServiceTest` 回归用例并更正 `ZjmfUpstreamInvoiceStatusTest`。
 - **商品目录拖动排序松手不保存、换位没有动画**：实时让位后指针往往停在「被拖行自身」或展开的子行上，旧 drop 处理器要求目标必须是另一个同层兄弟而直接返回，浏览器有时也不再派发 drop——预览看似生效，松手却不发请求，刷新就还原。现在分类树（二级 / 三级）、一级分组条、商品卡片与列表式表格整行都按当前预览顺序提交：drop 落在宿主内或在宿主内触发 dragend（Chromium 不派发 drop 的兜底）都提交，拖出宿主才还原；拖二级分组经过别组展开的三级子行时按所属二级分组落位，表格整行都能作为落点（此前只有 name 单元格响应）。FLIP 动画改为等 Vue DOM 更新（nextTick）后再量落位、用 Web Animations 播反向位移，补齐一级分组与表格行的 `data-flip-id`，四处实时让位都可见换位滑动；取消拖拽还原同样走动画。新增 `product-catalog-drag-sort.spec.ts` 覆盖慢拖提交、刷新后保持、动画触发与取消还原。
 - **上游 JWT 不再接受没有 `exp` 的令牌**：`UpstreamJwt::decode()` 原来只在 `exp` 存在时检查有效期，缺 `exp` 的令牌（即便签名正确）也会被当作有效、永久不过期。现在 `exp` 必须存在且为可解析的时间戳、`nbf` 非法同样拒绝；签发端本来就总是写 `exp`（30 天），正常令牌不受影响。补 `UpstreamJwtTest`。

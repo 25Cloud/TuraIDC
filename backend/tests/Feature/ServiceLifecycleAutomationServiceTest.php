@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Constants\ServiceStatus;
 use App\Models\Service;
+use App\Models\User;
 use App\Services\Automation\ServiceLifecycleAutomationService;
 use App\Services\Notification\UserNotificationService;
 use App\Services\System\NotificationService;
@@ -35,6 +36,7 @@ class ServiceLifecycleAutomationServiceTest extends TestCase
             $table->id();
             $table->string('email')->nullable();
             $table->string('nickname')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
 
@@ -50,10 +52,24 @@ class ServiceLifecycleAutomationServiceTest extends TestCase
             $table->unsignedTinyInteger('auto_renew')->default(0);
             $table->timestamps();
         });
+
+        Schema::connection('sqlite')->create('automation_logs', function (Blueprint $table) {
+            $table->id();
+            $table->string('task_key', 100);
+            $table->string('action', 100);
+            $table->string('object_type', 50);
+            $table->unsignedBigInteger('object_id');
+            $table->string('rule_key', 191)->default('');
+            $table->json('meta')->nullable();
+            $table->timestamp('executed_at')->nullable();
+            $table->timestamps();
+            $table->unique(['task_key', 'action', 'object_type', 'object_id', 'rule_key'], 'automation_logs_unique_rule');
+        });
     }
 
     protected function tearDown(): void
     {
+        Schema::connection('sqlite')->dropIfExists('automation_logs');
         Schema::connection('sqlite')->dropIfExists('services');
         Schema::connection('sqlite')->dropIfExists('users');
 
@@ -211,6 +227,71 @@ class ServiceLifecycleAutomationServiceTest extends TestCase
 
         $this->assertSame(0, $summary['suspended']);
         $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+    }
+
+    public function test_it_reports_zero_suspend_notifications_when_nothing_is_suspended(): void
+    {
+        // 生产回归：sendSuspendNotifications() 声明返回 int，但 $count 从未初始化，
+        // 没有可通知对象时 return null 触发 TypeError——整条到期巡检（含到期暂停）
+        // 每天 02:00 的定时运行都因此中断。没有暂停服务时应正常返回 0。
+        $automationService = new ServiceLifecycleAutomationService(
+            $this->fakeSettingService([
+                'expire_suspend_enabled' => true,
+                'expire_suspend_after_days' => 1,
+                'expire_suspend_notify_enabled' => true,
+                'expire_terminate_enabled' => false,
+                'expire_terminate_after_days' => 7,
+            ]),
+            $this->createMock(NotificationService::class),
+            $this->createMock(UserNotificationService::class),
+        );
+
+        $summary = $automationService->handle();
+
+        $this->assertSame(['suspended' => 0, 'suspend_notified' => 0, 'cancelled' => 0], $summary);
+    }
+
+    public function test_it_counts_and_notifies_an_expired_suspended_service(): void
+    {
+        $user = User::query()->create([
+            'email' => 'expired@test.com',
+            'nickname' => '测试客户',
+        ]);
+        $service = Service::query()->create([
+            'user_id' => $user->id,
+            'name' => '已暂停服务',
+            'status' => ServiceStatus::SUSPENDED,
+            'expires_at' => now()->subDays(2),
+            'suspended_reason' => 'expired',
+            'provision_data' => [],
+        ]);
+
+        $notificationService = $this->createMock(NotificationService::class);
+        $notificationService->expects($this->once())->method('sendTemplateEmail');
+        $userNotificationService = $this->createMock(UserNotificationService::class);
+        $userNotificationService->expects($this->once())->method('create');
+
+        $automationService = new ServiceLifecycleAutomationService(
+            $this->fakeSettingService([
+                'expire_suspend_enabled' => true,
+                'expire_suspend_after_days' => 1,
+                'expire_suspend_notify_enabled' => true,
+                'expire_terminate_enabled' => false,
+                'expire_terminate_after_days' => 7,
+            ]),
+            $notificationService,
+            $userNotificationService,
+        );
+
+        $summary = $automationService->handle();
+
+        $this->assertSame(1, $summary['suspend_notified']);
+        $this->assertDatabaseHas('automation_logs', [
+            'task_key' => 'service-lifecycle-maintenance',
+            'action' => 'service_suspend_notify',
+            'object_type' => 'service',
+            'object_id' => $service->id,
+        ]);
     }
 
     private function fakeSettingService(array $config): SettingService
