@@ -9,7 +9,7 @@
 
 ## [v0.5.4] - 2026-12-25
 
-v0.5.3 之后的累计发布（67 个提交）。主题是**用户侧通行密钥与账号安全**、**SEO（分类浏览页服务端渲染、四段商品地址、IndexNow 主动提交）**、**控制台个人中心概览化与 Markdown 编辑器**、**商品试用与结算链路修复**、**魔方上游续费与到期巡检修正**，以及**支付 / 回调 / 下推安全加固**。
+v0.5.3 之后的累计发布（68 个提交）。主题是**用户侧通行密钥与账号安全**、**SEO（分类浏览页服务端渲染、四段商品地址、IndexNow 主动提交）**、**控制台个人中心概览化与 Markdown 编辑器**、**商品试用与结算链路修复**、**魔方上游续费与到期巡检修正**，以及**支付 / 回调 / 下推安全加固**、**Docker 后端镜像构建修复**。
 
 ### 新增
 
@@ -66,11 +66,9 @@ v0.5.3 之后的累计发布（67 个提交）。主题是**用户侧通行密�
 - **下游回推地址可指向内网 / 回环 / 保留地址**：新增 `PublicHttpUrl::assertPublicTarget()`，三处下游地址写入入口与发送出口都校验 http(s) 与 IP 段（私网、回环、保留、CGNAT、文档段、IPv4-mapped 等），关闭自动重定向，防止任意注册用户经 302 探测内网；默认拒绝内网，仅 `ZJMF_UPSTREAM_DOWNSTREAM_ALLOWED_HOSTS` 可显式放行。
 - **自定义面板与端口转发越权**：自定义面板禁止回发内置安全组与端口转发动作；删除端口转发前先校验规则归属当前实例，防止跨实例操作。
 
-## [未发布]
-
-### 修复
-
 - **Docker 后端镜像构建长期失败（腾讯云 Composer 镜像 HTTP 567）**：`composer.lock` 的 dist 下载地址全部指向 `mirrors.cloud.tencent.com/repository/composer/...`，GitHub Actions 出口下载这些 zip 全部返回 HTTP/2 567，`deploy/docker/backend/Dockerfile` 的 `composer install` 退出码 100；后端镜像从 12 月下旬起持续构建失败（前端镜像正常）。现在 Dockerfile 先按 lock 原地址安装，任一包下载失败就切回官方 Packagist，用 `composer update --lock` 仅刷新下载地址（0 installs / 0 updates / 0 removals）后再安装；由于 lock 条目没有 `source`，更新前保存原 lock 并在更新后校验全部 122 条的分组 / 名称 / 版本 / `dist.reference`，不一致立即停止构建，校验后删掉临时备份。国内本地构建仍优先走腾讯镜像。
+
+## [未发布]
 
 ## [v0.5.3] - 2026-12-17
 
