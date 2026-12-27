@@ -902,10 +902,12 @@ class ProvisionService
     private function buildUpstreamConfigOptionMap(Product $product, array $configSnapshot): array
     {
         $result = [];
+        $options = ProductConfigOptionPresenter::present($product->config_options);
+        $selectableFieldCounts = $this->selectableFieldCounts($options);
 
         // present() 补出商品内唯一的 form_key：官网按它提交，快照里的键也是它，
         // 这里必须同一口径，否则虚拟主机/CDN 这类 field 被复用的商品取不到值。
-        foreach (ProductConfigOptionPresenter::present($product->config_options) as $item) {
+        foreach ($options as $item) {
             $optionId = $this->resolveOptionId($item);
             $field = $this->parseField($item);
             $type = (int) ($item['option_type'] ?? -1);
@@ -914,8 +916,13 @@ class ProvisionService
                 continue;
             }
 
+            // 「流量说明」等提示项不参与上游 configoption 提交。
+            if ($this->isTextConfigOption($item)) {
+                continue;
+            }
+
             if (in_array($type, self::RANGE_TYPES, true)) {
-                $value = $configSnapshot[$field] ?? null;
+                $value = $this->resolveSelectedConfigValue($item, $configSnapshot, $selectableFieldCounts);
                 if ($value === null || $value === '') {
                     continue;
                 }
@@ -930,7 +937,7 @@ class ProvisionService
                 continue;
             }
 
-            $selected = $configSnapshot[$field] ?? null;
+            $selected = $this->resolveSelectedConfigValue($item, $configSnapshot, $selectableFieldCounts);
             if ($selected === null || $selected === '') {
                 continue;
             }
@@ -942,6 +949,70 @@ class ProvisionService
         }
 
         return $result;
+    }
+
+    /**
+     * 统计真实可提交配置项里每个原始 field 的出现次数，供唯一 field 回退判断。
+     *
+     * @param  array<int, array<string, mixed>>  $options
+     * @return array<string, int>
+     */
+    private function selectableFieldCounts(array $options): array
+    {
+        $counts = [];
+
+        foreach ($options as $item) {
+            if ($this->isTextConfigOption($item)) {
+                continue;
+            }
+
+            $field = trim((string) ($item['field'] ?? ''));
+            if ($field !== '') {
+                $counts[$field] = ($counts[$field] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function isTextConfigOption(array $item): bool
+    {
+        return trim((string) ($item['option_mode'] ?? '')) === ProductConfigOptionPresenter::MODE_TEXT;
+    }
+
+    /**
+     * 优先按商品内唯一 form_key 取值；缺失时只有原始 field 唯一才回退。
+     *
+     * @param  array<string, mixed>  $item
+     * @param  array<string, mixed>  $configSnapshot
+     * @param  array<string, int>  $selectableFieldCounts
+     */
+    private function resolveSelectedConfigValue(array $item, array $configSnapshot, array $selectableFieldCounts): mixed
+    {
+        $formKey = trim((string) ($item['form_key'] ?? ''));
+        $values = [];
+
+        if ($formKey !== '') {
+            $values[] = $configSnapshot[$formKey] ?? null;
+        }
+
+        $field = trim((string) ($item['field'] ?? ''));
+        if ($field !== '' && ($selectableFieldCounts[$field] ?? 0) === 1) {
+            $values[] = $configSnapshot[$field] ?? null;
+        }
+
+        foreach ($values as $value) {
+            if ($value === null || (is_string($value) && trim($value) === '')) {
+                continue;
+            }
+
+            return $value;
+        }
+
+        return null;
     }
 
     private function resolveOptionId(array $item): int
@@ -983,6 +1054,29 @@ class ProvisionService
 
             if ($selected === (string) $subId || $selected === $optionNameFirst || $selected === $optionName) {
                 return $subId > 0 ? $subId : null;
+            }
+        }
+
+        // 商品名推导的紧凑数字兜底值（如 1核1G → cpu=1、memory=1）与
+        // 上游子项文案「1核 vCPU」「1G」按开头数字对齐。完整订单值已在
+        // 上面的精确匹配阶段命中，不会进入这里。
+        if (is_numeric($selected)) {
+            foreach ((array) ($item['sub'] ?? []) as $sub) {
+                $subId = (int) ($sub['id'] ?? 0);
+                if ($subId <= 0) {
+                    continue;
+                }
+
+                foreach (['option_name_first', 'option_name', 'version'] as $labelKey) {
+                    $label = trim((string) ($sub[$labelKey] ?? ''));
+                    if ($label === '' || preg_match('/^(\d+(?:\.\d+)?)/u', $label, $matches) !== 1) {
+                        continue;
+                    }
+
+                    if (abs((float) $matches[1] - (float) $selected) < 0.000001) {
+                        return $subId;
+                    }
+                }
             }
         }
 

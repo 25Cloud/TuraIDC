@@ -586,10 +586,12 @@ final class ZjmfProvisionService
     private function buildConfigOptionMap(Product $product, array $configSnapshot): array
     {
         $result = [];
+        $options = ProductConfigOptionPresenter::present($product->config_options);
+        $selectableFieldCounts = $this->selectableFieldCounts($options);
 
         // present() 补出商品内唯一的 form_key：官网按它提交，config_snapshot
         // 里的键也是它，这里必须同一口径才能取到值。
-        foreach (ProductConfigOptionPresenter::present($product->config_options) as $item) {
+        foreach ($options as $item) {
             $optionId = $this->resolveOptionId($item);
             $field = $this->parseField($item);
             $type = (int) ($item['option_type'] ?? -1);
@@ -598,8 +600,14 @@ final class ZjmfProvisionService
                 continue;
             }
 
+            // 「流量说明」等提示项不参与上游 configoption 提交，即使其 field
+            // 与真实规格项重名（上游常见把提示项也标成 cpu）也不能映射。
+            if ($this->isTextConfigOption($item)) {
+                continue;
+            }
+
             if (in_array($type, self::RANGE_TYPES, true)) {
-                $value = $configSnapshot[$field] ?? null;
+                $value = $this->resolveSelectedConfigValue($item, $configSnapshot, $selectableFieldCounts);
                 if ($value === null || $value === '') {
                     continue;
                 }
@@ -614,7 +622,7 @@ final class ZjmfProvisionService
                 continue;
             }
 
-            $selected = $configSnapshot[$field] ?? null;
+            $selected = $this->resolveSelectedConfigValue($item, $configSnapshot, $selectableFieldCounts);
             if ($selected === null || $selected === '') {
                 continue;
             }
@@ -626,6 +634,74 @@ final class ZjmfProvisionService
         }
 
         return $result;
+    }
+
+    /**
+     * 统计真实可提交配置项里每个原始 field 的出现次数。
+     *
+     * present() 因 field 重名给出的 form_key 可能是 cpu#276032，而名称推导的
+     * upstream_default_config 仍使用 cpu。只有该 field 在可提交项里唯一时，
+     * 才允许回退读取原始 field，避免把同一个默认值误发给两个真实配置项。
+     *
+     * @param  array<int, array<string, mixed>>  $options
+     * @return array<string, int>
+     */
+    private function selectableFieldCounts(array $options): array
+    {
+        $counts = [];
+
+        foreach ($options as $item) {
+            if ($this->isTextConfigOption($item)) {
+                continue;
+            }
+
+            $field = trim((string) ($item['field'] ?? ''));
+            if ($field !== '') {
+                $counts[$field] = ($counts[$field] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function isTextConfigOption(array $item): bool
+    {
+        return trim((string) ($item['option_mode'] ?? '')) === ProductConfigOptionPresenter::MODE_TEXT;
+    }
+
+    /**
+     * 先按商品内唯一 form_key 取值；匹配不到时，只有原始 field 唯一才回退。
+     *
+     * @param  array<string, mixed>  $item
+     * @param  array<string, mixed>  $configSnapshot
+     * @param  array<string, int>  $selectableFieldCounts
+     */
+    private function resolveSelectedConfigValue(array $item, array $configSnapshot, array $selectableFieldCounts): mixed
+    {
+        $formKey = trim((string) ($item['form_key'] ?? ''));
+        $values = [];
+
+        if ($formKey !== '') {
+            $values[] = $configSnapshot[$formKey] ?? null;
+        }
+
+        $field = trim((string) ($item['field'] ?? ''));
+        if ($field !== '' && ($selectableFieldCounts[$field] ?? 0) === 1) {
+            $values[] = $configSnapshot[$field] ?? null;
+        }
+
+        foreach ($values as $value) {
+            if ($value === null || (is_string($value) && trim($value) === '')) {
+                continue;
+            }
+
+            return $value;
+        }
+
+        return null;
     }
 
     private function resolveOptionId(array $item): int
@@ -667,6 +743,30 @@ final class ZjmfProvisionService
 
             if ($selected === (string) $subId || $selected === $optionNameFirst || $selected === $optionName) {
                 return $subId > 0 ? $subId : null;
+            }
+        }
+
+        // 商品名推导的兜底值是紧凑数字（如 1核1G → cpu=1、memory=1），
+        // 上游子项文案可能是「1核 vCPU」「1G」（option_name_first 却是 1024）。
+        // 数字型兜底值再与子项文案开头的数字比较；已有完整上下文的官网订单
+        // 在前面精确匹配阶段就会命中，不受这一步影响。
+        if (is_numeric($selected)) {
+            foreach ((array) ($item['sub'] ?? []) as $sub) {
+                $subId = (int) ($sub['id'] ?? 0);
+                if ($subId <= 0) {
+                    continue;
+                }
+
+                foreach (['option_name_first', 'option_name', 'version'] as $labelKey) {
+                    $label = trim((string) ($sub[$labelKey] ?? ''));
+                    if ($label === '' || preg_match('/^(\d+(?:\.\d+)?)/u', $label, $matches) !== 1) {
+                        continue;
+                    }
+
+                    if (abs((float) $matches[1] - (float) $selected) < 0.000001) {
+                        return $subId;
+                    }
+                }
             }
         }
 

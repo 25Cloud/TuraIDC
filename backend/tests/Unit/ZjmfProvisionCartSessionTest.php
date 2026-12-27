@@ -255,6 +255,106 @@ class ZjmfProvisionCartSessionTest extends TestCase
         }
     }
 
+    public function test_provision_maps_compact_name_defaults_to_real_sub_ids_and_skips_text_notice(): void
+    {
+        $defaults = ['cpu' => '1', 'memory' => '1'];
+        $product = (new Product)->forceFill([
+            'id' => 2509,
+            'name' => '1核1G2000Mbps',
+            'currency_id' => 1,
+            'purchase_requires' => [
+                'upstream_default_config' => $defaults,
+            ],
+            'config_options' => [
+                [
+                    'id' => 276032,
+                    'config_id' => 276032,
+                    'name' => 'vCPU',
+                    'field' => 'cpu',
+                    'option_type' => 6,
+                    'hidden' => 0,
+                    'sub' => [
+                        ['id' => 472304, 'version' => '1核 vCPU', 'option_name_first' => '1核 vCPU', 'option_name' => '1核 vCPU', 'hidden' => 0],
+                    ],
+                ],
+                [
+                    'id' => 276033,
+                    'config_id' => 276033,
+                    'name' => '内存',
+                    'field' => 'memory',
+                    'option_type' => 8,
+                    'hidden' => 0,
+                    'sub' => [
+                        ['id' => 472305, 'version' => '1G', 'option_name_first' => '1024', 'option_name' => '1G', 'hidden' => 0],
+                    ],
+                ],
+                [
+                    'id' => 276075,
+                    'config_id' => 276075,
+                    'name' => '操作系统',
+                    'field' => 'os',
+                    'option_type' => 5,
+                    'hidden' => 0,
+                    'sub' => [
+                        ['id' => 472365, 'version' => 'Debian^Debian-12-x64', 'option_name_first' => '2', 'option_name' => 'Debian^Debian-12-x64', 'hidden' => 0],
+                    ],
+                ],
+                [
+                    'id' => 276076,
+                    'config_id' => 276076,
+                    'name' => '流量说明',
+                    'field' => 'cpu',
+                    'option_type' => 6,
+                    'hidden' => 0,
+                    'sub' => [
+                        ['id' => 472368, 'version' => '购买后每30天清空已使用流量', 'option_name_first' => '购买后每30天清空已使用流量', 'option_name' => '购买后每30天清空已使用流量', 'hidden' => 0],
+                    ],
+                ],
+                [
+                    'id' => 276077,
+                    'config_id' => 276077,
+                    'name' => '独立IP',
+                    'field' => 'ipv4num',
+                    'option_type' => 6,
+                    'hidden' => 0,
+                    'sub' => [
+                        ['id' => 472369, 'version' => '1 IPv4', 'option_name_first' => '1', 'option_name' => '1 IPv4', 'hidden' => 0],
+                        ['id' => 472370, 'version' => '2 IPv4', 'option_name_first' => '2', 'option_name' => '2 IPv4', 'hidden' => 0],
+                    ],
+                ],
+            ],
+        ]);
+        $order = (new Order)->forceFill([
+            'id' => 4195,
+            'order_no' => 'ORD202612271139200923',
+            'product_id' => 2509,
+            'billing_cycle' => 'monthly',
+            'domain' => 'ser150950163',
+            // 与 2026-12-27 生产下游下单快照同形：只选 OS / IP，其余依赖默认值。
+            'config_snapshot' => [
+                'os' => '2',
+                'ipv4num' => '2',
+                'hostname' => 'ser150950163',
+            ],
+        ]);
+        $order->setRelation('product', $product);
+
+        [$provisionService, $order, $supplier, $upstreamTransport] = $this->makeProvisionSubject([], $product, $order);
+
+        $result = $provisionService->provisionOrder($order, $supplier);
+
+        $this->assertSame(7788, $result['upstream_host_id']);
+        $addCall = $this->firstMetaCall($upstreamTransport->metaCalls, '/cart/add_to_shop');
+        $this->assertSame([
+            276032 => 472304,
+            276033 => 472305,
+            276075 => 472365,
+            276077 => 472370,
+        ], $addCall['payload']['configoption'] ?? null);
+        // 重名的「流量说明」不能被当作 vCPU，也不能提交成第 276076 项。
+        $this->assertArrayNotHasKey(276076, $addCall['payload']['configoption'] ?? []);
+    }
+
     #[DataProvider('statuslessErrorHttpCodes')]
     public function test_provision_cart_rejects_statusless_json_with_non_success_http_code(int $httpCode): void
     {
@@ -475,7 +575,7 @@ class ZjmfProvisionCartSessionTest extends TestCase
         $this->assertNotContains('/host/header', array_column($upstreamTransport->requestCalls, 'uri'));
     }
 
-    private function makeProvisionSubject(array $metaResponseOverrides = []): array
+    private function makeProvisionSubject(array $metaResponseOverrides = [], ?Product $product = null, ?Order $order = null): array
     {
         config(['idc.hosting_panel_api.jwt_cache_store' => 'array']);
         Cache::store('array')->flush();
@@ -487,22 +587,28 @@ class ZjmfProvisionCartSessionTest extends TestCase
             'api_key' => 'secret',
         ]);
         $supplier->setAttribute('provider_config', ['version_profile' => 'legacy_376']);
-        $product = (new Product)->forceFill([
-            'id' => 772,
-            'name' => 'ZJMF HTTP 响应测试主机',
-            'currency_id' => 1,
-            'purchase_requires' => [],
-            'config_options' => [],
-        ]);
-        $order = (new Order)->forceFill([
-            'id' => 1882,
-            'order_no' => 'ORDER-HTTP-1882',
-            'product_id' => 772,
-            'billing_cycle' => 'monthly',
-            'domain' => 'ser1882.example.test',
-            'config_snapshot' => ['hostname' => 'ser1882.example.test'],
-        ]);
-        $order->setRelation('product', $product);
+        if (! $product instanceof Product) {
+            $product = (new Product)->forceFill([
+                'id' => 772,
+                'name' => 'ZJMF HTTP 响应测试主机',
+                'currency_id' => 1,
+                'purchase_requires' => [],
+                'config_options' => [],
+            ]);
+        }
+        if (! $order instanceof Order) {
+            $order = (new Order)->forceFill([
+                'id' => 1882,
+                'order_no' => 'ORDER-HTTP-1882',
+                'product_id' => 772,
+                'billing_cycle' => 'monthly',
+                'domain' => 'ser1882.example.test',
+                'config_snapshot' => ['hostname' => 'ser1882.example.test'],
+            ]);
+        }
+        if (! $order->relationLoaded('product')) {
+            $order->setRelation('product', $product);
+        }
 
         $upstreamTransport = new class extends HostingPanelApiTransport
         {
