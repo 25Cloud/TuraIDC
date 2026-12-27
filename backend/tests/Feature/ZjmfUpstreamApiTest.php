@@ -652,6 +652,51 @@ class ZjmfUpstreamApiTest extends TestCase
         $this->assertSame(2, (int) (($orderSnapshot['cpu'] ?? null) ?? 0), '下游选择的 CPU 配置应传导到订单');
     }
 
+    #[Test]
+    public function cart_settle_isolates_identical_configs_between_external_downstream_orders(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+
+        $product = Product::query()->create([
+            'name' => 'Zjmf Settle Fingerprint '.$suffix,
+            'product_type' => 'server',
+            'pricing' => ['monthly' => '30.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => -1,
+            'status' => 1,
+            'auto_setup' => 0,
+        ]);
+        $this->productIds[] = (int) $product->id;
+
+        $cartData = [
+            'pid' => (int) $product->id,
+            'billingcycle' => 'monthly',
+            'qty' => 1,
+            'host' => 'same-customer-host-'.$suffix,
+            'password' => 'DownstreamPass123',
+        ];
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+        $settle = fn (int $downstreamId): int => (int) $this->postJson('/api/v2/zjmf/cart/settle', [
+            'cart_data' => $cartData,
+            'downstream_id' => $downstreamId,
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->json('data.invoiceid');
+
+        $firstInvoiceId = $settle(10001);
+        $sameOrderRetryId = $settle(10001);
+        $otherDownstreamOrderId = $settle(10002);
+
+        $this->assertSame($firstInvoiceId, $sameOrderRetryId, '同一外部订单重试必须复用原账单');
+        $this->assertNotSame($firstInvoiceId, $otherDownstreamOrderId, '不同外部订单不得因同配置指纹串用未付账单');
+        $this->assertSame(2, Invoice::query()->whereIn('id', [$firstInvoiceId, $otherDownstreamOrderId])->count());
+    }
+
     /**
      * 下游管理端手工改绑上游主机后需要重新登记回推目标；
      * 此前该端点为 404（且返回 {code,message} 结构，违反固定 200 约定）。

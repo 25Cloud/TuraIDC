@@ -158,6 +158,11 @@ class CheckoutService
                     $fingerprint = $this->checkoutSecurityService->buildCheckoutFingerprint(
                         $product->id, $billingCycle, $quantity, $normalizedConfig, $userCouponId
                     );
+                    // 同一对接账号可能代多个下游客户在短时间内购买完全相同的配置；
+                    // 只有同一外部订单（相同幂等键）允许按请求指纹复用未付账单。
+                    if (($context['isolate_external_order'] ?? false) === true) {
+                        $fingerprint = hash('sha256', $idempotencyKey.'|'.$fingerprint);
+                    }
 
                     $recentInvoiceId = $this->checkoutSecurityService->resolveFingerprintInvoiceId($userId, $fingerprint);
                     if ($recentInvoiceId) {

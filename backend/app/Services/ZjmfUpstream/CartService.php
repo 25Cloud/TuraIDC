@@ -147,6 +147,7 @@ class CartService
                 'idempotency_key' => $idempotencyKey,
             ], [
                 'idempotency_key' => $idempotencyKey,
+                'isolate_external_order' => $downstreamId > 0,
                 'trace_id' => $idempotencyKey,
                 'ip_address' => (string) ($downstream['ip'] ?? ''),
             ]);
