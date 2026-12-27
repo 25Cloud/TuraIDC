@@ -18,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -54,6 +55,8 @@ class ZjmfDownstreamDeliveryTest extends TestCase
                 ->delete();
         }
 
+        DB::connection()->table('invoices')->whereIn('user_id', $this->userIds)->delete();
+        DB::connection()->table('orders')->whereIn('user_id', $this->userIds)->delete();
         DB::connection()->table('services')->whereIn('id', $this->serviceIds)->delete();
         DB::connection()->table('products')->whereIn('id', $this->productIds)->delete();
         DB::connection()->table('users')->whereIn('id', $this->userIds)->delete();
@@ -528,6 +531,146 @@ class ZjmfDownstreamDeliveryTest extends TestCase
         );
     }
 
+    #[Test]
+    public function cart_settle_preserves_pending_and_delivered_delivery_state(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        [$user, $username, $password] = $this->createApiUser($suffix);
+        $product = $this->createProduct($suffix);
+        $jwt = $this->apiJwt($username, $password);
+
+        $token = str_repeat('c', 32);
+        $downstreamId = 97531;
+        $base = [
+            'cart_data' => [
+                'pid' => (int) $product->id,
+                'billingcycle' => 'monthly',
+                'qty' => 1,
+                'host' => 'settle-old-'.$suffix,
+            ],
+            'downstream_url' => self::PUBLIC_URL,
+            'downstream_token' => $token,
+            'downstream_id' => $downstreamId,
+        ];
+
+        $invoiceId = (int) $this->postJson('/api/v2/zjmf/cart/settle', $base, [
+            'Authorization' => 'Bearer '.$jwt,
+        ])->assertOk()->assertJsonPath('status', 200)->json('data.invoiceid');
+        $this->assertGreaterThan(0, $invoiceId);
+
+        $binding = ZjmfUpstreamBinding::query()
+            ->where('user_id', (int) $user->id)
+            ->where('invoice_id', $invoiceId)
+            ->firstOrFail();
+
+        $retryState = [
+            'event' => $this->event(200),
+            'type' => ZjmfDownstreamPushService::TYPE_SUSPEND,
+            'status' => 'retry',
+            'attempts' => 1,
+            'next_at' => now()->getTimestamp() + 60,
+            'reason' => '未收到下游确认',
+            'target' => 'pending-target',
+            'snapshot' => [ServiceStatus::SUSPENDED, '到期未续费', null],
+            'delivered_event' => $this->event(100),
+            'delivered_type' => ZjmfDownstreamPushService::TYPE_CREATE,
+            'delivered_at' => now()->getTimestamp() - 10,
+        ];
+        $payload = $binding->payload;
+        $payload[DownstreamDelivery::KEY] = $retryState;
+        $payload['custom_flag'] = 'keep-me';
+        $binding->payload = $payload;
+        $binding->save();
+
+        $second = $base;
+        $second['cart_data']['host'] = 'settle-new-'.$suffix;
+        $second['cart_data']['billingcycle'] = 'quarterly';
+        $second['downstream_url'] = self::OTHER_PUBLIC_URL;
+        $second['downstream_token'] = str_repeat('d', 32);
+
+        $secondResponse = $this->postJson('/api/v2/zjmf/cart/settle', $second, [
+            'Authorization' => 'Bearer '.$jwt,
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        // 幂等键相同，settle 应复用同一账单与同一条绑定；这里也接受返回同一 invoiceid。
+        $this->assertSame($invoiceId, (int) $secondResponse->json('data.invoiceid'));
+
+        $binding->refresh();
+        $this->assertSame('settle-new-'.$suffix, $binding->payload['host']);
+        $this->assertSame('quarterly', $binding->payload['billingcycle']);
+        $this->assertSame('keep-me', $binding->payload['custom_flag']);
+        $this->assertEquals($retryState, $binding->payload[DownstreamDelivery::KEY]);
+        $this->assertSame(self::OTHER_PUBLIC_URL, $binding->downstream_url);
+        $this->assertSame(str_repeat('d', 32), $binding->downstream_token);
+
+        // 已送达事件序同样不能被后续结算清掉或回退。
+        $deliveredState = $retryState;
+        $deliveredState['event'] = $this->event(300);
+        $deliveredState['status'] = 'delivered';
+        $deliveredState['next_at'] = null;
+        $deliveredState['delivered_event'] = $this->event(300);
+        $deliveredState['delivered_type'] = ZjmfDownstreamPushService::TYPE_TERMINATE;
+        $payload = $binding->payload;
+        $payload[DownstreamDelivery::KEY] = $deliveredState;
+        $binding->payload = $payload;
+        $binding->save();
+
+        $third = $base;
+        $third['cart_data']['host'] = 'settle-last-'.$suffix;
+        $this->postJson('/api/v2/zjmf/cart/settle', $third, [
+            'Authorization' => 'Bearer '.$jwt,
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        $binding->refresh();
+        $this->assertSame('settle-last-'.$suffix, $binding->payload['host']);
+        $this->assertEquals($deliveredState, $binding->payload[DownstreamDelivery::KEY]);
+        $this->assertSame($this->event(300), $binding->payload[DownstreamDelivery::KEY]['delivered_event']);
+    }
+
+    #[Test]
+    public function locked_payload_merge_keeps_newer_delivery_state_and_rejects_forged_reserved_key(): void
+    {
+        [$service, $binding] = $this->makeServiceWithBinding(ServiceStatus::SUSPENDED);
+        $newer = [
+            'event' => $this->event(500),
+            'type' => ZjmfDownstreamPushService::TYPE_TERMINATE,
+            'status' => 'delivered',
+            'attempts' => 1,
+            'next_at' => null,
+            'reason' => '',
+            'target' => 'newer-target',
+            'snapshot' => [ServiceStatus::CANCELLED, '', null],
+            'delivered_event' => $this->event(500),
+            'delivered_type' => ZjmfDownstreamPushService::TYPE_TERMINATE,
+            'delivered_at' => now()->getTimestamp(),
+        ];
+        $payload = $binding->payload;
+        $payload[DownstreamDelivery::KEY] = $newer;
+        $payload['cart_marker'] = 'old-cart';
+        $binding->payload = $payload;
+        $binding->save();
+
+        // 模拟一个持有旧 payload 的写者：合并方法必须重新读取锁内行，并以保留旧投递状态为先。
+        app(DownstreamDelivery::class)->mergeBindingPayload(
+            (int) $binding->id,
+            ['domain' => 'cart-domain.example.test'],
+            [
+                'host' => 'cart-new-host',
+                'cart_marker' => 'new-cart',
+                DownstreamDelivery::KEY => [
+                    'event' => $this->event(1),
+                    'status' => 'retry',
+                ],
+            ]
+        );
+
+        $binding->refresh();
+        $this->assertSame('new-cart', $binding->payload['cart_marker']);
+        $this->assertSame('cart-new-host', $binding->payload['host']);
+        $this->assertSame('cart-domain.example.test', $binding->domain);
+        $this->assertEquals($newer, $binding->payload[DownstreamDelivery::KEY]);
+    }
+
     /**
      * @return array{0: Service, 1: ZjmfUpstreamBinding}
      */
@@ -562,6 +705,58 @@ class ZjmfDownstreamDeliveryTest extends TestCase
         $this->userIds[] = (int) $user->id;
 
         return $user;
+    }
+
+    /**
+     * @return array{0: User, 1: string, 2: string}
+     */
+    private function createApiUser(string $suffix): array
+    {
+        $user = User::query()->create([
+            'email' => "zjmf-delivery-api-{$suffix}@example.test",
+            'password' => 'Temp@123456',
+            'phone' => '13'.str_pad((string) random_int(0, 999999999), 9, '0', STR_PAD_LEFT),
+            'status' => 1,
+            'nickname' => 'Zjmf Delivery Api',
+        ]);
+        $this->userIds[] = (int) $user->id;
+
+        $username = 'zjmfdeliveryapi_'.$suffix;
+        $password = 'ZjmfApi@123456';
+        $user->forceFill([
+            'api_open' => 1,
+            'api_username' => $username,
+            'api_password' => Hash::make($password),
+            'status' => 1,
+        ])->save();
+
+        return [$user->refresh(), $username, $password];
+    }
+
+    private function apiJwt(string $username, string $password): string
+    {
+        return (string) $this->postJson('/api/v2/zjmf/zjmf_api_login', [
+            'username' => $username,
+            'password' => $password,
+        ])->assertOk()->json('jwt');
+    }
+
+    private function createProduct(string $suffix): Product
+    {
+        $product = Product::query()->create([
+            'name' => 'Zjmf Delivery Settle Product '.$suffix,
+            'product_type' => 'server',
+            'pricing' => ['monthly' => '30.00', 'quarterly' => '80.00'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => -1,
+            'status' => 1,
+            'auto_setup' => 0,
+        ]);
+        $this->productIds[] = (int) $product->id;
+
+        return $product;
     }
 
     private function createService(User $user, int $status): Service

@@ -31,6 +31,7 @@ class CartService
     public function __construct(
         private readonly SiteProductQuoteService $quoteService,
         private readonly CheckoutService $checkout,
+        private readonly DownstreamDelivery $delivery,
         private ?HostService $hostService = null,
     ) {}
 
@@ -308,19 +309,26 @@ class CartService
         }
 
         try {
-            ZjmfUpstreamBinding::query()->updateOrCreate(
+            $attributes = [
+                'downstream_url' => rtrim($url, '/'),
+                'downstream_token' => (string) ($downstream['downstream_token'] ?? ''),
+                'downstream_id' => (int) ($downstream['downstream_id'] ?? 0),
+                'domain' => (string) ($cartData['host'] ?? ''),
+            ];
+
+            $binding = ZjmfUpstreamBinding::query()->firstOrCreate(
                 [
                     'user_id' => (int) $user->id,
                     'invoice_id' => $invoiceId,
                 ],
-                [
-                    'downstream_url' => rtrim($url, '/'),
-                    'downstream_token' => (string) ($downstream['downstream_token'] ?? ''),
-                    'downstream_id' => (int) ($downstream['downstream_id'] ?? 0),
-                    'domain' => (string) ($cartData['host'] ?? ''),
-                    'payload' => $cartData,
-                ]
+                array_merge($attributes, ['payload' => $cartData])
             );
+
+            // 既有绑定可能正等待下游回推重试：payload 必须合并而不是整列覆盖，
+            // 并与投递状态机共用同一把绑定锁，避免两个写入互相擦除。
+            if (! $binding->wasRecentlyCreated) {
+                $this->delivery->mergeBindingPayload((int) $binding->id, $attributes, $cartData);
+            }
         } catch (\Throwable $exception) {
             // 绑定失败不阻断下单主流程，仅记录
             Log::warning('[zjmf-upstream] 下游绑定记录失败', [

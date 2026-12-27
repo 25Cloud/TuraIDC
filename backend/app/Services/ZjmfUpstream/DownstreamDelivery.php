@@ -98,7 +98,7 @@ final class DownstreamDelivery
         Closure $send,
     ): array {
         /** @var array{attempted: bool, delivered: bool, status: string, retry_after: int|null} $result */
-        $result = Cache::lock("zjmf:delivery:{$bindingId}", 60)->block(30, function () use ($service, $bindingId, $type, $event, $manual, $send): array {
+        $result = Cache::lock($this->lockName($bindingId), 60)->block(30, function () use ($service, $bindingId, $type, $event, $manual, $send): array {
             $current = Service::query()->where('user_id', (int) $service->user_id)->find($service->id);
             if (! $current instanceof Service) {
                 return $this->noAttempt('missing_service');
@@ -262,6 +262,45 @@ final class DownstreamDelivery
     }
 
     /**
+     * 在投递锁内合并绑定字段与 payload 的购物车数据，保留投递状态等未知键。
+     *
+     * 结算等旁路写入不能整列覆盖 payload：_zjmf_delivery 可能正等待重试或已记录
+     * 最新已送达事件。这里始终以锁内重新读取的行为准，且保留旧值优先于入参，
+     * 避免旧实例/恶意 cart_data 把待重试状态擦掉或伪造。
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>  $payload
+     */
+    public function mergeBindingPayload(int $bindingId, array $attributes, array $payload): bool
+    {
+        return Cache::lock($this->lockName($bindingId), 60)->block(30, function () use ($bindingId, $attributes, $payload): bool {
+            return DB::transaction(function () use ($bindingId, $attributes, $payload): bool {
+                $row = ZjmfUpstreamBinding::query()->lockForUpdate()->find($bindingId);
+                if (! $row instanceof ZjmfUpstreamBinding) {
+                    return false;
+                }
+
+                $rawPayload = $row->getAttribute('payload');
+                $current = is_array($rawPayload) ? $rawPayload : [];
+                $incoming = $payload;
+                unset($incoming[self::KEY]);
+
+                $merged = array_replace($current, $incoming);
+                if (array_key_exists(self::KEY, $current)) {
+                    $merged[self::KEY] = $current[self::KEY];
+                }
+
+                $row->setAttribute('payload', $merged);
+                foreach ($attributes as $key => $value) {
+                    $row->setAttribute((string) $key, $value);
+                }
+
+                return (bool) $row->save();
+            });
+        });
+    }
+
+    /**
      * @return array{attempted: bool, delivered: bool, status: string, retry_after: null}
      */
     private function noAttempt(string $status): array
@@ -272,6 +311,11 @@ final class DownstreamDelivery
             'status' => $status,
             'retry_after' => null,
         ];
+    }
+
+    private function lockName(int $bindingId): string
+    {
+        return "zjmf:delivery:{$bindingId}";
     }
 
     private function identity(ZjmfUpstreamBinding $binding): string
