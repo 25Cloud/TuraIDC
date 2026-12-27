@@ -240,6 +240,16 @@ class UpstreamStockFailureMessageTest extends TestCase
             $table->unsignedTinyInteger('status')->default(0);
             $table->timestamps();
         });
+
+        // 在途库存只统计有效账单，SQLite 夹具同样需要账单表才能跑通查询。
+        Schema::connection('sqlite')->create('invoices', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('order_id')->nullable();
+            $table->string('type', 32)->default('new');
+            $table->unsignedTinyInteger('status')->default(0);
+            $table->timestamp('deleted_at')->nullable();
+            $table->timestamps();
+        });
     }
 
     private function insertSupplier(string $name): int

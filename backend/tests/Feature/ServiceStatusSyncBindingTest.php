@@ -228,10 +228,11 @@ class ServiceStatusSyncBindingTest extends TestCase
         $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
         $freshOrder = $order->refresh();
         $this->assertSame(OrderStatus::COMPLETED, (int) $freshOrder->status);
-        $this->assertSame([
-            'instance_id' => (int) $service->id,
-            'hostname' => 'ser150950163',
-        ], $freshOrder->service_snapshot);
+        $snapshot = (array) $freshOrder->service_snapshot;
+        // MySQL JSON 会按内部键序返回，不能对关联数组做顺序敏感的 assertSame。
+        $this->assertCount(2, $snapshot);
+        $this->assertSame((int) $service->id, (int) ($snapshot['instance_id'] ?? 0));
+        $this->assertSame('ser150950163', (string) ($snapshot['hostname'] ?? ''));
     }
 
     private function makeStatusSyncService(object $statusSync): ServiceStatusSyncService
