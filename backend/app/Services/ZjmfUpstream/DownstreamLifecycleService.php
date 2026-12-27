@@ -6,6 +6,7 @@ namespace App\Services\ZjmfUpstream;
 
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Jobs\ConfirmDownstreamLifecycleJob;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Product;
 use App\Models\Service;
@@ -50,9 +51,15 @@ final class DownstreamLifecycleService
 
     public static function hasPendingOperation(Service $service): bool
     {
-        $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        return self::readPending($service) !== null;
+    }
 
-        return isset($provisionData[self::PENDING]);
+    /**
+     * 待确认标记指纹：复核任务据此判断标记是否仍指向同一次操作。
+     */
+    public static function pendingMarkerHash(array $pending): string
+    {
+        return md5((string) json_encode(self::sortKeysDeep($pending), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -102,21 +109,73 @@ final class DownstreamLifecycleService
         }
     }
 
-    private function process(int $userId, int $serviceId, string $action, string $reason): bool
+    /**
+     * 复核任务入口：确认成功返回 true（任务结束）。
+     *
+     * 标记已消失、已被新一轮操作替换（requestId / 动作 / 指纹不匹配）、标记损坏
+     * 或绑定已变更时返回 true 放弃自动复核，保留标记供人工处理；结果未知返回
+     * false（任务按退避重新入队）。复核路径绝不重发原始动作。
+     */
+    public function recheck(int $serviceId, string $requestId, string $expectedAction = '', string $expectedMarkerHash = ''): bool
+    {
+        $service = Service::query()->with('product')->find($serviceId);
+        $pending = $service instanceof Service ? $this->readPending($service) : null;
+        if (! $service instanceof Service || ! is_array($pending)) {
+            return true; // 标记已消失（已完成或被清理）
+        }
+
+        if ((string) ($pending['id'] ?? '') !== $requestId) {
+            return true; // 标记已被新一轮操作替换，旧任务放弃
+        }
+        if ($expectedAction !== '' && (string) ($pending['action'] ?? '') !== $expectedAction) {
+            return true; // 动作与派发时不一致，标记已变更
+        }
+        if ($expectedMarkerHash !== '' && self::pendingMarkerHash($pending) !== $expectedMarkerHash) {
+            return true; // 标记内容（原因/绑定等）已变更
+        }
+        if (! isset(self::TARGETS[(string) ($pending['action'] ?? '')])) {
+            return true; // 标记损坏，保留给人工核对
+        }
+
+        $identity = $this->identity($service);
+        if ($identity === null) {
+            return true; // 绑定已移除，无法复核主控
+        }
+        $pendingIdentity = is_array($pending['identity'] ?? null) ? $pending['identity'] : [];
+        ksort($pendingIdentity);
+        if ($pendingIdentity !== $identity) {
+            return true; // 绑定已变更，放弃自动复核
+        }
+
+        return $this->process((int) $service->user_id, $serviceId, '', '', $requestId);
+    }
+
+    private function process(int $userId, int $serviceId, string $action, string $reason, ?string $requestId = null): bool
     {
         $lock = Cache::lock("lock:service:console-action:{$serviceId}", 180);
         if (! $lock->get()) {
             throw new BusinessException('该实例的上一个控制台操作还在处理中，请稍后再试');
         }
 
+        $recheck = null;
+        $recheckServiceId = 0;
         try {
             $service = Service::query()->with('product')->where('user_id', $userId)->find($serviceId);
+
+            $pending = $service instanceof Service ? $this->readPending($service) : null;
+
+            if ($requestId !== null) {
+                if (! $service instanceof Service || ! is_array($pending) || (string) ($pending['id'] ?? '') !== $requestId) {
+                    return true; // 标记已消失或已被替换：本轮复核结束，不再重试
+                }
+                $action = (string) ($pending['action'] ?? '');
+                $reason = (string) ($pending['reason'] ?? '');
+            }
+
             if (! $service instanceof Service || ! isset(self::TARGETS[$action])) {
                 throw new BusinessException('服务不存在或指令无效');
             }
 
-            $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
-            $pending = is_array($provisionData[self::PENDING] ?? null) ? $provisionData[self::PENDING] : null;
             if ($pending !== null && ($pending['action'] ?? null) !== $action) {
                 throw new BusinessException('前一次主控操作尚未确认，请先复查');
             }
@@ -179,6 +238,8 @@ final class DownstreamLifecycleService
                 'requested_at' => now()->toDateTimeString(),
             ];
             $this->change($service, $identity, null, $pending);
+            $recheck = $pending;
+            $recheckServiceId = (int) $service->id;
 
             try {
                 $response = $action === 'terminate'
@@ -201,6 +262,7 @@ final class DownstreamLifecycleService
             if (! $missing && (($code >= 400 && $code < 500 && $code !== 408) || $secondVerify !== [])) {
                 // 明确的业务拒绝/二次验证：主控没有受理该动作，撤销待确认标记以允许修正后重试。
                 $this->change($service, $identity, $pending, null);
+                $recheck = null;
                 throw new BusinessException('主控拒绝操作或需要额外验证，请核对实例');
             }
 
@@ -208,10 +270,67 @@ final class DownstreamLifecycleService
                 return false;
             }
 
-            return $this->finish($service, $action, $reason, $identity, $pending);
+            $done = $this->finish($service, $action, $reason, $identity, $pending);
+            if ($done) {
+                $recheck = null;
+            }
+
+            return $done;
         } finally {
             $lock->release();
+            if ($recheck !== null) {
+                $this->dispatchRecheck($recheckServiceId, $recheck);
+            }
         }
+    }
+
+    /**
+     * 结果未知时派发只读复核任务：首次延迟 15 秒，任务内部按退避重试。
+     */
+    private function dispatchRecheck(int $serviceId, array $pending): void
+    {
+        try {
+            ConfirmDownstreamLifecycleJob::dispatch(
+                $serviceId,
+                (string) ($pending['id'] ?? ''),
+                (string) ($pending['action'] ?? ''),
+                self::pendingMarkerHash($pending),
+                (string) ($pending['requested_at'] ?? ''),
+            )->delay(now()->addSeconds(ConfirmDownstreamLifecycleJob::initialDelaySeconds()));
+        } catch (Throwable $exception) {
+            Log::warning('[zjmf-upstream] 主控操作复核任务派发失败，待确认标记保留', [
+                'service_id' => $serviceId,
+                'request_id' => (string) ($pending['id'] ?? ''),
+                'message' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function readPending(Service $service): ?array
+    {
+        $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        $pending = $provisionData[self::PENDING] ?? null;
+
+        return is_array($pending) ? $pending : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $value
+     * @return array<string, mixed>
+     */
+    private static function sortKeysDeep(array $value): array
+    {
+        ksort($value);
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortKeysDeep($item);
+            }
+        }
+
+        return $value;
     }
 
     /**

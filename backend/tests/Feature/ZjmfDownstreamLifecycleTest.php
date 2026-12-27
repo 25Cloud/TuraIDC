@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
+use App\Jobs\ConfirmDownstreamLifecycleJob;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Product;
 use App\Models\Service;
@@ -18,6 +19,7 @@ use App\Services\Upstream\Contracts\ProvidesHostTermination;
 use App\Services\Upstream\Contracts\UpstreamDriver;
 use App\Services\Upstream\ProviderRegistry;
 use App\Services\Upstream\ProviderResolver;
+use App\Services\ZjmfUpstream\DownstreamLifecycleService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -265,6 +267,150 @@ class ZjmfDownstreamLifecycleTest extends TestCase
             ->assertJsonPath('status', 200);
         $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->refresh()->status);
         $this->assertCount(3, $driver->calls);
+        // 明确拒绝/二次验证不会派发只读复核任务
+        Queue::assertNotPushed(ConfirmDownstreamLifecycleJob::class);
+    }
+
+    #[Test]
+    public function unknown_result_dispatches_read_only_recheck_and_job_completes_projection(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'delayed';
+        $payload = ['id' => (int) $service->id, 'func' => 'suspend', 'reason' => '维护'];
+
+        $this->postJson('/api/v2/zjmf/provision/default', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+        $service->refresh();
+        $pending = $service->provision_data['zjmf_pending_lifecycle'] ?? null;
+        $this->assertIsArray($pending);
+        $this->assertSame([['suspend', 321]], $driver->calls);
+
+        // 结果未知：只派发只读复核任务，带齐 service_id / requestId / 动作 / 标记指纹
+        Queue::assertPushed(ConfirmDownstreamLifecycleJob::class, 1);
+        $job = Queue::pushed(ConfirmDownstreamLifecycleJob::class)->first();
+        $this->assertSame((int) $service->id, (int) $job->serviceId);
+        $this->assertSame((string) $pending['id'], (string) $job->requestId);
+        $this->assertSame('suspend', $job->requestedAction);
+        $this->assertSame(DownstreamLifecycleService::pendingMarkerHash($pending), $job->markerHash);
+        $this->assertSame((string) $pending['requested_at'], $job->requestedAt);
+
+        // 主控实际完成后，复核任务只读确认并完成本地投影（不重复下发）
+        $driver->state = 'Suspended';
+        $job->withFakeQueueInteractions()->handle(app(DownstreamLifecycleService::class));
+        $job->assertNotReleased();
+        $service->refresh();
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->status);
+        $this->assertSame('维护', (string) $service->suspended_reason);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['suspend', 321]], $driver->calls);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+    }
+
+    #[Test]
+    public function recheck_requeues_with_backoff_when_result_still_unknown(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'delayed';
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+        ], $headers)->assertOk()->assertJsonPath('status', 400);
+        $job = Queue::pushed(ConfirmDownstreamLifecycleJob::class)->first();
+        $job->withFakeQueueInteractions();
+
+        // 仍未知：按退避重新入队（30/60/120/300），绝不重发原始动作
+        $expectedDelays = [30, 60, 120, 300];
+        foreach ($expectedDelays as $index => $delay) {
+            $job->job->attempts = $index + 1;
+            $job->handle(app(DownstreamLifecycleService::class));
+            $job->assertReleased($delay);
+            $this->assertSame([['suspend', 321]], $driver->calls);
+            $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
+            $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        }
+
+        $this->assertSame(15, ConfirmDownstreamLifecycleJob::initialDelaySeconds());
+        $this->assertNull($job->retryDelaySeconds(5));
+    }
+
+    #[Test]
+    public function recheck_abandons_when_marker_replaced_action_hash_or_binding_changed(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'delayed';
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+        ], $headers)->assertOk()->assertJsonPath('status', 400);
+        $service->refresh();
+        $pending = $service->provision_data['zjmf_pending_lifecycle'];
+        $this->assertIsArray($pending);
+        $requestId = (string) $pending['id'];
+        $job = Queue::pushed(ConfirmDownstreamLifecycleJob::class)->first();
+        $job->withFakeQueueInteractions();
+        $this->assertSame(1, count($driver->calls));
+
+        // 标记已被新一轮操作替换（requestId 不匹配）→ 放弃，保留标记
+        $provisionData = $service->provision_data;
+        $provisionData['zjmf_pending_lifecycle']['id'] = 'replaced-marker-id';
+        $service->forceFill(['provision_data' => $provisionData])->save();
+        $job->handle(app(DownstreamLifecycleService::class));
+        $job->assertNotReleased();
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->refresh()->provision_data);
+        $this->assertSame(1, count($driver->calls));
+
+        // 动作 / 指纹不匹配 → 放弃
+        $lifecycle = app(DownstreamLifecycleService::class);
+        $this->assertTrue($lifecycle->recheck((int) $service->id, 'replaced-marker-id', 'terminate'));
+        $this->assertTrue($lifecycle->recheck(
+            (int) $service->id,
+            'replaced-marker-id',
+            'suspend',
+            'deadbeef'
+        ));
+
+        // 绑定变更 → 放弃自动复核，标记保留供人工处理
+        DB::table('service_upstream_bindings')
+            ->where('service_id', (int) $service->id)
+            ->update(['upstream_service_id' => '999']);
+        $this->assertTrue($lifecycle->recheck(
+            (int) $service->id,
+            'replaced-marker-id',
+            'suspend',
+            DownstreamLifecycleService::pendingMarkerHash($pending)
+        ));
+        $this->assertSame(1, count($driver->calls));
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+    }
+
+    #[Test]
+    public function recheck_keeps_marker_and_stops_retrying_after_max_attempts(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'delayed';
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+        ], $headers)->assertOk()->assertJsonPath('status', 400);
+        $job = Queue::pushed(ConfirmDownstreamLifecycleJob::class)->first();
+        $job->withFakeQueueInteractions();
+        $job->job->attempts = 5;
+
+        $job->handle(app(DownstreamLifecycleService::class));
+        $job->assertNotReleased();
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['suspend', 321]], $driver->calls);
     }
 
     #[Test]
