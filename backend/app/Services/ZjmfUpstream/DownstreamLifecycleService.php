@@ -147,7 +147,17 @@ final class DownstreamLifecycleService
             return true; // 绑定已变更，放弃自动复核
         }
 
-        return $this->process((int) $service->user_id, $serviceId, '', '', $requestId);
+        try {
+            return $this->process((int) $service->user_id, $serviceId, '', '', $requestId);
+        } catch (BusinessException $exception) {
+            if ($this->isDefinitiveRejection($exception)) {
+                // 确定性拒绝（能力缺失 / 状态不符 / 绑定变更等）：放弃自动复核，
+                // 保留待确认标记供人工处理；只有结果未知才继续退避重试。
+                return true;
+            }
+
+            throw $exception;
+        }
     }
 
     private function process(int $userId, int $serviceId, string $action, string $reason, ?string $requestId = null): bool
@@ -200,14 +210,24 @@ final class DownstreamLifecycleService
             $this->checkStatus($service, $action);
 
             [$runtime, $supplier, $hostId, $jwt] = $this->detail->resolveUpstreamContext($service);
-            if (! is_int($hostId) || $hostId <= 0
+            if (! is_object($runtime) || ! is_int($hostId) || $hostId <= 0
                 || (int) $supplier->id !== (int) $identity['supplier_id']
                 || (string) $hostId !== (string) $identity['upstream_host_id']
                 || ! is_callable([$runtime, 'getHostDetail'])) {
                 throw new BusinessException('无法核实主控实例绑定');
             }
 
-            $state = $this->readState($runtime, $supplier, $hostId, $jwt);
+            try {
+                $state = $this->readState($runtime, $supplier, $hostId, $jwt);
+            } catch (Throwable $exception) {
+                // 删除动作待确认 + 只读详情明确缺失实例 = 主控已确认删除完成：
+                // 收口为 CANCELLED，绝不重发删除。
+                if ($action === 'terminate' && $pending !== null && $this->confirmsMissingInstance($exception)) {
+                    return $this->finish($service, 'terminate', (string) ($pending['reason'] ?? ''), $identity, $pending);
+                }
+
+                throw $exception;
+            }
             if ($state === self::TARGETS[$action]) {
                 return $this->finish($service, $action, (string) ($pending['reason'] ?? $reason), $identity, $pending);
             }
@@ -223,7 +243,7 @@ final class DownstreamLifecycleService
 
             $supported = $action === 'terminate'
                 ? $runtime instanceof ProvidesHostTermination
-                : $runtime instanceof ProvidesHostSuspension || is_callable([$runtime, 'put']);
+                : $this->supportsSuspension($runtime, $supplier, $hostId, $jwt);
             if (! $supported) {
                 throw new BusinessException('当前主控未提供该操作');
             }
@@ -241,11 +261,30 @@ final class DownstreamLifecycleService
             $recheck = $pending;
             $recheckServiceId = (int) $service->id;
 
+            $send = $action === 'terminate'
+                ? function () use ($runtime, $supplier, $hostId, $reason, $jwt): array {
+                    if (! $runtime instanceof ProvidesHostTermination) {
+                        throw new BusinessException('当前主控未提供该操作');
+                    }
+
+                    return $runtime->terminateHost($supplier, $hostId, $reason !== '' ? $reason : '下游请求立即删除', $jwt);
+                }
+            : fn (): array => $this->requestSuspension($runtime, $supplier, $hostId, $jwt, $action);
+
             try {
-                $response = $action === 'terminate'
-                    ? $runtime->terminateHost($supplier, $hostId, $reason !== '' ? $reason : '下游请求立即删除', $jwt)
-                    : $this->requestSuspension($runtime, $supplier, $hostId, $jwt, $action);
+                $response = $send();
             } catch (Throwable $exception) {
+                // 上游同步明确「未下发/不支持」等确定性拒绝：请求没有执行（或主控明确拒绝），
+                // 撤销待确认标记并回报真实原因；连接中断/超时等结果未知才保留标记重试。
+                if ($this->isDefinitiveRejection($exception)) {
+                    $this->change($service, $identity, $pending, null);
+                    $recheck = null;
+
+                    throw new BusinessException((string) $exception->getMessage() !== ''
+                        ? $exception->getMessage()
+                        : '主控明确拒绝该操作');
+                }
+
                 // 连接中断/超时不代表主控未收到请求，保留待确认标记，不能据此判失败后重发。
                 Log::warning('[zjmf-upstream] 下游主控操作待复查', [
                     'service_id' => $serviceId,
@@ -266,8 +305,21 @@ final class DownstreamLifecycleService
                 throw new BusinessException('主控拒绝操作或需要额外验证，请核对实例');
             }
 
-            if (! $missing && $this->readState($runtime, $supplier, $hostId, $jwt) !== self::TARGETS[$action]) {
-                return false;
+            if (! $missing) {
+                $confirmed = false;
+                try {
+                    $confirmed = $this->readState($runtime, $supplier, $hostId, $jwt) === self::TARGETS[$action];
+                } catch (Throwable $exception) {
+                    if ($action === 'terminate' && $this->confirmsMissingInstance($exception)) {
+                        // 删除已受理且主控详情明确缺失实例：视为已删除，收口本地状态。
+                        $confirmed = true;
+                    } else {
+                        throw $exception;
+                    }
+                }
+                if (! $confirmed) {
+                    return false;
+                }
             }
 
             $done = $this->finish($service, $action, $reason, $identity, $pending);
@@ -353,7 +405,37 @@ final class DownstreamLifecycleService
 
     private function readState(object $runtime, Supplier $supplier, int $hostId, ?string $jwt): int
     {
-        $response = $runtime->getHostDetail($supplier, $hostId, $jwt);
+        ['state' => $state, 'missing' => $missing] = $this->readInstanceState($runtime, $supplier, $hostId, $jwt);
+        if ($missing) {
+            throw new BusinessException('主控返回实例不存在或已被删除');
+        }
+
+        return $state;
+    }
+
+    /**
+     * 只读主控实例状态；missing=true 表示详情明确缺失实例（HTTP 404/410 或
+     * 「云主机不存在」类）。仅删除确认允许把「缺失实例」当作目标已达成。
+     *
+     * @return array{state:int, missing:bool}
+     */
+    private function readInstanceState(object $runtime, Supplier $supplier, int $hostId, ?string $jwt): array
+    {
+        try {
+            $response = $runtime->getHostDetail($supplier, $hostId, $jwt);
+        } catch (Throwable $exception) {
+            if (! $this->confirmsMissingInstance($exception)) {
+                throw $exception;
+            }
+
+            return ['state' => ServiceStatus::PENDING, 'missing' => true];
+        }
+
+        $code = (int) ($response['status'] ?? $response['code'] ?? 0);
+        if ($code === 404 || $code === 410) {
+            return ['state' => ServiceStatus::PENDING, 'missing' => true];
+        }
+
         $this->detail->assertSuccess(is_array($response) ? $response : [], '读取主控状态');
         $data = $this->detail->extractPayload(is_array($response) ? $response : []);
         $host = is_array($data['host'] ?? null) ? $data['host'] : $data;
@@ -361,13 +443,89 @@ final class DownstreamLifecycleService
             throw new BusinessException('主控返回的实例编号不匹配');
         }
 
-        return match (strtolower(trim((string) ($host['domainstatus'] ?? '')))) {
+        $state = match (strtolower(trim((string) ($host['domainstatus'] ?? '')))) {
             'active', 'on', 'off' => ServiceStatus::ACTIVE,
             'suspend', 'suspended' => ServiceStatus::SUSPENDED,
             'deleted' => ServiceStatus::CANCELLED,
             'expired' => ServiceStatus::EXPIRED,
             default => ServiceStatus::PENDING,
         };
+
+        return ['state' => $state, 'missing' => false];
+    }
+
+    /**
+     * 暂停/恢复能力判定：具名契约（ProvidesHostSuspension）优先；通用 REST
+     * 回退必须先确认该 runtime 的 get/put 是真实传输——占位实现（如高层协议
+     * 上游）会在同步调用时抛「不支持」，必须判为「未提供」，不能落待确认
+     * 标记、不能派发复核任务。
+     */
+    private function supportsSuspension(object $runtime, Supplier $supplier, int $hostId, ?string $jwt): bool
+    {
+        if ($runtime instanceof ProvidesHostSuspension) {
+            return true;
+        }
+        if (! is_callable([$runtime, 'put']) || ! is_callable([$runtime, 'get'])) {
+            return false;
+        }
+
+        try {
+            // 只读探测通用 REST 详情回退路径（无副作用、幂等）；占位实现在此同步抛错。
+            return is_array($runtime->get($supplier, "/v1/hosts/{$hostId}", $jwt));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * 上游是否同步给出了确定性拒绝（操作未执行或被明确拒绝），而不是
+     * 网络/超时类「结果未知」。消息判定保守：无法识别的一律按结果未知处理。
+     */
+    private function isDefinitiveRejection(Throwable $exception): bool
+    {
+        $message = mb_strtolower(trim($exception->getMessage()));
+        if ($message === '' || $this->mentionsNetworkUncertainty($message)) {
+            return false;
+        }
+
+        foreach (['不支持', '未下发', '未开启', '未启用', '未提供', '无权', '禁止', '拒绝', '无效', '错误', '不符', 'not supported', 'unsupported', 'invalid', 'denied', 'forbidden', 'refused'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function mentionsNetworkUncertainty(string $message): bool
+    {
+        foreach (['超时', 'timeout', 'timed out', '无法连接', '连接失败', '连接中断', 'connection', 'cURL', 'curl', 'network', 'dns', 'resolve', 'ssl', 'certificate', 'reset by peer', '请求失败'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 异常是否明确表示「实例缺失」（404/410 或「云主机不存在」类）。
+     * 仅用于删除确认：缺失即主控已确认实例不存在，绝不据此重发删除。
+     */
+    private function confirmsMissingInstance(Throwable $exception): bool
+    {
+        $message = mb_strtolower(trim($exception->getMessage()));
+        if ($message === '') {
+            return false;
+        }
+
+        foreach (['不存在', 'not found', 'not exist', 'no such', 'http状态码:404', 'http状态码:410', 'http 404', 'http 410'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

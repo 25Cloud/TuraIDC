@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
+use App\Exceptions\BusinessException;
 use App\Jobs\ConfirmDownstreamLifecycleJob;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Product;
@@ -413,6 +414,205 @@ class ZjmfDownstreamLifecycleTest extends TestCase
         $this->assertSame([['suspend', 321]], $driver->calls);
     }
 
+    /**
+     * 高层协议上游（put/get 为占位实现，如 TuraOpenApi）：suspend/unsuspend/terminate
+     * 必须直接判「未提供」返回 400，不落待确认标记、不派发复核 Job。
+     */
+    #[Test]
+    public function placeholder_rest_runtime_is_reported_unsupported_without_pending_marker(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture(new FakePlaceholderRestDriver);
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+            'reason' => 'x',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '当前主控未提供该操作');
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertNotContains('put', array_column($driver->calls, 0));
+        $driver->calls = [];
+
+        // 恢复：主控与本地均为「已暂停」时，上游没有该能力也必须明确 400
+        $service->forceFill(['status' => ServiceStatus::SUSPENDED, 'suspended_reason' => '维护'])->save();
+        $driver->state = 'Suspended';
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'unsuspend',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '当前主控未提供该操作');
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->refresh()->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertNotContains('put', array_column($driver->calls, 0));
+        $driver->calls = [];
+
+        // 删除：未实现终止契约同样直接明确 400
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'terminate',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '当前主控未提供该操作');
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->refresh()->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertNotContains('put', array_column($driver->calls, 0));
+
+        // 下游删除通道同样直接明确 400
+        $this->postJson('/api/v2/zjmf/host/cancel', [
+            'id' => (int) $service->id,
+            'type' => 'Immediate',
+        ], $headers)->assertOk()->assertJsonPath('status', 400);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->refresh()->provision_data);
+        Queue::assertNotPushed(ConfirmDownstreamLifecycleJob::class);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+    }
+
+    /**
+     * 只有通用 REST 传输、没有具名契约的上游（如 KangHostx 类驱动）：
+     * 经只读探测确认 put 是真实传输后，暂停/恢复仍走通用回退并正常收口。
+     */
+    #[Test]
+    public function generic_rest_runtime_still_suspends_via_fallback_after_probe(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture(new FakeGenericRestDriver);
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+            'reason' => '维护',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('msg', '暂停成功');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->status);
+        $this->assertSame('维护', (string) $service->suspended_reason);
+        $this->assertSame('Suspended', $driver->state);
+        // 先是一次只读探测（确认通用 REST 真实可用），然后才是暂停下发
+        $this->assertSame([['get', '/v1/hosts/321'], ['put', '/v1/hosts/321/module/suspend']], $driver->calls);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+    }
+
+    /**
+     * 上游同步抛「明确未下发/不支持」类业务异常：不是结果未知——清除待确认
+     * 标记、回报真实原因（400）、不派发复核 Job；之后允许修正重试。
+     */
+    #[Test]
+    public function definitive_unsupported_exception_clears_pending_and_reports_reason(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'definitive_reject';
+        $payload = ['id' => (int) $service->id, 'func' => 'suspend'];
+
+        $this->postJson('/api/v2/zjmf/provision/default', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '上游明确说明未下发：主控不支持该操作');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['suspend', 321]], $driver->calls);
+        Queue::assertNotPushed(ConfirmDownstreamLifecycleJob::class);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+
+        // 明确拒绝后允许修正重试（此时才再次下发）
+        $driver->mode = 'immediate';
+        $this->postJson('/api/v2/zjmf/provision/default', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200);
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->refresh()->status);
+        $this->assertCount(2, $driver->calls);
+    }
+
+    /**
+     * 删除已受理且只读详情明确「实例不存在」（HTTP 404 / confirmsMissingInstance 类）：
+     * 收口为 CANCELLED、清理标记、推送 terminate，绝不重发删除。
+     */
+    #[Test]
+    public function terminate_is_confirmed_when_detail_read_reports_missing_instance(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'terminate_then_missing';
+
+        $this->postJson('/api/v2/zjmf/host/cancel', [
+            'id' => (int) $service->id,
+            'type' => 'Immediate',
+            'reason' => '下游立即删除',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('msg', '已删除');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::CANCELLED, (int) $service->status);
+        $this->assertSame('下游立即删除', (string) $service->suspended_reason);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['terminate', 321]], $driver->calls);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+    }
+
+    /**
+     * 待确认删除 + 复核只读详情明确缺失实例：同样收口为 CANCELLED，不重发删除；
+     * 网络异常仍保留标记继续退避。
+     */
+    #[Test]
+    public function recheck_confirms_terminated_instance_on_missing_detail_but_keeps_pending_on_network_error(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'timeout';
+        $payload = ['id' => (int) $service->id, 'type' => 'Immediate', 'reason' => '首次删除'];
+
+        $this->postJson('/api/v2/zjmf/host/cancel', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+        $service->refresh();
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['terminate', 321]], $driver->calls);
+
+        // 复核时详情明确缺失实例 → 收口 CANCELLED，不重发删除
+        $driver->mode = 'immediate';
+        $driver->detailMissing = true;
+        $this->postJson('/api/v2/zjmf/host/cancel', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200);
+        $service->refresh();
+        $this->assertSame(ServiceStatus::CANCELLED, (int) $service->status);
+        $this->assertSame('首次删除', (string) $service->suspended_reason);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['terminate', 321]], $driver->calls);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+
+        // 对照：详情读取是网络/超时类异常 → 结果未知，标记保留，不收口
+        [, $service2, $driver2, $headers2] = $this->makeBoundFixture();
+        $driver2->mode = 'timeout';
+        $payload2 = ['id' => (int) $service2->id, 'type' => 'Immediate', 'reason' => '再次删除'];
+        $this->postJson('/api/v2/zjmf/host/cancel', $payload2, $headers2)
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+        $driver2->mode = 'immediate';
+        $driver2->detailNetworkError = true;
+        $this->postJson('/api/v2/zjmf/host/cancel', $payload2, $headers2)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '无法确认实例状态，请稍后复查');
+        $service2->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service2->status);
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service2->provision_data);
+        $this->assertSame([['terminate', 321]], $driver2->calls);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+    }
+
     #[Test]
     public function timeout_on_terminate_keeps_pending_and_never_resends_irreversible_action(): void
     {
@@ -459,9 +659,9 @@ class ZjmfDownstreamLifecycleTest extends TestCase
     }
 
     /**
-     * @return array{0:User,1:Service,2:FakeLifecycleDriver,3:array<string,string>}
+     * @return array{0:User,1:Service,2:FakeLifecycleDriver|FakePlaceholderRestDriver|FakeGenericRestDriver,3:array<string,string>}
      */
-    private function makeBoundFixture(): array
+    private function makeBoundFixture(FakeLifecycleDriver|FakePlaceholderRestDriver|FakeGenericRestDriver $driver = new FakeLifecycleDriver): array
     {
         $suffix = bin2hex(random_bytes(4));
         $pluginId = (int) DB::table('integration_plugins')
@@ -547,7 +747,6 @@ class ZjmfDownstreamLifecycleTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $driver = new FakeLifecycleDriver;
         $registry = new ProviderRegistry([$driver]);
         $this->app->instance(ProviderRegistry::class, $registry);
         $this->app->instance(ProviderResolver::class, new ProviderResolver($registry));
@@ -628,8 +827,12 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
 
     public string $state = 'Active';
 
-    /** immediate | delayed | timeout | reject | verify */
+    /** immediate | delayed | timeout | reject | verify | terminate_then_missing | definitive_reject */
     public string $mode = 'immediate';
+
+    public bool $detailMissing = false;
+
+    public bool $detailNetworkError = false;
 
     public function key(): string
     {
@@ -664,6 +867,12 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
     public function getHostDetail(Supplier $supplier, int $hostId, ?string $jwt = null): array
     {
         $this->reads++;
+        if ($this->detailMissing) {
+            throw new RuntimeException('云主机不存在');
+        }
+        if ($this->detailNetworkError) {
+            throw new RuntimeException('网络连接超时');
+        }
 
         return [
             'status' => 200,
@@ -693,11 +902,22 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
     {
         $this->calls[] = [$action, $hostId];
 
+        if ($this->mode === 'terminate_then_missing') {
+            // 删除受理成功，但随后的只读详情明确「实例不存在」。
+            if ($action === 'terminate') {
+                $this->detailMissing = true;
+            }
+
+            return ['status' => 200, 'msg' => '删除成功'];
+        }
         if ($this->mode === 'timeout') {
             throw new RuntimeException('模拟主控响应丢失');
         }
         if ($this->mode === 'reject') {
             return ['status' => 403, 'msg' => '主控拒绝'];
+        }
+        if ($this->mode === 'definitive_reject') {
+            throw new BusinessException('上游明确说明未下发：主控不支持该操作');
         }
         if ($this->mode === 'verify') {
             return ['status' => 200, 'data' => ['second_verify' => ['required' => true]]];
@@ -707,5 +927,146 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
         }
 
         return ['status' => 200, 'msg' => 'ok'];
+    }
+}
+
+/**
+ * 高层协议上游模拟：get/put 为占位实现（同步抛「不支持」），类似 TuraOpenApi。
+ */
+final class FakePlaceholderRestDriver implements ProvidesConsoleRuntime, UpstreamDriver
+{
+    /** @var list<array<int, string|int>> */
+    public array $calls = [];
+
+    public string $state = 'Active';
+
+    public function key(): string
+    {
+        return 'demo_servers';
+    }
+
+    public function label(): string
+    {
+        return 'Fake Placeholder REST Driver';
+    }
+
+    public function capabilities(): array
+    {
+        return [ProvidesConsoleRuntime::class];
+    }
+
+    public function supports(string $capability): bool
+    {
+        return in_array($capability, $this->capabilities(), true);
+    }
+
+    public function resolve(string $capability): ?object
+    {
+        return $this->supports($capability) ? $this : null;
+    }
+
+    public function login(Supplier $supplier): string
+    {
+        return 'fake-placeholder-jwt';
+    }
+
+    public function getHostDetail(Supplier $supplier, int $hostId, ?string $jwt = null): array
+    {
+        $this->calls[] = ['detail', $hostId];
+
+        return [
+            'status' => 200,
+            'data' => ['host' => ['id' => $hostId, 'domainstatus' => $this->state]],
+        ];
+    }
+
+    public function get(Supplier $supplier, string $uri, ?string $jwt = null, array $query = [], array $headers = []): array
+    {
+        $this->calls[] = ['get', $uri];
+
+        throw new BusinessException('当前上游链路不支持该操作（高层协议，不走通用 REST）');
+    }
+
+    public function put(Supplier $supplier, string $uri, array|string $payload = [], ?string $jwt = null, array $headers = [], array $query = []): array
+    {
+        $this->calls[] = ['put', $uri];
+
+        throw new BusinessException('当前上游链路不支持该操作（高层协议，不走通用 REST）');
+    }
+}
+
+/**
+ * 仅通用 REST 传输的上游模拟（无具名契约，类似 KangHostx 类驱动）。
+ */
+final class FakeGenericRestDriver implements ProvidesConsoleRuntime, UpstreamDriver
+{
+    /** @var list<array{0:string,1:string}> */
+    public array $calls = [];
+
+    public string $state = 'Active';
+
+    public function key(): string
+    {
+        return 'demo_servers';
+    }
+
+    public function label(): string
+    {
+        return 'Fake Generic REST Driver';
+    }
+
+    public function capabilities(): array
+    {
+        return [ProvidesConsoleRuntime::class];
+    }
+
+    public function supports(string $capability): bool
+    {
+        return in_array($capability, $this->capabilities(), true);
+    }
+
+    public function resolve(string $capability): ?object
+    {
+        return $this->supports($capability) ? $this : null;
+    }
+
+    public function login(Supplier $supplier): string
+    {
+        return 'fake-generic-jwt';
+    }
+
+    public function getHostDetail(Supplier $supplier, int $hostId, ?string $jwt = null): array
+    {
+        return [
+            'status' => 200,
+            'data' => ['host' => ['id' => $hostId, 'domainstatus' => $this->state]],
+        ];
+    }
+
+    public function get(Supplier $supplier, string $uri, ?string $jwt = null, array $query = [], array $headers = []): array
+    {
+        $this->calls[] = ['get', $uri];
+
+        return $this->getHostDetail($supplier, $this->hostIdFromUri($uri), $jwt);
+    }
+
+    public function put(Supplier $supplier, string $uri, array|string $payload = [], ?string $jwt = null, array $headers = [], array $query = []): array
+    {
+        $this->calls[] = ['put', $uri];
+        if (str_contains($uri, '/module/suspend')) {
+            $this->state = 'Suspended';
+        }
+        if (str_contains($uri, '/module/unsuspend')) {
+            $this->state = 'Active';
+        }
+
+        return ['status' => 200, 'msg' => 'ok'];
+    }
+
+    private function hostIdFromUri(string $uri): int
+    {
+        preg_match('/\/v1\/hosts\/(\d+)/', $uri, $matches);
+
+        return (int) ($matches[1] ?? 0);
     }
 }
