@@ -161,8 +161,8 @@ final class DcimsCloudClient implements CloudApiClient
             return $body === null
                 ? $pending->send($method, $url)
                 : $pending->withBody($body, 'application/json')->send($method, $url);
-        } catch (ConnectionException $exception) {
-            throw new CloudApiException('无法连接智简魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Dcims);
+        } catch (ConnectionException) {
+            throw new CloudApiException('智简魔方云连接中断或超时，请先核对实例状态', null, CloudApiMode::Dcims, connectionFailed: true);
         }
     }
 

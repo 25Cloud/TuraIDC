@@ -43,6 +43,21 @@ final class LegacyCloudClient implements CloudApiClient
 
     public function request(string $method, string $path, array $payload = [], array $query = []): array
     {
+        return $this->requestWithStatus($method, $path, $payload, $query)['body'];
+    }
+
+    /**
+     * 与 {@see self::request()} 相同，但把真实 HTTP 状态与响应体分开返回。
+     *
+     * 老主控的异步受理（202）、空体（204）与响应体里的同名字段不能混用：
+     * 响应体写成 `status=202` 不能伪造 HTTP 202，HTTP 200 也不能被当成异步受理。
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $query
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    public function requestWithStatus(string $method, string $path, array $payload = [], array $query = []): array
+    {
         $method = strtoupper($method);
         $token = $this->token();
         $response = $this->dispatch($method, $path, $payload, $query, $token);
@@ -53,7 +68,7 @@ final class LegacyCloudClient implements CloudApiClient
             $response = $this->dispatch($method, $path, $payload, $query, $token);
         }
 
-        return $this->decode($response);
+        return ['http_status' => $response->status(), 'body' => $this->decode($response)];
     }
 
     /**
@@ -98,8 +113,8 @@ final class LegacyCloudClient implements CloudApiClient
                         'password' => $this->credentials->secret,
                     ]);
             }
-        } catch (ConnectionException $exception) {
-            throw new CloudApiException('无法连接智简魔方云管理系统：'.$exception->getMessage(), null, CloudApiMode::Legacy);
+        } catch (ConnectionException) {
+            throw new CloudApiException('无法连接智简魔方云管理系统，请稍后重试', null, CloudApiMode::Legacy, connectionFailed: true);
         }
 
         if ($response->status() === 404) {
@@ -165,8 +180,8 @@ final class LegacyCloudClient implements CloudApiClient
                 ->withBody(http_build_query($payload), 'application/x-www-form-urlencoded')
                 ->timeout(self::DEFAULT_TIMEOUT_SECONDS)
                 ->send($method, $this->url($path, $query));
-        } catch (ConnectionException $exception) {
-            throw new CloudApiException('智简魔方云请求失败：'.$exception->getMessage(), null, CloudApiMode::Legacy);
+        } catch (ConnectionException) {
+            throw new CloudApiException('智简魔方云连接中断或超时，请先核对实例状态', null, CloudApiMode::Legacy, connectionFailed: true);
         }
     }
 

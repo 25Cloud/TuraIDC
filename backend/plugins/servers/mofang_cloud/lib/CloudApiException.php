@@ -18,6 +18,7 @@ final class CloudApiException extends BusinessException
         string $message,
         private readonly ?int $httpCode = null,
         private readonly ?CloudApiMode $mode = null,
+        public readonly bool $connectionFailed = false,
     ) {
         parent::__construct($message, 42200);
     }
@@ -30,5 +31,12 @@ final class CloudApiException extends BusinessException
     public function mode(): ?CloudApiMode
     {
         return $this->mode;
+    }
+
+    public function confirmsMissingInstance(): bool
+    {
+        // 通用 404、登录错误和网关错误都不能证明实例已被删除。
+        return in_array($this->httpCode, [200, 400, 404, 410], true)
+            && preg_match('/^(?:云主机|云服务器|实例|主机|服务器)(?:已被删除|已删除|不存在)[。！!]?$/u', trim($this->getMessage())) === 1;
     }
 }

@@ -9,6 +9,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use TuraIDC\Plugins\Servers\MofangCloud\Lib\CloudApiException;
 use TuraIDC\Plugins\Servers\MofangCloud\Lib\CloudApiMode;
@@ -1218,6 +1219,761 @@ class MofangCloudLegacyOperationsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    /* ------------------------- 旧主控回执兼容 ------------------------- */
+
+    public static function powerReceipts(): array
+    {
+        $unconfirmed = '电源指令已发送，主控未明确确认，请稍后查看实例状态';
+        $accepted = '电源指令已提交，请稍后查看实例状态';
+
+        return [
+            '开机回执没有业务状态' => ['on', [200, '{}'], $unconfirmed],
+            '关机回执没有业务状态' => ['off', [200, '[]'], $unconfirmed],
+            '业务状态为空' => ['off', ['status' => null, 'code' => ''], $unconfirmed],
+            '关机返回空响应体' => ['off', [204, ''], $accepted],
+            '开机返回业务码' => ['on', ['code' => 200], $accepted],
+            '业务状态为数字成功' => ['on', ['status' => 200], $accepted],
+        ];
+    }
+
+    #[DataProvider('powerReceipts')]
+    public function test_power_returns_a_submission_receipt_without_replaying_the_request(string $action, array $body, string $message): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(["/v1/clouds/88/{$action}" => $body]);
+
+        $result = $this->operations()->power($action, 88);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($message, $result['message']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), "/v1/clouds/88/{$action}"));
+    }
+
+    public static function rejectedPowerReceipts(): array
+    {
+        return [
+            '明确失败' => [['status' => 'failed', 'msg' => '实例正在迁移'], '实例正在迁移'],
+            '失败状态不是空值' => [['status' => false], '电源操作失败'],
+            '错误码优先于成功状态' => [['status' => 'success', 'code' => 409, 'message' => '实例被锁定'], '实例被锁定'],
+            '主控错误字段' => [['error' => '没有操作权限'], '没有操作权限'],
+            '只有错误消息' => [['message' => '实例正在执行其他任务'], '实例正在执行其他任务'],
+            '二次验证不是成功' => [['second_verify' => ['token' => 'x']], '电源操作失败'],
+            'HTTP 错误' => [[503, ['status' => 'success']], '请求失败,HTTP状态码:503'],
+            '无效回执' => [[200, '<html>'], '智简魔方云返回的不是有效 JSON（HTTP 200）'],
+        ];
+    }
+
+    #[DataProvider('rejectedPowerReceipts')]
+    public function test_power_preserves_a_rejected_receipt(array $body, string $message): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/off' => $body]);
+
+        try {
+            $this->operations()->power('off', 88);
+            $this->fail('主控拒绝的指令不能报成功');
+        } catch (CloudApiException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_vnc_accepts_flat_response_without_status(): void
+    {
+        $this->seedToken();
+        $url = 'wss://vnc.example.test/websockify?token=example%2Btoken';
+        $this->fakeUpstream([
+            '/v1/clouds/88/vnc' => [
+                'path' => 1,
+                'token' => 'example+token',
+                'vnc_pass' => 'vnc-pass',
+                'password' => 'instance-pass',
+                'vnc_url' => $url,
+                'vnc_url_http' => '',
+                'vnc_url_https' => '',
+            ],
+        ]);
+
+        $vnc = $this->operations()->vnc(88);
+
+        $this->assertSame($url, $vnc['url']);
+        $this->assertSame('example+token', $vnc['token']);
+        $this->assertSame('vnc-pass', $vnc['pass']);
+    }
+
+    #[DataProvider('invalidVncResponses')]
+    public function test_vnc_rejects_failed_or_unusable_response(array $body, string $message): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/vnc' => $body]);
+
+        $this->expectException(CloudApiException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->operations()->vnc(88);
+    }
+
+    public static function invalidVncResponses(): array
+    {
+        $url = 'wss://vnc.example.test/websockify';
+
+        return [
+            '失败状态' => [['status' => 'error', 'msg' => '实例未开机', 'vnc_url' => $url], '实例未开机'],
+            '失败代码' => [['code' => 403, 'msg' => '无权打开控制台', 'vnc_url' => $url], '无权打开控制台'],
+            '明确报错' => [['error' => '节点未响应', 'vnc_url' => $url], '节点未响应'],
+            '二次验证' => [['second_verify' => ['token' => 'x'], 'vnc_url' => $url], '获取 VNC 连接失败'],
+            '没有地址' => [['token' => 'example-token'], '获取 VNC 连接失败'],
+            '没有主机名' => [['vnc_url' => 'wss:///websockify'], '获取 VNC 连接失败'],
+            '不支持的协议' => [['vnc_url' => 'ftp://vnc.example.test/file'], '获取 VNC 连接失败'],
+        ];
+    }
+
+    public static function passwordResetReceipts(): array
+    {
+        return [
+            '明确成功' => [['status' => 'success'], true],
+            '数字状态' => [['status' => 200], true],
+            '字符串业务码' => [['code' => '200'], true],
+            '主控返回无内容' => [[204, ''], true],
+            '拒绝改密' => [['status' => 'failed', 'msg' => '实例正在迁移'], false],
+            '失败状态不能当作缺少标志' => [['status' => false], false],
+            '业务码优先于成功标志' => [['status' => 'success', 'code' => 409], false],
+            '错误优先于成功标志' => [['status' => 200, 'error' => '实例已锁定'], false],
+            '仅有错误信息' => [['message' => '实例正在迁移'], false],
+            '需要二次验证' => [['status' => 'success', 'second_verify' => ['token' => 'x']], false],
+            '请求被拒绝' => [[403, ['status' => 'success']], false],
+            '无效响应' => [[200, '<html>'], false],
+        ];
+    }
+
+    #[DataProvider('passwordResetReceipts')]
+    public function test_password_reset_handles_explicit_receipts_without_replaying_or_reading_credentials(array $receipt, bool $accepted): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/password' => $receipt]);
+        $password = bin2hex(random_bytes(12));
+
+        try {
+            $result = $this->operations()->resetPassword(88, $password);
+            $this->assertTrue($accepted);
+            $this->assertTrue($result['ok']);
+        } catch (CloudApiException $exception) {
+            $this->assertFalse($accepted);
+            $this->assertNotSame('', $exception->getMessage());
+            $this->assertStringNotContainsString($password, $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public static function unconfirmedPasswordDetails(): array
+    {
+        return [
+            '未返回原始编号' => [[]],
+            '其他实例' => [['id' => 89]],
+            '编号不是整数' => [['id' => '88x']],
+            '已删除' => [['id' => 88, 'status' => 'deleted']],
+            '回收站状态' => [['id' => 88, 'status' => 'recycle']],
+            '查询返回错误码' => [['id' => 88, 'code' => 500]],
+            '详情状态明确失败' => [['id' => 88, 'status' => false]],
+            '二次验证' => [['id' => 88, 'second_verify' => ['token' => 'x']]],
+            '查询网关超时' => [504],
+            '密码占位符' => [['id' => 88], '********'],
+        ];
+    }
+
+    #[DataProvider('unconfirmedPasswordDetails')]
+    public function test_ambiguous_password_reset_requires_matching_instance_details(array|int $detail, ?string $password = null): void
+    {
+        $password ??= bin2hex(random_bytes(12));
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/password' => [200, '[]'],
+            '/v1/clouds/88' => is_int($detail) ? [$detail, ''] : $detail + ['rootpassword' => $password],
+        ]);
+
+        try {
+            $this->operations()->resetPassword(88, $password);
+            $this->fail('详情未确认本次密码，不能让上层更新凭据');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('主控暂未确认', $exception->getMessage());
+            $this->assertStringNotContainsString($password, $exception->getMessage());
+        }
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_password_reset_without_status_is_confirmed_by_reading_the_same_instance(): void
+    {
+        $this->seedToken();
+        $password = 'Aa9+&:'.bin2hex(random_bytes(8));
+        $this->fakeUpstream([
+            '/v1/clouds/88/password' => [200, '{}'],
+            '/v1/clouds/88' => ['id' => 88, 'status' => 'on', 'rootpassword' => $password],
+        ]);
+
+        $result = $this->operations()->resetPassword(88, $password);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('主控已记录新密码，请稍后登录验证', $result['message']);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/v1/clouds/88/password'));
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_ends_with($request->url(), '/v1/clouds/88'));
+    }
+
+    public function test_password_reset_202_receipt_alone_cannot_confirm_a_new_password(): void
+    {
+        $this->seedToken();
+        $password = bin2hex(random_bytes(12));
+        $this->fakeUpstream([
+            '/v1/clouds/88/password' => [202, ''],
+            '/v1/clouds/88' => ['id' => 88, 'status' => 'on', 'rootpassword' => 'previous'],
+        ]);
+
+        try {
+            $this->operations()->resetPassword(88, $password);
+            $this->fail('202 只表示受理，详情仍是旧密码时不能报成功');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('勿重复提交', $exception->getMessage());
+            $this->assertStringNotContainsString($password, $exception->getMessage());
+        }
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_ends_with($request->url(), '/v1/clouds/88'));
+    }
+
+    public function test_password_reset_202_is_accepted_when_same_instance_has_recorded_the_password(): void
+    {
+        $this->seedToken();
+        $password = 'Aa9+&:'.bin2hex(random_bytes(8));
+        $this->fakeUpstream([
+            '/v1/clouds/88/password' => [202, ''],
+            '/v1/clouds/88' => ['id' => 88, 'status' => 'on', 'rootpassword' => $password],
+        ]);
+
+        $result = $this->operations()->resetPassword(88, $password);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('主控已记录新密码，请稍后登录验证', $result['message']);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
+            && $request->body() === http_build_query(['password' => $password]));
+    }
+
+    public static function rejectedReinstallReceipts(): array
+    {
+        return [
+            '明确失败' => [['status' => 'failed', 'msg' => '当前镜像不可用']],
+            '失败状态不是空值' => [['status' => false]],
+            '错误码优先' => [['status' => 'success', 'code' => 409, 'message' => '实例被锁定']],
+            '错误字段优先' => [['status' => 200, 'error' => '镜像不存在']],
+            '仅有错误消息' => [['message' => '实例正在执行其他任务']],
+            '二次验证' => [['status' => 'success', 'second_verify' => ['token' => 'x']]],
+            '嵌套失败' => [['status' => 'success', 'data' => ['status' => 'failed']]],
+            '冲突标志' => [['status' => 'success', 'accepted' => false]],
+            '只有成功标志没有编号' => [['status' => 'accepted']],
+        ];
+    }
+
+    #[DataProvider('rejectedReinstallReceipts')]
+    public function test_reinstall_preserves_an_explicit_rejection_without_task_lookup(array $body): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/reinstall' => $body,
+            '/v1/clouds/88/status' => ['status' => 'task', 'task' => 'reinstall'],
+        ]);
+
+        try {
+            $this->operations()->reinstall(88, ['os_id' => 7]);
+            $this->fail('明确拒绝或需要验证的重装请求不能报成功');
+        } catch (CloudApiException $exception) {
+            $this->assertNotSame('', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v1/clouds/88/status'));
+    }
+
+    public function test_reinstall_with_explicit_failure_keeps_the_upstream_message(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/reinstall' => ['status' => 'failed', 'msg' => '当前镜像不可用']]);
+
+        $this->expectException(CloudApiException::class);
+        $this->expectExceptionMessage('当前镜像不可用');
+
+        $this->operations()->reinstall(88, ['os_id' => 7]);
+    }
+
+    public function test_reinstall_accepts_http_204_without_sending_another_request(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/reinstall' => [204, '']]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('重装发起成功', $result['message']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reinstall_accepts_numeric_status_and_business_code(): void
+    {
+        foreach ([['status' => 200], ['status' => '200'], ['code' => 200], ['code' => '200']] as $body) {
+            $this->seedToken();
+            $this->fakeUpstream(['/v1/clouds/88/reinstall' => $body]);
+            $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+            $this->assertTrue($result['ok']);
+            $this->assertSame('重装发起成功', $result['message']);
+        }
+        Http::assertSentCount(4);
+    }
+
+    public function test_reinstall_202_receipt_is_accepted_without_guessing(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/reinstall' => [202, '']]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['async_accepted']);
+        $this->assertSame('重装系统指令已提交', $result['message']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reinstall_202_preserves_top_level_credentials(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/reinstall' => [202, [
+            'status' => 'accepted', 'password' => 'NewPass9', 'user' => 'root',
+        ]]]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertSame('NewPass9', $result['password']);
+        $this->assertSame('root', $result['username']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reinstall_checks_task_when_the_receipt_has_no_success_marker(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/reinstall' => [200, '{}'],
+            '/v1/clouds/88/status' => [
+                'status' => 'success',
+                'data' => ['status' => 'task', 'task' => 'reinstall', 'task_name' => '重装系统'],
+            ],
+        ]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('主控显示正在重装，可在实例页面查看状态', $result['message']);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_ends_with($request->url(), '/v1/clouds/88/status'));
+    }
+
+    public function test_reinstall_does_not_treat_another_running_task_as_success(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/reinstall' => [200, '{}'],
+            '/v1/clouds/88/status' => ['status' => 'task', 'task' => 'password'],
+        ]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertSame('重装请求已发送，主控尚未确认，请稍后在实例页面查看状态', $result['message']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_reinstall_reports_uncertainty_when_task_status_cannot_be_read(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/reinstall' => [200, '{}'],
+            '/v1/clouds/88/status' => [502, ''],
+        ]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertSame('重装请求已发送，主控尚未确认，请稍后在实例页面查看状态', $result['message']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_reinstall_200_status_from_body_cannot_spoof_async_receipt(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/reinstall' => ['status' => 'success', 'http_status' => 202, 'accept' => true]]);
+
+        $result = $this->operations()->reinstall(88, ['os_id' => 7]);
+
+        $this->assertFalse($result['async_accepted']);
+        $this->assertSame('重装发起成功', $result['message']);
+    }
+
+    public function test_rescue_entry_keeps_explicit_temporary_password_and_system_mapping(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/rescue' => ['status' => 'success', 'msg' => '救援已发起']]);
+
+        $result = $this->operations()->rescue(88, 'linux:Temp9&Pass');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('Temp9&Pass', $result['password']);
+        $this->assertStringContainsString('Temp9&Pass', $result['message']);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/v1/clouds/88/rescue')
+            && $request->body() === http_build_query(['type' => 1, 'temp_pass' => 'Temp9&Pass']));
+
+        $windows = $this->operations()->rescue(88, 'windows');
+        $this->assertTrue($windows['ok']);
+        $this->assertNotSame('', $windows['password']);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->body() === http_build_query(['type' => 2, 'temp_pass' => $windows['password']]));
+    }
+
+    public function test_rescue_202_empty_receipt_is_accepted_for_entry_and_exit(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88/rescue' => [202, '']]);
+
+        $entry = $this->operations()->rescue(88, 'linux:Temp9&Pass');
+        $this->assertTrue($entry['ok']);
+        $this->assertSame('Temp9&Pass', $entry['password']);
+
+        $exit = $this->operations()->rescue(88, 'exit');
+        $this->assertTrue($exit['ok']);
+        $this->assertSame('退出救援系统发起成功', $exit['message']);
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_rescue_exit_accepts_numeric_and_string_success_and_rejects_rejection(): void
+    {
+        $this->seedToken();
+        foreach (['success', 200, '200'] as $status) {
+            $this->fakeUpstream(['/v1/clouds/88/rescue' => ['status' => $status]]);
+            $this->assertTrue($this->operations()->rescue(88, 'exit')['ok']);
+        }
+        $this->fakeUpstream(['/v1/clouds/88/rescue' => ['status' => 409, 'msg' => '主控拒绝退出']]);
+        try {
+            $this->operations()->rescue(88, 'exit');
+            $this->fail('主控拒绝退出救援不能返回成功');
+        } catch (CloudApiException $exception) {
+            $this->assertSame('退出救援系统失败', $exception->getMessage());
+        }
+
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'DELETE'
+            || ! str_ends_with($request->url(), '/v1/clouds/88/rescue')
+            || $request->body() !== '');
+    }
+
+    public function test_rescue_does_not_forward_upstream_rejections_or_accept_an_unconfirmed_entry(): void
+    {
+        $this->seedToken();
+        $temporaryPassword = 'Aa9+:'.bin2hex(random_bytes(8));
+        foreach ([
+            ['status' => 'failed', 'msg' => $temporaryPassword],
+            [422, ['error' => $temporaryPassword]],
+            ['status' => 200],
+            ['status' => 'success', 'second_verify' => ['token' => $temporaryPassword]],
+        ] as $reply) {
+            $this->fakeUpstream(['/v1/clouds/88/rescue' => $reply]);
+
+            try {
+                $this->operations()->rescue(88, 'linux:'.$temporaryPassword);
+                $this->fail('未获主控确认时不能返回成功');
+            } catch (CloudApiException $exception) {
+                $this->assertSame('发起救援系统失败', $exception->getMessage());
+                $this->assertStringNotContainsString($temporaryPassword, $exception->getMessage());
+                $this->assertNull($exception->getPrevious());
+            }
+        }
+        Http::assertSentCount(4);
+    }
+
+    public static function unsafeAsyncReceipts(): array
+    {
+        return [
+            '响应体伪造受理' => [200, ['status' => 202, 'http_status' => 202]],
+            '同步成功与拒绝冲突' => [200, ['status' => 'success', 'accepted' => false]],
+            '同步成功与嵌套失败冲突' => [200, ['status' => 'success', 'data' => ['status' => 'failed']]],
+            '同步成功但需要验证' => [200, ['status' => 'success', 'second_verify' => true]],
+            '业务拒绝' => [202, ['status' => 'failed']],
+            '错误码优先' => [202, ['status' => 'success', 'code' => 403]],
+            '布尔失败' => [202, ['success' => false]],
+            '未受理' => [202, ['accepted' => false]],
+            '嵌套拒绝' => [202, ['data' => ['ok' => false]]],
+            '嵌套失败' => [202, ['data' => ['status' => 'error']]],
+            '嵌套错误' => [202, ['data' => ['error' => 'unsafe']]],
+            '二次验证' => [202, ['second_verify' => true]],
+            '嵌套验证' => [202, ['data' => ['second_verify' => ['token' => 'unsafe']]]],
+            '无效响应' => [202, '<html>'],
+            '网关失败' => [502, ['status' => 'success']],
+        ];
+    }
+
+    #[DataProvider('unsafeAsyncReceipts')]
+    public function test_async_actions_never_accept_conflicting_receipts_or_replay_writes(int $http, array|string $body): void
+    {
+        $this->seedToken();
+        $password = bin2hex(random_bytes(12));
+        $this->fakeUpstream([
+            '/v1/clouds/88/rescue' => [$http, $body],
+            '/v1/clouds/88/password' => [$http, $body],
+            '/v1/clouds/88/reinstall' => [$http, $body],
+        ]);
+        $operations = $this->operations();
+
+        foreach ([
+            fn () => $operations->rescue(88, 'linux:'.$password),
+            fn () => $operations->rescue(88, 'exit'),
+            fn () => $operations->resetPassword(88, $password),
+            fn () => $operations->reinstall(88, ['os_id' => 7]),
+        ] as $submit) {
+            try {
+                $submit();
+                $this->fail('不可信回执不能确认受理');
+            } catch (CloudApiException $exception) {
+                $this->assertStringNotContainsString($password, $exception->getMessage());
+            }
+        }
+
+        Http::assertSentCount(4);
+    }
+
+    public function test_terminate_checks_recycle_status_after_ambiguous_receipt(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88' => fn (Request $request): array => $request->method() === 'DELETE'
+                ? ['status' => 200]
+                : ['id' => 88, 'status' => 'recycle'],
+        ]);
+
+        $this->assertTrue($this->operations()->terminate(88)['ok']);
+        Http::assertSentCount(2);
+        $this->assertSame(['DELETE', 'GET'], Http::recorded()->map(fn ($pair) => $pair[0]->method())->all());
+    }
+
+    public function test_terminate_keeps_failure_when_instance_is_still_suspended(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88' => fn (Request $request): array => $request->method() === 'DELETE'
+                ? ['status' => 200]
+                : ['id' => 88, 'status' => 'suspend'],
+        ]);
+
+        $this->expectException(CloudApiException::class);
+        $this->expectExceptionMessage('删除失败');
+        $this->operations()->terminate(88);
+    }
+
+    public function test_terminate_accepts_missing_instance_only_when_detail_confirms_it(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88' => fn (Request $request): array => $request->method() === 'DELETE'
+                ? ['status' => 200]
+                : [404, ['error' => 'Host not found']],
+        ]);
+        $this->assertTrue($this->operations()->terminate(88)['ok']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_terminate_does_not_treat_generic_404_as_deleted(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream(['/v1/clouds/88' => [404, ['error' => 'Not Found']]]);
+
+        try {
+            $this->operations()->terminate(88);
+            $this->fail('通用路由 404 不能证明实例已删除');
+        } catch (CloudApiException $exception) {
+            $this->assertSame('Not Found', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_nat_writes_cannot_confirm_another_hosts_receipt(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/clouds/88/nat_acl' => ['status' => 200, 'host_id' => 89],
+            '/v1/nat_acl/5' => ['status' => 200, 'data' => ['hostid' => '89']],
+        ]);
+        foreach ([
+            fn () => $this->operations()->createNatRule(88, ['int_port' => 80, 'protocol' => 1]),
+            fn () => $this->operations()->deleteNatRule(88, 5),
+        ] as $write) {
+            try {
+                $write();
+                $this->fail('异机回执不能确认端口转发操作成功');
+            } catch (CloudApiException $e) {
+                $this->assertSame('主控返回的 NAT 规则与当前实例不一致', $e->getMessage());
+            }
+        }
+        Http::assertSentCount(2);
+    }
+
+    public function test_nat_list_rejects_invalid_duplicate_or_foreign_rules(): void
+    {
+        $this->seedToken();
+        foreach ([
+            [['id' => 'bad']],
+            [['id' => 5], ['id' => 5]],
+            [['id' => 5, 'hostid' => 89]],
+        ] as $rows) {
+            $this->fakeUpstream(['/v1/clouds/88/nat_acl' => ['status' => 'success', 'data' => $rows]]);
+            try {
+                $this->operations()->natRules(88);
+                $this->fail('无效、重复或异机的 NAT 规则不能用于确认归属');
+            } catch (CloudApiException $exception) {
+                $this->assertNotSame('', $exception->getMessage());
+            }
+        }
+        $this->fakeUpstream(['/v1/clouds/88/nat_acl' => ['status' => 'error', 'msg' => '读取失败']]);
+        $this->expectException(CloudApiException::class);
+        $this->expectExceptionMessage('读取失败');
+        $this->operations()->natRules(88);
+    }
+
+    public static function provisionSuccessBodies(): array
+    {
+        return [
+            '契约格式 status=success + data.id' => [['status' => 'success', 'data' => ['id' => 1143]], 1143],
+            '无信封 {"id":N}' => [['id' => 1143], 1143],
+            '无信封 {"data":{"id":N}}' => [['data' => ['id' => 1143]], 1143],
+            'status=200 + data.id' => [['status' => 200, 'msg' => '请求成功', 'data' => ['id' => 1143]], 1143],
+            'code=200 + data.id' => [['code' => 200, 'data' => ['id' => 1143]], 1143],
+        ];
+    }
+
+    #[DataProvider('provisionSuccessBodies')]
+    public function test_provision_accepts_every_upstream_success_shape(array $body, int $expectedHostId): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            '/v1/clouds' => $body,
+        ]);
+
+        $result = $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($expectedHostId, $result['host_id']);
+    }
+
+    public function test_provision_rejects_error_body_and_reports_raw_response(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            '/v1/clouds' => ['status' => 'error', 'msg' => '镜像ID错误', 'data' => ['id' => 777]],
+        ]);
+
+        try {
+            $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
+            $this->fail('上游明确报错时不能当成开通成功，即便响应里带了 id 字段');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('镜像ID错误', $exception->getMessage());
+            $this->assertStringContainsString('上游原始响应', $exception->getMessage());
+        }
+    }
+
+    public function test_provision_rejects_second_verify_and_error_code_even_with_host_id(): void
+    {
+        $this->seedToken();
+        foreach ([
+            ['second_verify' => ['token' => 'x'], 'id' => 1143],
+            ['status' => 'success', 'second_verify' => true, 'data' => ['id' => 1143]],
+            ['code' => 409, 'msg' => '余额不足', 'data' => ['id' => 1143]],
+            ['status' => false, 'data' => ['id' => 1143]],
+        ] as $body) {
+            $this->fakeUpstream([
+                '/v1/user/check' => ['id' => 5],
+                '/v1/clouds' => $body,
+            ]);
+            try {
+                $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
+                $this->fail('带二次验证或错误码的回执不能因含 id 就被当作开通成功');
+            } catch (CloudApiException $exception) {
+                $this->assertStringContainsString('上游原始响应', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_provision_without_status_and_without_id_fails_with_raw_response(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            '/v1/clouds' => ['foo' => 'bar'],
+        ]);
+
+        try {
+            $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
+            $this->fail('既没有成功标志也没有主机 ID 必须报错');
+        } catch (CloudApiException $exception) {
+            $this->assertStringContainsString('{"foo":"bar"}', $exception->getMessage());
+        }
+    }
+
+    public function test_provision_reuses_upstream_client_when_check_returns_top_level_id(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 253],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9003]],
+        ]);
+
+        $result = $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
+
+        $this->assertSame(9003, $result['host_id']);
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['client'] ?? '') === '253');
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/v1/user'));
+    }
+
+    public function test_provision_creates_client_when_top_level_check_id_is_zero(): void
+    {
+        $this->seedToken();
+        $checks = 0;
+        $this->fakeUpstream([
+            '/v1/user/check' => function () use (&$checks): array {
+                $checks++;
+
+                return ['id' => $checks === 1 ? 0 : 301];
+            },
+            '/v1/user' => ['status' => 'success'],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9004]],
+        ]);
+
+        $result = $this->operations()->provision($this->provisionParams(['client_username' => '1001']));
+
+        $this->assertSame(9004, $result['host_id']);
+        Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/v1/user')
+            && (string) ($request->data()['username'] ?? '') === '1001');
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['client'] ?? '') === '301');
+    }
+
     /* --------------------------------- 夹具 --------------------------------- */
 
     /**
@@ -1321,7 +2077,12 @@ class MofangCloudLegacyOperationsTest extends TestCase
             }
 
             if ($response instanceof \Closure) {
-                return Http::response($response($request), 200);
+                $result = $response($request);
+                if (is_array($result) && array_is_list($result) && count($result) === 2 && is_int($result[0])) {
+                    return Http::response($result[1], $result[0]);
+                }
+
+                return Http::response($result, 200);
             }
 
             if (is_array($response) && array_is_list($response) && count($response) === 2 && is_int($response[0])) {

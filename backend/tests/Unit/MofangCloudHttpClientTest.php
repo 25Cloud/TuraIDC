@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Services\Integrations\Plugins\PluginFileLoader;
 use App\Services\Integrations\Plugins\PluginScanner;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -155,6 +156,48 @@ class MofangCloudHttpClientTest extends TestCase
         $this->expectExceptionMessage('云主机正在执行任务');
 
         (new LegacyCloudClient($this->legacyCredentials()))->request('POST', '/clouds/88/off');
+    }
+
+    public function test_legacy_client_keeps_real_http_status_separate_from_response_body(): void
+    {
+        Http::fake([
+            'cloud.test/v1/login*' => Http::response('"token-abc"', 200),
+            'cloud.test/v1/clouds/88/reinstall' => Http::response('', 202),
+            'cloud.test/v1/clouds/88/off' => Http::response('', 204),
+            'cloud.test/v1/clouds/88/vnc' => Http::response(['status' => 202, 'http_status' => 202], 200),
+        ]);
+
+        $client = new LegacyCloudClient($this->legacyCredentials());
+
+        $accepted = $client->requestWithStatus('PUT', '/clouds/88/reinstall');
+        $this->assertSame(202, $accepted['http_status']);
+        $this->assertSame(['status' => 200], $accepted['body']);
+
+        $empty = $client->requestWithStatus('POST', '/clouds/88/off');
+        $this->assertSame(204, $empty['http_status']);
+        $this->assertSame(['status' => 200], $empty['body']);
+
+        // 响应体里的 status=202 / http_status=202 不能冒充真实异步受理。
+        $spoofed = $client->requestWithStatus('POST', '/clouds/88/vnc');
+        $this->assertSame(200, $spoofed['http_status']);
+        $this->assertSame(202, $spoofed['body']['status']);
+    }
+
+    public function test_legacy_client_marks_connection_failure_for_read_only_rechecks(): void
+    {
+        Http::fake([
+            'cloud.test/v1/login*' => static function (): never {
+                throw new ConnectionException('timed out');
+            },
+        ]);
+
+        try {
+            (new LegacyCloudClient($this->legacyCredentials()))->request('GET', '/clouds/88');
+            $this->fail('连接超时必须抛出异常');
+        } catch (CloudApiException $exception) {
+            $this->assertTrue($exception->connectionFailed);
+            $this->assertSame(CloudApiMode::Legacy, $exception->mode());
+        }
     }
 
     public function test_legacy_client_uses_agent_entry_when_configured_as_agent(): void
