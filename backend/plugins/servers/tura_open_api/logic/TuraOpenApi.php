@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Servers\TuraOpenApi\Logic;
 
+use App\Constants\BillingCycle;
 use App\Constants\InvoiceStatus;
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Service;
@@ -17,11 +19,13 @@ use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\Upstream\Contracts\ProvidesBatchStatusSync;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
+use App\Services\Upstream\Contracts\ProvidesContextualRenewalRecovery;
 use App\Services\Upstream\Contracts\ProvidesInvoiceRenewal;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\Contracts\ProvidesRenewableCycleFiltering;
 use App\Services\Upstream\Contracts\ProvidesRenewal;
+use App\Services\Upstream\Contracts\ProvidesRenewalQuote;
 use App\Services\Upstream\Contracts\ProvidesRenewalRecovery;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Contracts\ProvidesSupplierBalance;
@@ -41,7 +45,7 @@ use TuraIDC\Plugins\Servers\TuraOpenApi\Lib\TuraOpenApiClient;
  * 复用同一键命中上游幂等兜底，不重复扣上游余额）并余额支付，然后轮询上游账单/
  * 服务状态直到 Active。轮询超时直接抛出，由开通队列按 tries 重试继续轮询。
  */
-class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, ProvidesConsoleRuntime, ProvidesInvoiceRenewal, ProvidesOrderProvisioning, ProvidesProvisioning, ProvidesRenewableCycleFiltering, ProvidesRenewal, ProvidesRenewalRecovery, ProvidesStatusSync, ProvidesSupplierBalance, ProvidesSupplierFormSchema, ProvidesUpstreamQuoting, UpstreamDriver
+class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, ProvidesConsoleRuntime, ProvidesContextualRenewalRecovery, ProvidesInvoiceRenewal, ProvidesOrderProvisioning, ProvidesProvisioning, ProvidesRenewableCycleFiltering, ProvidesRenewal, ProvidesRenewalQuote, ProvidesRenewalRecovery, ProvidesStatusSync, ProvidesSupplierBalance, ProvidesSupplierFormSchema, ProvidesUpstreamQuoting, UpstreamDriver
 {
     public const KEY = 'tura_open_api';
 
@@ -93,6 +97,7 @@ class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, Pr
         ProvidesBatchStatusSync::class,
         ProvidesConsoleCatalog::class,
         ProvidesConsoleRuntime::class,
+        ProvidesContextualRenewalRecovery::class,
         ProvidesInvoiceRenewal::class,
         ProvidesOrderProvisioning::class,
         // 基契约必须保留：编排层以 ProvidesProvisioning/ProvidesRenewal/ProvidesStatusSync
@@ -102,6 +107,7 @@ class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, Pr
         // 放出上游并不支持的周期。
         ProvidesRenewableCycleFiltering::class,
         ProvidesRenewal::class,
+        ProvidesRenewalQuote::class,
         ProvidesRenewalRecovery::class,
         ProvidesStatusSync::class,
         ProvidesSupplierBalance::class,
@@ -381,33 +387,63 @@ class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, Pr
      */
     public function renewableCycles(Supplier $supplier, int $hostId): ?array
     {
+        return array_keys($this->renewalQuotes($supplier, $hostId)) ?: null;
+    }
+
+    /**
+     * 上游续费报价：按周期返回上游续费预览确认的有效金额，供编排层做采购保护。
+     *
+     * @return array<string, string>
+     */
+    public function renewalQuotes(Supplier $supplier, int $hostId): array
+    {
         try {
             $preview = $this->client()->get($supplier, "/api/v2/open/services/{$hostId}/renewals");
         } catch (BusinessException $exception) {
-            Log::warning('[TuraIDC 开放接口] 续费周期探测失败，回退本地周期集合', [
+            Log::warning('[TuraIDC 开放接口] 续费预览失败', [
                 'supplier_id' => (int) $supplier->id,
                 'host_id' => $hostId,
                 'message' => $exception->getMessage(),
             ]);
 
-            return null;
+            return [];
         }
 
-        $cycles = [];
-        foreach ((array) ($preview['cycles'] ?? []) as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
-            $cycle = trim((string) ($item['billing_cycle'] ?? ''));
-            if ($cycle !== '') {
-                $cycles[] = $cycle;
-            }
+        // 预览必须明确归属本实例，防止误用其它实例的价格作为本实例的采购上限。
+        if (($preview['service_id'] ?? null) !== $hostId) {
+            return [];
         }
 
-        $cycles = array_values(array_unique($cycles));
+        return $this->renewalCycleAmounts($preview['cycles'] ?? null);
+    }
 
-        return $cycles !== [] ? $cycles : null;
+    /**
+     * 解析续费预览周期金额：格式异常、重复周期或未知周期一律整单视为不可信。
+     *
+     * @return array<string, string>
+     */
+    private function renewalCycleAmounts(mixed $prices): array
+    {
+        if (! is_array($prices)) {
+            return [];
+        }
+
+        $amounts = [];
+        foreach ($prices as $price) {
+            if (! is_array($price)) {
+                return [];
+            }
+            $cycle = $price['billing_cycle'] ?? null;
+            $amount = $price['amount'] ?? null;
+            if (! is_string($cycle) || ! isset(BillingCycle::MONTHS[$cycle])
+                || isset($amounts[$cycle]) || ! is_string($amount)
+                || ! preg_match('/\A[0-9]{1,10}\.[0-9]{2}\z/', $amount) || (float) $amount <= 0) {
+                return [];
+            }
+            $amounts[$cycle] = $amount;
+        }
+
+        return $amounts;
     }
 
     /* ---------------------------------- 目录 ---------------------------------- */
@@ -1430,64 +1466,101 @@ class TuraOpenApi implements ProvidesBatchStatusSync, ProvidesConsoleCatalog, Pr
 
     /* ---------------------------------- 续费 ---------------------------------- */
 
-    public function renewServiceInvoice(Supplier $supplier, int $hostId, string $billingCycle): array
+    public function renewServiceInvoice(Supplier $supplier, int $hostId, string $billingCycle, ?string $expectedAmount = null, ?string $reference = null, ?int $previousExpiry = null): array
     {
+        $cycle = trim($billingCycle);
+        $expectedAmount ??= $this->renewalQuotes($supplier, $hostId)[$cycle] ?? null;
+        throw_if($expectedAmount === null, new BusinessException('上游未返回可用的续费周期和金额，已停止续费'));
+
         $response = $this->client()->post($supplier, "/api/v2/open/services/{$hostId}/renew", [
-            'billing_cycle' => trim($billingCycle),
-        ]);
+            'billing_cycle' => $cycle,
+            'expected_amount' => $expectedAmount,
+        ], $reference === null ? null : hash('sha256', 'renew|'.$supplier->id.'|'.$hostId.'|'.$reference));
 
-        $invoiceId = (int) ($response['invoice_id'] ?? 0);
-        $paid = (bool) ($response['paid'] ?? false);
-        throw_if(! $paid, new BusinessException('上游续费账单未支付完成，请检查供应商余额', 42200));
+        $invoiceId = $response['invoice_id'] ?? null;
+        throw_if(! is_int($invoiceId) || $invoiceId <= 0,
+            new ProvisionRetryNotAllowedException('上游续费账单编号未确认，请人工核实'));
 
-        return [
+        // 上游可能已经扣款，后续核验异常也要把账单编号交给编排层保存。
+        $result = [
             'upstream_invoice_id' => $invoiceId,
-            'upstream_invoice_no' => trim((string) ($response['invoice_no'] ?? '')),
-            'upstream_amount' => (string) ($response['amount'] ?? ''),
-            'payment_completed' => true,
-            'host_detail' => $this->hostDetailFromService(
-                $this->client()->get($supplier, "/api/v2/open/services/{$hostId}")
-            ),
+            'recovery_context' => [
+                'expected_amount' => $expectedAmount,
+                'previous_expiry' => $previousExpiry,
+                'host_id' => $hostId,
+                'supplier_id' => (int) $supplier->id,
+            ],
+            'payment_completed' => false,
         ];
+        if (($response['amount'] ?? null) !== $expectedAmount || ($response['paid'] ?? null) !== true) {
+            return $result + ['fund_error' => '上游续费金额或支付状态未确认，请核对账单'];
+        }
+
+        try {
+            $result['host_detail'] = $this->confirmedRenewal($supplier, $hostId, $previousExpiry);
+        } catch (BusinessException) {
+            return $result + ['fund_error' => '上游续费已支付，实例状态待核对'];
+        }
+        $result['upstream_amount'] = $expectedAmount;
+        $result['payment_completed'] = true;
+
+        return $result;
     }
 
     public function recoverRenewInvoice(Supplier $supplier, int $hostId, int $upstreamInvoiceId): ?array
+    {
+        return $this->recoverRenewInvoiceWithContext($supplier, $hostId, $upstreamInvoiceId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $recoveryContext
+     * @return array{payment_completed?: bool, fund_error?: string, host_detail?: array<string, mixed>}|null
+     */
+    public function recoverRenewInvoiceWithContext(Supplier $supplier, int $hostId, int $upstreamInvoiceId, array $recoveryContext = []): ?array
     {
         if ($upstreamInvoiceId <= 0) {
             return null;
         }
 
-        $invoice = $this->client()->get($supplier, "/api/v2/open/orders/{$upstreamInvoiceId}");
-        $status = (int) ($invoice['status'] ?? 0);
-
-        // 上游续费接口是「建单 + 余额支付」一步完成；若响应丢失时账单尚未支付
-        // （极端窗口），这里补一次余额支付再确认，支付是幂等安全的（已支付会报错但状态不变）。
-        if ($status !== InvoiceStatus::PAID) {
-            try {
-                $this->client()->post($supplier, "/api/v2/open/orders/{$upstreamInvoiceId}/pay");
-                $invoice = $this->client()->get($supplier, "/api/v2/open/orders/{$upstreamInvoiceId}");
-                $status = (int) ($invoice['status'] ?? 0);
-            } catch (BusinessException $exception) {
-                Log::warning('[TuraIDC 开放接口] 续费恢复补支付失败', [
-                    'upstream_invoice_id' => $upstreamInvoiceId,
-                    'message' => $exception->getMessage(),
-                ]);
-            }
+        // 一步续费已尝试扣款。恢复时只读核对，不能对未确认的账单再次发起支付。
+        if (($recoveryContext['host_id'] ?? $hostId) !== $hostId
+            || ($recoveryContext['supplier_id'] ?? (int) $supplier->id) !== (int) $supplier->id) {
+            throw new BusinessException('上游续费绑定发生变化，请人工核实');
         }
-
-        if ($status !== InvoiceStatus::PAID) {
+        $invoice = $this->client()->get($supplier, "/api/v2/open/orders/{$upstreamInvoiceId}");
+        $expected = $recoveryContext['expected_amount'] ?? null;
+        if (($invoice['id'] ?? null) !== $upstreamInvoiceId || ($invoice['service_id'] ?? null) !== $hostId
+            || ($invoice['status'] ?? null) !== InvoiceStatus::PAID
+            || ($expected !== null && ($invoice['amount'] ?? null) !== $expected)) {
             return [
                 'payment_completed' => false,
-                'fund_error' => '上游续费账单尚未支付完成，请检查供应商余额',
+                'fund_error' => '上游续费账单、金额或支付状态不符，请人工核实',
             ];
         }
 
         return [
             'payment_completed' => true,
-            'host_detail' => $this->hostDetailFromService(
-                $this->client()->get($supplier, "/api/v2/open/services/{$hostId}")
-            ),
+            'host_detail' => $this->confirmedRenewal($supplier, $hostId, $recoveryContext['previous_expiry'] ?? null),
         ];
+    }
+
+    /**
+     * 续费后的实例到期时间必须真实前进，否则视为上游续期尚未确认。
+     *
+     * @return array<string, mixed>
+     */
+    private function confirmedRenewal(Supplier $supplier, int $hostId, ?int $previousExpiry): array
+    {
+        $detail = $this->client()->get($supplier, "/api/v2/open/services/{$hostId}");
+        $date = $detail['expires_at'] ?? null;
+        $valid = is_string($date) && preg_match('/\A\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\z/', $date);
+        $parsed = $valid ? date_parse($date) : null;
+        $timestamp = $parsed && ! $parsed['error_count'] && ! $parsed['warning_count'] ? strtotime($date) : false;
+        if (($detail['id'] ?? null) !== $hostId || ! $timestamp || $timestamp <= max(time(), $previousExpiry ?? 0)) {
+            throw new BusinessException('上游续期结果待确认，请稍后核对实例到期时间');
+        }
+
+        return $this->hostDetailFromService($detail);
     }
 
     /* --------------------------------- 状态同步 -------------------------------- */

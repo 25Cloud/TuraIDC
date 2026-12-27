@@ -143,7 +143,138 @@ class TuraOpenApiDriverTest extends TestCase
         // 到期时间取自上游 nextduedate，而非本地周期推导
         $this->assertSame('2027-03-01 00:00:00', $service->fresh()->expires_at?->format('Y-m-d H:i:s'));
 
-        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/api/v2/open/services/52001/renew'));
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/api/v2/open/services/52001/renew')
+            && $request->method() === 'POST'
+            && $request->hasHeader('Idempotency-Key')
+            && $request['billing_cycle'] === 'monthly'
+            && $request['expected_amount'] === '99.00');
+    }
+
+    public function test_renew_rejects_untrusted_previews_before_creating_an_invoice(): void
+    {
+        $stack = $this->makeServiceStack();
+        $service = $stack['service'];
+        $valid = ['billing_cycle' => 'monthly', 'amount' => '99.00'];
+        $sequence = Http::sequence();
+        $cases = [
+            [52002, [$valid]], // 预览归属其它实例：不可信
+            [52001, [$valid, $valid]], // 重复周期：不可信
+            [52001, [['billing_cycle' => 'monthly', 'amount' => '99.00abc']]], // 金额格式异常：不可信
+            [52001, [['billing_cycle' => 'monthly', 'amount' => '99.01']]], // 超过本地续费基准
+            [52001, [['billing_cycle' => 'annually', 'amount' => '1.00']]], // 目标周期无报价
+        ];
+        foreach ($cases as [$id, $cycles]) {
+            $sequence->push(['code' => 0, 'data' => ['service_id' => $id, 'cycles' => $cycles]]);
+        }
+        Http::fake(['*' => $sequence]);
+
+        foreach ($cases as $_) {
+            try {
+                app(ServiceRenewService::class)->createRenewInvoiceForUser($stack['user'], (int) $service->id, 'monthly');
+                $this->fail('不应基于不可信预览创建续费账单');
+            } catch (BusinessException $exception) {
+                $this->assertStringContainsString('不支持所选续费周期', $exception->getMessage());
+            }
+        }
+
+        $this->assertDatabaseMissing('invoices', ['service_id' => (int) $service->id, 'type' => 'renew']);
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+    }
+
+    public function test_renew_purchase_guard_blocks_price_rise_after_invoicing(): void
+    {
+        $stack = $this->makeServiceStack();
+        $service = $stack['service'];
+        DB::table('product_upstream_bindings')->where('product_id', (int) $stack['product']->id)
+            ->update(['provision_policy_json' => json_encode(['product_config' => ['max_cycle_costs' => ['monthly' => '49.00']]])]);
+        $sequence = Http::sequence();
+        foreach (['49.00', '49.01'] as $amount) {
+            $sequence->push(['code' => 0, 'data' => [
+                'service_id' => self::UPSTREAM_SERVICE_ID, 'cycles' => [['billing_cycle' => 'monthly', 'amount' => $amount]],
+            ]]);
+        }
+        Http::fake(['*' => $sequence]);
+        $stack['user']->forceFill(['balance' => '200.00'])->save();
+
+        $invoice = app(ServiceRenewService::class)->createRenewInvoiceForUser($stack['user'], (int) $service->id, 'monthly');
+        app(PaymentService::class)->payByBalance($invoice, $stack['user']);
+        // payByBalance 的 handlePaidInvoice 已同步执行续费履约；履约前复核报价，超限即拦截且不发起上游采购
+        $snapshot = $invoice->fresh()->config_snapshot;
+        $this->assertSame('failed', (string) ($snapshot['renew_fulfillment_status'] ?? ''));
+        $this->assertStringContainsString('采购保护已拦截', (string) ($snapshot['renew_error'] ?? ''));
+        $this->assertSame($service->expires_at->timestamp, $service->fresh()->expires_at->timestamp);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+        $this->assertDatabaseHas('operation_logs', ['action' => 'upstream.purchase.blocked', 'subject_id' => (int) $invoice->id]);
+    }
+
+    public function test_renewal_with_unconfirmed_charge_keeps_invoice_and_never_pays_again(): void
+    {
+        $stack = $this->makeServiceStack();
+        $renew = app(ServiceRenewService::class);
+        $service = $stack['service'];
+        Http::fake([
+            '*/52001/renewals' => Http::response(['code' => 0, 'data' => [
+                'service_id' => self::UPSTREAM_SERVICE_ID, 'cycles' => [['billing_cycle' => 'monthly', 'amount' => '99.00']],
+            ]]),
+            // 上游已建单但金额/支付状态未确认：必须返回账单号，不能当作失败丢掉
+            '*/52001/renew' => Http::response(['code' => 0, 'data' => ['invoice_id' => 91002, 'paid' => 'false', 'amount' => '99.00']]),
+            '*/orders/91002' => Http::response(['code' => 0, 'data' => [
+                'id' => 91002, 'service_id' => self::UPSTREAM_SERVICE_ID, 'amount' => '99.01', 'status' => InvoiceStatus::PAID,
+            ]]),
+        ]);
+
+        $invoice = $renew->createRenewInvoiceForUser($stack['user'], (int) $service->id, 'monthly');
+        $invoice->update(['status' => InvoiceStatus::PAID, 'paid_amount' => $invoice->amount,
+            'config_snapshot' => array_merge($invoice->config_snapshot ?? [], ['fulfillment_pending' => true])]);
+        $renew->processPaidRenewInvoice($invoice);
+        // 重复回调/重复履约：只读核对同一张上游账单，绝不再次发起上游续费/支付
+        $renew->processPaidRenewInvoice($invoice);
+
+        $snapshot = $invoice->fresh()->config_snapshot;
+        $this->assertSame('failed', (string) ($snapshot['renew_fulfillment_status'] ?? ''));
+        $this->assertSame(91002, (int) ($snapshot['upstream_invoice_id'] ?? 0));
+        $this->assertSame('99.00', (string) (($snapshot['renew_recovery_context'] ?? [])['expected_amount'] ?? ''));
+        $this->assertSame(91002, (int) (($service->fresh()->provision_data ?? [])['renew_inflight']['upstream_invoice_id'] ?? 0));
+        $this->assertCount(1, Http::recorded(fn ($request) => $request->method() === 'POST'));
+        $this->assertSame($service->expires_at->timestamp, $service->fresh()->expires_at->timestamp);
+    }
+
+    public function test_renewal_recovers_unconfirmed_charge_read_only_when_upstream_confirms(): void
+    {
+        $stack = $this->makeServiceStack();
+        $renew = app(ServiceRenewService::class);
+        $service = $stack['service'];
+        $oldExpiry = $service->expires_at->toDateTimeString();
+        Http::fake([
+            '*/52001/renewals' => Http::response(['code' => 0, 'data' => [
+                'service_id' => self::UPSTREAM_SERVICE_ID, 'cycles' => [['billing_cycle' => 'monthly', 'amount' => '99.00']],
+            ]]),
+            '*/52001/renew' => Http::response(['code' => 0, 'data' => ['invoice_id' => 91002, 'paid' => 'false', 'amount' => '99.00']]),
+            '*/orders/91002' => Http::response(['code' => 0, 'data' => [
+                'id' => 91002, 'service_id' => self::UPSTREAM_SERVICE_ID, 'amount' => '99.00', 'status' => InvoiceStatus::PAID,
+            ]]),
+            '*/services/52001' => Http::response(['code' => 0, 'data' => [
+                'id' => self::UPSTREAM_SERVICE_ID,
+                'status' => ServiceStatus::ACTIVE,
+                'domain' => 'upstream-host.example.test',
+                'expires_at' => '2027-03-01 00:00:00',
+            ]]),
+        ]);
+
+        $invoice = $renew->createRenewInvoiceForUser($stack['user'], (int) $service->id, 'monthly');
+        $invoice->update(['status' => InvoiceStatus::PAID, 'paid_amount' => $invoice->amount,
+            'config_snapshot' => array_merge($invoice->config_snapshot ?? [], ['fulfillment_pending' => true])]);
+
+        $renew->processPaidRenewInvoice($invoice);
+
+        // 恢复只读核对已付续费单并补齐本地履约：不再次 POST 上游（既不续费也不补支付）
+        $this->assertSame('succeeded', (string) (($snapshot = $invoice->fresh()->config_snapshot)['renew_fulfillment_status'] ?? ''));
+        $this->assertSame(91002, (int) ($snapshot['upstream_invoice_id'] ?? 0));
+        $this->assertSame('2027-03-01 00:00:00', $service->fresh()->expires_at?->format('Y-m-d H:i:s'));
+        $this->assertNotSame($oldExpiry, $service->fresh()->expires_at?->toDateTimeString());
+        $this->assertCount(1, Http::recorded(fn ($request) => $request->method() === 'POST'));
+        $this->assertCount(0, Http::recorded(fn ($request) => str_contains($request->url(), '/pay') && $request->method() === 'POST'));
     }
 
     public function test_balance_maps_upstream_response(): void
@@ -329,7 +460,14 @@ class TuraOpenApiDriverTest extends TestCase
     private function fakeUpstreamForRenew(): void
     {
         $this->fakeUpstream(function (string $url): array {
-            if (str_contains($url, '/api/v2/open/services/52001/renew')) {
+            if (str_ends_with($url, '/api/v2/open/services/52001/renewals')) {
+                return ['code' => 0, 'data' => [
+                    'service_id' => self::UPSTREAM_SERVICE_ID,
+                    'cycles' => [['billing_cycle' => 'monthly', 'amount' => '99.00']],
+                ]];
+            }
+
+            if (str_ends_with($url, '/api/v2/open/services/52001/renew')) {
                 return ['code' => 0, 'message' => 'ok', 'data' => ['invoice_id' => 91002, 'amount' => '99.00', 'paid' => true]];
             }
 

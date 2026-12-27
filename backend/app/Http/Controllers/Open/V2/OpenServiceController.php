@@ -89,10 +89,16 @@ class OpenServiceController extends Controller
     public function renew(Request $request, int $service): JsonResponse
     {
         $user = $request->attributes->get('api_key_user');
-        $cycle = (string) $request->validate(['billing_cycle' => ['required', 'string']])['billing_cycle'];
-        $invoice = $this->renew->createRenewInvoiceForUser($user, $service, $cycle, 0, $this->context($request));
+        $data = $request->validate([
+            'billing_cycle' => ['required', 'string'],
+            'expected_amount' => ['sometimes', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,9})\.[0-9]{2}\z/', 'numeric', 'gt:0'],
+        ]);
+        $invoice = $this->renew->createRenewInvoiceForUser($user, $service, $data['billing_cycle'], 0, $this->context($request));
 
-        $this->payments->payByBalance($invoice, $user, ['trace_id' => 'open:renew:'.$invoice->invoice_no]);
+        $this->payments->payByBalance($invoice, $user, [
+            'trace_id' => 'open:renew:'.$invoice->invoice_no,
+            'expected_invoice_amount' => $data['expected_amount'] ?? null,
+        ]);
         $invoice->refresh();
 
         return $this->success([

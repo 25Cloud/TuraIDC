@@ -76,7 +76,8 @@ class PaymentService
     {
         // 0 元账单走「直接收口」：余额支付对 0 元永远算不出可付金额，
         // 按旧口径会抛「当前账单无需支付」并一直停在待支付，最终被超时清理取消。
-        if ($this->invoiceNeedsZeroAmountSettlement($invoice)) {
+        // 预期价与实际账单都为零时走零元结算，其他指定金额在正价支付锁内核对。
+        if (($context['expected_invoice_amount'] ?? '0.00') === '0.00' && $this->invoiceNeedsZeroAmountSettlement($invoice)) {
             return $this->settleZeroAmountInvoice($invoice, $user, $context);
         }
 
@@ -97,6 +98,9 @@ class PaymentService
                     ! in_array((int) $lockedInvoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true),
                     new BusinessException('账单状态异常，无法支付')
                 );
+                if (isset($context['expected_invoice_amount']) && $context['expected_invoice_amount'] !== (string) $lockedInvoice->amount) {
+                    throw new BusinessException('账单金额与预期不一致，已停止支付，请重新核对', 40900, 409);
+                }
 
                 $amount = round((float) $lockedInvoice->amount - (float) ($lockedInvoice->paid_amount ?? 0), 2);
                 $currentBalance = $this->getUserBalance($lockedUser);
@@ -248,8 +252,8 @@ class PaymentService
         $lockKey = "lock:pay:invoice:{$invoice->id}";
         $alreadySettled = false;
 
-        $settled = $this->withLock($lockKey, 30, function () use ($invoice, $user, $traceId, &$alreadySettled) {
-            return DB::transaction(function () use ($invoice, $user, $traceId, &$alreadySettled) {
+        $settled = $this->withLock($lockKey, 30, function () use ($invoice, $user, $traceId, &$alreadySettled, $context) {
+            return DB::transaction(function () use ($invoice, $user, $traceId, &$alreadySettled, $context) {
                 $lockedInvoice = Invoice::query()
                     ->lockForUpdate()
                     ->with('order')
@@ -273,6 +277,9 @@ class PaymentService
                 );
 
                 $amount = round((float) $lockedInvoice->amount - (float) ($lockedInvoice->paid_amount ?? 0), 2);
+                if (isset($context['expected_invoice_amount']) && $context['expected_invoice_amount'] !== (string) $lockedInvoice->amount) {
+                    throw new BusinessException('账单金额与预期不一致，已停止支付，请重新核对', 40900, 409);
+                }
                 throw_if($amount > 0, new BusinessException('当前账单仍需支付，无法按 0 元收口'));
 
                 $lockedInvoice->forceFill([

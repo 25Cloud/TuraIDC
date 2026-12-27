@@ -8,6 +8,7 @@ use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -32,9 +33,11 @@ use App\Services\Upstream\Contracts\ProvidesContextualRenewalRecovery;
 use App\Services\Upstream\Contracts\ProvidesInvoiceRenewal;
 use App\Services\Upstream\Contracts\ProvidesRenewableCycleFiltering;
 use App\Services\Upstream\Contracts\ProvidesRenewal;
+use App\Services\Upstream\Contracts\ProvidesRenewalQuote;
 use App\Services\Upstream\Contracts\ProvidesRenewalRecovery;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
+use App\Support\Money;
 use App\Support\OrderInvoiceNoGenerator;
 use App\Support\SensitiveDataSanitizer;
 use Carbon\Carbon;
@@ -781,7 +784,35 @@ class ServiceRenewService
                         throw new BusinessException('检测到当前续费账单已创建上游账单，正在恢复支付状态');
                     }
 
+                    $renewal = $this->resolveRenewalCapability($service, $effectiveProduct);
                     $this->assertNoStaleRenewInflight($service, $invoice, $billingCycle);
+                    $expectedAmount = null;
+                    if ($renewal instanceof ProvidesRenewalQuote) {
+                        try {
+                            $expectedAmount = $renewal->renewalQuotes($supplier, $hostId)[$billingCycle] ?? null;
+                        } catch (\Throwable $quoteException) {
+                            // 报价拿不到或格式异常时不得继续采购，统一按未确认处理并落审计。
+                            Log::warning('[服务续费] 上游续费报价失败，已停止采购', [
+                                'invoice_id' => (int) $invoice->id,
+                                'service_id' => (int) $service->id,
+                                'host_id' => $hostId,
+                                'billing_cycle' => $billingCycle,
+                                'message' => $quoteException->getMessage(),
+                                'exception' => $quoteException::class,
+                            ]);
+                            $expectedAmount = null;
+                        }
+                        $limits = $this->renewalCostLimits($service, $effectiveProduct instanceof Product ? $effectiveProduct : null);
+                        $original = $invoice->config_snapshot['original_renew_amount'] ?? Money::format(Money::add($invoice->amount, $invoice->discount));
+                        if (! $this->withinRenewalLimit($limits, $billingCycle, $original, $expectedAmount)) {
+                            $this->blockUpstreamRenewalPurchase($invoice, $expectedAmount === null
+                                ? '上游续费周期或金额未确认' : '上游续费报价异常或超过采购上限', [
+                                    'billing_cycle' => $billingCycle,
+                                    'quote_amount' => $expectedAmount,
+                                    'limit_amount' => $limits === null ? $original : ($limits[$billingCycle] ?? null),
+                                ]);
+                        }
+                    }
 
                     $service = $this->markRenewFulfillment($service, $invoice, self::RENEW_FULFILLMENT_PROCESSING, [
                         'upstream_invoice_id' => null,
@@ -798,14 +829,18 @@ class ServiceRenewService
                         'last_renew_attempt_at' => now()->format('Y-m-d H:i:s'),
                         'renew_error' => null,
                     ]);
-                    $renewal = $this->resolveRenewalCapability($service, $effectiveProduct);
                     $paymentCompleted = true;
                     $upstreamFundError = '';
                     // 走通用 renewHost+fund 链路的上游必须返回真实账单号，不允许无账单型结果
                     $renewCompletedWithoutInvoice = false;
 
                     if ($renewal instanceof ProvidesInvoiceRenewal) {
-                        $renewResult = $renewal->renewServiceInvoice($supplier, $hostId, $billingCycle);
+                        $previousExpiry = $service->expires_at !== null && $service->expires_at !== ''
+                            ? Carbon::parse($service->expires_at)->getTimestamp()
+                            : null;
+                        $renewResult = $renewal instanceof ProvidesRenewalQuote
+                            ? $renewal->renewServiceInvoice($supplier, $hostId, $billingCycle, $expectedAmount, (string) $invoice->invoice_no, $previousExpiry)
+                            : $renewal->renewServiceInvoice($supplier, $hostId, $billingCycle);
                         $upstreamInvoiceId = (int) ($renewResult['upstream_invoice_id'] ?? 0);
                         $hostDetail = is_array($renewResult['host_detail'] ?? null) ? $renewResult['host_detail'] : [];
                         $paymentCompleted = (bool) ($renewResult['payment_completed'] ?? true);
@@ -1089,6 +1124,15 @@ class ServiceRenewService
                             ? $exception->getMessage()
                             : '上游续费失败，请联系管理员处理');
 
+                    if ($exception instanceof ProvisionRetryNotAllowedException && ($renewal ?? null) instanceof ProvidesRenewalQuote) {
+                        // 预检失败时保留原服务的账单归属，防止把上一笔已支付账单当成本次续费。
+                        $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_FAILED, [
+                            'renew_error' => $message,
+                            'last_renew_attempt_at' => now()->toDateTimeString(),
+                        ]);
+                        throw $exception;
+                    }
+
                     $service = $this->markRenewFulfillment($currentService ?? $service, $invoice, self::RENEW_FULFILLMENT_FAILED, [
                         'renew_error' => $message,
                         'last_renew_attempt_at' => now()->format('Y-m-d H:i:s'),
@@ -1327,6 +1371,25 @@ class ServiceRenewService
             $renewal = $this->resolveRenewalCapability($service, $effectiveProduct);
         } catch (\Throwable) {
             return $cycles;
+        }
+
+        if ($renewal instanceof ProvidesRenewalQuote) {
+            try {
+                $quotes = $renewal->renewalQuotes($supplier, $hostId);
+            } catch (\Throwable $quoteException) {
+                Log::warning('[服务续费] 上游续费报价失败，隐藏全部续费周期', [
+                    'service_id' => (int) $service->id,
+                    'host_id' => $hostId,
+                    'message' => $quoteException->getMessage(),
+                    'exception' => $quoteException::class,
+                ]);
+                $quotes = [];
+            }
+            $limits = $this->renewalCostLimits($service, $effectiveProduct);
+
+            return array_values(array_filter($cycles, fn (array $item): bool => $this->withinRenewalLimit(
+                $limits, (string) $item['billing_cycle'], $item['original_amount'] ?? null, $quotes[$item['billing_cycle']] ?? null,
+            )));
         }
 
         if (! $renewal instanceof ProvidesRenewableCycleFiltering) {
@@ -1799,6 +1862,86 @@ class ServiceRenewService
                 'config_snapshot' => array_merge($configSnapshot, ['requires_refund' => true]),
             ])->save();
         }
+    }
+
+    /**
+     * 读取实例/商品绑定的分周期采购上限（provision_policy_json.product_config.max_cycle_costs）。
+     *
+     * 未配置时返回 null，由 withinRenewalLimit 回退到本地折扣前续费原价作为允许上限；
+     * 已配置但缺少周期或格式异常时返回空表/异常值，不能放宽到本地售价。
+     *
+     * @return array<string, mixed>|null
+     */
+    private function renewalCostLimits(Service $service, ?Product $product): ?array
+    {
+        $config = [];
+        $productBindingId = (int) DB::table('service_upstream_bindings')
+            ->where('service_id', (int) $service->id)
+            ->orderByDesc('id')
+            ->value('product_upstream_binding_id');
+        if ($productBindingId > 0) {
+            $config = $this->productBindingPolicyConfig(
+                DB::table('product_upstream_bindings')->where('id', $productBindingId)->value('provision_policy_json'),
+            );
+        }
+
+        if (! array_key_exists('max_cycle_costs', $config) && $product instanceof Product) {
+            $config = $this->productBindingPolicyConfig(
+                DB::table('product_upstream_bindings')
+                    ->where('product_id', (int) $product->id)
+                    ->orderByDesc('status')
+                    ->orderByDesc('id')
+                    ->value('provision_policy_json'),
+            );
+        }
+
+        // 已配置价表但周期缺失或格式异常时，不能放宽到本地售价。
+        return array_key_exists('max_cycle_costs', $config)
+            ? (is_array($config['max_cycle_costs']) ? $config['max_cycle_costs'] : [])
+            : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function productBindingPolicyConfig(mixed $policy): array
+    {
+        $decoded = is_string($policy) && $policy !== '' ? json_decode($policy, true) : $policy;
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        $config = $decoded['product_config'] ?? [];
+
+        return is_array($config) ? $config : [];
+    }
+
+    /**
+     * 续费采购金额校验：报价与允许上限都必须是指定格式的有效正数，且报价不得超过上限。
+     */
+    private function withinRenewalLimit(?array $limits, string $cycle, mixed $original, mixed $quote): bool
+    {
+        $limit = $limits === null ? $original : ($limits[$cycle] ?? null);
+        foreach ([$quote, $limit] as $amount) {
+            if (! is_numeric($amount) || ! preg_match('/\A[0-9]{1,10}(?:\.[0-9]{1,2})?\z/', (string) $amount)) {
+                return false;
+            }
+        }
+
+        return Money::round($quote) > 0 && Money::subtract($quote, $limit) <= 0;
+    }
+
+    private function blockUpstreamRenewalPurchase(Invoice $invoice, string $reason, array $context = []): never
+    {
+        $detail = [
+            'invoice_id' => (int) $invoice->id,
+            'invoice_no' => (string) ($invoice->invoice_no ?? ''),
+            'reason' => $reason,
+        ] + $context;
+        Log::warning('[服务续费] 采购保护已拦截', $detail);
+        $this->operationLogService->write(null, 'system', 'upstream.purchase.blocked', 'invoice', (int) $invoice->id, $detail);
+
+        throw new ProvisionRetryNotAllowedException('采购保护已拦截：'.$reason.'，请人工核对上游账单');
     }
 
     /**

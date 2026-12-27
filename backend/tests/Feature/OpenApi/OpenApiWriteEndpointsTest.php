@@ -89,6 +89,61 @@ class OpenApiWriteEndpointsTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_renew_rejects_mismatched_expected_amount_without_deducting_balance(): void
+    {
+        $stack = $this->makeDemoServiceStack();
+        $user = $stack['user'];
+        $user->forceFill(['balance' => '200.00'])->save();
+        [, $plain] = $this->createKey($user);
+
+        // 传入的预期金额与账单金额不一致：锁内核价拒绝支付，余额不动、账单保持未支付
+        $this->withToken($plain)
+            ->postJson("/api/v2/open/services/{$stack['service']->id}/renew", [
+                'billing_cycle' => 'monthly',
+                'expected_amount' => '98.00',
+            ])
+            ->assertStatus(409);
+
+        $this->assertSame('200.00', (string) $user->fresh()->balance);
+        $invoice = Invoice::query()
+            ->where('service_id', (int) $stack['service']->id)
+            ->where('type', 'renew')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($invoice);
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status);
+
+        // 预期金额与账单一致时：复用同一张账单并正常扣款
+        $this->withToken($plain)
+            ->postJson("/api/v2/open/services/{$stack['service']->id}/renew", [
+                'billing_cycle' => 'monthly',
+                'expected_amount' => '99.00',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.paid', true);
+        $this->assertSame('101.00', (string) $user->fresh()->balance);
+    }
+
+    public function test_renew_validates_expected_amount_format(): void
+    {
+        $stack = $this->makeDemoServiceStack();
+        $user = $stack['user'];
+        $user->forceFill(['balance' => '200.00'])->save();
+        [, $plain] = $this->createKey($user);
+
+        foreach (['99', '99.000', '0099.00', '-1.00', '99.0a'] as $badFormat) {
+            $this->withToken($plain)
+                ->postJson("/api/v2/open/services/{$stack['service']->id}/renew", [
+                    'billing_cycle' => 'monthly',
+                    'expected_amount' => $badFormat,
+                ])
+                ->assertStatus(422);
+        }
+
+        $this->assertDatabaseMissing('invoices', ['service_id' => (int) $stack['service']->id, 'type' => 'renew']);
+        $this->assertSame('200.00', (string) $user->fresh()->balance);
+    }
+
     public function test_reinstall_accepts_os_id_contract(): void
     {
         $stack = $this->makeDemoServiceStack();
