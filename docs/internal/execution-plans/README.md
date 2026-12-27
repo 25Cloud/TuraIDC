@@ -36,7 +36,6 @@
 | [工单预回复](active/ticket-pre-reply-2026-08-23.md)                                                                    | active | 用户建单后以配置管理员名义自动回复，管理端预回复设置页与独立权限。                                 |
 | [工单上游传递日志与自动转发排查](active/ticket-upstream-delivery-logs-and-auto-delivery-troubleshooting-2026-08-20.md) | active | 工单上游转发事件日志、管理端状态展示与自动转发未触发原因排查。                                     |
 | [魔方财务对接链路打通](active/zjmf-upstream-integration-2026-09-15.md)                                                 | active | 上游 API 自助凭据入口、provision/default 全 func 分发、ZJMF 协议固定 200 兜底与剩余缺口。          |
-| [风尚云 fork 可复用修复回流](active/fork-reflow-2026-12-27.md)                                                         | active | 只取通用与魔方系协议修复，排除私有化/旧基线回归及大型独立功能。                                    |
 | [自助退款插件](active/auto-refund-plugin-2026-11-01.md)                                                                | active | `addons/auto_refund`：控制台自助申请、上游 query/submit/cancel 串联、本地台账与管理端结算。        |
 | [演示站（demo site）](active/demo-site-2026-11-09.md)                                                                  | active | 纯静态演示站：首页复用 site-web，/user /console /admin 三端 demo 构建，示例数据零后端。            |
 
@@ -44,6 +43,7 @@
 
 | 计划                                                                                                   | 状态      | 简介                                                                                                         |
 | ------------------------------------------------------------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
+| [风尚云 fork 可复用修复回流](completed/fork-reflow-2026-12-27.md)                                      | completed | 回流通用缺陷与魔方系协议修复；私有化/旧基线及大型独立功能不纳入。                                            |
 | [三端质量深化批次](completed/frontend-quality-round2-2026-12-04.md)                                    | completed | admin/console 走查修复、无障碍两轮审计归零、字包按需与静态缓存优化、构建模块统一、备份可恢复演练与保留策略。 |
 | [管理员代登录可靠性修复](completed/admin-impersonation-reliability-fix-2026-08-01.md)                  | completed | 管理端代登录弹窗可靠性、消息交接与 E2E 契约修复。                                                            |
 | [官网体验收口、术语统一与双许可落地](completed/brand-terms-skeleton-license-2026-10-20.md)             | completed | 同步信息 42200 解耦、商品/实例术语统一、官网骨架、侧栏动画、图标库收口、CLA 与双许可。                       |
