@@ -1484,12 +1484,26 @@ final class LegacyCloudOperations implements CloudOperations
      */
     private function resolveImageId(array $params): string
     {
+        $osId = $this->string($params['os_id'] ?? '');
         $name = $this->string($params['os_name'] ?? '');
         if ($name === '') {
-            return $this->string($params['os_id'] ?? '');
+            return $osId;
         }
 
-        foreach ($this->imageList() as $item) {
+        $images = $this->imageList();
+
+        // 迁移商品里 os_id 常是旧系统行号，但旧主控自建商品的 os_id 本来就是上游镜像 ID。
+        // 标签与镜像名不一致很正常：只要 os_id 在上游镜像 ID 集合里就直接使用，不按名称重解析。
+        if ($osId !== '') {
+            foreach ($images as $item) {
+                if ($this->string($item['id'] ?? '') === $osId) {
+                    return $osId;
+                }
+            }
+        }
+
+        // os_id 不在集合里才按名称解析；仍找不到就地报错，绝不拿行号盲发。
+        foreach ($images as $item) {
             // status=1 为可用；缺少该字段的版本按可用处理
             $available = ! array_key_exists('status', $item) || (int) $item['status'] === 1;
 

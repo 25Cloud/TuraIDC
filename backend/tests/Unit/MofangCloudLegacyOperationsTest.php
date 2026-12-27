@@ -2003,6 +2003,32 @@ class MofangCloudLegacyOperationsTest extends TestCase
             && (string) ($request->data()['os'] ?? '') === '6234872');
     }
 
+    public function test_provision_keeps_a_valid_image_id_even_when_the_label_differs(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            // 旧主控自建商品：os_id 本来就是上游镜像 ID，商品标签只是展示名，不必与镜像名一致
+            '/v1/image' => ['data' => [
+                ['id' => 12, 'name' => 'ubuntu-24.04-amd64', 'status' => 1],
+                ['id' => 13, 'name' => 'Debian-12-x64', 'status' => 1],
+            ]],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9008]],
+        ]);
+
+        $result = $this->operations()->provision($this->provisionParams([
+            'client_username' => '1000',
+            'os_id' => '12',
+            'os_name' => 'CentOS-7.6.1810-x64',
+        ]));
+
+        $this->assertSame(9008, $result['host_id']);
+        // 镜像列表只查一次；os_id 在集合里就直接使用，不因标签不一致判失败
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['os'] ?? '') === '12');
+    }
+
     public function test_provision_fails_before_ordering_when_image_name_is_not_available_upstream(): void
     {
         $this->seedToken();
