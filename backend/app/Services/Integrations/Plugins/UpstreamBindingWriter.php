@@ -11,6 +11,7 @@ use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderRegistry;
 use App\Services\Upstream\Support\WebSessionCookieParser;
 use App\Support\DatabaseSchema;
+use App\Support\VersionedJson;
 use Illuminate\Support\Facades\DB;
 
 class UpstreamBindingWriter
@@ -123,6 +124,7 @@ class UpstreamBindingWriter
         mixed $upstreamProductId = null,
         ?array $upstreamSnapshot = null,
         ?array $optionSchema = null,
+        ?array $productConfig = null,
     ): ?int {
         if (! $this->hasTables(['supplier_plugin_bindings', 'product_upstream_bindings', 'integration_plugins'])) {
             return null;
@@ -156,6 +158,16 @@ class UpstreamBindingWriter
             'upstream_product_id' => $resolvedUpstreamProductId,
         ];
         $existingRow = $this->findBindingRow('product_upstream_bindings', $identity);
+        $storedPolicy = VersionedJson::decodeToArray($existingRow->provision_policy_json ?? null);
+        $policy = $storedPolicy ?? [];
+        $policy['purchase_requires'] = (array) ($product->purchase_requires ?? []);
+        if ($productConfig !== null) {
+            // 只合并本次显式提供的采购配置，保留既有 product_config 字段（如 max_cycle_costs）。
+            $policy['product_config'] = array_replace(
+                is_array($policy['product_config'] ?? null) ? $policy['product_config'] : [],
+                $productConfig,
+            );
+        }
 
         $payload = [
             'product_id' => (int) $product->id,
@@ -168,15 +180,17 @@ class UpstreamBindingWriter
                 'source' => 'product_sync',
             ]),
             'option_schema_json' => $this->encodeJson($optionSchema ?? (array) ($product->config_options ?? [])),
-            'provision_policy_json' => $this->encodeJson([
-                'purchase_requires' => (array) ($product->purchase_requires ?? []),
-            ]),
             'auto_setup' => (int) ($product->auto_setup ?? 0) === 1 ? 1 : 0,
             'status' => (int) ($product->status ?? 0),
             'last_synced_at' => $now,
             'last_sync_error' => null,
             'updated_at' => $now,
         ];
+        // 库存/快照同步只更新自己的列；采购策略未变化时不回写整列，
+        // 避免整列覆盖抹掉管理员保存的 product_config.max_cycle_costs 等设置。
+        if ($storedPolicy === null || $policy != $storedPolicy) {
+            $payload['provision_policy_json'] = $this->encodeJson($policy);
+        }
 
         if ($existingRow === null) {
             $bindingId = (int) DB::table('product_upstream_bindings')
