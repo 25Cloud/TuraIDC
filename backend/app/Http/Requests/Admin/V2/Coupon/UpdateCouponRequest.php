@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin\V2\Coupon;
 
 use App\Http\Requests\Admin\V2\Common\AdminFormRequest;
+use App\Rules\CouponProductIds;
 use Illuminate\Validation\Rule;
 
 class UpdateCouponRequest extends AdminFormRequest
@@ -34,8 +35,7 @@ class UpdateCouponRequest extends AdminFormRequest
             'max_discount_amount' => ['nullable', 'numeric', 'min:0'],
             'billing_cycles' => ['nullable', 'array'],
             'billing_cycles.*' => ['string', 'max:30'],
-            'product_ids' => ['nullable', 'array'],
-            'product_ids.*' => ['integer', 'exists:products,id'],
+            'product_ids' => ['nullable', 'array', new CouponProductIds],
             'user_ids' => ['nullable', 'array'],
             'user_ids.*' => ['integer', 'exists:users,id'],
             'first_order_only' => ['nullable', 'boolean'],

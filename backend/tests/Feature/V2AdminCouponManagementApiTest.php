@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\AdminUser;
+use App\Models\Product;
 use App\Models\Role;
 use App\Support\AdminPermissions;
 use Laravel\Sanctum\Sanctum;
@@ -88,6 +89,59 @@ class V2AdminCouponManagementApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data', null);
+    }
+
+    public function test_admin_coupon_product_ids_use_positive_deduplicated_batch_validation(): void
+    {
+        Sanctum::actingAs($this->createAdmin([
+            AdminPermissions::COUPON_LIST,
+            AdminPermissions::COUPON_MANAGE,
+        ]));
+
+        $suffix = bin2hex(random_bytes(4));
+        $product = Product::query()->create([
+            'name' => '优惠券商品 '.$suffix,
+            'product_type' => 'vps',
+            'pricing' => ['monthly' => '9.90'],
+            'setup_fee' => '0.00',
+            'config_options' => [],
+            'purchase_requires' => [],
+            'stock' => 1,
+            'status' => 1,
+            'auto_setup' => 0,
+            'sort_order' => 0,
+        ]);
+
+        foreach ([[-1], ['abc'], [999999999], [1.5]] as $invalidId) {
+            $this->postJson('/api/v2/admin/coupons', array_merge(
+                $this->couponPayload('无效商品优惠券 '.$suffix),
+                ['product_ids' => $invalidId],
+            ))->assertUnprocessable()
+                ->assertJsonPath('code', 42200)
+                ->assertJsonStructure(['data' => ['errors' => ['product_ids']]]);
+        }
+
+        $createResponse = $this->postJson('/api/v2/admin/coupons', array_merge(
+            $this->couponPayload('批量商品优惠券 '.$suffix),
+            ['product_ids' => [(int) $product->id, (string) $product->id]],
+        ))->assertOk()->assertJsonPath('code', 0);
+
+        $couponId = (int) $createResponse->json('data.coupon.id');
+        $this->assertSame([(int) $product->id], array_map('intval', (array) $createResponse->json('data.coupon.product_ids')));
+
+        $this->putJson('/api/v2/admin/coupons/'.$couponId, array_merge(
+            $this->couponPayload('批量商品优惠券更新 '.$suffix, 15),
+            ['product_ids' => [$product->id]],
+        ))->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.coupon.discount_value', '15.00');
+
+        $this->putJson('/api/v2/admin/coupons/'.$couponId, array_merge(
+            $this->couponPayload('批量商品优惠券更新 '.$suffix, 15),
+            ['product_ids' => [999999999]],
+        ))->assertUnprocessable()
+            ->assertJsonPath('code', 42200)
+            ->assertJsonStructure(['data' => ['errors' => ['product_ids']]]);
     }
 
     public function test_admin_coupon_campaign_create_update_list_and_delete_use_v2_resources(): void
