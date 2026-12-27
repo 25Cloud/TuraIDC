@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\InvoiceStatus;
+use App\Constants\InvoiceType;
 use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\ProductType;
+use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Jobs\RunHeartbeatTaskJob;
 use App\Models\FirstProductGroup;
@@ -16,6 +19,7 @@ use App\Models\Setting;
 use App\Models\Supplier;
 use App\Models\ThirdProductGroup;
 use App\Services\Automation\Heartbeat\HeartbeatTaskRegistry;
+use App\Services\Finance\CheckoutSecurityService;
 use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\Contracts\UpstreamDriver;
@@ -61,6 +65,7 @@ class SiteProductStockGateTest extends TestCase
     {
         foreach ([
             'services',
+            'invoices',
             'orders',
             'product_upstream_bindings',
             'supplier_plugin_bindings',
@@ -336,6 +341,142 @@ class SiteProductStockGateTest extends TestCase
         $this->assertSame(1, $catalog->stockCalls);
     }
 
+    public function test_historical_overdue_and_refunded_invoices_do_not_block_available_upstream_stock(): void
+    {
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+        $createdAt = now()->subDays(30);
+
+        // 迁入旧单虽然仍是待付款、服务仍是开通中，也不应继续占用已过支付窗口的库存。
+        for ($index = 0; $index < 8; $index++) {
+            $orderId = $this->insertOpenOrder($productId, 1, [
+                'created_at' => $createdAt,
+            ], [
+                'status' => $index < 7 ? InvoiceStatus::OVERDUE : InvoiceStatus::REFUNDED,
+                'created_at' => $createdAt,
+            ]);
+            $this->attachOrderService($orderId, ServiceStatus::PENDING);
+        }
+
+        $this->getJson('/api/v2/site/products/'.$productId.'/stock')
+            ->assertOk()
+            ->assertJsonPath('data.stock', 8);
+        app(ProductCatalogService::class)->assertProductCanBeProvisioned(
+            Product::query()->findOrFail($productId),
+            1
+        );
+
+        $this->assertSame(8, $this->strictLiveStock($productId));
+        $this->assertSame(8, (int) Product::query()->findOrFail($productId)->stock);
+        $this->assertSame(1, $catalog->stockCalls);
+    }
+
+    public function test_unpaid_and_overdue_invoices_within_payment_window_keep_reserving_stock(): void
+    {
+        $this->freezeTime();
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+
+        $this->insertOpenOrder($productId, 2);
+        $this->insertOpenOrder($productId, 3, [], [
+            'status' => InvoiceStatus::OVERDUE,
+            'created_at' => now()->subSeconds(CheckoutSecurityService::paymentSessionTtlSeconds() - 1),
+        ]);
+
+        $this->assertSame(3, $this->strictLiveStock($productId));
+        app(ProductCatalogService::class)->assertProductCanBeProvisioned(
+            Product::query()->findOrFail($productId),
+            3
+        );
+
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('该商品库存不足，无法继续下单');
+        app(ProductCatalogService::class)->assertProductCanBeProvisioned(
+            Product::query()->findOrFail($productId),
+            4
+        );
+    }
+
+    public function test_unpaid_reservations_expire_exactly_at_payment_window_boundary(): void
+    {
+        $this->freezeTime();
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+        $createdAt = now()->subSeconds(CheckoutSecurityService::paymentSessionTtlSeconds() - 1);
+
+        foreach ([InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE] as $invoiceStatus) {
+            $this->insertOpenOrder($productId, 1, [], [
+                'status' => $invoiceStatus,
+                'created_at' => $createdAt,
+            ]);
+        }
+
+        $this->assertSame(6, $this->strictLiveStock($productId));
+
+        $this->travel(1)->seconds();
+
+        // 到点即释放，不能依赖清理任务把旧账单和订单改成取消状态。
+        $this->assertSame(8, $this->strictLiveStock($productId));
+        $this->assertSame(1, $catalog->stockCalls, '上游缓存不变时也必须重新计算有效预留');
+    }
+
+    public function test_paid_and_partially_refunded_old_invoices_keep_pending_service_reservations(): void
+    {
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+        $createdAt = now()->subDays(30);
+
+        foreach ([InvoiceStatus::PAID, InvoiceStatus::PARTIALLY_REFUNDED] as $invoiceStatus) {
+            // 历史订单投影仍待付款时，已付账单的开通承诺仍须保留库存。
+            $orderId = $this->insertOpenOrder($productId, 2, [
+                'created_at' => $createdAt,
+            ], [
+                'status' => $invoiceStatus,
+                'created_at' => $createdAt,
+            ]);
+            $this->attachOrderService($orderId, ServiceStatus::PENDING);
+        }
+
+        $this->assertSame(4, $this->strictLiveStock($productId));
+    }
+
+    public function test_cancelled_refunded_deleted_and_missing_invoices_do_not_reserve_stock(): void
+    {
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+
+        $this->insertOpenOrder($productId, 1, [], ['status' => InvoiceStatus::CANCELLED]);
+        $this->insertOpenOrder($productId, 1, [], ['status' => InvoiceStatus::REFUNDED]);
+        $this->insertOpenOrder($productId, 1, [], [
+            'status' => InvoiceStatus::PAID,
+            'deleted_at' => now(),
+        ]);
+        $this->insertOpenOrder($productId, 1, [], null);
+
+        $this->assertSame(8, $this->strictLiveStock($productId));
+    }
+
+    public function test_completed_services_do_not_reserve_stock_against_paid_invoices(): void
+    {
+        $catalog = new GateRecordingCatalog(stocks: [self::UPSTREAM_PRODUCT_ID => 8]);
+        $this->bindUpstreamCatalog($catalog);
+        [$productId] = $this->createSaleProduct(stock: 8);
+
+        foreach ([ServiceStatus::ACTIVE, ServiceStatus::SUSPENDED, ServiceStatus::EXPIRED, ServiceStatus::CANCELLED] as $serviceStatus) {
+            $orderId = $this->insertOpenOrder($productId, 1, [
+                'status' => OrderStatus::PROCESSING,
+            ], ['status' => InvoiceStatus::PAID]);
+            $this->attachOrderService($orderId, $serviceStatus);
+        }
+
+        $this->assertSame(8, $this->strictLiveStock($productId));
+    }
+
     private function strictStockFailure(int $productId): BusinessException
     {
         $product = Product::query()->findOrFail($productId);
@@ -349,17 +490,23 @@ class SiteProductStockGateTest extends TestCase
         $this->fail('上游库存不可用时，严格校验必须抛业务异常');
     }
 
-    private function strictLiveStock(int $productId): void
+    private function strictLiveStock(int $productId): int
     {
-        app(ProductCatalogService::class)->applyLiveStockToProduct(
+        $product = app(ProductCatalogService::class)->applyLiveStockToProduct(
             Product::query()->findOrFail($productId),
             true
         );
+
+        return (int) $product->getAttribute('live_stock');
     }
 
-    private function insertOpenOrder(int $productId, int $quantity): void
+    /**
+     * @param  array<string, mixed>  $orderAttributes
+     * @param  array<string, mixed>|null  $invoiceAttributes  null 表示迁入后缺少关联账单的孤立订单。
+     */
+    private function insertOpenOrder(int $productId, int $quantity, array $orderAttributes = [], ?array $invoiceAttributes = []): int
     {
-        DB::table('orders')->insert([
+        $orderId = (int) DB::table('orders')->insertGetId([
             'product_id' => $productId,
             'service_id' => null,
             'type' => OrderType::NEW,
@@ -367,7 +514,33 @@ class SiteProductStockGateTest extends TestCase
             'quantity' => $quantity,
             'created_at' => now(),
             'updated_at' => now(),
+            ...$orderAttributes,
         ]);
+
+        if ($invoiceAttributes !== null) {
+            DB::table('invoices')->insert([
+                'order_id' => $orderId,
+                'type' => InvoiceType::NEW_PURCHASE,
+                'status' => InvoiceStatus::UNPAID,
+                'deleted_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+                ...$invoiceAttributes,
+            ]);
+        }
+
+        return $orderId;
+    }
+
+    private function attachOrderService(int $orderId, int $status): void
+    {
+        $serviceId = DB::table('services')->insertGetId([
+            'status' => $status,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('orders')->where('id', $orderId)->update(['service_id' => $serviceId]);
     }
 
     /**
@@ -626,7 +799,7 @@ class SiteProductStockGateTest extends TestCase
             $table->timestamps();
         });
 
-        // 在途预留统计会扫这两张表
+        // 在途预留须同时核对订单、账单与服务状态。
         Schema::connection('sqlite')->create('services', function (Blueprint $table): void {
             $table->id();
             $table->unsignedTinyInteger('status')->default(0);
@@ -640,6 +813,15 @@ class SiteProductStockGateTest extends TestCase
             $table->unsignedTinyInteger('type')->default(0);
             $table->unsignedTinyInteger('status')->default(0);
             $table->integer('quantity')->nullable();
+            $table->timestamp('deleted_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::connection('sqlite')->create('invoices', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('order_id')->nullable();
+            $table->string('type', 32)->default(InvoiceType::NEW_PURCHASE);
+            $table->unsignedTinyInteger('status')->default(InvoiceStatus::UNPAID);
             $table->timestamp('deleted_at')->nullable();
             $table->timestamps();
         });
