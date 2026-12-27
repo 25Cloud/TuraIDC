@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Automation;
 
+use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -774,6 +776,59 @@ class ServiceStatusSyncService
 
         $service->refresh()->loadMissing('product.supplier');
         $this->bindingWriter()->syncServiceState($service, $service->product, $provisionData);
+
+        $this->completeActivatedOrderIfNeeded($service, $resolvedServiceStatus);
+    }
+
+    /**
+     * 上游异步开通时，首次提交可能只拿到 Pending，订单只能停在「开通中」；
+     * 状态同步确认实例已 Active 后，补上新购订单的完成投影，避免服务已激活
+     * 但订单永久卡在处理中。只收敛绑定到当前服务的新购订单，续费/其他投影不动。
+     */
+    private function completeActivatedOrderIfNeeded(Service $service, int $resolvedServiceStatus): void
+    {
+        if ($resolvedServiceStatus !== ServiceStatus::ACTIVE || (int) ($service->order_id ?? 0) <= 0) {
+            return;
+        }
+
+        try {
+            $order = Order::query()->find((int) $service->order_id);
+            if (! $order instanceof Order
+                || (int) $order->status !== OrderStatus::PROCESSING
+                || (string) $order->type !== 'new'
+                || (int) $order->service_id !== (int) $service->id) {
+                return;
+            }
+
+            $updated = Order::query()
+                ->whereKey((int) $order->id)
+                ->where('status', OrderStatus::PROCESSING)
+                ->where('type', 'new')
+                ->where('service_id', (int) $service->id)
+                ->update([
+                    'status' => OrderStatus::COMPLETED,
+                    'service_snapshot' => json_encode([
+                        'instance_id' => (int) $service->id,
+                        'hostname' => (string) ($service->domain ?? ''),
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'updated_at' => now(),
+                ]);
+
+            if ($updated > 0) {
+                Log::info('[状态同步] 上游实例已激活，订单自动完成', [
+                    'order_id' => (int) $order->id,
+                    'service_id' => (int) $service->id,
+                    'order_no' => (string) $order->order_no,
+                ]);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('[状态同步] 上游激活后补完成订单投影失败', [
+                'order_id' => (int) ($service->order_id ?? 0),
+                'service_id' => (int) $service->id,
+                'message' => $exception->getMessage(),
+                'exception' => $exception::class,
+            ]);
+        }
     }
 
     /**

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -143,6 +145,93 @@ class ServiceStatusSyncBindingTest extends TestCase
             ->where('service_id', (int) $boundService->id)
             ->value('last_sync_error'));
         $this->assertSame('sync exploded', (string) (($boundService->refresh()->provision_data)['status_sync_error'] ?? ''));
+    }
+
+    #[Test]
+    public function it_completes_processing_new_order_when_delayed_upstream_host_becomes_active(): void
+    {
+        $statusSync = new class implements ProvidesBatchStatusSync
+        {
+            public function syncServiceStatuses(Supplier $supplier, array $items, int $chunkSize = 10): array
+            {
+                $responses = [];
+                foreach ($items as $item) {
+                    $serviceId = (int) ($item['service_id'] ?? 0);
+                    $responses[$serviceId] = [
+                        'host' => [
+                            'domainstatus' => 'Active',
+                            'domain' => 'ser150950163',
+                            'product_id' => 592,
+                            'product_name' => '美西国际大宽带-1H1G',
+                            'dedicatedip' => '192.0.2.10',
+                            'assignedips' => [],
+                            'username' => 'root',
+                            'password' => 'secret',
+                            'port' => 22,
+                            'os' => 'Debian-12-x64',
+                        ],
+                        'runtime' => ['status' => 'on', 'des' => '开机'],
+                    ];
+                }
+
+                return ['services' => $responses];
+            }
+        };
+
+        $stack = $this->makeServiceStack(
+            suffix: 'delayed-activation',
+            upstreamProductId: 592,
+            upstreamHostId: 17376,
+            createServiceBinding: true,
+            provisionData: [
+                'provider' => ProviderKey::ZJMF_FINANCE_API,
+                'provider_key' => ProviderKey::ZJMF_FINANCE_API,
+                'supplier_id' => 0,
+                'upstream_product_id' => 592,
+                'upstream_host_id' => 17376,
+                'upstream_invoice_id' => 269691,
+                'upstream_status' => 'Pending',
+            ],
+        );
+        $service = $stack['service'];
+        $product = $stack['product'];
+        $order = Order::query()->create([
+            'order_no' => 'DELAYED'.$service->id,
+            'user_id' => (int) $service->user_id,
+            'product_id' => (int) $product->id,
+            'service_id' => (int) $service->id,
+            'type' => 'new',
+            'amount' => '19.90',
+            'discount' => '0.00',
+            'paid_amount' => '14.93',
+            'billing_cycle' => 'monthly',
+            'config_snapshot' => [],
+            'config_pricing_snapshot' => [],
+            'coupon_snapshot' => [],
+            'status' => OrderStatus::PROCESSING,
+            'paid_at' => now(),
+        ]);
+        $service->forceFill([
+            'status' => ServiceStatus::PENDING,
+            'order_id' => (int) $order->id,
+            'provision_data' => array_merge((array) $service->provision_data, [
+                'supplier_id' => (int) $stack['supplier']->id,
+                'upstream_status' => 'Pending',
+            ]),
+        ])->save();
+
+        $summary = $this->makeStatusSyncService($statusSync)->syncServices(new EloquentCollection([
+            $service->fresh(),
+        ]));
+
+        $this->assertSame(1, $summary['synced']);
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
+        $freshOrder = $order->refresh();
+        $this->assertSame(OrderStatus::COMPLETED, (int) $freshOrder->status);
+        $this->assertSame([
+            'instance_id' => (int) $service->id,
+            'hostname' => 'ser150950163',
+        ], $freshOrder->service_snapshot);
     }
 
     private function makeStatusSyncService(object $statusSync): ServiceStatusSyncService
