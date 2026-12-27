@@ -9,6 +9,7 @@ use App\Models\ApiKey;
 use App\Models\ApiKeyUsageLog;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\OpenApi\ApiMonitor;
 use App\Services\OpenApi\OpenApiConfig;
 use App\Support\SqlLike;
 use Illuminate\Http\JsonResponse;
@@ -105,6 +106,22 @@ class OpenApiAdminController extends Controller
         $key->delete();
 
         return $this->success([], 'API 密钥已删除');
+    }
+
+    /**
+     * 全站开放接口调用监控（只读，权限挂在 OPEN_API_VIEW，限流由路由声明）。
+     */
+    public function monitor(Request $request, ApiMonitor $monitor): JsonResponse
+    {
+        $filters = $request->validate([
+            'days' => ['sometimes', 'integer', 'in:1,7,30'],
+            'key_id' => ['sometimes', 'integer', 'min:1'],
+            'status' => ['sometimes', 'integer', 'between:400,599'],
+            'user_id' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        return $this->success($monitor->forAdmin($filters))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function usageLogs(Request $request, int $id): JsonResponse

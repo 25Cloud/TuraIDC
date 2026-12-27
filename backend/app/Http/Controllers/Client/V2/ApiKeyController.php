@@ -11,6 +11,7 @@ use App\Http\Requests\Client\V2\ApiKey\UpdateApiKeyRequest;
 use App\Models\ApiKey;
 use App\Models\ApiKeyUsageLog;
 use App\Services\OpenApi\ApiKeyService;
+use App\Services\OpenApi\ApiMonitor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -71,6 +72,24 @@ class ApiKeyController extends Controller
         $key->delete();
 
         return $this->success([], 'API 密钥已删除');
+    }
+
+    /**
+     * 当前登录用户本人的开放接口调用监控（只读）。
+     *
+     * 账号范围只取登录态；user_id 参数一律禁止（含空值），避免出现「看起来可传」的越权入口。
+     */
+    public function monitor(Request $request, ApiMonitor $monitor): JsonResponse
+    {
+        $filters = $request->validate([
+            'days' => ['sometimes', 'integer', 'in:1,7,30'],
+            'key_id' => ['sometimes', 'integer', 'min:1'],
+            'status' => ['sometimes', 'integer', 'between:400,599'],
+            'user_id' => ['missing'],
+        ]);
+
+        return $this->success($monitor->forUser((int) $request->user()->id, $filters))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function usageLogs(Request $request, int $id): JsonResponse

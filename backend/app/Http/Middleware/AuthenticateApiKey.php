@@ -6,17 +6,22 @@ namespace App\Http\Middleware;
 
 use App\Exceptions\BusinessException;
 use App\Models\ApiKey;
+use App\Models\ApiKeyUsageLog;
 use App\Models\User;
 use App\Services\OpenApi\ApiKeyService;
 use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\OpenApi\OpenApiConfig;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class AuthenticateApiKey
@@ -34,6 +39,7 @@ class AuthenticateApiKey
     {
         $startedAt = microtime(true);
         $ip = (string) $request->ip();
+        $requestId = $this->resolveRequestId($request);
         $apiKey = null;
 
         try {
@@ -43,6 +49,10 @@ class AuthenticateApiKey
 
             $secret = $this->extractBearerToken($request);
             $key = $this->keys->resolve($secret);
+
+            // 密钥一旦解析成功就作为归属：后续 scope / IP 白名单 / 账号状态拒绝
+            // 仍属于这把有效密钥的调用，应计入该密钥与账号的审计，而不是丢进未归属。
+            $apiKey = $key;
 
             if ($domain !== '' && $level !== '') {
                 $this->keys->assertScope($key, $domain, $level);
@@ -54,7 +64,6 @@ class AuthenticateApiKey
                 throw new BusinessException('密钥所属账号不可用', 40300, 403);
             }
 
-            $apiKey = $key;
             $request->attributes->set('api_key', $key);
             $request->attributes->set('api_key_user', $user);
             $request->setUserResolver(fn () => $user);
@@ -62,19 +71,43 @@ class AuthenticateApiKey
             $this->keys->touchLastUsed($key);
 
             $response = $next($request);
-            $this->recordUsage($apiKey, $request, $response->getStatusCode(), $ip, $startedAt);
+            $this->recordUsage(
+                $apiKey,
+                $request,
+                $response->getStatusCode(),
+                $ip,
+                $startedAt,
+                $requestId,
+                $this->safeBusinessCode($response),
+            );
 
             return $response;
         } catch (BusinessException $exception) {
             $response = $exception->render();
-            $this->recordUsage($apiKey, $request, $response->getStatusCode(), $ip, $startedAt);
+            $this->recordUsage(
+                $apiKey,
+                $request,
+                $response->getStatusCode(),
+                $ip,
+                $startedAt,
+                $requestId,
+                $exception->getErrorCode(),
+            );
 
             return $response;
         } catch (Throwable $exception) {
             // ValidationException / 429 / 5xx 等非业务异常也要进审计：否则无效密钥爆破
             // 与高频滥用只有限流计数兜底，usage 日志里完全不可见。记录后原样抛出，
             // 由全局异常处理器统一渲染响应。
-            $this->recordUsage($apiKey, $request, $this->statusCodeForException($exception), $ip, $startedAt);
+            $this->recordUsage(
+                $apiKey,
+                $request,
+                $this->statusCodeForException($exception),
+                $ip,
+                $startedAt,
+                $requestId,
+                $this->businessCodeForException($exception),
+            );
 
             throw $exception;
         }
@@ -90,6 +123,54 @@ class AuthenticateApiKey
         return '';
     }
 
+    /**
+     * 请求编号与 LogOperation / 响应头 X-Request-Id 保持同一套解析规则，
+     * 即使本中间件先于 LogOperation 执行也能拿到同一个编号。
+     */
+    private function resolveRequestId(Request $request): string
+    {
+        $requestId = trim((string) ($request->attributes->get('request_id')
+            ?: $request->headers->get('X-Request-Id', '')));
+
+        if ($requestId === '') {
+            $requestId = (string) Str::ulid();
+        }
+
+        $requestId = mb_substr($requestId, 0, 64);
+        $request->headers->set('X-Request-Id', $requestId);
+        $request->attributes->set('request_id', $requestId);
+
+        return $requestId;
+    }
+
+    /**
+     * 只从 JSON 响应体读取顶层 `code`（0 成功 / 非 0 业务错误码）。
+     * 提取失败一律回落 null，绝不能因为读取业务码影响原响应。
+     */
+    private function safeBusinessCode(Response $response): ?int
+    {
+        if (! $response instanceof JsonResponse) {
+            return null;
+        }
+
+        try {
+            $payload = $response->getData(true);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! is_array($payload) || ! array_key_exists('code', $payload)) {
+            return null;
+        }
+
+        $code = $payload['code'];
+        if (is_int($code)) {
+            return $code;
+        }
+
+        return is_numeric($code) ? (int) $code : null;
+    }
+
     private function statusCodeForException(Throwable $exception): int
     {
         if ($exception instanceof ValidationException) {
@@ -101,15 +182,50 @@ class AuthenticateApiKey
         if ($exception instanceof AuthenticationException) {
             return 401;
         }
+        if ($exception instanceof ModelNotFoundException) {
+            return 404;
+        }
+        if ($exception instanceof HttpExceptionInterface) {
+            return $exception->getStatusCode();
+        }
 
         return 500;
     }
 
-    private function recordUsage(?ApiKey $key, Request $request, int $statusCode, string $ip, float $startedAt): void
+    private function businessCodeForException(Throwable $exception): ?int
     {
+        if ($exception instanceof ValidationException) {
+            return 42200;
+        }
+        if ($exception instanceof ThrottleRequestsException) {
+            return 42900;
+        }
+        if ($exception instanceof AuthenticationException) {
+            return 40100;
+        }
+        if ($exception instanceof ModelNotFoundException) {
+            return 40400;
+        }
+        if ($exception instanceof HttpExceptionInterface) {
+            return null;
+        }
+
+        return 50000;
+    }
+
+    private function recordUsage(
+        ?ApiKey $key,
+        Request $request,
+        int $statusCode,
+        string $ip,
+        float $startedAt,
+        string $requestId,
+        ?int $businessCode,
+    ): void {
         try {
             // 认证失败的请求没有可用密钥，用 0 哨兵落库：审计可见「谁在哪个 IP 打了哪个路径」，
             // 这是识别无效密钥爆破的唯一依据；正常请求带真实 key 归属。
+            // 只记录审计元数据（含请求编号与业务码），不记录请求体、查询串或密钥明文。
             $this->logs->record(
                 $key ? (int) $key->id : 0,
                 $key ? (int) $key->user_id : 0,
@@ -118,6 +234,9 @@ class AuthenticateApiKey
                 $statusCode,
                 $ip,
                 (int) round((microtime(true) - $startedAt) * 1000),
+                ApiKeyUsageLog::CHANNEL_OPEN_API,
+                $requestId,
+                $businessCode,
             );
         } catch (Throwable $exception) {
             Log::warning('[open-api] 审计写入失败', ['error' => $exception->getMessage()]);

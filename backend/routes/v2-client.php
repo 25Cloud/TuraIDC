@@ -141,6 +141,7 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::delete('/auth/social/{channel}/binding', [SocialAuthController::class, 'unbind'])
         ->middleware('throttle:20,1,client-social-unbind');
 
+    Route::get('/api-keys/monitor', [ApiKeyController::class, 'monitor'])->middleware('throttle:20,1,client-api-monitor');
     Route::get('/api-keys', [ApiKeyController::class, 'index']);
     Route::post('/api-keys', [ApiKeyController::class, 'store'])->middleware('throttle:10,1,client-api-key-store');
     Route::put('/api-keys/{id}', [ApiKeyController::class, 'update']);

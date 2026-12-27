@@ -564,6 +564,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     });
 
     Route::middleware(['permission:'.AdminPermissions::OPEN_API_VIEW])->group(function (): void {
+        Route::get('/open-api/monitor', [OpenApiAdminController::class, 'monitor'])->middleware('throttle:30,1,admin-api-monitor');
         Route::get('/open-api/config', [OpenApiAdminController::class, 'config']);
         Route::get('/open-api/keys', [OpenApiAdminController::class, 'keys']);
         Route::get('/open-api/keys/{id}/usage-logs', [OpenApiAdminController::class, 'usageLogs']);
