@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\InvoiceStatus;
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
 use App\Models\Invoice;
@@ -14,6 +15,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ClientServiceConsole\ServiceConsoleAreaService;
 use App\Services\ClientServiceConsole\ServicePowerService;
+use App\Services\Finance\PaymentService;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\ZjmfUpstream\DcimService;
 use App\Services\ZjmfUpstream\UpstreamProvisionService;
@@ -1382,6 +1384,236 @@ class ZjmfUpstreamApiTest extends TestCase
         $decoded = json_decode($host, true);
         $this->assertIsArray($decoded, 'host 必须是可 json_decode 的字符串');
         $this->assertSame(0, (int) ($decoded['show'] ?? -1));
+    }
+
+    /**
+     * 上游要求二次验证时操作并未受理：魔方对 status=200 一律判定成功，
+     * reinstall / crack_pass / rescue 都必须明确返回 400 + 尚未受理说明。
+     */
+    #[Test]
+    public function provision_default_second_verify_is_not_reported_as_accepted(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+        $service = $this->createCdnService($user, $suffix);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+
+        $power = $this->createMock(ServicePowerService::class);
+        $power->expects($this->once())
+            ->method('reinstallForUser')
+            ->willReturn(['message' => '请先完成二次验证', 'second_verify' => ['required' => true]]);
+        $power->expects($this->once())
+            ->method('resetPasswordForUser')
+            ->willReturn(['message' => '请先完成二次验证', 'second_verify' => ['required' => true]]);
+        $power->expects($this->once())
+            ->method('rescueForUser')
+            ->willReturn(['message' => '请先完成二次验证', 'second_verify' => ['required' => true]]);
+        $this->swap(ServicePowerService::class, $power);
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'reinstall',
+            'os' => '12',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '上游要求二次验证，重装尚未受理');
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'crack_pass',
+            'password' => 'NewPass@123456',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '上游要求二次验证，改密尚未受理');
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'rescueSystem',
+            'system' => '2',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '上游要求二次验证，救援尚未受理');
+    }
+
+    /**
+     * 余额支付成功但新购服务尚未生成：不得回 1001 让下游回填 dcimid 并当作开通完成；
+     * 已付重试仍只做原账单核对（不重复扣款），服务生成后才按原语义回 1001。
+     */
+    #[Test]
+    public function apply_credit_does_not_report_unfulfilled_new_purchase_as_paid_success(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+
+        $invoice = Invoice::query()->create([
+            'invoice_no' => 'INVUP-'.$suffix,
+            'user_id' => (int) $user->id,
+            'type' => 'new',
+            'amount' => '30.00',
+            'status' => InvoiceStatus::UNPAID,
+            'billing_cycle' => 'monthly',
+        ]);
+
+        $payment = $this->createMock(PaymentService::class);
+        $payment->expects($this->once())
+            ->method('payByBalance')
+            ->willReturnCallback(function (Invoice $paid): Invoice {
+                $paid->forceFill(['status' => InvoiceStatus::PAID, 'paid_at' => now()])->save();
+
+                return $paid;
+            });
+        $this->swap(PaymentService::class, $payment);
+
+        $payload = ['invoiceid' => (int) $invoice->id, 'use_credit' => 1, 'enough' => 1];
+
+        // 支付已完成但服务未生成：明确 400 + 可读原因，不能回 1001
+        $this->postJson('/api/v2/zjmf/apply_credit', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '账单已支付，服务尚未生成，请重试原账单')
+            ->assertJsonPath('data.invoiceid', (int) $invoice->id);
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->refresh()->status);
+
+        // 已付重试不重复扣款，仍提示原账单待履约
+        $this->postJson('/api/v2/zjmf/apply_credit', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '账单已支付，服务尚未生成，请重试原账单');
+
+        // 服务真正生成后，已付账单重试按原合同语义回 1001 + hostid
+        $service = $this->createServiceWithProductType($user, $suffix, ProductType::CLOUD_SERVER);
+        $invoice->forceFill(['service_id' => (int) $service->id])->save();
+
+        $this->postJson('/api/v2/zjmf/apply_credit', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 1001)
+            ->assertJsonPath('msg', '支付完成')
+            ->assertJsonPath('data.hostid', [(int) $service->id])
+            ->assertJsonPath('data.invoiceid', (int) $invoice->id);
+    }
+
+    /**
+     * 续费账单已支付但尚未履约：apply_credit / pay 都不得回 1001；
+     * 续期真正履约后，已付重试（含历史 /pay 通道）仍回 1001。
+     */
+    #[Test]
+    public function apply_credit_waits_for_renew_fulfillment_before_reporting_paid_success(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+        $service = $this->createCdnService($user, $suffix);
+        $service->forceFill(['expires_at' => now()->addMonth()])->save();
+
+        $invoiceId = (int) $this->postJson('/api/v2/zjmf/host/renew', [
+            'hostid' => (int) $service->id,
+            'billingcycles' => 'monthly',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->json('data.invoiceid');
+        $this->assertGreaterThan(0, $invoiceId);
+
+        $payment = $this->createMock(PaymentService::class);
+        $payment->expects($this->once())
+            ->method('payByBalance')
+            ->willReturnCallback(function (Invoice $paid): Invoice {
+                $paid->forceFill(['status' => InvoiceStatus::PAID, 'paid_at' => now()])->save();
+
+                return $paid;
+            });
+        $this->swap(PaymentService::class, $payment);
+
+        // 已扣款但续期尚未完成：400 且带原账单号，不能回 1001
+        $this->postJson('/api/v2/zjmf/apply_credit', [
+            'invoiceid' => $invoiceId,
+            'use_credit' => 1,
+            'enough' => 1,
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '续费账单已支付，尚未履约，请勿重复支付')
+            ->assertJsonPath('data.invoiceid', $invoiceId);
+
+        // 已付重试同样 400，不重复扣款
+        $this->postJson('/api/v2/zjmf/apply_credit', [
+            'invoiceid' => $invoiceId,
+            'use_credit' => 1,
+            'enough' => 1,
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+
+        // 续期履约完成（写入续费履约记录）后，已付重试才回 1001
+        $service->refresh();
+        $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        $provisionData['last_renew_invoice_id'] = $invoiceId;
+        $service->forceFill(['provision_data' => $provisionData])->save();
+
+        $this->postJson('/api/v2/zjmf/apply_credit', [
+            'invoiceid' => $invoiceId,
+            'use_credit' => 1,
+            'enough' => 1,
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 1001)
+            ->assertJsonPath('msg', '支付完成')
+            ->assertJsonPath('data.hostid', [(int) $service->id])
+            ->assertJsonPath('data.invoiceid', $invoiceId);
+
+        // 历史 /pay 续费通道复用同一服务入口，保持同样语义
+        $this->postJson('/api/v2/zjmf/pay', [
+            'invoiceid' => $invoiceId,
+            'use_credit' => 1,
+            'enough' => 1,
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 1001)
+            ->assertJsonPath('data.hostid', [(int) $service->id]);
+    }
+
+    /**
+     * /host/renew 命中已支付的待履约续费账单时不能退回「续费账单已创建」200，
+     * 否则下游会再次支付同一账单或把未生效的续期当成功；未付款正常建单保持 200。
+     */
+    #[Test]
+    public function host_renew_reports_paid_unfulfilled_invoice_as_pending_instead_of_created_success(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $user = $this->createApiUser($suffix, ['status' => 1, 'api_open' => 1]);
+        $jwt = $this->apiJwt($suffix);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+        $service = $this->createCdnService($user, $suffix);
+        $service->forceFill(['expires_at' => now()->addMonth()])->save();
+
+        $invoiceId = (int) $this->postJson('/api/v2/zjmf/host/renew', [
+            'hostid' => (int) $service->id,
+            'billingcycles' => 'monthly',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('msg', '续费账单已创建')
+            ->json('data.invoiceid');
+        $this->assertGreaterThan(0, $invoiceId);
+
+        $invoice = Invoice::query()->findOrFail($invoiceId);
+        $invoice->forceFill(['status' => InvoiceStatus::PAID, 'paid_at' => now()])->save();
+
+        $this->postJson('/api/v2/zjmf/host/renew', [
+            'hostid' => (int) $service->id,
+            'billingcycles' => 'monthly',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '该周期已有已支付的续费账单，尚未履约，请勿重复支付')
+            ->assertJsonPath('data.invoiceid', $invoiceId);
     }
 
     private function createStockProduct(string $nameSuffix, int $stock, int $status): Product

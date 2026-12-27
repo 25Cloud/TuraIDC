@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\ZjmfUpstream;
 
 use App\Constants\BillingCycle;
+use App\Constants\InvoiceStatus;
 use App\Constants\PaymentGatewayCode;
 use App\Constants\PaymentStatus;
 use App\Constants\ProductType;
@@ -353,6 +354,17 @@ class HostService
                 $serviceId,
                 trim($billingCycle),
             );
+
+            // 续费服务会复用已支付的待履约账单；此时账单虽已付但续期尚未生效，
+            // 不能退回「续费账单已创建」200 让下游误以为可以继续支付/续费完成。
+            if ((int) $invoice->status === InvoiceStatus::PAID
+                && ! $this->renewService->isRenewInvoiceFulfilled($invoice, $service)) {
+                return [
+                    'status' => 400,
+                    'msg' => '该周期已有已支付的续费账单，尚未履约，请勿重复支付',
+                    'data' => ['invoiceid' => (int) $invoice->id],
+                ];
+            }
 
             return [
                 'status' => 200,

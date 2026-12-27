@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Models\ZjmfUpstreamBinding;
 use App\Services\Finance\PaymentService;
+use App\Services\Provisioning\ServiceRenewService;
 use App\Support\PublicHttpUrl;
 use Illuminate\Support\Facades\Log;
 
@@ -24,13 +25,15 @@ use Illuminate\Support\Facades\Log;
  *   use_credit=1 且余额足够 → 扣余额、账单置已付、触发开通，返回 status=1001 + data.hostid[0]=Service id
  *   use_credit=1 且余额不足 → 账单保持待支付，返回 status=200（enough=1 时返回 400）
  *   use_credit=0            → 撤销余额使用，返回 status=200 + data.invoiceid
- * 魔方财务把 1001 映射为成功，并用 hostid[0] 回填本地 dcimid。
+ * 魔方财务把 1001 映射为成功并用 hostid[0] 回填本地 dcimid，因此只有账单
+ * 已真正履约（新购已生成服务 / 续费已续上）才允许返回该码。
  */
 class CreditService
 {
     public function __construct(
         private readonly PaymentService $payment,
         private readonly CartService $cart,
+        private readonly ServiceRenewService $renewService,
     ) {}
 
     /**
@@ -99,44 +102,16 @@ class CreditService
             return ['status' => 200, 'msg' => '操作成功', 'data' => ['invoiceid' => $invoiceId]];
         }
 
-        // 幂等：账单已支付时直接返回已开通的服务
-        if ((int) $invoice->status === InvoiceStatus::PAID) {
-            $this->persistConfigUpgrade($invoice);
-            $serviceId = $this->resolveServiceIdWithFulfillment($invoice);
-
-            return [
-                'status' => 1001,
-                'msg' => '支付完成',
-                'data' => [
-                    'hostid' => $serviceId > 0 ? [$serviceId] : [],
-                    'invoiceid' => $invoiceId,
-                ],
-            ];
-        }
-
+        $alreadyPaid = (int) $invoice->status === InvoiceStatus::PAID;
         try {
-            $this->payment->payByBalance($invoice, $user, [
-                'trace_id' => 'zjmf:'.(int) $user->id.':'.$invoiceId,
-                'operator' => '智简魔方财务API',
-                'operator_name' => '智简魔方财务API',
-            ]);
-
-            $invoice->refresh();
-            $this->persistConfigUpgrade($invoice);
-            $serviceId = $this->resolveServiceIdWithFulfillment($invoice);
-            if ($serviceId > 0) {
-                $this->cart->bindService($invoiceId, $serviceId);
+            if (! $alreadyPaid) {
+                $this->payByBalanceOrRecover($invoice, $user);
+                $this->recordDownstream($invoice, $data);
             }
-            $this->recordDownstream($invoice, $data);
 
-            return [
-                'status' => 1001,
-                'msg' => '支付完成',
-                'data' => [
-                    'hostid' => $serviceId > 0 ? [$serviceId] : [],
-                    'invoiceid' => $invoiceId,
-                ],
-            ];
+            $this->persistConfigUpgrade($invoice);
+
+            return $this->paidPaymentResult($invoice);
         } catch (\Throwable $exception) {
             $message = (string) $exception->getMessage();
             $insufficient = str_contains($message, '余额不足')
@@ -158,6 +133,74 @@ class CreditService
 
             return ['status' => 400, 'msg' => $message];
         }
+    }
+
+    /**
+     * 扣余额；并发导致的已付或「扣款已提交、同步履约才抛错」按数据库已付状态继续，
+     * 不能把真实已付账单误报成支付失败（否则下游会重复发起支付）。
+     */
+    private function payByBalanceOrRecover(Invoice $invoice, User $user): void
+    {
+        try {
+            retry(3, fn () => $this->payment->payByBalance($invoice, $user, [
+                'trace_id' => 'zjmf:'.(int) $user->id.':'.$invoice->id,
+                'operator' => '智简魔方财务API',
+                'operator_name' => '智简魔方财务API',
+            ]), 0, fn (\Throwable $error) => $error instanceof BusinessException && $error->getErrorCode() === 40900);
+        } catch (\Throwable $exception) {
+            if ((int) $invoice->refresh()->status !== InvoiceStatus::PAID) {
+                throw $exception;
+            }
+            Log::warning('[zjmf-upstream] 余额支付异常后确认账单已付', [
+                'invoice_id' => (int) $invoice->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return;
+        }
+        $invoice->refresh();
+    }
+
+    /**
+     * 已付账单的回执：新购服务尚未生成、续费尚未履约时不得回 1001；
+     * 已履约或已真实支付成功仍按原合同语义返回 1001 + hostid。
+     *
+     * @return array<string, mixed>
+     */
+    private function paidPaymentResult(Invoice $invoice): array
+    {
+        $invoiceId = (int) $invoice->id;
+        $type = InvoiceType::normalize((string) $invoice->type);
+
+        if ($type === InvoiceType::RENEW && ! $this->renewService->isRenewInvoiceFulfilled($invoice)) {
+            return [
+                'status' => 400,
+                'msg' => '续费账单已支付，尚未履约，请勿重复支付',
+                'data' => ['invoiceid' => $invoiceId],
+            ];
+        }
+
+        $serviceId = $this->resolveServiceIdWithFulfillment($invoice);
+        if ($serviceId <= 0 && $type === InvoiceType::NEW_PURCHASE) {
+            return [
+                'status' => 400,
+                'msg' => '账单已支付，服务尚未生成，请重试原账单',
+                'data' => ['invoiceid' => $invoiceId],
+            ];
+        }
+
+        if ($serviceId > 0) {
+            $this->cart->bindService($invoiceId, $serviceId);
+        }
+
+        return [
+            'status' => 1001,
+            'msg' => '支付完成',
+            'data' => [
+                'hostid' => $serviceId > 0 ? [$serviceId] : [],
+                'invoiceid' => $invoiceId,
+            ],
+        ];
     }
 
     /**

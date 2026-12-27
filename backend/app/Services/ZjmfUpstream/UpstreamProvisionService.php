@@ -200,6 +200,10 @@ class UpstreamProvisionService
             return ['status' => 400, 'msg' => (string) ($result['msg'] ?? '重装系统发起失败')];
         }
 
+        if (($rejected = $this->rejectSecondVerify($result, '重装')) !== null) {
+            return $rejected;
+        }
+
         return ['status' => 200, 'msg' => (string) ($result['message'] ?? '重装系统任务已提交')];
     }
 
@@ -223,6 +227,10 @@ class UpstreamProvisionService
             return ['status' => 400, 'msg' => (string) ($result['msg'] ?? '重置密码发起失败')];
         }
 
+        if (($rejected = $this->rejectSecondVerify($result, '改密')) !== null) {
+            return $rejected;
+        }
+
         return ['status' => 200, 'msg' => (string) ($result['message'] ?? '重置密码指令已提交')];
     }
 
@@ -244,7 +252,27 @@ class UpstreamProvisionService
             return ['status' => 400, 'msg' => (string) ($result['msg'] ?? '进入救援模式失败')];
         }
 
+        if (($rejected = $this->rejectSecondVerify($result, '救援')) !== null) {
+            return $rejected;
+        }
+
         return ['status' => 200, 'msg' => (string) ($result['message'] ?? '救援模式指令已提交')];
+    }
+
+    /**
+     * 上游要求二次验证时操作尚未受理：魔方对 status=200 一律判定成功，
+     * 必须把「未受理」明确回报成 400，不能假装指令已提交。
+     *
+     * @param  array<string, mixed>  $result
+     * @return array{status:int,msg:string}|null
+     */
+    private function rejectSecondVerify(array $result, string $actionLabel): ?array
+    {
+        if (empty($result['second_verify'])) {
+            return null;
+        }
+
+        return ['status' => 400, 'msg' => '上游要求二次验证，'.$actionLabel.'尚未受理'];
     }
 
     /**
