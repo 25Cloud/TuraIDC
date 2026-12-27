@@ -70,6 +70,13 @@ $reconcilePendingServices = Schedule::command('services:reconcile-pending --exec
     ->name('services-reconcile-pending')
     ->runInBackground();
 
+// 魔方下游状态回推补偿：队列三次退避后进入 retry 状态。只处理已到时间且尚未
+// 转人工的记录，每 5 分钟补发一次；永久 4xx / SSRF / 签名配置错误仍需人工。
+$retryZjmfDownstreamPush = Schedule::command('zjmf:retry-push')
+    ->everyFiveMinutes()
+    ->name('zjmf-retry-push')
+    ->runInBackground();
+
 // 插件自带命令的调度不在这里登记：由插件清单的 extra.scheduled_tasks 声明，
 // 走 PluginScheduledTaskProvider → 心跳派发（见插件规范第 7 节）。核心去 schedule
 // 插件命令会在插件停用/卸载后留下每天必然「命令不存在」的失败记录，而且核心得额外
@@ -83,6 +90,8 @@ if ($shouldUseScheduleMutex) {
     $pruneOpenApiUsageLogs->withoutOverlapping(30);
     // 对账要跑上游回查，锁按最长耗时给 60 分钟。
     $reconcilePendingServices->withoutOverlapping(60);
+    // 补发任务本身只派发队列 Job，2 分钟锁足够避免重复投递。
+    $retryZjmfDownstreamPush->withoutOverlapping(2);
 }
 
 if ($shouldUseScheduleMutex) {
