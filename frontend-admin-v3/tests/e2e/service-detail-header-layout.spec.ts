@@ -38,6 +38,15 @@ function viewUserText(): string {
   return dict.services.index.viewUser;
 }
 
+function viewInvoiceText(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const file = path.resolve(here, '../../src/locales/lang/zh_CN.json');
+  const dict = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    services: { console: { viewInvoice: string } };
+  };
+  return dict.services.console.viewInvoice;
+}
+
 /** 预置 admin 会话，避免路由守卫跳转登录页。 */
 async function seedAdminSession(page: Page) {
   await page.addInitScript(() => {
@@ -67,6 +76,7 @@ function cloudServiceDetail(): Record<string, unknown> {
     upstream: { provider_key: 'zjmf', host_id: 168, status: 'active', admin_url: '' },
     actions: { refresh: true, module_status: true, power: true },
     user: { id: USER_ID, username: 'demo-user', email: 'demo@example.com' },
+    invoice: { id: 9001, invoice_no: 'INV202612270001', status: 1 },
     // 规格块：后端只下发有中文标签的真实规格（上游内部元字段已在
     // ServiceTransformService::resolveFallbackSpecLabel 过滤掉）
     specs: [
@@ -96,6 +106,14 @@ async function mockDetailApi(page: Page) {
       return respond({ supported: false, fetchable: false });
     }
     if (pathname === `${DETAIL_PATH}/console/tickets`) return respond({ ticket: 'ticket-1' });
+    if (pathname === `/v2/admin/users/${USER_ID}/invoices/9001`) {
+      return respond({
+        invoice: { id: 9001, invoice_no: 'INV202612270001', status: 1 },
+        payments: [],
+        items: [],
+        logs: [],
+      });
+    }
 
     return respond({});
   });
@@ -141,4 +159,20 @@ test('顶部信息卡片铺满正文、无折叠、查看用户不重复、不�
     cardOverflow.scroll,
     `卡片不应横向溢出（scrollWidth=${cardOverflow.scroll} > clientWidth=${cardOverflow.client}）`,
   ).toBeLessThanOrEqual(cardOverflow.client + 1);
+});
+
+test('实例顶部可从成交价直达原账单抽屉', async ({ page }) => {
+  await seedAdminSession(page);
+  await mockDetailApi(page);
+  await page.goto(`/admin/services/${SERVICE_ID}?user=${USER_ID}`, { waitUntil: 'domcontentloaded' });
+
+  const invoiceButton = page.getByRole('button', { name: viewInvoiceText() });
+  await expect(invoiceButton).toHaveCount(1);
+  await invoiceButton.click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe('invoices');
+  await expect.poll(() => new URL(page.url()).searchParams.get('invoice')).toBe('9001');
+  const invoiceDrawer = page.locator('.t-drawer').filter({ hasText: '账单详情' }).first();
+  await expect(invoiceDrawer).toBeVisible();
+  await expect(page.getByText('INV202612270001')).toBeVisible();
 });

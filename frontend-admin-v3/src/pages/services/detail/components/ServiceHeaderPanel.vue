@@ -59,6 +59,9 @@
               <strong class="console-price-deal">{{ priceFacts.dealPriceText.value }}</strong>
             </template>
             <strong v-else>{{ priceFacts.dealPriceText.value }}</strong>
+            <t-button v-if="canViewInvoice" variant="text" theme="primary" size="small" @click="goInvoiceDetail">
+              {{ $t('services.console.viewInvoice') }}
+            </t-button>
           </div>
         </div>
         <div class="detail-cell">
@@ -178,6 +181,10 @@ import { CopyIcon } from 'tdesign-icons-vue-next';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { AdminPermissions } from '@/constants/permissions';
+import { hasAdminPermission } from '@/utils/permission';
+import { isEntityId } from '@/utils/route/adminEntityLink';
+
 import { useServiceConsoleContext } from '../console/context';
 import { useServiceHeaderFacts } from './useServiceHeaderFacts';
 import { useServicePriceFacts } from './useServicePriceFacts';
@@ -213,6 +220,14 @@ const upstreamName = headerFacts.upstreamName;
 const upstreamHostId = headerFacts.upstreamHostId;
 const isZjmfUpstream = headerFacts.isZjmfUpstream;
 const upstreamAdminUrl = headerFacts.upstreamAdminUrl;
+const linkedInvoiceId = computed(() => detail.value.invoice?.id);
+const canViewInvoice = computed(
+  () =>
+    isEntityId(props.userId) &&
+    isEntityId(linkedInvoiceId.value) &&
+    hasAdminPermission(AdminPermissions.INVOICE_DETAIL) &&
+    hasAdminPermission(AdminPermissions.USER_DETAIL),
+);
 
 /** 已退款的实例状态码与已取消一致，不再单列文案。 */
 const isServiceRefunded = computed(() => [5, 6].includes(Number(detail.value.status)));
@@ -224,6 +239,15 @@ function goUserDetail() {
   if (Number(props.userId) > 0) {
     router.push({ name: 'AdminUserDetail', params: { id: props.userId } });
   }
+}
+
+function goInvoiceDetail() {
+  if (!canViewInvoice.value) return;
+  router.push({
+    name: 'AdminUserDetail',
+    params: { id: props.userId },
+    query: { tab: 'invoices', invoice: String(linkedInvoiceId.value) },
+  });
 }
 </script>
 <style lang="less" scoped>

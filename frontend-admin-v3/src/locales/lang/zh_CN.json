@@ -1598,6 +1598,7 @@
             "ownerUser": "所属用户",
             "dealPrice": "成交价",
             "openUpstreamAdmin": "跳转上游管理",
+            "viewInvoice": "查看账单",
             "notBound": "未绑定",
             "specAndUpstream": "规格与上游",
             "upstreamName": "上游名称",
