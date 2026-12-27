@@ -701,6 +701,8 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
     private function buildProvisionParams(Order $order, Product $product, Supplier $supplier): array
     {
         $snapshot = is_array($order->config_snapshot ?? null) ? (array) $order->config_snapshot : [];
+        // 隐藏的固定项（如「节点id」）下单页不会提交，却是上游开通必填；用户显式提交的值优先。
+        $snapshot += self::hiddenFixedConfigDefaults($product->config_options);
         $userId = (int) ($order->user_id ?? 0);
         $prefix = $this->client($supplier)->credentials()->userPrefix;
 
@@ -709,6 +711,10 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
             'hostname' => $this->stringValue($snapshot, ['hostname', 'host', 'domain']),
             'password' => $this->stringValue($snapshot, ['password', 'root_password', 'rootpass']),
             'os_id' => $this->stringValue($snapshot, ['os_id', 'os', 'image', 'mirror_os_id']),
+            'os_name' => self::osImageName(
+                $product->config_options,
+                $this->stringValue($snapshot, ['os_id', 'os', 'image', 'mirror_os_id'])
+            ),
             'area_id' => $this->intValue($snapshot, ['area_id', 'area', 'house_id']),
             'cpu' => $this->intValue($snapshot, ['cpu', 'cpu_num', 'cores']),
             'memory' => $this->intValue($snapshot, ['memory', 'memory_mb', 'ram']),
@@ -723,6 +729,91 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
             'client_user_id' => $userId,
             'config_options' => $snapshot,
         ], static fn (mixed $value): bool => $value !== null && $value !== '' && $value !== 0 && $value !== []);
+    }
+
+    /**
+     * 订单里选中的系统对应的镜像名称（如 `CentOS-7.6.1810-x64`）；对应不上返回空串。
+     *
+     * 迁移来的商品里，系统选项的 value 是旧系统的配置项行号（如 6234872），不是魔方云上的镜像 ID，
+     * 直接提交上游会报「镜像ID错误」。名称才是两边共有的信息，开通时按它去上游镜像列表换出真实 ID。
+     * 配置项里的 version 形如 `CentOS^CentOS-7.6.1810-x64`，取最后一个 `^` 之后的部分。
+     */
+    public static function osImageName(mixed $configOptions, string $selectedValue): string
+    {
+        $selectedValue = trim($selectedValue);
+        if ($selectedValue === '' || ! is_array($configOptions)) {
+            return '';
+        }
+
+        foreach ($configOptions as $group) {
+            if (! is_array($group) || trim((string) ($group['submit_field'] ?? $group['field'] ?? '')) !== 'os') {
+                continue;
+            }
+
+            foreach ((array) ($group['sub_items'] ?? $group['sub'] ?? []) as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $matches = trim((string) ($item['value'] ?? '')) === $selectedValue
+                    || trim((string) ($item['id'] ?? '')) === $selectedValue;
+                if (! $matches) {
+                    continue;
+                }
+
+                $label = trim((string) ($item['version'] ?? $item['option_name'] ?? ''));
+                $caret = strrpos($label, '^');
+
+                return trim($caret === false ? $label : substr($label, $caret + 1));
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * 从商品配置项里取出「隐藏且只有一个可选值」的项，作为开通参数的默认值（字段名 => 值）。
+     *
+     * 旧魔方财务用隐藏配置项给商品写死节点/区域等上游参数，下单页不展示也就不会提交。
+     * 只取恰好一个未隐藏子项的分组：多个候选值时无法替用户决定，宁可不补，让上游报缺参。
+     *
+     * @return array<string, string>
+     */
+    public static function hiddenFixedConfigDefaults(mixed $configOptions): array
+    {
+        if (! is_array($configOptions)) {
+            return [];
+        }
+
+        $defaults = [];
+        foreach ($configOptions as $group) {
+            if (! is_array($group) || ! filter_var($group['hidden'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            $field = trim((string) ($group['submit_field'] ?? $group['field'] ?? ''));
+            if ($field === '') {
+                continue;
+            }
+
+            $candidates = [];
+            foreach ((array) ($group['sub_items'] ?? $group['sub'] ?? []) as $item) {
+                if (is_array($item) && ! filter_var($item['hidden'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $candidates[] = $item;
+                }
+            }
+
+            if (count($candidates) !== 1) {
+                continue;
+            }
+
+            $value = trim((string) ($candidates[0]['value'] ?? ''));
+            if ($value !== '') {
+                $defaults[$field] = $value;
+            }
+        }
+
+        return $defaults;
     }
 
     private function resolveUpstreamProductId(Product $product, Supplier $supplier): int

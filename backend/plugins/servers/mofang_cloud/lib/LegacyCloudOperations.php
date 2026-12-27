@@ -317,8 +317,8 @@ final class LegacyCloudOperations implements CloudOperations
 
             $status = $body['status'] ?? '';
             $code = $body['code'] ?? '';
-            $statusText = $status === '' || $status === null ? '' : $this->string($status);
-            $codeText = $code === '' || $code === null ? '' : $this->string($code);
+            $statusText = $status === '' ? '' : $this->string($status);
+            $codeText = $code === '' ? '' : $this->string($code);
             $messageText = $this->string($body['msg'] ?? $body['message'] ?? '');
 
             if ($this->isStrictSuccess($body)
@@ -1322,7 +1322,7 @@ final class LegacyCloudOperations implements CloudOperations
             'client' => $clientId,
             'hostname' => $this->string($params['hostname'] ?? ''),
             'rootpass' => $this->string($params['password'] ?? ''),
-            'os' => $this->string($params['os_id'] ?? ''),
+            'os' => $this->resolveImageId($params),
             'area' => $this->string($params['area_id'] ?? ''),
             'cpu' => (int) ($params['cpu'] ?? 0),
             'memory' => (int) ($params['memory'] ?? 0),
@@ -1471,6 +1471,38 @@ final class LegacyCloudOperations implements CloudOperations
             'out' => 2,
             default => 3,
         };
+    }
+
+    /**
+     * 开通用的上游镜像 ID。
+     *
+     * 入参带 `os_name`（适配器按商品配置项算出）时，按名称在上游可用镜像里换出真实 ID——
+     * 迁移来的商品里系统选项的值是旧系统行号，不是上游镜像 ID。找不到就地报错，绝不拿行号盲发。
+     * 没有 `os_name`（调用方直接给的就是上游镜像 ID）时原样透传。
+     *
+     * @param  array<string, mixed>  $params
+     */
+    private function resolveImageId(array $params): string
+    {
+        $name = $this->string($params['os_name'] ?? '');
+        if ($name === '') {
+            return $this->string($params['os_id'] ?? '');
+        }
+
+        foreach ($this->imageList() as $item) {
+            // status=1 为可用；缺少该字段的版本按可用处理
+            $available = ! array_key_exists('status', $item) || (int) $item['status'] === 1;
+
+            if ($available && strcasecmp($this->string($item['name'] ?? ''), $name) === 0 && (int) ($item['id'] ?? 0) > 0) {
+                return (string) (int) $item['id'];
+            }
+        }
+
+        throw new CloudApiException(
+            '开通失败：上游没有可用的镜像「'.$name.'」，请核对商品的系统选项与上游镜像是否对应',
+            null,
+            CloudApiMode::Legacy
+        );
     }
 
     /**

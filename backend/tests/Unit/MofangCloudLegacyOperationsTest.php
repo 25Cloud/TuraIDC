@@ -1974,6 +1974,79 @@ class MofangCloudLegacyOperationsTest extends TestCase
             && (string) ($request->data()['client'] ?? '') === '301');
     }
 
+    public function test_provision_translates_os_name_to_upstream_image_id(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            // 迁移商品里系统选项的值是旧系统行号（6234872），只有名称能对上上游镜像
+            '/v1/image' => ['data' => [
+                ['id' => 99, 'name' => 'CentOS-7.6.1810-x64', 'status' => 2],
+                ['id' => 12, 'name' => 'centos-7.6.1810-x64', 'status' => 1],
+                ['id' => 13, 'name' => 'CentOS-8.1.1911-x64', 'status' => 1],
+            ]],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9005]],
+        ]);
+
+        $result = $this->operations()->provision($this->provisionParams([
+            'client_username' => '1000',
+            'os_id' => '6234872',
+            'os_name' => 'CentOS-7.6.1810-x64',
+        ]));
+
+        $this->assertSame(9005, $result['host_id']);
+        // 下线镜像（status=2）不能选，大小写不敏感匹配到 id=12；镜像列表只查一次，不发送旧行号
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['os'] ?? '') === '12');
+        Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['os'] ?? '') === '6234872');
+    }
+
+    public function test_provision_fails_before_ordering_when_image_name_is_not_available_upstream(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            '/v1/image' => ['data' => [
+                ['id' => 80, 'name' => 'TencentOS-Server-2.4-x86_64', 'status' => 2],
+                ['id' => 0, 'name' => 'ZeroIdImage', 'status' => 1],
+            ]],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9006]],
+        ]);
+
+        foreach (['TencentOS-Server-2.4-x86_64', 'ZeroIdImage', 'Missing-Image'] as $name) {
+            try {
+                $this->operations()->provision($this->provisionParams([
+                    'client_username' => '1000',
+                    'os_id' => '6234942',
+                    'os_name' => $name,
+                ]));
+                $this->fail('镜像在上游不可用时必须报错');
+            } catch (CloudApiException $exception) {
+                $this->assertStringContainsString($name, $exception->getMessage());
+            }
+        }
+
+        // 绝不能拿旧系统行号去开通
+        Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds'));
+    }
+
+    public function test_provision_passes_os_id_through_when_no_os_name_given(): void
+    {
+        $this->seedToken();
+        $this->fakeUpstream([
+            '/v1/user/check' => ['id' => 5],
+            '/v1/clouds' => ['status' => 'success', 'data' => ['id' => 9007]],
+        ]);
+
+        $this->operations()->provision($this->provisionParams(['client_username' => '1000', 'os_id' => '62']));
+
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/clouds')
+            && (string) ($request->data()['os'] ?? '') === '62');
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/v1/image'));
+    }
+
     /* --------------------------------- 夹具 --------------------------------- */
 
     /**
