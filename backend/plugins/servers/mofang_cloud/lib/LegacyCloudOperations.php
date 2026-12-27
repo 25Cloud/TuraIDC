@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Servers\MofangCloud\Lib;
 
+use Illuminate\Support\Facades\Log;
+
 /**
  * 魔方云老版本接口（legacy `/v1`）能力实现。
  *
@@ -781,16 +783,19 @@ final class LegacyCloudOperations implements CloudOperations
         );
 
         if (! $accepted) {
+            // 原始响应可能含密码/token 等敏感字段，只写脱敏摘要日志，不拼进用户可见消息。
+            $this->logReceiptDigest('魔方云开通回执未通过校验', $body);
             throw new CloudApiException(
-                $this->failureMessage($body, '开通失败：上游未返回成功标志').'；上游原始响应：'.$this->rawBodyDigest($body),
+                $this->failureMessage($body, '开通失败：上游未返回成功标志'),
                 null,
                 CloudApiMode::Legacy
             );
         }
 
         if ($hostId <= 0) {
+            $this->logReceiptDigest('魔方云开通回执缺少实例编号', $body);
             throw new CloudApiException(
-                '开通失败：上游未返回云主机 ID；上游原始响应：'.$this->rawBodyDigest($body),
+                '开通失败：上游未返回云主机 ID',
                 null,
                 CloudApiMode::Legacy
             );
@@ -1853,15 +1858,38 @@ final class LegacyCloudOperations implements CloudOperations
     }
 
     /**
-     * 响应体的 JSON 摘要，写进错误信息便于判断「上游到底回了什么」（最多 400 字）。
+     * 原始响应的脱敏摘要：只有长度、哈希与顶层键名，绝不回显字段值。
+     *
+     * 异常消息面向用户，上游原始响应可能带密码、token、内网地址等敏感字段，
+     * 这里只产出可用于排障对照的指纹，写入 warning 日志。
      *
      * @param  array<string, mixed>  $body
+     * @return array{body_length: int, body_sha1: string, body_keys: string}
      */
-    private function rawBodyDigest(array $body): string
+    private function receiptDigest(array $body): array
     {
         $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return mb_substr(is_string($json) ? $json : '(无法序列化)', 0, 400);
+        return [
+            'body_length' => is_string($json) ? mb_strlen($json) : 0,
+            'body_sha1' => is_string($json) ? sha1($json) : '',
+            'body_keys' => implode(',', array_map(
+                static fn (mixed $key): string => (string) $key,
+                array_keys($body)
+            )),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function logReceiptDigest(string $message, array $body): void
+    {
+        try {
+            Log::warning($message, $this->receiptDigest($body));
+        } catch (\Throwable) {
+            // 诊断日志失败不能改变开通结果。
+        }
     }
 
     /**

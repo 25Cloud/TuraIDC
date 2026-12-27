@@ -9,6 +9,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use TuraIDC\Plugins\Servers\MofangCloud\Lib\CloudApiException;
@@ -1878,12 +1879,20 @@ class MofangCloudLegacyOperationsTest extends TestCase
         $this->assertSame($expectedHostId, $result['host_id']);
     }
 
-    public function test_provision_rejects_error_body_and_reports_raw_response(): void
+    public function test_provision_rejects_error_body_without_echoing_the_raw_response(): void
     {
+        Log::spy();
         $this->seedToken();
         $this->fakeUpstream([
             '/v1/user/check' => ['id' => 5],
-            '/v1/clouds' => ['status' => 'error', 'msg' => '镜像ID错误', 'data' => ['id' => 777]],
+            '/v1/clouds' => [
+                'status' => 'error',
+                'msg' => '镜像ID错误',
+                'data' => ['id' => 777],
+                'rootpass' => 'SuperSecret9',
+                'access-token' => 'secret-token',
+                'url' => 'https://internal.example.test/v1',
+            ],
         ]);
 
         try {
@@ -1891,8 +1900,23 @@ class MofangCloudLegacyOperationsTest extends TestCase
             $this->fail('上游明确报错时不能当成开通成功，即便响应里带了 id 字段');
         } catch (CloudApiException $exception) {
             $this->assertStringContainsString('镜像ID错误', $exception->getMessage());
-            $this->assertStringContainsString('上游原始响应', $exception->getMessage());
+            $message = $exception->getMessage();
+            $this->assertStringNotContainsString('上游原始响应', $message);
+            $this->assertStringNotContainsString('SuperSecret9', $message);
+            $this->assertStringNotContainsString('secret-token', $message);
+            $this->assertStringNotContainsString('https://internal.example.test', $message);
+            $this->assertStringNotContainsString('{"status"', $message);
         }
+
+        // 排障用的原始响应只进 warning 日志，且仅保留长度、哈希与键名，不含任何字段值。
+        Log::shouldHaveReceived('warning')->atLeast()->once()->withArgs(
+            fn (string $message, array $context): bool => str_contains($message, '开通')
+                && ($context['body_length'] ?? 0) > 0
+                && preg_match('/^[a-f0-9]{40}$/', (string) ($context['body_sha1'] ?? '')) === 1
+                && str_contains((string) ($context['body_keys'] ?? ''), 'rootpass')
+                && ! str_contains(json_encode($context, JSON_UNESCAPED_UNICODE), 'SuperSecret9')
+                && ! str_contains(json_encode($context, JSON_UNESCAPED_UNICODE), 'secret-token')
+        );
     }
 
     public function test_provision_rejects_second_verify_and_error_code_even_with_host_id(): void
@@ -1912,12 +1936,16 @@ class MofangCloudLegacyOperationsTest extends TestCase
                 $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
                 $this->fail('带二次验证或错误码的回执不能因含 id 就被当作开通成功');
             } catch (CloudApiException $exception) {
-                $this->assertStringContainsString('上游原始响应', $exception->getMessage());
+                $message = $exception->getMessage();
+                $this->assertNotSame('', $message);
+                $this->assertStringNotContainsString('上游原始响应', $message);
+                $this->assertStringNotContainsString('1143', $message);
+                $this->assertStringNotContainsString('{"', $message);
             }
         }
     }
 
-    public function test_provision_without_status_and_without_id_fails_with_raw_response(): void
+    public function test_provision_without_status_and_without_id_fails_with_a_stable_message(): void
     {
         $this->seedToken();
         $this->fakeUpstream([
@@ -1929,7 +1957,7 @@ class MofangCloudLegacyOperationsTest extends TestCase
             $this->operations()->provision($this->provisionParams(['client_username' => '1000']));
             $this->fail('既没有成功标志也没有主机 ID 必须报错');
         } catch (CloudApiException $exception) {
-            $this->assertStringContainsString('{"foo":"bar"}', $exception->getMessage());
+            $this->assertSame('开通失败：上游未返回成功标志', $exception->getMessage());
         }
     }
 
