@@ -10,7 +10,6 @@ use App\Constants\PaymentStatus;
 use App\Constants\ProductType;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
-use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -459,19 +458,7 @@ class HostService
             return ['status' => 400, 'msg' => '服务不存在'];
         }
 
-        $reason = trim((string) ($data['reason'] ?? ''));
-        $service->forceFill([
-            'status' => ServiceStatus::CANCELLED,
-            'suspended_reason' => $reason !== '' ? $reason : null,
-        ])->save();
-
-        // 下游删单后同步本地 host 为 Deleted（对齐魔方 Host::terminate 成功后的 pushHostInfo）
-        PushServiceToZjmfDownstreamJob::dispatch(
-            (int) $service->id,
-            ZjmfDownstreamPushService::TYPE_TERMINATE
-        );
-
-        return ['status' => 200, 'msg' => '删除成功'];
+        return app(DownstreamLifecycleService::class)->execute($user, (int) $service->id, 'terminate', $data);
     }
 
     private function findUserService(User $user, int $serviceId): ?Service

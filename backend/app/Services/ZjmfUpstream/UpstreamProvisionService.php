@@ -6,7 +6,6 @@ namespace App\Services\ZjmfUpstream;
 
 use App\Constants\InvoiceStatus;
 use App\Constants\ServiceStatus;
-use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Service;
@@ -53,9 +52,9 @@ class UpstreamProvisionService
 
         return match ($func) {
             'create' => $this->create($service),
-            'suspend' => $this->suspend($service, $data),
-            'unsuspend' => $this->unsuspend($service),
-            'terminate' => $this->terminate($service),
+            'suspend' => app(DownstreamLifecycleService::class)->execute($user, (int) $service->id, 'suspend', $data),
+            'unsuspend' => app(DownstreamLifecycleService::class)->execute($user, (int) $service->id, 'unsuspend', $data),
+            'terminate' => app(DownstreamLifecycleService::class)->execute($user, (int) $service->id, 'terminate', $data),
 
             // 电源动作：动作键与 ClientServiceConsoleService::POWER_ACTIONS 一致
             'on', 'off', 'reboot', 'hard_off', 'hard_reboot' => $this->powerAction($service, $func),
@@ -292,92 +291,5 @@ class UpstreamProvisionService
         }
 
         return ['status' => 200, 'msg' => '开通指令已受理'];
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array{status:int,msg:string}
-     */
-    private function suspend(Service $service, array $data): array
-    {
-        $status = (int) $service->status;
-
-        // 已暂停重复受理（下游重试）幂等返回成功；开通中/已到期/已取消不可暂停
-        if ($status === ServiceStatus::SUSPENDED) {
-            return ['status' => 200, 'msg' => '暂停成功'];
-        }
-
-        if ($status !== ServiceStatus::ACTIVE) {
-            return ['status' => 400, 'msg' => '服务当前状态不支持暂停'];
-        }
-
-        $reason = trim((string) ($data['reason'] ?? ''));
-
-        // 'expired' 是本系统到期欠费停机的保留标记：写入后会同时锁死 unsuspend
-        // （provision unsuspend 分支按它拒绝）与自动取消链路（按 SUSPENDED+该标记筛选），
-        // 下游传来的同名词必须转义存储
-        if ($reason !== '' && $reason === Service::SUSPENDED_REASON_EXPIRED) {
-            $reason = 'downstream_expired';
-        }
-
-        $service->forceFill([
-            'status' => ServiceStatus::SUSPENDED,
-            'suspended_reason' => $reason !== '' ? $reason : null,
-        ])->save();
-
-        // 旁路通知下游（未登记回推目标时自动跳过）
-        PushServiceToZjmfDownstreamJob::dispatch(
-            (int) $service->id,
-            ZjmfDownstreamPushService::TYPE_SUSPEND
-        );
-
-        return ['status' => 200, 'msg' => '暂停成功'];
-    }
-
-    /**
-     * @return array{status:int,msg:string}
-     */
-    private function unsuspend(Service $service): array
-    {
-        if ((int) $service->status !== ServiceStatus::SUSPENDED) {
-            return ['status' => 400, 'msg' => '服务当前状态不支持解除暂停'];
-        }
-
-        // 到期欠费停机不得由下游解除：这类停机的标记正是 SUSPENDED + suspended_reason='expired'，
-        // 只判 status 挡不住它。放行会造成两重后果——服务立刻恢复可用，且 suspended_reason 被清成
-        // null 后，ServiceLifecycleAutomationService 的自动取消（按 status=SUSPENDED + 该标记筛选）
-        // 再也命中不到它，等于永久规避欠费终止。恢复只能由 TuraIDC 侧在收到续费后自行解除。
-        if ((string) $service->suspended_reason === Service::SUSPENDED_REASON_EXPIRED) {
-            return ['status' => 400, 'msg' => '服务因到期欠费停机，请续费后由系统自动恢复'];
-        }
-
-        $service->forceFill([
-            'status' => ServiceStatus::ACTIVE,
-            'suspended_reason' => null,
-        ])->save();
-
-        PushServiceToZjmfDownstreamJob::dispatch(
-            (int) $service->id,
-            ZjmfDownstreamPushService::TYPE_UNSUSPEND
-        );
-
-        return ['status' => 200, 'msg' => '解除暂停成功'];
-    }
-
-    /**
-     * @return array{status:int,msg:string}
-     */
-    private function terminate(Service $service): array
-    {
-        $service->forceFill(['status' => ServiceStatus::CANCELLED])->save();
-
-        // 删除必须回推：下游删单依赖该推送把本地 host 置 Deleted 并清空凭据
-        // （对齐魔方 Host::terminate 成功后的 pushHostInfo），否则下游残留 Active 记录。
-        PushServiceToZjmfDownstreamJob::dispatch(
-            (int) $service->id,
-            ZjmfDownstreamPushService::TYPE_TERMINATE
-        );
-
-        return ['status' => 200, 'msg' => '已删除'];
     }
 }
