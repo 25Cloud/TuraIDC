@@ -659,6 +659,157 @@ class ZjmfDownstreamLifecycleTest extends TestCase
     }
 
     /**
+     * 无待确认标记、主控详情明确「已删除/已被删除」：terminate 直接收口 CANCELLED，
+     * 不重发删除；重复请求幂等且不重复推送。
+     */
+    #[Test]
+    public function terminate_without_pending_confirms_missing_instance_variants(): void
+    {
+        foreach (['云主机已删除', '实例已被删除'] as $message) {
+            Queue::fake();
+            [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+            $driver->detailMissing = true;
+            $driver->detailMissingMessage = $message;
+            $payload = ['id' => (int) $service->id, 'type' => 'Immediate', 'reason' => '下游删除'];
+
+            $this->postJson('/api/v2/zjmf/host/cancel', $payload, $headers)
+                ->assertOk()
+                ->assertJsonPath('status', 200)
+                ->assertJsonPath('msg', '已删除');
+            $service->refresh();
+            $this->assertSame(ServiceStatus::CANCELLED, (int) $service->status);
+            $this->assertSame('下游删除', (string) $service->suspended_reason);
+            $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+            $this->assertSame([], $driver->calls);
+            Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+
+            // 重复删除按现实状态幂等成功，不重复推送
+            $this->postJson('/api/v2/zjmf/host/cancel', $payload, $headers)
+                ->assertOk()
+                ->assertJsonPath('status', 200);
+            Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+        }
+    }
+
+    /**
+     * 无待确认标记但详情读取是网络/5xx 等模糊失败：terminate 保持 400 且不改本地；
+     * 暂停/恢复也不能把「实例缺失」当成功。
+     */
+    #[Test]
+    public function terminate_without_pending_keeps_state_on_network_or_server_error(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->detailNetworkError = true;
+        $this->postJson('/api/v2/zjmf/host/cancel', [
+            'id' => (int) $service->id,
+            'type' => 'Immediate',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '无法确认实例状态，请稍后复查');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([], $driver->calls);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+        Queue::assertNotPushed(ConfirmDownstreamLifecycleJob::class);
+
+        // 模糊 5xx 文本同样按未知处理，不得误判为已删除
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->detailThrowMessage = '服务器内部错误（HTTP 500）';
+        $this->postJson('/api/v2/zjmf/host/cancel', [
+            'id' => (int) $service->id,
+            'type' => 'Immediate',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->refresh()->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+
+        // 暂停遇到实例缺失：明确失败，不得当成功
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->detailMissing = true;
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '主控返回实例不存在或已被删除');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+    }
+
+    /**
+     * 下发异常文本含「服务器内部错误」：属于结果未知（不是确定性拒绝），
+     * 必须保留 pending、派发复核且不重发。
+     */
+    #[Test]
+    public function server_error_text_keeps_pending_and_dispatches_recheck(): void
+    {
+        Queue::fake();
+        [$user, $service, $driver, $headers] = $this->makeBoundFixture();
+        $driver->mode = 'server_error';
+        $payload = ['id' => (int) $service->id, 'func' => 'suspend', 'reason' => '维护'];
+
+        $this->postJson('/api/v2/zjmf/provision/default', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '主控操作结果待确认，请稍后查询原实例');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['suspend', 321]], $driver->calls);
+        Queue::assertPushed(ConfirmDownstreamLifecycleJob::class, 1);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+
+        // 主控实际完成后重试：只读确认收口，仍不重复下发
+        $driver->mode = 'immediate';
+        $driver->state = 'Suspended';
+        $this->postJson('/api/v2/zjmf/provision/default', $payload, $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 200);
+        $service->refresh();
+        $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertSame([['suspend', 321]], $driver->calls);
+        Queue::assertPushed(PushServiceToZjmfDownstreamJob::class, 1);
+    }
+
+    /**
+     * 通用 REST 能力探测遇网络/鉴权失败：文案不得断言「未提供」，
+     * 应明确「无法确认」，且不落 pending、不派发复核。
+     */
+    #[Test]
+    public function capability_probe_network_failure_reports_cannot_confirm_without_marker(): void
+    {
+        Queue::fake();
+        $driver = new FakePlaceholderRestDriver;
+        $driver->probeErrorMessage = '网络连接超时';
+        [$user, $service, , $headers] = $this->makeBoundFixture($driver);
+
+        $this->postJson('/api/v2/zjmf/provision/default', [
+            'id' => (int) $service->id,
+            'func' => 'suspend',
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '无法确认主控是否支持该操作，请稍后重试');
+        $service->refresh();
+        $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
+        $this->assertArrayNotHasKey('zjmf_pending_lifecycle', (array) $service->provision_data);
+        $this->assertNotContains('put', array_column($driver->calls, 0));
+        Queue::assertNotPushed(ConfirmDownstreamLifecycleJob::class);
+        Queue::assertNotPushed(PushServiceToZjmfDownstreamJob::class);
+    }
+
+    /**
      * @return array{0:User,1:Service,2:FakeLifecycleDriver|FakePlaceholderRestDriver|FakeGenericRestDriver,3:array<string,string>}
      */
     private function makeBoundFixture(FakeLifecycleDriver|FakePlaceholderRestDriver|FakeGenericRestDriver $driver = new FakeLifecycleDriver): array
@@ -832,7 +983,11 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
 
     public bool $detailMissing = false;
 
+    public string $detailMissingMessage = '云主机不存在';
+
     public bool $detailNetworkError = false;
+
+    public ?string $detailThrowMessage = null;
 
     public function key(): string
     {
@@ -868,10 +1023,13 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
     {
         $this->reads++;
         if ($this->detailMissing) {
-            throw new RuntimeException('云主机不存在');
+            throw new RuntimeException($this->detailMissingMessage);
         }
         if ($this->detailNetworkError) {
             throw new RuntimeException('网络连接超时');
+        }
+        if ($this->detailThrowMessage !== null) {
+            throw new RuntimeException($this->detailThrowMessage);
         }
 
         return [
@@ -919,6 +1077,9 @@ final class FakeLifecycleDriver implements ProvidesConsoleRuntime, ProvidesHostS
         if ($this->mode === 'definitive_reject') {
             throw new BusinessException('上游明确说明未下发：主控不支持该操作');
         }
+        if ($this->mode === 'server_error') {
+            throw new BusinessException('服务器内部错误（HTTP 500）');
+        }
         if ($this->mode === 'verify') {
             return ['status' => 200, 'data' => ['second_verify' => ['required' => true]]];
         }
@@ -939,6 +1100,8 @@ final class FakePlaceholderRestDriver implements ProvidesConsoleRuntime, Upstrea
     public array $calls = [];
 
     public string $state = 'Active';
+
+    public ?string $probeErrorMessage = null;
 
     public function key(): string
     {
@@ -983,6 +1146,9 @@ final class FakePlaceholderRestDriver implements ProvidesConsoleRuntime, Upstrea
     public function get(Supplier $supplier, string $uri, ?string $jwt = null, array $query = [], array $headers = []): array
     {
         $this->calls[] = ['get', $uri];
+        if ($this->probeErrorMessage !== null) {
+            throw new RuntimeException($this->probeErrorMessage);
+        }
 
         throw new BusinessException('当前上游链路不支持该操作（高层协议，不走通用 REST）');
     }

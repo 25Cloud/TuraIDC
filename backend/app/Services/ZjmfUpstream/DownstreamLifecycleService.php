@@ -17,6 +17,7 @@ use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\System\OperationLogService;
 use App\Services\Upstream\Contracts\ProvidesHostSuspension;
 use App\Services\Upstream\Contracts\ProvidesHostTermination;
+use App\Support\SensitiveDataSanitizer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -153,6 +154,13 @@ final class DownstreamLifecycleService
             if ($this->isDefinitiveRejection($exception)) {
                 // 确定性拒绝（能力缺失 / 状态不符 / 绑定变更等）：放弃自动复核，
                 // 保留待确认标记供人工处理；只有结果未知才继续退避重试。
+                Log::warning('[zjmf-upstream] 主控操作复核放弃自动确认', [
+                    'service_id' => $serviceId,
+                    'request_id' => $requestId,
+                    'expected_action' => $expectedAction,
+                    'message' => SensitiveDataSanitizer::sanitizeText($exception->getMessage()),
+                ]);
+
                 return true;
             }
 
@@ -220,10 +228,11 @@ final class DownstreamLifecycleService
             try {
                 $state = $this->readState($runtime, $supplier, $hostId, $jwt);
             } catch (Throwable $exception) {
-                // 删除动作待确认 + 只读详情明确缺失实例 = 主控已确认删除完成：
-                // 收口为 CANCELLED，绝不重发删除。
-                if ($action === 'terminate' && $pending !== null && $this->confirmsMissingInstance($exception)) {
-                    return $this->finish($service, 'terminate', (string) ($pending['reason'] ?? ''), $identity, $pending);
+                // 删除动作 + 只读详情明确缺失实例 = 主控已确认实例不存在：
+                // 无论是否已有待确认标记都收口为 CANCELLED，绝不重发删除。
+                // 暂停/恢复不能把「实例缺失」当成功，保持明确失败。
+                if ($action === 'terminate' && $this->confirmsMissingInstance($exception)) {
+                    return $this->finish($service, 'terminate', (string) ($pending['reason'] ?? $reason), $identity, $pending);
                 }
 
                 throw $exception;
@@ -472,8 +481,14 @@ final class DownstreamLifecycleService
         try {
             // 只读探测通用 REST 详情回退路径（无副作用、幂等）；占位实现在此同步抛错。
             return is_array($runtime->get($supplier, "/v1/hosts/{$hostId}", $jwt));
-        } catch (Throwable) {
-            return false;
+        } catch (Throwable $exception) {
+            if ($this->isDefinitiveRejection($exception)) {
+                return false;
+            }
+
+            // 网络/鉴权/解析类失败无法判定能力：明确 400 且不落标记，
+            // 不能谎称「未提供」。
+            throw new BusinessException('无法确认主控是否支持该操作，请稍后重试');
         }
     }
 
@@ -488,7 +503,29 @@ final class DownstreamLifecycleService
             return false;
         }
 
-        foreach (['不支持', '未下发', '未开启', '未启用', '未提供', '无权', '禁止', '拒绝', '无效', '错误', '不符', 'not supported', 'unsupported', 'invalid', 'denied', 'forbidden', 'refused'] as $needle) {
+        // 收窄口径：只认「明确能力不支持 / 明确未下发或未开启」，
+        // 以及带拒绝语义的业务答复；任意含「错误/无效」的文本不再视为确定。
+        foreach (['不支持', '未下发', '未开启', '未启用', '未提供', '不允许', '已变更', '无法核实', 'not supported', 'unsupported', 'not allowed'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        // 明确业务拒绝（上游已答复拒绝执行）：仍需排除网络/5xx 类不确定性。
+        if (! $this->mentionsServerUncertainty($message)) {
+            foreach (['禁止', '无权', '拒绝', '越权', '不符', 'denied', 'forbidden', 'refused'] as $needle) {
+                if (str_contains($message, $needle)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function mentionsServerUncertainty(string $message): bool
+    {
+        foreach (['服务器内部错误', '服务内部错误', 'internal server error', 'bad gateway', 'service unavailable', 'gateway timeout', '网关错误', 'http状态码:5', '状态码:5', 'http 5'] as $needle) {
             if (str_contains($message, $needle)) {
                 return true;
             }
@@ -499,7 +536,7 @@ final class DownstreamLifecycleService
 
     private function mentionsNetworkUncertainty(string $message): bool
     {
-        foreach (['超时', 'timeout', 'timed out', '无法连接', '连接失败', '连接中断', 'connection', 'cURL', 'curl', 'network', 'dns', 'resolve', 'ssl', 'certificate', 'reset by peer', '请求失败'] as $needle) {
+        foreach (['超时', 'timeout', 'timed out', '无法连接', '连接失败', '连接中断', '连接被拒绝', '拒绝连接', 'connection', 'cURL', 'curl', 'network', 'dns', 'resolve', 'ssl', 'certificate', 'reset by peer', '请求失败'] as $needle) {
             if (str_contains($message, $needle)) {
                 return true;
             }
@@ -519,7 +556,7 @@ final class DownstreamLifecycleService
             return false;
         }
 
-        foreach (['不存在', 'not found', 'not exist', 'no such', 'http状态码:404', 'http状态码:410', 'http 404', 'http 410'] as $needle) {
+        foreach (['不存在', '已删除', '已被删除', 'not found', 'not exist', 'no such', 'http状态码:404', 'http状态码:410', 'http 404', 'http 410'] as $needle) {
             if (str_contains($message, $needle)) {
                 return true;
             }
