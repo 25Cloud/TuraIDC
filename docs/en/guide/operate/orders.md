@@ -1,6 +1,6 @@
 ---
 source: guide/operate/orders.md
-sourceHash: 2fd6ae7b6864ca619ae74d49102bcae7aac8faf182f358cfb0c67509765798ee
+sourceHash: 137abd0b930b61cd223d81923a45851270dd49afb403ac6b31252a55f4d3ff52
 translatedAt: 2026-10-26
 ---
 
@@ -76,7 +76,7 @@ Automatic provisioning submits to upstream only when four conditions hold at onc
 3. The product is bound to an upstream product ID;
 4. The supplier's plugin declares provisioning capability.
 
-**If any one of them fails, the service stops at "provisioning" with the reason `待人工开通` written in, and the order stops at "provisioning".** The most common case: the product has "automatic provisioning" ticked but no upstream product bound, so the user pays and the machine never appears by itself. Another case is upstream returning a status other than `active`; the order likewise stops at "provisioning" with **no automatic fallback retry**, so it can only be moved along afterwards by the "User Product Status Sync" scheduled task or handled manually (the code does not confirm that this status advances the order to "completed" automatically).
+**If any one of them fails, the service stops at "provisioning" with the reason `待人工开通` written in, and the order stops at "provisioning".** The most common case: the product has "automatic provisioning" ticked but no upstream product bound, so the user pays and the machine never appears by itself. Another case is upstream returning a non-active status such as `Pending`: the upstream instance has been created and its ID is recorded, but the local service and order first stop at "provisioning", without placing another upstream order automatically. When "User Product Status Sync" later confirms the upstream host is `Active`, it marks the service active and completes the linked new-purchase order as "completed". If upstream stays non-active long term, manual verification or handling is still required.
 
 ## 5. Provisioning Failure: Symptoms, Retries, and Manual Re-runs
 
