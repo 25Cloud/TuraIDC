@@ -1,3 +1,4 @@
+import { generateInstancePassword } from '@turaidc/shared/runtime';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { reactive, ref } from 'vue';
 
@@ -94,33 +95,9 @@ export function useConsoleDialogs(options: UseConsoleDialogsOptions) {
   }
 
   function generateStrongPassword() {
-    const lower = 'abcdefghijkmnopqrstuvwxyz';
-    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const digits = '23456789';
-    const symbols = '!@#$%^&*_-+=';
-    const pools = [lower, upper, digits, symbols];
-    const all = pools.join('');
-    const pick = (pool: string) => pool[randomInt(pool.length)];
-    const chars = [...pools.map(pick), ...Array.from({ length: 12 }).fill(pick(all))];
-
-    for (let index = chars.length - 1; index > 0; index -= 1) {
-      const swapIndex = randomInt(index + 1);
-      [chars[index], chars[swapIndex]] = [chars[swapIndex], chars[index]];
-    }
-
-    const password = chars.join('');
+    const password = generateInstancePassword();
     passwordForm.password = password;
     passwordForm.password_confirmation = password;
-  }
-
-  function randomInt(max: number): number {
-    if (max <= 0) return 0;
-    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-      const array = new Uint32Array(1);
-      window.crypto.getRandomValues(array);
-      return array[0] % max;
-    }
-    return Math.floor(Math.random() * max);
   }
 
   async function submitResetPassword() {
