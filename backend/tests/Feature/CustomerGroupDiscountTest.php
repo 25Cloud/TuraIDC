@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -240,6 +241,55 @@ class CustomerGroupDiscountTest extends TestCase
         $this->assertSame('88.00', (string) $payload['agent_amount']);
         $this->assertSame('88.00', (string) $payload['subtotal_amount']);
         $this->assertSame('100.00', (string) $payload['original_total_amount']);
+    }
+
+    #[Test]
+    public function customer_default_discount_preserves_cost_rate_and_clamps_floor(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $customerGroup = $this->createCustomerGroup($suffix, isDefault: true, defaultRate: '60.00');
+        $productGroup = ProductDiscountGroup::query()->create([
+            'name' => '商品成本地板组 '.$suffix,
+            'code' => 'dg-floor-'.$suffix,
+            'min_discount_rate' => '75.00',
+            'cost_rate' => '80.00',
+            'status' => 1,
+            'sort_order' => 0,
+        ]);
+        $product = $this->createProduct($suffix, (int) $productGroup->id);
+        $user = $this->createUser($suffix, (int) $customerGroup->id);
+
+        $pricing = $this->service->apply($product, $user, 100.0);
+
+        $this->assertSame('customer', $pricing['discount_kind']);
+        $this->assertSame('customer_default', $pricing['discount_source']);
+        $this->assertSame((int) $productGroup->id, (int) $pricing['product_discount_group_id']);
+        $this->assertSame(80.0, (float) $pricing['cost_rate']);
+        $this->assertSame(80.0, (float) $pricing['cost_amount']);
+        $this->assertSame(80.0, (float) $pricing['discount_rate']);
+        $this->assertSame(80.0, (float) $pricing['discounted_amount']);
+    }
+
+    #[Test]
+    public function customer_negative_default_discount_is_rejected_even_with_active_product_group(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $customerGroup = $this->createCustomerGroup($suffix, isDefault: true, defaultRate: '-5.00');
+        $productGroup = ProductDiscountGroup::query()->create([
+            'name' => '商品成本地板组 '.$suffix,
+            'code' => 'dg-neg-'.$suffix,
+            'min_discount_rate' => '75.00',
+            'cost_rate' => '80.00',
+            'status' => 1,
+            'sort_order' => 0,
+        ]);
+        $product = $this->createProduct($suffix, (int) $productGroup->id);
+        $user = $this->createUser($suffix, (int) $customerGroup->id);
+
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('折扣率必须在 0 到 100 之间');
+
+        $this->service->apply($product, $user, 100.0);
     }
 
     private function createCustomerGroup(

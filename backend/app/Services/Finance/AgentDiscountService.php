@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\Finance;
 
@@ -103,15 +104,22 @@ class AgentDiscountService
                 return $result;
             }
 
+            $hasActiveProductGroup = $group instanceof ProductDiscountGroup && (int) $group->status === 1;
             $rate = (float) $defaultRate;
             $this->assertDiscountRate($rate);
+            $minDiscountRate = $hasActiveProductGroup ? (float) $group->min_discount_rate : 0.0;
+            $costRate = $hasActiveProductGroup ? Money::round($group->cost_rate) : 0.0;
+            if ($hasActiveProductGroup) {
+                $rate = max($rate, $minDiscountRate, $costRate);
+            }
+            $this->assertDiscountRate($rate, $minDiscountRate);
 
             $result['discount_kind'] = 'agent';
             $result['agent_group_id'] = (int) $agentGroup->getKey();
             $result['agent_group_name'] = (string) $agentGroup->name;
-            $result['product_discount_group_id'] = null;
+            $result['product_discount_group_id'] = $hasActiveProductGroup ? (int) $group->getKey() : null;
             $result['discount_rate'] = Money::round($rate);
-            $result['cost_rate'] = 0.0;
+            $result['cost_rate'] = $costRate;
             $result['discount_source'] = 'default';
 
             return $result;
@@ -125,6 +133,10 @@ class AgentDiscountService
     public function apply(Product $product, ?User $user, float $amount): array
     {
         $pricing = $this->resolveForProduct($user, $product);
+        $group = $this->resolveProductDiscountGroup($product);
+        if ($group instanceof ProductDiscountGroup && (int) $group->status === 1) {
+            $pricing['cost_rate'] = Money::round($group->cost_rate);
+        }
         $originalAmount = Money::round($amount);
         // 折扣率是百分比：除以 100 后再按原金额折算，除法阶段保留精度（如 87.50 -> 0.8750），
         // 仅在最终金额处统一四舍五入到分，避免把比率提前量化成整百分点导致多收/少收。
@@ -300,15 +312,22 @@ class AgentDiscountService
             return $result;
         }
 
+        $hasActiveProductGroup = $productGroup instanceof ProductDiscountGroup && (int) $productGroup->status === 1;
         $rate = (float) $defaultRate;
         $this->assertDiscountRate($rate);
+        $minDiscountRate = $hasActiveProductGroup ? (float) $productGroup->min_discount_rate : 0.0;
+        $costRate = $hasActiveProductGroup ? Money::round($productGroup->cost_rate) : 0.0;
+        if ($hasActiveProductGroup) {
+            $rate = max($rate, $minDiscountRate, $costRate);
+        }
+        $this->assertDiscountRate($rate, $minDiscountRate);
 
         $result['discount_kind'] = 'customer';
         $result['customer_group_id'] = (int) $customerGroup->getKey();
         $result['customer_group_name'] = (string) $customerGroup->name;
-        $result['product_discount_group_id'] = null;
+        $result['product_discount_group_id'] = $hasActiveProductGroup ? (int) $productGroup->getKey() : null;
         $result['discount_rate'] = Money::round($rate);
-        $result['cost_rate'] = 0.0;
+        $result['cost_rate'] = $costRate;
         $result['discount_source'] = 'customer_default';
 
         return $result;
