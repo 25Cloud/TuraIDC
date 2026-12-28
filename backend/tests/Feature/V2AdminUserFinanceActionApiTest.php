@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -14,6 +15,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Finance\InvoiceService;
 use App\Services\User\UserService;
 use App\Support\AdminPermissions;
 use Laravel\Sanctum\Sanctum;
@@ -146,6 +148,46 @@ class V2AdminUserFinanceActionApiTest extends TestCase
             ->assertJsonMissingPath('data.detail.operation.status.raw_response');
 
         $this->assertActionResponse($passwordResponse->json());
+    }
+
+    public function test_manual_invoice_entry_records_only_remaining_hybrid_amount(): void
+    {
+        $fixture = $this->createInvoiceFixture();
+
+        $fixture['invoice']->forceFill([
+            'amount' => '100.00',
+            'paid_amount' => '30.00',
+            'status' => InvoiceStatus::UNPAID,
+        ])->save();
+        $fixture['payment']->forceFill([
+            'amount' => '70.00',
+            'status' => PaymentStatus::PENDING,
+        ])->save();
+
+        $updatedInvoice = app(InvoiceService::class)->markPaidManually(
+            $fixture['invoice']->fresh(),
+            [
+                'amount' => '70.00',
+                'payment_gateway' => PaymentGatewayCode::ALIPAY,
+                'trade_no' => 'HYBRID-MANUAL-TRADE',
+            ],
+            [
+                'operator_id' => 0,
+                'operator_name' => 'test',
+            ],
+        );
+
+        $manualPayment = Payment::query()
+            ->where('invoice_id', (int) $fixture['invoice']->id)
+            ->where('gateway_key', PaymentGatewayCode::MANUAL)
+            ->where('status', PaymentStatus::SUCCESS)
+            ->sole();
+
+        $this->assertSame('70.00', number_format((float) $manualPayment->amount, 2, '.', ''));
+        $this->assertSame('100.00', number_format((float) $updatedInvoice->paid_amount, 2, '.', ''));
+        $this->assertSame('70.00', number_format((float) $fixture['payment']->refresh()->amount, 2, '.', ''));
+        $this->assertSame(PaymentStatus::FAILED, (int) $fixture['payment']->status);
+        $this->assertSame(InvoiceStatus::PAID, (int) $updatedInvoice->status);
     }
 
     public function test_invoice_cancellation_uses_invoice_manage_and_preserves_payment_rows(): void
