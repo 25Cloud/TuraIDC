@@ -1,4 +1,5 @@
 <?php
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Http\Controllers\Client\V2;
 
@@ -33,7 +34,7 @@ class TicketWorkflowController extends Controller
     {
         $data = $request->validated();
 
-        $ticket = $this->ticketService->create($request->user()->id, $data);
+        $ticket = $this->ticketService->create((int) $request->user()->id, $data);
 
         return $this->success($ticket, '工单提交成功');
     }
@@ -55,7 +56,7 @@ class TicketWorkflowController extends Controller
     {
         $data = $request->validated();
 
-        $image = $this->ticketService->uploadImage($request->user()->id, 'client', $data['file']);
+        $image = $this->ticketService->uploadImage((int) $request->user()->id, 'client', $data['file']);
 
         return $this->success($image, '图片上传成功');
     }
@@ -69,7 +70,7 @@ class TicketWorkflowController extends Controller
             (int) $request->user()->id,
             $data['content'] ?? null,
             $data['attachments'] ?? [],
-            $data['quote_reply_id'] ?? null,
+            isset($data['quote_reply_id']) ? (int) $data['quote_reply_id'] : null,
         );
 
         return $this->success($reply, '回复成功');

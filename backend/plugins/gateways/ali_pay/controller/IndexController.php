@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace TuraIDC\Plugins\Gateways\AliPay\Controller;
 
@@ -15,16 +16,23 @@ class IndexController
 
     public function notifyHandle(array $payload): bool
     {
-        return $this->plugin->verifyNotify($payload);
+        $result = $this->plugin->execute([
+            'action' => 'payment.verify_notify',
+            'payload' => $payload,
+        ]);
+
+        return (bool) ($result['data']['verified'] ?? false);
     }
 
     public function returnHandle(array $payload): bool
     {
-        return $this->plugin->verifyNotify($payload);
+        return $this->notifyHandle($payload);
     }
 
     public function buildNotifyResponse(bool $success): Response
     {
-        return $this->plugin->buildNotifyResponse($success);
+        return new Response($success ? 'success' : 'fail', 200, [
+            'Content-Type' => 'text/plain',
+        ]);
     }
 }

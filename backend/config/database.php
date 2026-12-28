@@ -1,7 +1,9 @@
 <?php
+// Portions Copyright © 2026 Hitmux LLC.
 
 return [
     'default' => env('DB_CONNECTION', 'mysql'),
+    'mysqldump_path' => env('MYSQLDUMP_PATH'),
     'connections' => [
         'mysql' => [
             'driver' => 'mysql',
