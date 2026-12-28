@@ -1680,7 +1680,8 @@ class PaymentService
 
         $paymentNo = $params['out_trade_no'] ?? '';
         $tradeStatus = $params['trade_status'] ?? '';
-        $tradeNo = $params['trade_no'] ?? '';
+        $rawTradeNo = $params['trade_no'] ?? null;
+        $tradeNo = (is_string($rawTradeNo) || is_int($rawTradeNo)) ? trim((string) $rawTradeNo) : '';
 
         $payment = Payment::where('payment_no', $paymentNo)->first();
         if (! $payment) {
@@ -1747,6 +1748,15 @@ class PaymentService
             ]);
 
             return true;
+        }
+
+        if ($tradeNo === '') {
+            Log::warning("[{$gatewayLabel}回调] 成功通知缺少第三方交易号，已拒绝入账", [
+                'payment_no' => $paymentNo,
+                'trade_status' => $tradeStatus,
+            ]);
+
+            return false;
         }
 
         // 幂等：已处理过
@@ -1945,7 +1955,8 @@ class PaymentService
 
         $paymentNo = $params['out_trade_no'] ?? '';
         $tradeStatus = $params['trade_status'] ?? '';
-        $tradeNo = $params['trade_no'] ?? '';
+        $rawTradeNo = $params['trade_no'] ?? null;
+        $tradeNo = (is_string($rawTradeNo) || is_int($rawTradeNo)) ? trim((string) $rawTradeNo) : '';
 
         $payment = Payment::where('payment_no', $paymentNo)->first();
         if (! $payment) {
@@ -1997,6 +2008,15 @@ class PaymentService
             ]);
 
             return true;
+        }
+
+        if ($tradeNo === '') {
+            Log::warning('[支付宝回调] 成功通知缺少第三方交易号，已拒绝入账', [
+                'payment_no' => $paymentNo,
+                'trade_status' => $tradeStatus,
+            ]);
+
+            return false;
         }
 
         // 幂等：已处理过
