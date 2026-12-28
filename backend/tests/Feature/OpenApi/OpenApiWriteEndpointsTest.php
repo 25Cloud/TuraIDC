@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature\OpenApi;
 
@@ -75,6 +76,33 @@ class OpenApiWriteEndpointsTest extends TestCase
         $invoice = Invoice::query()->findOrFail((int) $response->json('data.invoice_id'));
         $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
         $this->assertSame('99.00', (string) $invoice->amount);
+    }
+
+    public function test_open_api_write_is_independent_from_account_policy(): void
+    {
+        Setting::setValues('account', [
+            'require_verification' => '1',
+            'require_phone' => '1',
+            'require_email' => '1',
+        ]);
+
+        $stack = $this->makeDemoServiceStack();
+        $user = $stack['user'];
+        $user->forceFill([
+            'balance' => '200.00',
+            'is_verified' => 0,
+            'verification_status' => 0,
+            'phone' => '',
+            'email' => '',
+        ])->save();
+        [, $plain] = $this->createKey($user);
+
+        // API Key 凭据已获批时，账户级策略不自动拦截 Open API 写端点。
+        $this->withToken($plain)
+            ->postJson("/api/v2/open/services/{$stack['service']->id}/renew", ['billing_cycle' => 'monthly'])
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.paid', true);
     }
 
     public function test_renew_without_sufficient_balance_reports_failure(): void
