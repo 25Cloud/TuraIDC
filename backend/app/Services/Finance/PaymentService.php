@@ -609,6 +609,13 @@ class PaymentService
             throw new BusinessException('该幂等标识对应的余额流水缺失，请联系管理员核查后再试');
         }
 
+        $expectedEventType = $targetAmount > 0
+            ? FinanceLedgerEventType::MANUAL_RECHARGE
+            : FinanceLedgerEventType::MANUAL_DEDUCTION;
+        if ($transaction->event_type !== $expectedEventType) {
+            throw new BusinessException('该幂等标识已用于相反方向的余额调整，请刷新页面后重试');
+        }
+
         return [
             'invoice' => $invoice->fresh(),
             'transaction' => $transaction,

@@ -311,6 +311,63 @@ class V2AdminUserFinanceActionApiTest extends TestCase
         $this->assertActionResponse($serviceResponse->json());
     }
 
+    public function test_balance_adjustment_rejects_positive_then_negative_replay_without_mutation(): void
+    {
+        $user = $this->createUser();
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::USER_RECHARGE]));
+        $key = 'direction-positive-negative-'.bin2hex(random_bytes(4));
+        $first = $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', [
+            'amount' => '25.00', 'remark' => 'direction test', 'idempotency_key' => $key,
+        ])->assertOk();
+        $invoiceId = $first->json('data.detail.documents.invoice_id');
+        $transactionId = $first->json('data.detail.documents.account_transaction_id');
+        $balance = number_format((float) $user->fresh()->balance, 2, '.', '');
+        $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', [
+            'amount' => '-25.00', 'remark' => 'direction test', 'idempotency_key' => $key,
+        ])->assertStatus(422)->assertJsonPath('code', 42200);
+        $this->assertSame($balance, number_format((float) $user->fresh()->balance, 2, '.', ''));
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'idempotency_key' => $key]);
+        $this->assertDatabaseHas('account_transactions', ['id' => $transactionId]);
+    }
+
+    public function test_balance_adjustment_rejects_negative_then_positive_replay_without_mutation(): void
+    {
+        $user = $this->createUser();
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::USER_RECHARGE]));
+        $key = 'direction-negative-positive-'.bin2hex(random_bytes(4));
+        $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', [
+            'amount' => '50.00', 'remark' => 'seed', 'idempotency_key' => 'seed-'.bin2hex(random_bytes(3)),
+        ])->assertOk();
+        $before = number_format((float) $user->fresh()->balance, 2, '.', '');
+        $first = $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', [
+            'amount' => '-25.00', 'remark' => 'direction test', 'idempotency_key' => $key,
+        ])->assertOk();
+        $invoiceId = $first->json('data.detail.documents.invoice_id');
+        $transactionId = $first->json('data.detail.documents.account_transaction_id');
+        $after = number_format((float) $user->fresh()->balance, 2, '.', '');
+        $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', [
+            'amount' => '25.00', 'remark' => 'direction test', 'idempotency_key' => $key,
+        ])->assertStatus(422)->assertJsonPath('code', 42200);
+        $this->assertSame($after, number_format((float) $user->fresh()->balance, 2, '.', ''));
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'idempotency_key' => $key]);
+        $this->assertDatabaseHas('account_transactions', ['id' => $transactionId]);
+        $this->assertGreaterThan(0, $before);
+    }
+
+    public function test_balance_adjustment_same_direction_replay_is_idempotent(): void
+    {
+        $user = $this->createUser();
+        Sanctum::actingAs($this->createAdmin([AdminPermissions::USER_RECHARGE]));
+        $key = 'direction-same-'.bin2hex(random_bytes(4));
+        $payload = ['amount' => '25.00', 'remark' => 'same direction', 'idempotency_key' => $key];
+        $first = $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', $payload)->assertOk();
+        $balance = number_format((float) $user->fresh()->balance, 2, '.', '');
+        $second = $this->postJson('/api/v2/admin/users/'.$user->id.'/recharges', $payload)->assertOk();
+        $this->assertSame($first->json('data.detail.documents'), $second->json('data.detail.documents'));
+        $this->assertSame($balance, number_format((float) $user->fresh()->balance, 2, '.', ''));
+        $this->assertSame(1, Invoice::query()->where('user_id', $user->id)->where('idempotency_key', $key)->count());
+    }
+
     /**
      * @return array{user: User, product: Product, order: Order, invoice: Invoice, payment: Payment}
      */
