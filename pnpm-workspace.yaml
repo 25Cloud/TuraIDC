@@ -1,3 +1,4 @@
+# Portions Copyright © 2026 Hitmux LLC.
 packages:
   - docs-web
   - frontend-admin-v3
@@ -12,3 +13,12 @@ allowBuilds:
   core-js-pure: false
   esbuild: true
   pnpm: true
+
+overrides:
+  follow-redirects: 1.16.2
+  source-map-js: 1.2.2
+  decode-uri-component: 0.5.1
+  'brace-expansion@1.1.18': 1.1.21
+  '@babel/runtime-corejs3': 7.29.7
+  cross-spawn: 7.1.2
+  probe-image-size: 7.5.0
