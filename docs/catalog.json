@@ -633,6 +633,12 @@
       "review_by": "2027-06-04"
     },
     {
+      "path": "internal/execution-plans/completed/hostname-connection-separation-2026-12-29.md",
+      "status": "completed",
+      "summary": "连接快照连接地址不再回灌实例主机名；管理端主机名展示实例域名，并清理历史 provision_data 脏 IP。",
+      "review_by": "2027-06-29"
+    },
+    {
       "path": "internal/execution-plans/completed/local-idc-heterogeneous-data-migration-20260722.md",
       "status": "completed",
       "summary": "本地 IDC 异构表数据映射迁移的审计、执行与验收记录。"
