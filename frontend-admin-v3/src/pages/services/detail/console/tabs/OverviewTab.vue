@@ -156,7 +156,7 @@
           </div>
         </div>
         <info-cell :label="$t('services.console.port')" :value="connectionPortText" strong copyable @copy="copyText" />
-        <info-cell :label="$t('services.console.hostname')" :value="connectionEndpointText" copyable @copy="copyText" />
+        <info-cell :label="$t('services.console.hostname')" :value="instanceHostnameText" copyable @copy="copyText" />
       </div>
     </t-card>
 
@@ -228,7 +228,7 @@ const {
   primaryConnectionLabel,
   primaryConnectionValues,
   primaryConnectionText,
-  connectionEndpointText,
+  instanceHostnameText,
   connectionPortText,
   instanceStatusText,
   instanceStatusTheme,

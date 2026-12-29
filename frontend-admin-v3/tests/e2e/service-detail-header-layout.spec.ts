@@ -47,6 +47,16 @@ function viewInvoiceText(): string {
   return dict.services.console.viewInvoice;
 }
 
+/** 概览与头部共用的字段标签（主机名 / 公网 IP），同样从语言包读，不写死中文。 */
+function consoleLabel(key: 'hostname' | 'publicIp' | 'publicIpLabel'): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const file = path.resolve(here, '../../src/locales/lang/zh_CN.json');
+  const dict = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    services: { console: Record<string, string> };
+  };
+  return dict.services.console[key];
+}
+
 /** 预置 admin 会话，避免路由守卫跳转登录页。 */
 async function seedAdminSession(page: Page) {
   await page.addInitScript(() => {
@@ -72,7 +82,10 @@ function cloudServiceDetail(): Record<string, unknown> {
     billing_cycle_label: '月付',
     amount: '58.00',
     expires_at: '2026-11-01 00:00:00',
-    connection: { hostname: 'hk12543', dedicated_ip: '1.2.3.4', internal_ip: '', port: 0 },
+    // 独立 IP 实例：实例主机名在 domain（srv056469099 这种），
+    // 连接地址在 connection.hostname 里就是 IP，两者不能混用。
+    domain: 'srv-test-host',
+    connection: { hostname: '203.0.113.10', dedicated_ip: '203.0.113.10', internal_ip: '', port: 0 },
     upstream: { provider_key: 'zjmf', host_id: 168, status: 'active', admin_url: '' },
     actions: { refresh: true, module_status: true, power: true },
     user: { id: USER_ID, username: 'demo-user', email: 'demo@example.com' },
@@ -175,4 +188,36 @@ test('实例顶部可从成交价直达原账单抽屉', async ({ page }) => {
   const invoiceDrawer = page.locator('.t-drawer').filter({ hasText: '账单详情' }).first();
   await expect(invoiceDrawer).toBeVisible();
   await expect(page.getByText('INV202612270001')).toBeVisible();
+});
+
+test('头部与概览「主机名」展示实例 domain，连接信息仍展示连接地址 IP', async ({ page }) => {
+  await seedAdminSession(page);
+  await mockDetailApi(page);
+  await page.goto(`/admin/services/${SERVICE_ID}?user=${USER_ID}`, { waitUntil: 'domcontentloaded' });
+
+  const hostLabel = consoleLabel('hostname');
+
+  // 头部识别区：独立 IP 实例的连接地址是 IP，但「主机名」必须显示实例自己的域名。
+  const headerHostname = page.locator('.console-header-card .detail-cell').filter({ hasText: hostLabel }).first();
+  await expect(headerHostname, '头部应展示「主机名」字段').toBeVisible();
+  await expect(headerHostname.locator('.detail-cell-value strong')).toHaveText('srv-test-host');
+  await expect(headerHostname, '头部主机名不能显示成连接地址里的 IP').not.toContainText('203.0.113.10');
+
+  // 头部原有的连接地址字段（公网 IP：）保持不变，仍按连接口径显示 IP。
+  const addressLabel = consoleLabel('publicIpLabel');
+  const headerAddress = page.locator('.console-header-card .detail-cell').filter({ hasText: addressLabel }).first();
+  await expect(headerAddress).toBeVisible();
+  await expect(headerAddress).toContainText('203.0.113.10');
+
+  // 概览基本信息里的「主机名」与头部同口径。
+  const overviewCell = page.locator('.console-overview-grid .detail-cell').filter({ hasText: hostLabel }).first();
+  await expect(overviewCell, '概览应展示「主机名」字段').toBeVisible();
+  await expect(overviewCell).toContainText('srv-test-host');
+  await expect(overviewCell, '概览主机名不能显示成连接地址里的 IP').not.toContainText('203.0.113.10');
+
+  // 连接信息区域保留原有连接口径：独立 IP 直接在「公网 IP」里展示 IP。
+  const connectionCell = page.locator('.console-overview-grid .connection-ip-cell');
+  await expect(connectionCell).toBeVisible();
+  await expect(connectionCell).toContainText(consoleLabel('publicIp'));
+  await expect(connectionCell).toContainText('203.0.113.10');
 });

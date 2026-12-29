@@ -13,13 +13,13 @@
           <div class="detail-cell">
             <span>{{ $t('services.console.hostname') }}</span>
             <div class="detail-cell-value">
-              <strong>{{ connectionEndpointText }}</strong>
+              <strong>{{ instanceHostnameText }}</strong>
               <button
-                v-if="connectionEndpointText !== '--'"
+                v-if="instanceHostnameText !== '--'"
                 type="button"
                 class="copy-link"
-                :aria-label="`${$t('services.console.copy')}${connectionEndpointText}`"
-                @click="copyText(connectionEndpointText)"
+                :aria-label="`${$t('services.console.copy')}${instanceHostnameText}`"
+                @click="copyText(instanceHostnameText)"
               >
                 <copy-icon size="1rem" />
               </button>
@@ -205,7 +205,7 @@ const {
   detail,
   instanceStatusText,
   instanceStatusTheme,
-  connectionEndpointText,
+  instanceHostnameText,
   primaryConnectionText,
   serviceRegion,
   serviceOs,

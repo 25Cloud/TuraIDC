@@ -311,8 +311,11 @@ export function useServiceConsole(userId: number | string) {
   const primaryConnectionText = computed(() =>
     primaryConnectionValues.value.length ? primaryConnectionValues.value.join(' / ') : '--',
   );
-  const connectionEndpointText = computed(
-    () => String(detail.value.connection?.hostname || detail.value.domain || '').trim() || '--',
+
+  // 实例主机名（如 srv056469099）：优先实例自身 domain，缺失时回落连接记录里的 hostname。
+  // 连接地址（独立 IP 时的 IP / NAT 远程地址）由 primaryConnection* 在连接信息区域展示，不在此处替换。
+  const instanceHostnameText = computed(
+    () => String(detail.value.domain || '').trim() || String(detail.value.connection?.hostname || '').trim() || '--',
   );
   const connectionPortText = computed(() => {
     const port = Number(detail.value.connection?.nat_remote_port || detail.value.connection?.port || 0);
@@ -471,7 +474,7 @@ export function useServiceConsole(userId: number | string) {
     primaryConnectionLabel,
     primaryConnectionValues,
     primaryConnectionText,
-    connectionEndpointText,
+    instanceHostnameText,
     connectionPortText,
     instanceStatusText,
     instanceStatusTheme,
