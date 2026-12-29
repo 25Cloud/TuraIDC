@@ -341,6 +341,9 @@ class PluginBindingResolver
 
             $runtimeSnapshot = $this->decodePayload($binding->runtime_snapshot_json ?? null);
             $connectionSnapshot = $this->decodePayload($binding->connection_snapshot_json ?? null);
+            // 连接快照的 hostname 是客户实际连接地址（可能是独立 IP），不是实例主机名。
+            // 放进通用投影会被状态同步等读改写路径回灌成 provision_data.hostname。
+            unset($connectionSnapshot['hostname']);
             $projection = array_replace($projection, $runtimeSnapshot, $connectionSnapshot);
         }
 
@@ -351,6 +354,10 @@ class PluginBindingResolver
         if ($connection !== []) {
             $projection = array_replace($projection, $connection);
         }
+
+        // 通用 hostname 只应由 legacy provision_data 提供；投影不提供它，
+        // 调用方 array_replace($legacy, $projection) 时就不会覆盖已有正确主机名。
+        unset($projection['hostname']);
 
         return array_filter($projection, static fn (mixed $value): bool => $value !== null && $value !== '');
     }
@@ -365,6 +372,36 @@ class PluginBindingResolver
     public function sanitizeServiceProvisionData(array $provisionData): array
     {
         unset($provisionData['downstream_token'], $provisionData['ticket_callback_token']);
+
+        return $this->removePollutedProvisionHostname($provisionData);
+    }
+
+    /**
+     * 移除被连接地址污染的顶层 hostname。
+     *
+     * 历史版本会把连接快照的 hostname（独立 IP）投影回 provision_data；
+     * 这里只在「存在不同的 requested_host，且 hostname 是 IP 或等于 dedicated_ip」
+     * 时清理。requested_host 本身是 IP、或两者相同时必须保留，避免误删合法值。
+     *
+     * @param  array<string, mixed>  $provisionData
+     * @return array<string, mixed>
+     */
+    public function removePollutedProvisionHostname(array $provisionData): array
+    {
+        $hostname = trim((string) ($provisionData['hostname'] ?? ''));
+        $requestedHost = trim((string) ($provisionData['requested_host'] ?? ''));
+
+        if ($hostname === '' || $requestedHost === '' || $hostname === $requestedHost) {
+            return $provisionData;
+        }
+
+        $dedicatedIp = trim((string) ($provisionData['dedicated_ip'] ?? ''));
+        $looksLikeIp = filter_var($hostname, FILTER_VALIDATE_IP) !== false;
+        $equalsDedicatedIp = $dedicatedIp !== '' && $hostname === $dedicatedIp;
+
+        if ($looksLikeIp || $equalsDedicatedIp) {
+            unset($provisionData['hostname']);
+        }
 
         return $provisionData;
     }
@@ -891,6 +928,8 @@ class PluginBindingResolver
             'nat_remote_port' => $this->positiveInt($snapshot->port ?? null),
             'connection_cached_at' => $this->formatDateTime($snapshot->checked_at ?? null),
         ]);
+        // 这里的 hostname 是连接地址，只能映射为 connection_cached_hostname。
+        unset($connection['hostname']);
 
         if ($includeSecrets) {
             $secrets = $this->decryptPayload($snapshot->secret_json ?? null);

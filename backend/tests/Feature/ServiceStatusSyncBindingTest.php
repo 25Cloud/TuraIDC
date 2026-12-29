@@ -113,6 +113,84 @@ class ServiceStatusSyncBindingTest extends TestCase
     }
 
     #[Test]
+    public function it_keeps_instance_hostname_and_connection_address_separate_during_status_sync(): void
+    {
+        $statusSync = new class implements ProvidesBatchStatusSync
+        {
+            public function syncServiceStatuses(Supplier $supplier, array $items, int $chunkSize = 10): array
+            {
+                $responses = [];
+                foreach ($items as $item) {
+                    $responses[(int) $item['service_id']] = [
+                        'host' => [
+                            'domainstatus' => 'Active',
+                            'domain' => 'srv056469099',
+                            'product_id' => 979,
+                            'product_name' => 'Zjmf VPS',
+                            'dedicatedip' => '202.189.15.67',
+                            'assignedips' => ['202.189.15.67'],
+                            'username' => 'root',
+                            'password' => 'secret',
+                            'port' => 22,
+                            'os' => 'Debian-12-x64',
+                        ],
+                        'runtime' => ['status' => 'on', 'des' => '开机'],
+                    ];
+                }
+
+                return ['services' => $responses];
+            }
+        };
+
+        $stack = $this->makeServiceStack(
+            suffix: 'hostname-separation',
+            upstreamProductId: 979,
+            upstreamHostId: 575,
+            createServiceBinding: true,
+            provisionData: [
+                'provider_key' => ProviderKey::ZJMF_FINANCE_API,
+                'requested_host' => 'srv056469099',
+                // 模拟历史污染：连接地址 IP 被投影成了顶层 hostname。
+                'hostname' => '202.189.15.67',
+                'dedicated_ip' => '202.189.15.67',
+                'connection_cached_hostname' => '202.189.15.67',
+            ],
+        );
+        $service = $stack['service'];
+
+        $summary = $this->makeStatusSyncService($statusSync)->syncServices(new EloquentCollection([
+            $service->fresh(),
+        ]));
+
+        $this->assertSame(1, $summary['synced']);
+
+        $fresh = $service->refresh();
+        $provisionData = (array) $fresh->provision_data;
+
+        $this->assertSame('srv056469099', (string) $fresh->domain);
+        $this->assertSame('srv056469099', (string) ($provisionData['requested_host'] ?? ''));
+        $this->assertArrayNotHasKey('hostname', $provisionData);
+        $this->assertSame('202.189.15.67', (string) ($provisionData['dedicated_ip'] ?? ''));
+        $this->assertSame('202.189.15.67', (string) ($provisionData['connection_cached_hostname'] ?? ''));
+
+        $connection = DB::table('service_connection_snapshots')
+            ->where('service_id', (int) $fresh->id)
+            ->where('connection_type', 'default')
+            ->first();
+        $this->assertNotNull($connection);
+        $this->assertSame('202.189.15.67', (string) $connection->hostname);
+
+        $snapshot = json_decode(
+            (string) DB::table('service_upstream_bindings')
+                ->where('service_id', (int) $fresh->id)
+                ->value('connection_snapshot_json'),
+            true
+        );
+        $this->assertSame('202.189.15.67', $snapshot['hostname'] ?? null);
+        $this->assertSame('srv056469099', $snapshot['requested_host'] ?? null);
+    }
+
+    #[Test]
     public function it_records_status_sync_failures_on_the_service_binding(): void
     {
         $statusSync = new class implements ProvidesBatchStatusSync

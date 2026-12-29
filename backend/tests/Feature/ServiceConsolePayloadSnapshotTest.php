@@ -78,6 +78,54 @@ class ServiceConsolePayloadSnapshotTest extends TestCase
     }
 
     #[Test]
+    public function remark_write_cleans_polluted_provision_hostname_but_keeps_connection_address(): void
+    {
+        $fixture = $this->makeBoundServiceFixture();
+        $service = $fixture['service']->fresh();
+        $connectionHostname = '202.189.15.67';
+        $requestedHost = 'srv056469099';
+
+        DB::table('service_upstream_bindings')
+            ->where('service_id', (int) $service->id)
+            ->update([
+                'connection_snapshot_json' => json_encode([
+                    'hostname' => $connectionHostname,
+                    'requested_host' => $requestedHost,
+                    'dedicated_ip' => $connectionHostname,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+
+        DB::table('service_connection_snapshots')
+            ->where('service_id', (int) $service->id)
+            ->update([
+                'hostname' => $connectionHostname,
+                'ip_address' => $connectionHostname,
+                'connection_json' => json_encode([
+                    'hostname' => $connectionHostname,
+                    'requested_host' => $requestedHost,
+                    'dedicated_ip' => $connectionHostname,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+
+        $service->forceFill([
+            'provision_data' => array_merge((array) $service->provision_data, [
+                'hostname' => $connectionHostname,
+                'requested_host' => $requestedHost,
+                'dedicated_ip' => $connectionHostname,
+                'connection_cached_hostname' => $connectionHostname,
+            ]),
+        ])->save();
+
+        $this->makeDetailService()->updateRemarkForUser($fixture['user'], (int) $service->id, '清理主机名污染');
+
+        $persisted = (array) $service->fresh()->provision_data;
+        $this->assertArrayNotHasKey('hostname', $persisted);
+        $this->assertSame($requestedHost, $persisted['requested_host'] ?? null);
+        $this->assertSame($connectionHostname, $persisted['dedicated_ip'] ?? null);
+        $this->assertSame($connectionHostname, $persisted['connection_cached_hostname'] ?? null);
+    }
+
+    #[Test]
     public function vnc_payload_uses_connection_snapshot_and_public_exchange_never_returns_password(): void
     {
         $fixture = $this->makeBoundServiceFixture();

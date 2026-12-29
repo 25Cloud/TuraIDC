@@ -38,7 +38,7 @@ class ServiceProvisionDataTokenSanitizationTest extends TestCase
         $this->assertSame('snapshot-cb-token', $withSecrets['ticket_callback_token'] ?? null);
     }
 
-    public function test_sanitize_service_provision_data_removes_callback_tokens_only(): void
+    public function test_sanitize_service_provision_data_removes_callback_tokens_and_keeps_other_fields(): void
     {
         $resolver = app(PluginBindingResolver::class);
         $data = [
@@ -54,6 +54,88 @@ class ServiceProvisionDataTokenSanitizationTest extends TestCase
         $this->assertArrayNotHasKey('ticket_callback_token', $sanitized);
         $this->assertSame('encrypted', $sanitized['connection_secret']);
         $this->assertSame('pw', $sanitized['password']);
+    }
+
+    public function test_projection_never_exposes_connection_hostname_as_provision_hostname(): void
+    {
+        $service = $this->createServiceWithTokens();
+        $requestedHost = 'srv056469099';
+        $connectionHostname = '202.189.15.67';
+        $connectionJson = [
+            'hostname' => $connectionHostname,
+            'requested_host' => $requestedHost,
+            'dedicated_ip' => $connectionHostname,
+            'username' => 'root',
+            'port' => 22,
+        ];
+
+        DB::table('service_upstream_bindings')
+            ->where('service_id', (int) $service->id)
+            ->update([
+                'connection_snapshot_json' => json_encode([
+                    'hostname' => $connectionHostname,
+                    'requested_host' => $requestedHost,
+                    'dedicated_ip' => $connectionHostname,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+
+        DB::table('service_connection_snapshots')
+            ->where('service_id', (int) $service->id)
+            ->update([
+                'hostname' => $connectionHostname,
+                'ip_address' => $connectionHostname,
+                'connection_json' => json_encode($connectionJson, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+
+        $projection = app(PluginBindingResolver::class)->serviceProvisionProjection($service->fresh());
+
+        $this->assertArrayNotHasKey('hostname', $projection);
+        $this->assertSame($requestedHost, $projection['requested_host'] ?? null);
+        $this->assertSame($connectionHostname, $projection['connection_cached_hostname'] ?? null);
+        $this->assertSame($connectionHostname, $projection['dedicated_ip'] ?? null);
+
+        // legacy 中正确的实例主机名不能被空投影覆盖。
+        $merged = array_replace([
+            'hostname' => $requestedHost,
+            'requested_host' => $requestedHost,
+        ], $projection);
+        $this->assertSame($requestedHost, $merged['hostname'] ?? null);
+    }
+
+    public function test_polluted_provision_hostname_is_removed_but_legitimate_fields_remain(): void
+    {
+        $sanitized = app(PluginBindingResolver::class)->sanitizeServiceProvisionData([
+            'hostname' => '202.189.15.67',
+            'requested_host' => 'srv056469099',
+            'connection_cached_hostname' => '202.189.15.67',
+            'dedicated_ip' => '202.189.15.67',
+            'password' => 'pw',
+        ]);
+
+        $this->assertArrayNotHasKey('hostname', $sanitized);
+        $this->assertSame('srv056469099', $sanitized['requested_host'] ?? null);
+        $this->assertSame('202.189.15.67', $sanitized['connection_cached_hostname'] ?? null);
+        $this->assertSame('202.189.15.67', $sanitized['dedicated_ip'] ?? null);
+        $this->assertSame('pw', $sanitized['password'] ?? null);
+    }
+
+    public function test_cleanup_keeps_hostname_when_requested_host_is_the_same_ip_or_legitimate(): void
+    {
+        $resolver = app(PluginBindingResolver::class);
+
+        $sameIp = $resolver->sanitizeServiceProvisionData([
+            'hostname' => '203.0.113.9',
+            'requested_host' => '203.0.113.9',
+            'dedicated_ip' => '203.0.113.9',
+        ]);
+        $this->assertSame('203.0.113.9', $sameIp['hostname'] ?? null);
+
+        $legitimate = $resolver->sanitizeServiceProvisionData([
+            'hostname' => 'web.example.test',
+            'requested_host' => 'srv056469099',
+            'dedicated_ip' => '203.0.113.9',
+        ]);
+        $this->assertSame('web.example.test', $legitimate['hostname'] ?? null);
     }
 
     public function test_password_cache_write_never_persists_tokens_and_snapshot_keeps_them(): void

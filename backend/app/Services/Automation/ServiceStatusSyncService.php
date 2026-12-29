@@ -764,6 +764,9 @@ class ServiceStatusSyncService
             'status_sync_error' => $this->resolveStatusSyncError($runtimeError),
         ]);
 
+        // includeSecrets 投影同样可能带着历史脏 hostname；保存前再兜一次，
+        // 确保状态同步会清理并落库，而不只在非机密读取路径生效。
+        $provisionData = $this->bindingResolver()->removePollutedProvisionHostname($provisionData);
         $persistedProvisionData = $this->bindingResolver()->sanitizeServiceProvisionData($provisionData);
         $service->forceFill([
             'name' => ServiceHostname::resolveInstanceName($service, $provisionData, $host),
@@ -971,6 +974,7 @@ class ServiceStatusSyncService
         $projection = $this->bindingResolver()->serviceProvisionProjection($service, $includeSecrets);
 
         $provisionData = $projection === [] ? $legacy : array_replace($legacy, $projection);
+        $provisionData = $this->bindingResolver()->removePollutedProvisionHostname($provisionData);
 
         return $includeSecrets
             ? $provisionData
