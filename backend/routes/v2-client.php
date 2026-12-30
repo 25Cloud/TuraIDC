@@ -28,6 +28,8 @@ use App\Http\Controllers\Client\V2\TicketWorkflowController;
 use App\Http\Controllers\Client\V2\TwoFactorController;
 use App\Http\Controllers\Client\V2\UpstreamApiController;
 use App\Http\Controllers\Client\V2\VerificationController;
+use App\Http\Controllers\Open\V2\OpenBatchController;
+use App\Http\Controllers\Open\V2\OpenWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1,client-auth-login');
@@ -148,6 +150,86 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::put('/api-keys/{id}/status', [ApiKeyController::class, 'setStatus']);
     Route::delete('/api-keys/{id}', [ApiKeyController::class, 'destroy']);
     Route::get('/api-keys/{id}/usage-logs', [ApiKeyController::class, 'usageLogs']);
+
+    // 开发者控制台自动化代理：只开放管理已有任务和订阅所需的固定动作，不暴露批量提交/任意代理。
+    // 登录态 + 当前用户拥有且启用/未过期/有 scope/IP 的 consoleKey；consoleKey 在认证中间件内消费。
+    Route::prefix('/developer/keys/{consoleKey}')
+        ->where(['consoleKey' => '[1-9][0-9]{0,17}'])
+        ->middleware('throttle:open-api')
+        ->group(function (): void {
+            Route::get('/batches', [OpenBatchController::class, 'batches'])
+                ->middleware(['api.key:batches,read,console']);
+            Route::get('/batches/{batch}', [OpenBatchController::class, 'batch'])
+                ->where('batch', '[1-9][0-9]{0,17}')
+                ->middleware(['api.key:batches,read,console']);
+            Route::get('/batches/{batch}/items', [OpenBatchController::class, 'items'])
+                ->where('batch', '[1-9][0-9]{0,17}')
+                ->middleware(['api.key:batches,read,console']);
+            Route::post('/batches/{batch}/cancel', [OpenBatchController::class, 'cancel'])
+                ->where('batch', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:batch_cancel,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-cancel',
+                ]);
+
+            Route::get('/webhooks/events', [OpenWebhookController::class, 'events'])
+                ->middleware(['api.key:webhooks,read,console']);
+            Route::get('/webhooks', [OpenWebhookController::class, 'hooks'])
+                ->middleware(['api.key:webhooks,read,console']);
+            Route::post('/webhooks/create', [OpenWebhookController::class, 'create'])
+                ->middleware([
+                    'api.key:webhook_manage,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-create',
+                ]);
+            Route::get('/webhooks/{webhook}', [OpenWebhookController::class, 'hook'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware(['api.key:webhooks,read,console']);
+            Route::post('/webhooks/{webhook}/verify', [OpenWebhookController::class, 'verify'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:webhook_manage,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-verify',
+                ]);
+            Route::post('/webhooks/{webhook}/test', [OpenWebhookController::class, 'ping'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:webhook_manage,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-test',
+                ]);
+            Route::post('/webhooks/{webhook}/pause', [OpenWebhookController::class, 'pause'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:webhook_manage,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-pause',
+                ]);
+            Route::post('/webhooks/{webhook}/revoke', [OpenWebhookController::class, 'revoke'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:webhook_manage,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-revoke',
+                ]);
+            Route::get('/webhooks/{webhook}/deliveries', [OpenWebhookController::class, 'deliveries'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->middleware(['api.key:deliveries,read,console']);
+            Route::get('/webhooks/{webhook}/deliveries/{delivery}', [OpenWebhookController::class, 'delivery'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->where('delivery', '[1-9][0-9]{0,17}')
+                ->middleware(['api.key:deliveries,read,console']);
+            Route::post('/webhooks/{webhook}/deliveries/{delivery}/retry', [OpenWebhookController::class, 'retry'])
+                ->where('webhook', '[1-9][0-9]{0,17}')
+                ->where('delivery', '[1-9][0-9]{0,17}')
+                ->middleware([
+                    'api.key:webhook_retry,write,console',
+                    'throttle:open-api-write',
+                    'throttle:5,1,open-automation-webhook-retry',
+                ]);
+        });
 
     // 魔方财务上游 API 凭据（与上面的开放接口密钥是两条独立鉴权链路）
     Route::get('/upstream-api', [UpstreamApiController::class, 'status']);

@@ -35,8 +35,10 @@ class AuthenticateApiKey
 
     /**
      * 中间件参数为所需 scope，如 `api.key:services,write`；不传则仅认证不校验业务域。
+     * 第三参数 `console` 仅由已登录的客户端开发者代理路由显式使用：
+     * 不读取 Bearer，而是按登录态校验 consoleKey 归属，再复用同一 scope/IP/账号审计链路。
      */
-    public function handle(Request $request, Closure $next, string $domain = '', string $level = 'read'): Response
+    public function handle(Request $request, Closure $next, string $domain = '', string $level = 'read', string $mode = 'bearer'): Response
     {
         $startedAt = microtime(true);
         $ip = (string) $request->ip();
@@ -48,8 +50,18 @@ class AuthenticateApiKey
                 throw new BusinessException('开放接口已关闭', 40300, 403);
             }
 
-            $secret = $this->extractBearerToken($request);
-            $key = $this->keys->resolve($secret);
+            if ($mode === 'console') {
+                $loginUser = $request->user();
+                if (! $loginUser instanceof User) {
+                    throw new BusinessException('请先登录后操作控制台密钥', 40100, 401);
+                }
+                $key = $this->keys->activeOwnedKey((int) $loginUser->id, (int) $request->route('consoleKey'));
+                // 控制台密钥编号仅用于认证归属，不进入后续 FormRequest/控制器业务参数。
+                $request->route()->forgetParameter('consoleKey');
+            } else {
+                $secret = $this->extractBearerToken($request);
+                $key = $this->keys->resolve($secret);
+            }
 
             // 密钥一旦解析成功就作为归属：后续 scope / IP 白名单 / 账号状态拒绝
             // 仍属于这把有效密钥的调用，应计入该密钥与账号的审计，而不是丢进未归属。

@@ -135,6 +135,25 @@ class ApiKeyService
         return $candidate;
     }
 
+    /**
+     * 控制台代理模式：凭登录用户身份读取自己名下仍启用且未过期的密钥。
+     *
+     * 前端只能提交密钥编号，不能伪造归属；已删除、停用、过期或不属于当前用户的
+     * 密钥统一拒绝，不泄露密钥是否存在。
+     */
+    public function activeOwnedKey(int $userId, int $keyId): ApiKey
+    {
+        $key = ApiKey::query()
+            ->where('user_id', $userId)
+            ->enabled()
+            ->find($keyId);
+        if (! $key instanceof ApiKey || $key->isExpired()) {
+            throw new BusinessException('API 密钥不可用或已过期', 40300, 403);
+        }
+
+        return $key;
+    }
+
     /** 校验 scope：write 蕴含 read */
     public function assertScope(ApiKey $key, string $domain, string $level): void
     {

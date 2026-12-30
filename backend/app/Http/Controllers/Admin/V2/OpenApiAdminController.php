@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\V2;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\OpenApi\UsageReportRequest;
 use App\Models\ApiKey;
 use App\Models\ApiKeyUsageLog;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\OpenApi\ApiMonitor;
 use App\Services\OpenApi\OpenApiConfig;
 use App\Support\SqlLike;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
 class OpenApiAdminController extends Controller
@@ -124,32 +128,25 @@ class OpenApiAdminController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function usageLogs(Request $request, int $id): JsonResponse
+    public function usageLogs(UsageReportRequest $request, int $id, ApiKeyUsageLogService $logs): JsonResponse|Response
     {
-        $this->findKey($id);
+        $key = $this->findKey($id);
+        $filters = $request->validated();
+        if (! empty($filters['export'])) {
+            return $this->usageCsvResponse($logs->exportCsv($key, $filters), (int) $key->id);
+        }
 
-        $page = max((int) $request->input('page', 1), 1);
-        $pageSize = min(max((int) $request->input('page_size', 20), 1), 100);
+        return $this->success($logs->report($key, $filters))
+            ->header('Cache-Control', 'private, no-store');
+    }
 
-        $paginator = ApiKeyUsageLog::query()
-            ->where('api_key_id', $id)
-            ->orderByDesc('created_at')
-            ->paginate($pageSize, ['*'], 'page', $page);
-
-        $items = collect($paginator->items())->map(fn (ApiKeyUsageLog $log) => [
-            'method' => (string) $log->method,
-            'path' => (string) $log->path,
-            'status_code' => (int) $log->status_code,
-            'ip' => (string) $log->ip,
-            'duration_ms' => (int) $log->duration_ms,
-            'created_at' => $log->created_at?->format('Y-m-d H:i:s'),
-        ]);
-
-        return $this->success([
-            'list' => $items,
-            'total' => (int) $paginator->total(),
-            'page' => $page,
-            'page_size' => $pageSize,
+    private function usageCsvResponse(string $csv, int $keyId): Response
+    {
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="api-key-'.$keyId.'-usage-logs-'.Carbon::now()?->format('YmdHis').'.csv"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

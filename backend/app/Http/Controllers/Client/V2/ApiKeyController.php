@@ -8,12 +8,14 @@ use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Client\V2\ApiKey\StoreApiKeyRequest;
 use App\Http\Requests\Client\V2\ApiKey\UpdateApiKeyRequest;
+use App\Http\Requests\OpenApi\UsageReportRequest;
 use App\Models\ApiKey;
-use App\Models\ApiKeyUsageLog;
 use App\Services\OpenApi\ApiKeyService;
+use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\OpenApi\ApiMonitor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class ApiKeyController extends Controller
 {
@@ -92,25 +94,26 @@ class ApiKeyController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function usageLogs(Request $request, int $id): JsonResponse
+    public function usageLogs(UsageReportRequest $request, int $id, ApiKeyUsageLogService $logs): JsonResponse|Response
     {
-        $this->findOwnedKey($request, $id);
+        $key = $this->findOwnedKey($request, $id);
+        $filters = $request->validated();
+        if (! empty($filters['export'])) {
+            return $this->usageCsvResponse($logs->exportCsv($key, $filters), (int) $key->id);
+        }
 
-        $logs = ApiKeyUsageLog::query()
-            ->where('api_key_id', $id)
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get()
-            ->map(fn (ApiKeyUsageLog $log) => [
-                'method' => (string) $log->method,
-                'path' => (string) $log->path,
-                'status_code' => (int) $log->status_code,
-                'ip' => (string) $log->ip,
-                'duration_ms' => (int) $log->duration_ms,
-                'created_at' => $log->created_at?->format('Y-m-d H:i:s'),
-            ]);
+        return $this->success($logs->report($key, $filters))
+            ->header('Cache-Control', 'private, no-store');
+    }
 
-        return $this->success(['list' => $logs]);
+    private function usageCsvResponse(string $csv, int $keyId): Response
+    {
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="api-key-'.$keyId.'-usage-logs-'.now()->format('YmdHis').'.csv"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function findOwnedKey(Request $request, int $id): ApiKey
