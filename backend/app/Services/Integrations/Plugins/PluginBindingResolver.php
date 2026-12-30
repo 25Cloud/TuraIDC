@@ -140,6 +140,25 @@ class PluginBindingResolver
         return $supplierId > 0 ? $supplierId : null;
     }
 
+    /**
+     * 退款守卫与同步证据使用实际实例绑定，不能回退商品绑定或用运行快照补身份。
+     *
+     * @return array{supplier_id: int|null, upstream_host_id: string|null, provider_key: string|null}|null
+     */
+    public function serviceUpstreamIdentity(Service $service): ?array
+    {
+        $binding = $this->serviceBinding((int) $service->id);
+        if ($binding === null) {
+            return null;
+        }
+
+        return [
+            'supplier_id' => $this->positiveInt($binding->supplier_id ?? null),
+            'upstream_host_id' => $this->nullableString($binding->upstream_service_id ?? null),
+            'provider_key' => $this->nullableString($binding->provider_key ?? null),
+        ];
+    }
+
     public function supplierForService(Service $service): ?Supplier
     {
         $supplierId = $this->supplierIdForService($service);

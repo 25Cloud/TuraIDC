@@ -102,7 +102,7 @@ class AdminUserActionV2Service
      */
     public function refundService(User $user, int $serviceId, array $payload, Request $request): array
     {
-        $detail = $this->users->refundService($user, $serviceId, $payload, $this->operatorContext($request));
+        $detail = $this->users->refundService($user, $serviceId, $payload, $this->operatorContext($request), true);
         $refund = is_array($detail['refund'] ?? null) ? $detail['refund'] : [];
 
         return $this->result($serviceId, 'completed', '服务已完成退款', [

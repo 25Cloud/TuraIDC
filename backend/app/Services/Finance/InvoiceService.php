@@ -1360,7 +1360,12 @@ class InvoiceService
             new BusinessException('账单未关联订单，暂不支持原路退款')
         );
 
-        $result = app(PaymentService::class)->refundOrder($invoice->order, $payload, $context);
+        $result = app(PaymentService::class)->refundOrder(
+            $invoice->order,
+            $payload,
+            $context,
+            (int) $invoice->id,
+        );
 
         if (($result['already_refunded'] ?? false) !== true) {
             $refund = (array) ($result['refund'] ?? []);

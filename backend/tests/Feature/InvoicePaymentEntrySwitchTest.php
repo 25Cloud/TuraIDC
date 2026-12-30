@@ -231,7 +231,8 @@ class InvoicePaymentEntrySwitchTest extends BaseTestCase
         $paymentService->shouldReceive('refundOrder')->once()->with(
             Mockery::on(static fn (Order $givenOrder): bool => (int) $givenOrder->id === (int) $order->id),
             Mockery::type('array'),
-            Mockery::type('array')
+            Mockery::type('array'),
+            (int) $invoice->id
         )->andReturn([
             'already_refunded' => false,
             'order_id' => (int) $order->id,

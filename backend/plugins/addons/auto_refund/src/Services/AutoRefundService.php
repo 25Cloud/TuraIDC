@@ -466,6 +466,7 @@ final class AutoRefundService
             // 既有链路：UserService::refundService → PaymentService::refundOrder
             // 它会锁账单、校验可退上限、写退款单/退款账单/余额流水与通知。
             // 这里绝不自己加减余额，也不吞它的 BusinessException——账务失败必须原样回报。
+            // 本路径在上游退款/人工审核确认后结算，属于内部对账，显式豁免管理端资源守卫。
             $result = $this->userService->refundService($user, (int) $application->service_id, [
                 'refund_method' => $refundMethod['method'],
                 'amount' => $settleAmount,
@@ -474,7 +475,7 @@ final class AutoRefundService
                 'operator_id' => (int) $admin->id,
                 'operator_name' => $this->adminName($admin),
                 'trace_id' => (string) $application->application_no,
-            ]);
+            ], false);
 
             $application->forceFill([
                 'status' => AutoRefundApplication::STATUS_SETTLED,
@@ -1253,6 +1254,7 @@ final class AutoRefundService
 
             $refundMethod = $this->resolveSettleRefundMethod($service);
 
+            // 自动结算属于内部对账链路，显式豁免管理端资源守卫（见 settle() 说明）。
             $this->userService->refundService($user, (int) $application->service_id, [
                 'refund_method' => $refundMethod['method'],
                 'amount' => $amount,
@@ -1261,7 +1263,7 @@ final class AutoRefundService
                 'operator_id' => 0,
                 'operator_name' => 'auto_refund',
                 'trace_id' => (string) $application->application_no,
-            ]);
+            ], false);
 
             $application->forceFill([
                 'status' => AutoRefundApplication::STATUS_SETTLED,
