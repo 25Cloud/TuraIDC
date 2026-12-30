@@ -481,6 +481,12 @@
       "summary": "支付渠道对账（导入渠道结算单与 payments 三向比对）、手续费与净收入、资金流水防篡改；含「不做复式记账/发票/多币种」的取舍依据。"
     },
     {
+      "path": "internal/execution-plans/active/fork-functional-gap-sync-2026-12-30.md",
+      "status": "active",
+      "summary": "非前端功能差距深度回流：V10/local代理协议、自动续费资金安全、控制扩展与其他模块。",
+      "review_by": "2027-06-30"
+    },
+    {
       "path": "internal/execution-plans/active/log-archive-reliability-refactor-2026-08-01.md",
       "status": "active",
       "summary": "日志写入、检索、归档、存储、运维与恢复实施计划。",
