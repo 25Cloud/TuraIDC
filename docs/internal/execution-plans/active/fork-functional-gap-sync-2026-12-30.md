@@ -33,7 +33,8 @@ owner: backend-platform
 - [x] 批次 E6a：`/local` Phase2B 续费、暂停/恢复/退订申请、电源控制与防重、磁盘/real_data 只读；OpenAPI 调用报告/洞察/CSV 导出与开发者控制台自动化代理。
 - [x] 批次 E6b：`/local` VNC/改密/保守单镜像重装/救援退出；退款独立上游删除证据与精准放行；OpenAPI 路由草稿/发布/回滚/SDK/只读 Debug 票据。
 - [x] 批次 E7a：`/local` NAT ACL、VPC 逻辑网络/自动规划约束与保守拒绝、chart/flow/flow_data 只读；OpenAPI 动态 Debug 白名单、草稿清理与分类排序编辑。
-- [ ] 批次 E7b：`/local` 多镜像重装来源映射、主控独立客户隔离后开放 VPC/固定 NAT；退款开通中 hold；快快 `kuaikuai_ecs` 完整插件及契约；OpenAPI 公开 HTML 门户/权限 UI/自动化表保留清理等。
+- [x] 批次 E7b：`/local` 多镜像重装来源登记/严格公网抓取与一一映射；快快 `kuaikuai_ecs` Phase A 插件与核心生命周期（目录/托管导入/开通/控制/续费/到期映射）。
+- [ ] 批次 E8：快快 Phase B（升配/安全组/快照策略/高级选购目录）、退款开通中 hold、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI 等。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -79,6 +80,10 @@ owner: backend-platform
   - 本地代理 Phase2D `61b4e2abb`：local 路由 39 条；NAT ACL GET/POST/DELETE 原生/legacy 适配、配额/默认/不可删 fail-closed、绑定漂移复核、写 claim；未知同意图 120s 阻断换新键重放、明确拒绝释放键、固定回执；VPC search 空列表、逻辑网络创建/claim/版本身份复核、固定 NAT 不传 vpc_name、固定客户/网络拒绝，实际 VPC/固定 NAT 开通因缺主控独立隔离显式拒绝并事务回滚；chart/flow/flow_data 只读、设备绑定、8 天限制、单位/时间兼容、脱敏不伪造。local 118 项 / 6530 assertions、旧回归 663 项通过。多镜像来源映射仍保守后置。
   - 文档安全增强 `e133122ef`：DebugTicket 从已发布 release 动态派生只读 GET 白名单；草稿 prune 仅清理超期 missing、不删发布历史并写结构化审计；分类多语 labels/enabled/sort 与 operation sort 编辑、乐观 revision/审计。文档/Debug 11 项、全 OpenAPI 125 项回归通过。
   - Round7 最终新功能测试 129 项 / 6892 assertions 全通过；Pint 27 文件、PHPStan 全量改动 app 18 文件无错误，架构通过。
+- Round8 已完成：
+  - local 多镜像 `a7bd648ca`：`ZJMF_UPSTREAM_LOCAL_IMAGE_SOURCES` 严格用户→HTTPS站点→本站商品→财务商品登记；独立严格公网 CIDR/DNS全解析/CURL pin/TLS/禁代理禁重定向/2s5s/2MB；核对产品/节点/版本/摘要/全镜像免费启用非市场/名称/唯一映射；固定 NAT 仅配置 `previous_nat` 与持久快照版本/hash精确匹配；未登记仍单镜像且无外呼。ImageMap 10 项/488 assertions、local全套 128 项/7018通过。固定 NAT 备份自动写仍未做。
+  - 快快 Phase A `171a3bfec`：新增 `kuaikuai_ecs` 插件（固定官方 HTTPS、密钥加密、MD5/AES供应商限制、目录/选配/库存/托管批量导入/开通/控制/监控/续费）、新契约/字符串实例ID；托管商品防手工建/换绑/恢复重新校验；采购指纹与绑定锚定；直扣续费检查点未知不回落本地、人工复核路径；到期映射 EXPIRED；六周期仅显式长周期价/快快能力开放，V10/local/普通保持四周期；精确选配计价（系统盘+5、带宽+6、两年/三年价正确）；Kuaikuai 24 项/1362 assertions、local全套+Kuaikuai 最终 153 项/8448 assertions通过。Phase B升配/安全组/快照策略/高级选购目录未做；插件未安装未启用无真实外部请求。
+  - Round8 最终 PHP tests 153 项 / 8448 assertions 通过；Pint 47 文件、PHPStan 改动 app 36 文件无错误，架构检查通过。
 
 ## 决策日志
 
