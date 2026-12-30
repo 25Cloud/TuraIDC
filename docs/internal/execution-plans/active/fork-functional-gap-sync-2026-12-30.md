@@ -29,7 +29,8 @@ owner: backend-platform
 - [x] 批次 E2：OpenAPI 商品报价读 API——单件诊断、purchase-options、batch-purchase-options、reference-prices、batch-quotes、报价结果审计。
 - [x] 批次 E3：管理端手工状态订正（持久人工覆盖 marker + 清除方式 + 所有同步/开通尊重）与魔方云管理员回收（只读重试、不重发写、确认删除后取消/推送）。
 - [x] 批次 E4：`/local` 只读目录/报价切片与协议基础；退款资源守卫第一阶段；安全版免费加时后端与本地续费并发/锁价契约修正。
-- [ ] 批次 E5：`/local` 新购/余额支付/续费/预约补偿/MVP 与控制能力、退款删除证据第二阶段与开通中 hold、快快插件、迁移工具、OpenAPI 高级自动化与文档调试平台。
+- [x] 批次 E5：`/local` Phase2A 真实新购/余额支付/预约补偿/只读主机；OpenAPI 批处理任务与签名 Webhook；魔方迁移器增强与实名迁移命令。
+- [ ] 批次 E6：`/local` Phase2B 续费与主机控制/NAT/VPC/监控、退款删除证据第二阶段与开通中 hold、快快 `kuaikuai_ecs` 插件、OpenAPI 文档工作台/SDK/在线调试/权限 UI 等剩余项。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -57,6 +58,11 @@ owner: backend-platform
   - 退款守卫 `52593a846`：资源守卫全关联/软删/缺失/多实例/在途/PENDING 资源检查，续费履约判定；账单/服务/订单入口默认执行期锁内校验；显式目标账单解决多账单选错；网关落账复核并防空退款记录；内部自动续费旧单固定上下文豁免，auto_refund 插件按既有策略显式豁免。
   - 安全免费加时 `bf33c3fb9`：仅 ACTIVE、auto_renew=0、本地自营计费且无在途；锁内 expected 到期校验、1–3650 天、2038 上限、只改 expires_at、强制审计、不产生账单/订单/上游调用；新增 `UsesLocalRenewalBilling` 与共享本地计费策略；本地续费锁内按最新到期顺延且只合并白名单续费字段，详情/周期同步以锁内 fresh 行为基础并仅对本地自营保留较晚到期；后端四语消息。
   - Round3 最终新功能测试 91 项 / 1315 assertions 通过；Pint 50 文件、PHPStan 全量改动 app 31 文件无错误，架构/严格文档通过。
+- Round4 已完成：
+  - 本地代理 Phase2A `6c64aa6df`：provider-only 魔方云绑定修复（不覆盖既有远端 SKU）、`/local` 真实查单/加购/结算/余额支付、`zjmf10:l` 身份与 V10 `zjmf10:n`/旧财务隔离、预约确认/释放/补偿、主控只读稳定 on 确认开通、host header/detail/status/remote_info/ip 不返回密码；local 全套 55 项、关联旧 V10/Zjmf/AutoRenew/Refund/Expiry/Mofang 回归通过。默认开关与空授权不变；尚无续费与控制写。
+  - OpenAPI 自动化 `74a9954b4`：3 张新表迁移、19 条批处理/Webhook 路由与独立 granular scopes（旧 5 域兼容、旧 key 不扩权）、最多 10 实例/单未完成任务/确认幂等/逐台认领/不确定不重放/续费不扣款、HMAC 签名与一次明文密钥、PublicHttpUrl+DNS 固定+HTTPS/禁重定向/超时是否明确响应分类、unknown 终态不自动重发、暂停撤销并发出站前复检、4 类事件轮询与去重重试。
+  - 迁移工具 `b13f541a9`：三级分组/ID偏移、上下架/发票明细/历史账户流水/已付金额/退款账单与退款支付状态/退款元数据、全量关系回填顺序、`payments-only`；实名命令强制隔离源库、只读会话、dry-run/json/幂等/加密/默认不覆盖冲突/日志无 PII，四语指南已同步。
+  - Round4 最终新功能测试 74 项 / 2886 assertions、Python 迁移器 17 项通过；Pint 45 文件、PHPStan 全量改动 app 32 文件无错误，架构/严格文档/英文结构检查通过。
 
 ## 决策日志
 
