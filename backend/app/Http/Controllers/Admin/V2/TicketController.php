@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\V2;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\V2\Ticket\AssignTicketRequest;
+use App\Http\Requests\Admin\V2\Ticket\BatchCloseTicketsRequest;
 use App\Http\Requests\Admin\V2\Ticket\CloseTicketRequest;
 use App\Http\Requests\Admin\V2\Ticket\ListTicketAdminUsersRequest;
 use App\Http\Requests\Admin\V2\Ticket\ListTicketRepliesRequest;
@@ -103,6 +104,13 @@ class TicketController extends Controller
     public function close(CloseTicketRequest $request, Ticket $ticket): JsonResponse
     {
         $result = $this->actions->close($ticket);
+
+        return $this->success(AdminActionResultResource::make($result)->resolve(), (string) $result['message']);
+    }
+
+    public function batchClose(BatchCloseTicketsRequest $request): JsonResponse
+    {
+        $result = $this->actions->batchClose($request->ticketIds());
 
         return $this->success(AdminActionResultResource::make($result)->resolve(), (string) $result['message']);
     }

@@ -248,10 +248,11 @@ class TicketService
     /**
      * 管理端关闭工单
      */
-    public function staffClose(Ticket $ticket): void
+    public function staffClose(Ticket $ticket): bool
     {
         throw_if($ticket->status === self::STATUS_CLOSED, new BusinessException('工单已关闭'));
-        $this->closeTicketAndReplaceAttachments($ticket, self::CLOSE_REASON_ADMIN);
+
+        return $this->closeTicketAndReplaceAttachments($ticket, self::CLOSE_REASON_ADMIN);
     }
 
     public function autoClose(Ticket $ticket): void

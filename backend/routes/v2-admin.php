@@ -272,6 +272,8 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     });
 
     Route::middleware(['permission:'.AdminPermissions::TICKET_MANAGE])->group(function (): void {
+        // 批量关闭：路径里没有 {ticket} 段，不会和单张关闭 /tickets/{ticket}/closures 混淆
+        Route::post('/tickets/closures/batch', [TicketController::class, 'batchClose']);
         Route::post('/tickets/{ticket}/closures', [TicketController::class, 'close']);
         Route::post('/tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->middleware('throttle:10,1,admin-ticket-reopen');
         Route::put('/tickets/{ticket}/assignment', [TicketController::class, 'assign']);

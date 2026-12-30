@@ -169,6 +169,9 @@ class SmsService
             $result = $driver->sendMessage(new SmsMessageRequest($phone, $providerTemplateId, $content, [
                 'business_template_code' => $templateCode,
                 'provider_template_id' => $providerTemplateId,
+                // 渲染正文用的变量表（均为字符串）。按「服务商模板 ID + 变量」发送的插件
+                // （阿里云、BTR 等）必须拿到它；只发最终文本的插件可以忽略。
+                'template_params' => $renderParams,
             ]));
 
             $this->updateSmsLog($logContext, [
