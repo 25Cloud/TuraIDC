@@ -214,9 +214,11 @@ class ServiceNatService
         // HTML 分支即使查不到该行也照样提交删除请求，两条分支都要先过这一关。
         // resolveNatAclContext 正常总是返回数组（异常已在其内部抛出），这里的 is_array
         // 只是不让将来的空返回值把原来的删除链路带崩。
-        if (is_array($natContext)) {
-            $this->assertNatForwardingOwned($natContext, (int) $forwardingId);
+        if (! is_array($natContext)) {
+            throw new BusinessException('端口转发规则不存在或不属于当前实例', 42200);
         }
+        $this->assertNatForwardingOwned($natContext, (int) $forwardingId);
+        $this->assertNatForwardingDeletable($natContext, (int) $forwardingId);
 
         if ($this->isNativeNatContext($natContext)) {
             throw_if(
@@ -523,6 +525,44 @@ class ServiceNatService
             ! in_array($forwardingId, $ownedIds, true),
             new BusinessException('端口转发规则不存在或不属于当前实例', 42200)
         );
+    }
+
+    /**
+     * 默认登录映射和显式标记为不可删除的规则必须受保护。
+     *
+     * 前端虽然按 can_delete 隐藏按钮，但删除接口可以直接被构造请求调用；
+     * 这里在出站前拒绝，避免用户误删默认入口或上游锁定规则。
+     *
+     * @param  array<string, mixed>  $natContext
+     */
+    private function assertNatForwardingDeletable(array $natContext, int $forwardingId): void
+    {
+        if ($forwardingId <= 0) {
+            throw new BusinessException('端口转发规则不存在或不属于当前实例', 42200);
+        }
+
+        $rules = $natContext['list'] ?? null;
+        if (! is_array($rules) || $rules === []) {
+            throw new BusinessException('端口转发规则不存在或不属于当前实例', 42200);
+        }
+
+        $matched = null;
+        foreach ($rules as $rule) {
+            if (! is_array($rule) || ! is_numeric($rule['id'] ?? null) || (int) $rule['id'] !== $forwardingId) {
+                continue;
+            }
+            $matched = $rule;
+            break;
+        }
+
+        if ($matched === null) {
+            throw new BusinessException('端口转发规则不存在或不属于当前实例', 42200);
+        }
+        $isDefault = in_array($matched['is_default'] ?? false, [true, 1, '1', 'true', 'yes'], true);
+        $canDelete = in_array($matched['can_delete'] ?? null, [true, 1, '1', 'true', 'yes'], true);
+        if ($isDefault || ! $canDelete) {
+            throw new BusinessException('默认或不可删除的端口转发规则不能删除', 42200);
+        }
     }
 
     // ── NAT ACL HTML parsing ───────────────────────────────────────────────

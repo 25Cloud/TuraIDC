@@ -1493,11 +1493,38 @@ class ServiceDetailService
 
     private function fetchNatRemoteConnection(Supplier $supplier, int $hostId, string $jwt): array
     {
+        $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
+        if (is_callable([$runtime, 'getNatRules'])) {
+            $response = $runtime->getNatRules($supplier, $hostId, $jwt);
+            $this->assertSuccess($response, '读取端口转发');
+            $rules = $this->extractPayload($response)['list'] ?? [];
+            // 用户另建的端口转发可能指向任意应用，不能当作默认登录入口。
+            foreach ($rules as $rule) {
+                if (! is_array($rule) || empty($rule['is_default']) || ! in_array($rule['protocol'] ?? '', ['tcp', 'tcp+udp'], true)) {
+                    continue;
+                }
+                $host = trim((string) ($rule['external_host'] ?? ''));
+                $port = (int) ($rule['external_port'] ?? 0);
+                if ($host !== '' && $port > 0 && $port <= 65535) {
+                    return [
+                        'checked' => true,
+                        'remote_address' => $rule['external_address'] ?? $host.':'.$port,
+                        'host' => $host,
+                        'port' => $port,
+                    ];
+                }
+            }
+
+            return ['checked' => true];
+        }
+        if (! is_callable([$runtime, 'getText'])) {
+            return [];
+        }
+
         $url = $this->resolveNatRemoteDetailRootUrl($supplier).'/servicedetail?'.http_build_query([
             'action' => 'nat',
             'id' => $hostId,
         ]);
-        $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
         $html = $runtime->getText($supplier, $url, $jwt);
         $parsed = $this->parseNatServiceDetailPage($html);
 

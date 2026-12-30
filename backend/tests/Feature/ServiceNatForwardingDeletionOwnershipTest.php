@@ -110,33 +110,33 @@ class ServiceNatForwardingDeletionOwnershipTest extends TestCase
     }
 
     /**
-     * 规则集为空（模板没给 data-id、或页面里根本没有删除入口）时刻意放行：
-     * 「为空」是「不知道归谁」，不能当成「不属于」，否则正常用户的删除会被全部挡掉。
+     * 规则集为空或无法定位规则时 fail-closed：HTML 仍可能提交删除，绝不能把「不知道归谁」当成放行。
      */
-    public function test_it_keeps_the_legacy_delete_when_the_context_has_no_rule_ids(): void
+    public function test_it_rejects_delete_when_the_context_has_no_rule_ids(): void
     {
+        Http::fake();
+
         $supplier = $this->makeSupplier();
         $localService = $this->makeService(933);
         $payload = $this->nativePayload([]);
         $runtime = $this->makeNativeDriver($payload);
 
         $detailService = $this->makeNativeDetailService($localService, $supplier, $runtime, $payload);
-        $detailService->shouldReceive('assertSuccess')->once()->with($runtime->deleteResponse, '删除端口转发');
 
         $operationLogs = Mockery::mock(OperationLogService::class);
-        $operationLogs->shouldReceive('writeServiceConsoleLog')->once();
+        $operationLogs->shouldNotReceive('writeServiceConsoleLog');
 
         $natService = $this->makeStubbedService($detailService, $this->makeTransformService($localService), $operationLogs);
 
-        $result = $natService->deleteNatForwardingForUser(new User, 933, 12);
+        try {
+            $natService->deleteNatForwardingForUser(new User, 933, 12);
+            $this->fail('无法定位规则 ID 时必须拒绝删除');
+        } catch (BusinessException $exception) {
+            $this->assertSame('端口转发规则不存在或不属于当前实例', $exception->getMessage());
+        }
 
-        $this->assertSame('端口转发删除成功', $result['message']);
-        $this->assertSame([[
-            'supplier' => $supplier,
-            'hostId' => 89,
-            'ruleId' => 12,
-            'jwt' => 'native-jwt',
-        ]], $runtime->callsFor('deleteNatRule'), '收集不到规则 ID 时必须保持原行为');
+        $this->assertSame(0, $runtime->callCount('deleteNatRule'));
+        Http::assertNothingSent();
     }
 
     /**

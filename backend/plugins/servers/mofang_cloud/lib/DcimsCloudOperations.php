@@ -117,6 +117,101 @@ final class DcimsCloudOperations implements CloudOperations
         ];
     }
 
+    public function confirmedProvisionDetail(int $hostId): array
+    {
+        $host = $this->hostDetail($hostId);
+        if (! $this->consistentHost($host['raw'], $hostId, requireId: true)) {
+            return [];
+        }
+        if (in_array($host['domainstatus'], ['Suspended', 'Expired', 'deleted'], true)) {
+            return $host;
+        }
+        if (! in_array($host['domainstatus'], ['Active', 'active', 'on', 'off'], true)) {
+            return [];
+        }
+
+        $power = $this->readIdlePower($hostId, provisioning: true);
+        if ($power === null || (in_array($host['domainstatus'], ['on', 'off'], true) && $host['domainstatus'] !== $power)) {
+            return [];
+        }
+        $host['domainstatus'] = $power;
+
+        return $host;
+    }
+
+    public function idlePower(int $hostId): ?string
+    {
+        $host = $this->hostDetail($hostId);
+        if (! $this->consistentHost($host['raw'], $hostId, requireId: true)) {
+            return null;
+        }
+
+        return $this->readIdlePower($hostId);
+    }
+
+    /** 普通控制台只展示最新可识别任务。新购确认和重装还要排除同页其他任务和格式不明的回包。 */
+    private function readIdlePower(int $hostId, bool $provisioning = false): ?string
+    {
+        $body = $this->client->request('GET', '/server/'.$hostId.'/power_status', ['id' => $this->pathId($hostId)]);
+        if (! $this->consistentHost($body, $hostId)) {
+            return null;
+        }
+        $power = $this->mapPowerStatus(strtolower($this->stringOf($this->firstValue($body['data'] ?? [], ['power_status', 'status']))), '');
+        if (! in_array($power, ['on', 'off'], true)) {
+            return null;
+        }
+
+        $tasks = $this->taskStatus($hostId)['raw'];
+        if (! $this->consistentHost($tasks, $hostId)) {
+            return null;
+        }
+        $data = is_array($tasks['data'] ?? null) ? $tasks['data'] : [];
+        $list = $data['list'] ?? $data['data'] ?? $data;
+        if (! is_array($list) || ! array_is_list($list)) {
+            return null;
+        }
+        foreach ($list as $task) {
+            if (! is_array($task) || ! in_array($task['status'] ?? null, ['finish', 'finished', 'success', 'failed', 'fail', 'cancelled', 'canceled'], true)) {
+                return null;
+            }
+        }
+
+        if ($provisioning) {
+            // 新购安装异步失败时电源也可能已开。按任务编号核对最新安装，不能被后续其他任务遮住。
+            $installs = array_filter($list, fn (array $task) => $this->mapTaskType($task['task_type'] ?? null, null) === 0);
+            $latest = $this->latestRecognizedTask($installs);
+            if ($latest && ! in_array($latest['status'], ['finish', 'finished', 'success'], true)) {
+                return null;
+            }
+        }
+
+        return $power;
+    }
+
+    private function consistentHost(array $body, int $hostId, bool $requireId = false): bool
+    {
+        $data = $body['data'] ?? null;
+        if (! DcimsCloudClient::isSuccess($body) || ! is_array($data) || $hostId <= 0
+            || ! in_array($body['status'] ?? 200, [200, '200', 'success'], true)
+            || ! in_array($body['code'] ?? 200, [200, '200'], true)
+            || ($requireId && ! isset($data['id']) && ! isset($data['server_id']))) {
+            return false;
+        }
+        foreach ([$body, $data] as $row) {
+            if (! empty($row['error']) || ! empty($row['second_verify']) || ! empty($row['task'])
+                || ! empty($row['task_type']) || ! empty($row['task_name']) || ! empty($row['task_description'])) {
+                return false;
+            }
+            foreach (['id', 'server_id'] as $key) {
+                if (array_key_exists($key, $row) && ! in_array($row[$key], [$hostId, (string) $hostId], true)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     /**
      * {@inheritDoc}
      */

@@ -705,9 +705,16 @@ class ServiceTransformService
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    public function cacheSubmittedPasswordForService(Service $service, string $password): void
+    public function cacheSubmittedPasswordForService(Service $service, string $password, string $username = '', ?int $port = null): void
     {
         $provisionData = $this->serviceProvisionData($service, includeSecrets: true);
+        // 重装回执可同时更换登录名和内网端口，不改动 NAT 的公网映射。
+        if ($username !== '') {
+            $provisionData['username'] = $username;
+        }
+        if ($port !== null) {
+            $provisionData['port'] = $port;
+        }
         $cachedConnection = $this->readCachedConnection($provisionData);
         $connection = [
             'hostname' => ServiceHostname::resolveConnectionHostname($service, $provisionData, $cachedConnection),

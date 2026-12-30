@@ -12,6 +12,7 @@ class ServiceRescueActionRequest extends AdminFormRequest
     {
         return [
             'system' => ['required', 'string', 'in:1,2'],
+            'temp_pass' => ['sometimes', 'nullable', 'string', 'max:100'],
             'per_page' => ['prohibited'],
         ];
     }

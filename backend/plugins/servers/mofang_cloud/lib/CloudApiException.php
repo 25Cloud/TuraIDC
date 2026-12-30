@@ -19,6 +19,7 @@ final class CloudApiException extends BusinessException
         private readonly ?int $httpCode = null,
         private readonly ?CloudApiMode $mode = null,
         public readonly bool $connectionFailed = false,
+        public readonly bool $explicitRejection = false,
     ) {
         parent::__construct($message, 42200);
     }

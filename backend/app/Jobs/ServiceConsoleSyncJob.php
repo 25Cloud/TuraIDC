@@ -237,6 +237,19 @@ class ServiceConsoleSyncJob implements ShouldQueue
             throw new \RuntimeException('实例状态复查失败：当前供应商不支持实例控制');
         }
         $runtime = $provider->require(ProvidesConsoleRuntime::class, '当前供应商不支持实例控制');
+        if (is_callable([$runtime, 'confirmedProvisionDetail'])) {
+            $confirmed = $this->normalizeConfirmedProvisionDetail(
+                $runtime->confirmedProvisionDetail($supplier, $hostId),
+                $hostId
+            );
+            if ($confirmed === []) {
+                // 主控未给出可信的实例号/空闲状态：维持待开通，不把 task/unknown 当完成。
+                $confirmed = ['id' => $hostId, 'domainstatus' => 'unknown'];
+            }
+
+            return ['host' => $confirmed, 'runtime' => [], 'nat' => []];
+        }
+
         $jwt = is_callable([$runtime, 'login']) ? (string) $runtime->login($supplier) : '';
         $response = is_callable([$runtime, 'getHostDetail'])
             ? $runtime->getHostDetail($supplier, $hostId, $jwt)
@@ -247,6 +260,56 @@ class ServiceConsoleSyncJob implements ShouldQueue
         $host = is_array($payload['host'] ?? null) ? $payload['host'] : $payload;
 
         return ['host' => $host, 'runtime' => [], 'nat' => []];
+    }
+
+    /**
+     * 兼容两种驱动返回：直接主机数组，以及 `{status,msg,data:{host:...}}` 信封。
+     *
+     * 信封只接受成功状态且无 error/second_verify 的结果；实例号存在时必须与当前绑定一致。
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeConfirmedProvisionDetail(mixed $confirmed, int $hostId): array
+    {
+        if (! is_array($confirmed) || $confirmed === []) {
+            return [];
+        }
+
+        $isEnvelope = is_array($confirmed['data'] ?? null)
+            && (array_key_exists('host', $confirmed['data'])
+                || array_key_exists('status', $confirmed)
+                || array_key_exists('msg', $confirmed)
+                || array_key_exists('code', $confirmed));
+        if ($isEnvelope) {
+            $status = $confirmed['status'] ?? $confirmed['code'] ?? 200;
+            if (! in_array($status, [200, 1001, '200', 'success'], true)
+                || ! empty($confirmed['error'])
+                || ! empty($confirmed['second_verify'])
+                || ! empty($confirmed['data']['error'])
+                || ! empty($confirmed['data']['second_verify'])) {
+                return [];
+            }
+            $data = $confirmed['data'];
+            $host = is_array($data['host'] ?? null) ? $data['host'] : $data;
+            if ($host === [] || array_is_list($host)) {
+                return [];
+            }
+        } else {
+            $host = is_array($confirmed['host'] ?? null) ? $confirmed['host'] : $confirmed;
+            if ($host === [] || array_is_list($host)
+                || ! empty($confirmed['error'])
+                || ! empty($confirmed['second_verify'])
+                || ! empty($confirmed['data']['error'])
+                || ! empty($confirmed['data']['second_verify'])) {
+                return [];
+            }
+        }
+
+        if (array_key_exists('id', $host) && ! in_array($host['id'], [$hostId, (string) $hostId], true)) {
+            return [];
+        }
+
+        return $host;
     }
 
     private function completeProcessingOrder(Order $order, Service $service): void

@@ -51,6 +51,10 @@ class PushService
             return $result;
         }
 
+        if (($data['func'] ?? '') !== 'refresh') {
+            return ['status' => 400, 'msg' => '当前服务不支持该操作或上游未返回结果'];
+        }
+
         return [
             'status' => 200,
             'msg' => '操作成功',

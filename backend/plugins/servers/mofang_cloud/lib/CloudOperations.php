@@ -49,6 +49,12 @@ interface CloudOperations
      */
     public function hostDetail(int $hostId): array;
 
+    /** 只确认明确返回原实例号且无任务/二次验证的开通详情；无法确认时返回空数组。 */
+    public function confirmedProvisionDetail(int $hostId): array;
+
+    /** 重装前空闲电源预检：仅当主控明确返回 on/off 且没有任务时返回该状态。 */
+    public function idlePower(int $hostId): ?string;
+
     /**
      * 电源/运行状态。
      *

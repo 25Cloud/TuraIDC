@@ -10,7 +10,9 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * 魔方云老版本接口（legacy `/v1`）客户端。
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\Http;
  */
 final class LegacyCloudClient implements CloudApiClient
 {
+    public const CONTROL_RECEIPT_CONTEXT = 'mofang_cloud.control_operation_id';
+
     private const TOKEN_TTL_SECONDS = 21600;
 
     private const DEFAULT_TIMEOUT_SECONDS = 30;
@@ -68,16 +72,81 @@ final class LegacyCloudClient implements CloudApiClient
     public function requestWithStatus(string $method, string $path, array $payload = [], array $query = []): array
     {
         $method = strtoupper($method);
-        $token = $this->token();
-        $response = $this->dispatch($method, $path, $payload, $query, $token);
+        $control = $this->controlReceiptContext($method, $path);
+        for ($attempt = 1; ; $attempt++) {
+            $receipt = $control === null ? null : $control + ['attempt' => $attempt];
+            $phase = 'login';
+            try {
+                $token = $this->token(forceRefresh: $attempt > 1);
+                $phase = 'command';
+                $response = $this->dispatch($method, $path, $payload, $query, $token, $receipt);
+            } catch (CloudApiException $exception) {
+                $this->recordReceipt($receipt, $phase, $exception->connectionFailed ? 'connection_failed' : 'failed', $exception->httpCode());
+                throw $exception;
+            }
 
-        if ($response->status() === 401) {
-            $this->forgetToken();
-            $token = $this->token(forceRefresh: true);
-            $response = $this->dispatch($method, $path, $payload, $query, $token);
+            if ($response->status() === 401 && $attempt === 1) {
+                $this->recordReceipt($receipt, 'command', 'authentication_rejected', 401);
+                $this->forgetToken();
+                // 只有只读 GET 允许登录刷新后重发；所有非只读请求的 401 均不重放，
+                // 避免 POST/PUT/DELETE 控制写指令在响应不明或网关返 401 时重复执行。
+                if ($method !== 'GET') {
+                    $message = $method === 'PUT' && str_ends_with($path, '/reinstall')
+                        ? '重装请求鉴权失败，请先核对原实例'
+                        : '写请求鉴权失败，请先核对实例状态';
+                    throw new CloudApiException($message, 401, CloudApiMode::Legacy, explicitRejection: true);
+                }
+
+                continue;
+            }
+
+            return ['http_status' => $response->status(), 'body' => $this->decode($response, $receipt)];
         }
+    }
 
-        return ['http_status' => $response->status(), 'body' => $this->decode($response)];
+    /**
+     * 仅在调用方显式开启控制回执上下文时记录一次控制动作的传输结果。
+     * 不记录路径、主机号、请求参数或任何回包字段，避免密码/临时密码旁路进日志。
+     *
+     * @return array{operation_id:string, command:string, method:string}|null
+     */
+    private function controlReceiptContext(string $method, string $path): ?array
+    {
+        if (! preg_match('~^/clouds/[1-9][0-9]*/(password|reinstall|rescue)$~D', $path, $match)) {
+            return null;
+        }
+        $id = Context::getHidden(self::CONTROL_RECEIPT_CONTEXT);
+        if (! is_string($id) || ! preg_match('/^[a-f0-9]{32}$/D', $id)) {
+            return null;
+        }
+        $command = match ($method.' '.$match[1]) {
+            'PUT password' => 'reset_password',
+            'PUT reinstall' => 'reinstall',
+            'POST rescue' => 'rescue',
+            'DELETE rescue' => 'rescue_exit',
+            default => null,
+        };
+
+        return $command === null ? null : ['operation_id' => $id, 'command' => $command, 'method' => $method];
+    }
+
+    /**
+     * @param  array{operation_id:string, command:string, method:string, attempt?:int}|null  $context
+     */
+    private function recordReceipt(?array $context, string $phase, string $outcome, ?int $httpStatus): void
+    {
+        if ($context === null) {
+            return;
+        }
+        try {
+            Log::info('魔方云旧主控控制请求回执', $context + [
+                'phase' => $phase,
+                'outcome' => $outcome,
+                'http_status' => $httpStatus,
+            ]);
+        } catch (\Throwable) {
+            // 诊断失败不能改变控制指令的处理结果。
+        }
     }
 
     /**
@@ -172,12 +241,14 @@ final class LegacyCloudClient implements CloudApiClient
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $query
      */
-    private function dispatch(string $method, string $path, array $payload, array $query, string $token): Response
+    private function dispatch(string $method, string $path, array $payload, array $query, string $token, ?array $receipt = null): Response
     {
         $headers = ['access-token' => $token];
         $url = $this->url($path, $query);
         $startedAt = ($this->clock)();
         $remaining = self::DEFAULT_TIMEOUT_SECONDS;
+        // 所有非只读控制请求禁止跟随 3xx：307/308 会把同一写请求转发到未知目标。
+        $withoutRedirects = $method !== 'GET';
         // 仅端口转发完整列表与流量概览允许建连前失败时只读重连一次，写操作绝不重放。
         $networkRead = $method === 'GET' && $payload === [] && match ($path) {
             '/net_info' => array_keys($query) === ['host_id'] && is_int($query['host_id']) && $query['host_id'] > 0,
@@ -194,11 +265,16 @@ final class LegacyCloudClient implements CloudApiClient
                         ->get($url);
                 }
 
-                return $this->http()
+                $request = $this->http()
                     ->withHeaders($headers)
-                    ->withBody(http_build_query($payload), 'application/x-www-form-urlencoded')
                     ->connectTimeout(self::DEFAULT_CONNECT_TIMEOUT_SECONDS)
-                    ->timeout($remaining)
+                    ->timeout($remaining);
+                if ($withoutRedirects) {
+                    $request->withoutRedirecting();
+                }
+
+                return $request
+                    ->withBody(http_build_query($payload), 'application/x-www-form-urlencoded')
                     ->send($method, $url);
             } catch (ConnectionException $exception) {
                 $elapsedSeconds = (($this->clock)() - $startedAt) / 1_000_000_000;
@@ -239,42 +315,57 @@ final class LegacyCloudClient implements CloudApiClient
     /**
      * @return array<string, mixed>
      */
-    private function decode(Response $response): array
+    private function decode(Response $response, ?array $receipt = null): array
     {
         $raw = $response->body();
+        $httpStatus = $response->status();
+        $empty = trim($raw) === '';
 
         // 老接口的写操作（如创建 NAT 转发）成功时会回 HTTP 204 / 空响应体，这不是错误：
         // 补成 `status=200` 的空体，让下游的「是否成功」判断照常通过；非 2xx 的空体仍按失败处理。
-        if (trim($raw) === '' && $response->status() >= 200 && $response->status() < 300) {
-            return ['status' => 200];
+        if ($empty) {
+            $this->recordReceipt($receipt, 'command', 'empty_body', $httpStatus);
+            if ($response->successful()) {
+                return ['status' => 200];
+            }
         }
 
         $decoded = json_decode($raw, true);
 
         if (! is_array($decoded)) {
+            if (! $empty) {
+                $this->recordReceipt($receipt, 'command', 'invalid_json_body', $httpStatus);
+            }
             throw new CloudApiException(
-                '智简魔方云返回的不是有效 JSON（HTTP '.$response->status().'）',
-                $response->status(),
+                '智简魔方云返回的不是有效 JSON（HTTP '.$httpStatus.'）',
+                $httpStatus,
                 CloudApiMode::Legacy
             );
         }
 
         $error = $decoded['error'] ?? null;
         if (is_string($error) && $error !== '') {
-            throw new CloudApiException($error, $response->status(), CloudApiMode::Legacy);
+            $this->recordReceipt($receipt, 'command', 'error_body', $httpStatus);
+            throw new CloudApiException($error, $httpStatus, CloudApiMode::Legacy, explicitRejection: $response->successful());
         }
 
-        if ($response->status() < 200 || $response->status() >= 300) {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $this->recordReceipt($receipt, 'command', 'http_error', $httpStatus);
             $message = $decoded['msg'] ?? null;
+            $explicitRejection = $httpStatus >= 400 && $httpStatus < 500
+                && ! in_array($httpStatus, [408, 425, 429], true);
 
             throw new CloudApiException(
                 is_string($message) && $message !== ''
                     ? $message
-                    : '请求失败,HTTP状态码:'.$response->status(),
-                $response->status(),
-                CloudApiMode::Legacy
+                    : '请求失败,HTTP状态码:'.$httpStatus,
+                $httpStatus,
+                CloudApiMode::Legacy,
+                explicitRejection: $explicitRejection
             );
         }
+
+        $this->recordReceipt($receipt, 'command', 'json_body', $httpStatus);
 
         return $decoded;
     }

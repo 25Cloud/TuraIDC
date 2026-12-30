@@ -89,6 +89,57 @@ final class LegacyCloudOperations implements CloudOperations
         ];
     }
 
+    public function confirmedProvisionDetail(int $hostId): array
+    {
+        $host = $this->hostDetail($hostId);
+        $raw = $host['raw'];
+        if (! isset($raw['id']) || ! $this->consistentHost($raw, $hostId)) {
+            return [];
+        }
+        if (in_array($host['domainstatus'], ['suspend', 'deleted'], true)) {
+            return $host;
+        }
+
+        return in_array($raw['status'] ?? null, ['on', 'off'], true) && $this->noTask($raw) ? $host : [];
+    }
+
+    public function idlePower(int $hostId): ?string
+    {
+        $current = $this->hostStatus($hostId);
+        $raw = $current['raw'];
+
+        return in_array($current['status'], ['on', 'off'], true)
+            && $this->consistentHost($raw, $hostId) && $this->noTask($raw) ? $current['status'] : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function consistentHost(array $body, int $id): bool
+    {
+        if ($id < 1 || (isset($body['data']) && ! is_array($body['data']))) {
+            return false;
+        }
+        foreach ([$body, is_array($body['data'] ?? null) ? $body['data'] : []] as $row) {
+            if (! empty($row['error']) || ! empty($row['second_verify'])
+                || ! in_array($row['code'] ?? '', ['', 200, '200'], true)
+                || (array_key_exists('id', $row) && ! in_array($row['id'], [$id, (string) $id], true))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function noTask(array $body): bool
+    {
+        return empty($body['task']) && empty($body['task_name'])
+            && empty($body['data']['task']) && empty($body['data']['task_name']);
+    }
+
     public function hostStatus(int $hostId): array
     {
         $body = $this->client->request('GET', '/clouds/'.$hostId.'/status');
@@ -353,15 +404,28 @@ final class LegacyCloudOperations implements CloudOperations
         ];
     }
 
-    public function rescue(int $hostId, string $system = 'linux'): array
+    public function rescue(int $hostId, string $system = 'linux', #[\SensitiveParameter] ?string $temporaryPassword = null): array
     {
         $system = trim($system);
         $exit = strtolower($system) === 'exit';
         $failure = $exit ? '退出救援系统失败' : '发起救援系统失败';
+        $explicitPassword = $temporaryPassword !== null;
 
         if (! $exit) {
-            // 允许 `linux:临时密码` 形式显式指定；不指定时随机生成并回传，因为老接口 temp_pass 必填
-            [$type, $tempPass] = $this->rescueTarget($system);
+            if ($explicitPassword) {
+                $type = match (strtolower(trim($system))) {
+                    'windows', 'win', '2' => 2,
+                    'linux', 'lin', '1' => 1,
+                    default => throw new CloudApiException('不支持的救援系统类型', null, CloudApiMode::Legacy),
+                };
+                if (trim((string) $temporaryPassword) === '') {
+                    throw new CloudApiException('请输入临时密码', null, CloudApiMode::Legacy);
+                }
+                $tempPass = $temporaryPassword;
+            } else {
+                // 允许 `linux:临时密码` 形式显式指定；不指定时随机生成并回传，因为老接口 temp_pass 必填
+                [$type, $tempPass] = $this->rescueTarget($system);
+            }
             $payload = ['type' => $type, 'temp_pass' => $tempPass];
         } else {
             $tempPass = '';
@@ -386,6 +450,15 @@ final class LegacyCloudOperations implements CloudOperations
             return [
                 'ok' => true,
                 'message' => '退出救援系统发起成功',
+                'raw' => $body,
+            ];
+        }
+
+        if ($explicitPassword) {
+            // 调用方已持有用户提交的临时密码；响应和异常都不能再次回显或传播上游回包。
+            return [
+                'ok' => true,
+                'message' => '发起救援系统成功',
                 'raw' => $body,
             ];
         }
@@ -479,6 +552,9 @@ final class LegacyCloudOperations implements CloudOperations
         $detail = $this->client->request('GET', '/clouds/'.$hostId);
         $nodeId = (int) ($detail['node_id'] ?? 0);
         $kvmid = $this->string($detail['kvmid'] ?? '');
+        if ($nodeId <= 0 || $kvmid === '') {
+            throw new CloudApiException('缺少实例监控所需的节点或虚机编号', null, CloudApiMode::Legacy);
+        }
 
         // 行形状：cpu/memory 走 kvm_info，disk 走 disk_io，network 走 net_adapter（契约 §4.3）
         $metric = match (strtolower(trim($type))) {
@@ -511,7 +587,14 @@ final class LegacyCloudOperations implements CloudOperations
         $body = $this->client->request('GET', '/statistics', [], $params);
 
         $points = [];
-        foreach ($this->rows($body) as $item) {
+        // 旧主控同时支持无信封的二维数组和包含 data 的对象。
+        $rows = array_is_list($body) ? $body : $this->rows($body);
+        foreach ($rows as $item) {
+            if (! is_array($item)
+                || ! is_numeric($item[$metric === 'memory' ? 2 : 1] ?? null)
+                || ($metric !== 'cpu' && ! is_numeric($item[$metric === 'memory' ? 3 : 2] ?? null))) {
+                continue;
+            }
             $points[] = $this->statisticsPoint($metric, $item);
         }
 
@@ -1824,9 +1907,26 @@ final class LegacyCloudOperations implements CloudOperations
                 || ! empty($part['error']) || ! empty($part['second_verify'])
                 || ! in_array($part['status'] ?? '', $statuses, true)
                 || ! in_array($part['code'] ?? '', $codes, true)) {
-                throw new CloudApiException($failure, $httpStatus, CloudApiMode::Legacy);
+                $explicitRejection = $this->hasExplicitFalseControlFlag($part)
+                    || ! empty($part['error']) || ! empty($part['second_verify'])
+                    || in_array($part['status'] ?? '', ['error', 'failed', 'fail'], true);
+                throw new CloudApiException($failure, $httpStatus, CloudApiMode::Legacy, explicitRejection: $explicitRejection);
             }
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $part
+     */
+    private function hasExplicitFalseControlFlag(array $part): bool
+    {
+        foreach (['success', 'accepted', 'ok'] as $flag) {
+            if (array_key_exists($flag, $part) && in_array($part[$flag], [false, 0, '0', 'false'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

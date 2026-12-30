@@ -11,6 +11,7 @@ use App\Models\ProductUpstreamBinding;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierPluginBinding;
+use App\Services\Upstream\Contracts\ProvidesBatchStatusSync;
 use App\Services\Upstream\Contracts\ProvidesConsoleAccess;
 use App\Services\Upstream\Contracts\ProvidesConsoleNetwork;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
@@ -28,7 +29,7 @@ use Throwable;
  * 一切代际差异（老版 `/v1` 与新版的字段、状态串、错误语义）都收敛在
  * `CloudOperations` 的两套实现里，本类不出现任何分支判断路径/字段。
  */
-final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsoleNetwork, ProvidesConsoleRuntime, ProvidesConsoleSecurity, ProvidesHostSuspension, ProvidesHostTermination, ProvidesOrderProvisioning, ProvidesStatusSync
+final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConsoleAccess, ProvidesConsoleNetwork, ProvidesConsoleRuntime, ProvidesConsoleSecurity, ProvidesHostSuspension, ProvidesHostTermination, ProvidesOrderProvisioning, ProvidesStatusSync
 {
     /** 控制台协议串 → 老接口的协议码（契约 §5.4：1=tcp、2=udp、3=tcp+udp） */
     private const NAT_PROTOCOLS = [
@@ -92,7 +93,7 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function getHostDetail(Supplier $supplier, int $hostId, ?string $jwt = null): array
     {
-        return $this->ok($this->operations($supplier)->hostDetail($hostId));
+        return $this->ok(['host' => $this->readHostForSync($this->operations($supplier), $hostId)]);
     }
 
     /**
@@ -100,7 +101,42 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function getModuleStatus(Supplier $supplier, int $hostId, string $type = 'host', ?string $jwt = null): array
     {
-        return $this->ok($this->operations($supplier)->hostStatus($hostId));
+        $status = $this->operations($supplier)->hostStatus($hostId);
+
+        // 老版接口只提供当前任务，任务消失不能证明本次重装已完成。
+        if ($type === 'reinstall' && array_key_exists('reinstalling', $status)) {
+            if ($status['reinstalling']) {
+                return $this->ok(['scope' => 'reinstall_task', 'status' => 'running', 'des' => '重装系统中']);
+            }
+
+            return $status['status'] === 'unknown'
+                ? $this->ok(['scope' => 'reinstall_task', 'status' => 'unknown', 'des' => '主控暂未返回重装状态'])
+                : $this->ok(['scope' => 'reinstall_task', 'status' => 'idle', 'des' => '主控当前没有正在执行的重装任务']);
+        }
+
+        if ($type === 'host' && ($status['reinstalling'] ?? false)) {
+            $status['status'] = 'task';
+            $status['des'] = '重装系统中';
+        }
+
+        unset($status['raw']);
+
+        return $this->ok($status);
+    }
+
+    public function confirmedProvisionDetail(Supplier $supplier, int $hostId): array
+    {
+        return $this->operations($supplier)->confirmedProvisionDetail($hostId);
+    }
+
+    public function idlePower(Supplier $supplier, int $hostId): ?string
+    {
+        return $this->operations($supplier)->idlePower($hostId);
+    }
+
+    public function canSubmitDownstreamReinstall(Supplier $supplier, int $hostId): bool
+    {
+        return $this->operations($supplier)->idlePower($hostId) !== null;
     }
 
     /**
@@ -125,6 +161,40 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
     public function resetPassword(Supplier $supplier, int $hostId, string $password, ?string $jwt = null): array
     {
         return $this->ok($this->operations($supplier)->resetPassword($hostId, $password));
+    }
+
+    /**
+     * 主架自动生成临时密码的救援入口；生成的密码只放 data，不进入日志/消息。
+     *
+     * @return array<string, mixed>
+     */
+    public function rescue(Supplier $supplier, int $hostId, string $system = 'linux', ?string $jwt = null): array
+    {
+        $result = $this->legacyRescueOperations($supplier)->rescue($hostId, $system);
+        $password = trim((string) ($result['password'] ?? ''));
+
+        return $this->ok(
+            $password !== '' ? ['temporary_password' => $password] : [],
+            $password !== '' ? '救援模式指令已提交' : '发起救援系统成功'
+        );
+    }
+
+    public function rescueWithTemporaryPassword(Supplier $supplier, int $hostId, int $system, #[\SensitiveParameter] string $temporaryPassword): array
+    {
+        return $this->ok($this->legacyRescueOperations($supplier)->rescue($hostId, (string) $system, $temporaryPassword));
+    }
+
+    public function exitRescue(Supplier $supplier, int $hostId, ?string $jwt = null): array
+    {
+        return $this->ok($this->legacyRescueOperations($supplier)->rescue($hostId, 'exit'));
+    }
+
+    private function legacyRescueOperations(Supplier $supplier): LegacyCloudOperations
+    {
+        $operations = $this->operations($supplier);
+        throw_unless($operations instanceof LegacyCloudOperations, new BusinessException('当前上游不支持该救援操作', 42200));
+
+        return $operations;
     }
 
     /**
@@ -169,7 +239,19 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
      */
     public function reinstall(Supplier $supplier, int $hostId, string $osId, ?string $jwt = null): array
     {
-        $result = $this->operations($supplier)->reinstall($hostId, ['os_id' => $osId]);
+        return $this->submitReinstall($supplier, $hostId, ['os_id' => $osId]);
+    }
+
+    public function reinstallWithPort(Supplier $supplier, int $hostId, string $osId, int $port, ?string $jwt = null): array
+    {
+        throw_if($port < 1 || $port > 65535, new BusinessException('远程端口不合法', 42200));
+
+        return $this->submitReinstall($supplier, $hostId, ['os_id' => $osId, 'port' => $port, 'format_data_disk' => 0]);
+    }
+
+    private function submitReinstall(Supplier $supplier, int $hostId, array $params): array
+    {
+        $result = $this->operations($supplier)->reinstall($hostId, $params);
 
         $data = [];
         if (isset($result['password']) && trim((string) $result['password']) !== '') {
@@ -182,33 +264,71 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
         return $this->ok($data, trim((string) ($result['message'] ?? '')) ?: '重装系统指令已提交');
     }
 
+    public function getSupportedModules(Supplier $supplier, int $hostId, ?string $jwt = null): array
+    {
+        // 两代都能读取流量曲线；新版没有 CPU、内存统计端点。
+        $modules = [[
+            'type' => 'default',
+            'function' => 'charts',
+            'name' => '监控',
+            'select' => [['value' => 'flow', 'label' => '流量']],
+        ]];
+        // 旧版魔方云有原生 /nat_acl 能力；新版接口不提供，不能对用户展示端口转发入口。
+        if ($this->operations($supplier) instanceof LegacyCloudOperations) {
+            $modules[] = [
+                'type' => 'custom',
+                'function' => 'nat_acl',
+                'name' => 'NAT 转发',
+                'select' => 'client_area',
+            ];
+        }
+
+        return $this->ok(['list' => $modules]);
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function getMonitorChart(Supplier $supplier, int $hostId, array $query, ?string $jwt = null): array
     {
+        throw_if(($query['type'] ?? 'flow') !== 'flow', new BusinessException('当前上游仅提供流量曲线', 42200));
+        $operations = $this->operations($supplier);
+        foreach (['start', 'end'] as $bound) {
+            if (is_numeric($query[$bound] ?? null) && (int) $query[$bound] >= 1_000_000_000_000) {
+                $query[$bound] = intdiv((int) $query[$bound], 1000);
+            }
+        }
+        // 老版本用数值类型 2 查询 GB 数据；新版本曲线不提供单位，不猜测。
+        $rows = $operations->trafficChart($hostId, [...$query, 'type' => 2, 'unit' => 'GB']);
+
         return $this->ok([
-            'list' => $this->operations($supplier)->trafficChart($hostId, $query),
+            'unit' => $operations instanceof LegacyCloudOperations ? 'GB' : '',
+            'label' => ['流入', '流出'],
+            'list' => [
+                array_map(fn (array $row) => ['time' => $row['time'], 'value' => $row['in']], $rows),
+                array_map(fn (array $row) => ['time' => $row['time'], 'value' => $row['out']], $rows),
+            ],
         ]);
     }
 
+    /** 实例性能使用毫秒时间和网卡采样，不能拿按 GB 汇总的用量当作带宽。 */
+    public function getHostStatistics(Supplier $supplier, int $hostId, string $type, int $start, int $end): array
+    {
+        return $this->operations($supplier)->statistics($hostId, $type, ['start' => $start, 'end' => $end]);
+    }
+
     /**
-     * @param  array<int, array<string, mixed>>  $queries
-     * @return array<string, mixed>
+     * @param  array<array-key, mixed>  $queries
+     * @return array<array-key, array{status_code:int, response:array<string, mixed>}>
      */
     public function getMonitorCharts(Supplier $supplier, int $hostId, array $queries, ?string $jwt = null): array
     {
-        $operations = $this->operations($supplier);
         $charts = [];
-
         foreach ($queries as $key => $query) {
-            $charts[is_string($key) ? $key : (string) $key] = $operations->trafficChart(
-                $hostId,
-                is_array($query) ? $query : []
-            );
+            $charts[$key] = ['status_code' => 200, 'response' => $this->getMonitorChart($supplier, $hostId, is_array($query) ? $query : [], $jwt)];
         }
 
-        return $this->ok(['charts' => $charts]);
+        return $charts;
     }
 
     /**
@@ -257,9 +377,15 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
             }
 
             try {
-                $host = $operations->hostDetail($hostId);
+                $host = $this->readHostForSync($operations, $hostId);
             } catch (Throwable $exception) {
                 $results[$serviceId] = ['error' => $exception->getMessage()];
+
+                continue;
+            }
+
+            if (($host['domainstatus'] ?? '') === 'deleted') {
+                $results[$serviceId] = ['host' => $host];
 
                 continue;
             }
@@ -286,6 +412,42 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
         }
 
         return ['services' => $results];
+    }
+
+    /**
+     * 同步时只把明确确认的「实例不存在」当作已删除；空字段/上游占位值不往下发。
+     *
+     * @return array<string, mixed>
+     */
+    private function readHostForSync(CloudOperations $operations, int $hostId): array
+    {
+        try {
+            $host = $operations->hostDetail($hostId);
+        } catch (CloudApiException $exception) {
+            if (! $exception->confirmsMissingInstance()) {
+                throw $exception;
+            }
+
+            return ['id' => $hostId, 'domainstatus' => 'deleted'];
+        }
+
+        if (($host['domainstatus'] ?? '') === 'deleted') {
+            if ((int) ($host['id'] ?? 0) !== $hostId) {
+                throw new CloudApiException('主控返回的实例编号与绑定不一致，请核对绑定');
+            }
+
+            return ['id' => $hostId, 'domainstatus' => 'deleted'];
+        }
+
+        // 详情缺少登录信息时驱动会填空串和 0。同步时省略占位值，保留重装回执中的账号和端口。
+        if (trim((string) ($host['username'] ?? '')) === '') {
+            unset($host['username']);
+        }
+        if ((int) ($host['port'] ?? 0) === 0) {
+            unset($host['port']);
+        }
+
+        return $host;
     }
 
     /**
@@ -1006,8 +1168,9 @@ final class MofangCloudAdapter implements ProvidesConsoleAccess, ProvidesConsole
             'internal_port' => trim((string) ($row['int_port'] ?? '')),
             'protocol' => $protocol,
             'protocol_label' => $label,
-            'can_delete' => $id > 0,
-            'is_default' => $name === '默认',
+            'can_delete' => $id > 0 && (! array_key_exists('can_delete', $row) || filter_var($row['can_delete'], FILTER_VALIDATE_BOOL)),
+            // 兼容只提供默认名称的旧主控，同时保护明确标为默认的自定义名称规则。
+            'is_default' => $name === '默认' || filter_var($row['is_default'] ?? false, FILTER_VALIDATE_BOOL),
         ];
     }
 
