@@ -16,6 +16,7 @@ use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\System\SettingService;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
+use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\PanelAccessExtractor;
 use App\Support\ServiceHostname;
@@ -764,6 +765,22 @@ class ServiceTransformService
             : (is_array($provisionData['host_config_option'] ?? null) ? $provisionData['host_config_option'] : []);
         $requested = (array) ($provisionData['requested_config'] ?? []);
         $configOptionMap = $this->buildConfigOptionMap($configOptionItems);
+        $isMofangCloud = trim((string) ($provisionData['provider_key'] ?? '')) === ProviderKey::MOFANG_CLOUD_API;
+        if ($isMofangCloud) {
+            // 重装不会修改下单选项。当前镜像名优先；纯数字是主控编号，不能拿它覆盖商品选项。
+            $image = trim((string) ($host['os'] ?? ''));
+            if ($image === '') {
+                $image = trim((string) ($provisionData['os'] ?? ''));
+            }
+            $normalizedImage = $this->normalizeMofangCloudImageLabel($image);
+            if ($normalizedImage !== '' && ! ctype_digit($normalizedImage)) {
+                $configOptionMap['os'] = array_merge(
+                    is_array($configOptionMap['os'] ?? null) ? $configOptionMap['os'] : [],
+                    ['value' => $image]
+                );
+            }
+        }
+
         $definitions = $this->mergeSpecDefinitions(
             $this->buildSpecDefinitions($productConfigOptions),
             $this->buildFallbackSpecDefinitions($configOptionMap, $requested)
@@ -774,7 +791,7 @@ class ServiceTransformService
         }
 
         return collect($definitions)
-            ->map(function (array $definition) use ($requested, $configOptionMap) {
+            ->map(function (array $definition) use ($requested, $configOptionMap, $isMofangCloud) {
                 $field = (string) $definition['field'];
                 $hostValue = $configOptionMap[$field]['value'] ?? null;
                 $requestedValue = array_key_exists($field, $requested) ? $requested[$field] : null;
@@ -788,6 +805,10 @@ class ServiceTransformService
                 if ($value === null) {
                     return null;
                 }
+                if ($isMofangCloud && $field === 'os') {
+                    // 商品标签可能带分组前缀，主控镜像名可能带磁盘文件后缀。
+                    $value = $this->normalizeMofangCloudImageLabel($value);
+                }
 
                 return [
                     'key' => $field,
@@ -797,6 +818,17 @@ class ServiceTransformService
             })
             ->filter(fn ($item) => is_array($item))
             ->values()->all();
+    }
+
+    private function normalizeMofangCloudImageLabel(string $value): string
+    {
+        $value = trim($value);
+        $groupSeparator = strrpos($value, '^');
+        if ($groupSeparator !== false) {
+            $value = trim(substr($value, $groupSeparator + 1));
+        }
+
+        return trim((string) preg_replace('/\.(?:qcow2|qcow|raw|img|vhd|vhdx|vmdk|iso)$/i', '', $value));
     }
 
     public function resolveSpecConfigOptions(Service $service, array $host, array $provisionData): array
@@ -1045,8 +1077,8 @@ class ServiceTransformService
     public function resolveServiceStatusFromUpstream(string $status): int
     {
         return match (strtolower(trim($status))) {
-            'active' => ServiceStatus::ACTIVE,
-            'suspended' => ServiceStatus::SUSPENDED,
+            'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
+            'suspended', 'suspend' => ServiceStatus::SUSPENDED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };

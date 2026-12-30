@@ -9,6 +9,7 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Exceptions\UpstreamStockShortageException;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
+use App\Jobs\ServiceConsoleSyncJob;
 use App\Jobs\SyncSupplierBalanceJob;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -25,6 +26,7 @@ use App\Services\Supplier\SupplierBalanceService;
 use App\Services\System\SettingService;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
+use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
 use App\Support\ProductConfigOptionPresenter;
@@ -34,6 +36,7 @@ use App\Support\ServiceHostname;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ProvisionService
@@ -351,6 +354,8 @@ class ProvisionService
             // 开通成功：清掉账单上的「已付未履约」标记，否则财务会把它当成待退款单。
             $this->clearInvoiceRequiresRefundFlag($order);
 
+            $this->dispatchPendingMofangStatusCheck($service, $provisionData);
+
             // 开通成功后刷新该上游余额：开通才是真正扣减上游余额的动作，此刻拉取
             // 才能拿到消耗后的真实值。异步进行，不拖慢开通链路，失败也不影响开通结果。
             $this->dispatchSupplierBalanceSync($order->product, (int) $order->id);
@@ -427,6 +432,57 @@ class ProvisionService
             }
 
             return $service;
+        }
+    }
+
+    /**
+     * 主控已创建实例但尚未给出明确状态时，稍后只读复查已有实例，避免等待全量状态同步。
+     *
+     * @param  array<string, mixed>  $provisionData
+     */
+    private function dispatchPendingMofangStatusCheck(Service $service, array $provisionData): void
+    {
+        $hostId = (int) ($provisionData['upstream_host_id'] ?? 0);
+        $providerKey = trim((string) ($provisionData['provider_key'] ?? ''));
+        $supplierId = (int) ($provisionData['supplier_id'] ?? 0);
+        if ((int) $service->status !== ServiceStatus::PENDING
+            || $providerKey !== ProviderKey::MOFANG_CLOUD_API
+            || $hostId <= 0
+            || $supplierId <= 0) {
+            return;
+        }
+
+        try {
+            $supplierPluginBindingId = $this->resolvePendingSupplierPluginBindingId($service, $providerKey, $hostId);
+            ServiceConsoleSyncJob::dispatch((int) $service->id, (int) $service->user_id, array_filter([
+                'host_id' => $hostId,
+                'provider_key' => $providerKey,
+                'supplier_id' => $supplierId,
+                'supplier_plugin_binding_id' => $supplierPluginBindingId,
+            ], static fn (mixed $value): bool => $value !== null))->delay(now()->addMinute());
+        } catch (\Throwable $exception) {
+            Log::warning('[自动开通] 无法派发实例状态复查，等待定时同步', [
+                'service_id' => (int) $service->id,
+                'upstream_host_id' => $hostId,
+                'message' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    private function resolvePendingSupplierPluginBindingId(Service $service, string $providerKey, int $hostId): ?int
+    {
+        try {
+            $binding = DB::table('service_upstream_bindings')
+                ->where('service_id', (int) $service->id)
+                ->where('provider_key', $providerKey)
+                ->where('upstream_service_id', (string) $hostId)
+                ->orderByDesc('id')
+                ->first(['supplier_plugin_binding_id']);
+            $bindingId = (int) ($binding->supplier_plugin_binding_id ?? 0);
+
+            return $bindingId > 0 ? $bindingId : null;
+        } catch (\Throwable) {
+            return null;
         }
     }
 
@@ -1241,8 +1297,8 @@ class ProvisionService
     private function resolveServiceStatusFromUpstream(array $hostDetail): int
     {
         return match (strtolower(trim((string) ($hostDetail['domainstatus'] ?? '')))) {
-            'active' => ServiceStatus::ACTIVE,
-            'suspended' => ServiceStatus::SUSPENDED,
+            'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
+            'suspended', 'suspend' => ServiceStatus::SUSPENDED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };

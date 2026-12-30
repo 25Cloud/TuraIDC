@@ -77,6 +77,14 @@ class ServiceVncService
         if ($novncBaseUrl !== '') {
             $vncParams = $this->extractVncParams($upstreamVncUrl);
 
+            // 上游可独立返回 VNC 密码，仅在连接地址未自带密码时作为登录后的响应凭据，不改写连接地址。
+            if ($vncParams !== [] && ! isset($vncParams['password']) && is_string($payload['pass'] ?? null)) {
+                $password = trim($payload['pass']);
+                if ($password !== '') {
+                    $vncParams['password'] = $password;
+                }
+            }
+
             $this->safeLog('info', '[VNC] 解析结果', [
                 'service_id' => $serviceId,
                 'has_host' => isset($vncParams['host']) && $vncParams['host'] !== '',

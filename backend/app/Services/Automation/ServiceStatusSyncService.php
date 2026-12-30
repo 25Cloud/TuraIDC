@@ -1011,8 +1011,8 @@ class ServiceStatusSyncService
     private function resolveServiceStatusFromUpstream(string $status): int
     {
         return match (strtolower(trim($status))) {
-            'active' => ServiceStatus::ACTIVE,
-            'suspended' => ServiceStatus::SUSPENDED,
+            'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
+            'suspended', 'suspend' => ServiceStatus::SUSPENDED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };

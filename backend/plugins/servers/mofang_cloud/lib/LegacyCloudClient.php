@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TuraIDC\Plugins\Servers\MofangCloud\Lib;
 
+use Closure;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -27,9 +29,16 @@ final class LegacyCloudClient implements CloudApiClient
 
     private const DEFAULT_TIMEOUT_SECONDS = 30;
 
+    private const DEFAULT_CONNECT_TIMEOUT_SECONDS = 10;
+
+    private readonly Closure $clock;
+
     public function __construct(
         private readonly CloudCredentials $credentials,
-    ) {}
+        ?Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? static fn (): int => hrtime(true);
+    }
 
     public function mode(): CloudApiMode
     {
@@ -166,23 +175,65 @@ final class LegacyCloudClient implements CloudApiClient
     private function dispatch(string $method, string $path, array $payload, array $query, string $token): Response
     {
         $headers = ['access-token' => $token];
+        $url = $this->url($path, $query);
+        $startedAt = ($this->clock)();
+        $remaining = self::DEFAULT_TIMEOUT_SECONDS;
+        // 仅端口转发完整列表与流量概览允许建连前失败时只读重连一次，写操作绝不重放。
+        $networkRead = $method === 'GET' && $payload === [] && match ($path) {
+            '/net_info' => array_keys($query) === ['host_id'] && is_int($query['host_id']) && $query['host_id'] > 0,
+            default => $query === ['list_type' => 'all'] && preg_match('~^/clouds/[1-9][0-9]*/nat_acl$~D', $path) === 1,
+        };
 
-        try {
-            if ($method === 'GET') {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                if ($method === 'GET') {
+                    return $this->http()
+                        ->withHeaders($headers)
+                        ->connectTimeout(self::DEFAULT_CONNECT_TIMEOUT_SECONDS)
+                        ->timeout($remaining)
+                        ->get($url);
+                }
+
                 return $this->http()
                     ->withHeaders($headers)
-                    ->timeout(self::DEFAULT_TIMEOUT_SECONDS)
-                    ->get($this->url($path, $query));
-            }
+                    ->withBody(http_build_query($payload), 'application/x-www-form-urlencoded')
+                    ->connectTimeout(self::DEFAULT_CONNECT_TIMEOUT_SECONDS)
+                    ->timeout($remaining)
+                    ->send($method, $url);
+            } catch (ConnectionException $exception) {
+                $elapsedSeconds = (($this->clock)() - $startedAt) / 1_000_000_000;
+                $remaining = self::DEFAULT_TIMEOUT_SECONDS - (int) ceil($elapsedSeconds);
+                $retry = $attempt === 1
+                    && $networkRead
+                    && $remaining >= 2
+                    && $this->failedBeforeConnect($method, $url, $exception);
 
-            return $this->http()
-                ->withHeaders($headers)
-                ->withBody(http_build_query($payload), 'application/x-www-form-urlencoded')
-                ->timeout(self::DEFAULT_TIMEOUT_SECONDS)
-                ->send($method, $this->url($path, $query));
-        } catch (ConnectionException) {
-            throw new CloudApiException('智简魔方云连接中断或超时，请先核对实例状态', null, CloudApiMode::Legacy, connectionFailed: true);
+                if (! $retry) {
+                    throw new CloudApiException('智简魔方云连接中断或超时，请先核对实例状态', null, CloudApiMode::Legacy, connectionFailed: true);
+                }
+            }
         }
+    }
+
+    /**
+     * 方法、目标和底层传输证据必须同时匹配。连接已建立、响应丢失或证据不全均不能重连。
+     */
+    private function failedBeforeConnect(string $method, string $url, ConnectionException $exception): bool
+    {
+        $cause = $exception->getPrevious();
+        if (! $cause instanceof ConnectException
+            || $cause->getRequest()->getMethod() !== $method
+            || (string) $cause->getRequest()->getUri() !== $url) {
+            return false;
+        }
+        $info = $cause->getHandlerContext();
+
+        return in_array($info['errno'] ?? null, [7, 28], true)
+            && ($info['request_size'] ?? null) === 0
+            && in_array($info['size_upload'] ?? null, [0, 0.0], true)
+            && ($info['http_code'] ?? null) === 0
+            && ($info['redirect_count'] ?? null) === 0
+            && in_array($info['connect_time'] ?? null, [0, 0.0], true);
     }
 
     /**
