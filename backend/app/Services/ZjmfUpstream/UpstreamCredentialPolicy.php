@@ -20,6 +20,37 @@ use App\Support\IpAllowlistMatcher;
 final class UpstreamCredentialPolicy
 {
     /**
+     * 本地代理按对接账号显式授权站内商品。只接受 JSON 对象映射
+     * {"用户ID":[商品ID,...]}（或等价数组）；空值、通配符、非法/混合条目一律关闭。
+     *
+     * @return list<int>
+     */
+    public function localProductIds(User $user): array
+    {
+        $raw = config('services.zjmf_upstream.local_products');
+        $map = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (! is_array($map) || array_is_list($map)) {
+            return [];
+        }
+
+        $userKey = (string) $user->id;
+        if (! array_key_exists($userKey, $map)) {
+            return [];
+        }
+        $ids = $map[$userKey];
+        if (! is_array($ids) || ! array_is_list($ids)) {
+            return [];
+        }
+        foreach ($ids as $id) {
+            if (! is_int($id) || $id <= 0) {
+                return [];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * 准入判定：返回空串表示放行，否则返回拒绝原因（由调用方映射成各自协议的响应）。
      */
     public function rejectionReason(User $user, string $ip): string

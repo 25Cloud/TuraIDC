@@ -393,6 +393,24 @@ class ProductService
         return $row;
     }
 
+    /** 普通代理传站内价表，本地代理传已包含固定规格和账号折扣的周期价。 */
+    public function pricingRow(int $productId, array $pricing, float $setupFee): array
+    {
+        $row = [
+            'code' => self::CURRENCY,
+            'type' => 'product',
+            'currency' => 1,
+            'relid' => $productId,
+        ];
+
+        foreach (self::PRICING_SETUP_MAP as $cycle => $setupColumn) {
+            $row[$cycle] = $this->priceForCycle($pricing, $cycle);
+            $row[$setupColumn] = $setupFee;
+        }
+
+        return $row;
+    }
+
     /**
      * 从 TuraIDC pricing 映射中取指定魔方周期价格；未配置返回 -1。
      *

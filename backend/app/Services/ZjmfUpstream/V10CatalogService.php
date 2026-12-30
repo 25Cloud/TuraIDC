@@ -8,9 +8,11 @@ use App\Constants\BillingCycle;
 use App\Constants\ProductType;
 use App\Exceptions\BusinessException;
 use App\Models\Product;
+use App\Models\ProductUpstreamBinding;
 use App\Models\ThirdProductGroup;
 use App\Models\User;
 use App\Services\Finance\CheckoutService;
+use App\Services\Upstream\ProviderKey;
 use App\Support\Money;
 use App\Support\RichHtmlSanitizer;
 use App\Support\TextSanitizer;
@@ -34,6 +36,50 @@ class V10CatalogService
     public function cloud(int $id): V10CloudOptions
     {
         return $this->findEntry($id, native: true)['cloud'] ?? throw new BusinessException('商品不可用');
+    }
+
+    /**
+     * 本地代理使用独立的逐账号授权，仅复用上架、三级分组可见性、云主机规格与
+     * 无初装费检查。没有绑定或绑定完整且都属于魔方云、且没有远端套餐号的商品
+     * 由站内计价；不能把采购商品、下架商品或未授权商品导出给下游。
+     */
+    public function localClouds(array $authorizedIds, bool $lock = false): \Generator
+    {
+        $ids = [];
+        foreach ($authorizedIds as $value) {
+            $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id !== false) {
+                $ids[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return;
+        }
+
+        // 魔方云仅绑定主控、无远端套餐号的商品由站内计价。导出目录不能触发外部采购校验或询价。
+        $products = $this->visibleQuery()->whereKey(array_values($ids))->where('auto_setup', 1)->where('setup_fee', 0)
+            ->with('upstreamBindings');
+        if ($lock) {
+            $products->lockForUpdate();
+        }
+        foreach ($products->lazyById() as $product) {
+            $active = $product->upstreamBindings->whereStrict('status', 1);
+            if (($product->upstreamBindings->isNotEmpty() && $active->isEmpty())
+                || $active->contains(static function ($binding): bool {
+                    if (! $binding instanceof ProductUpstreamBinding) {
+                        return true;
+                    }
+
+                    return $binding->provider_key !== ProviderKey::MOFANG_CLOUD_API
+                        || (string) $binding->upstream_product_id !== '';
+                })) {
+                continue;
+            }
+            $entry = $this->entry($product, native: true);
+            if ($entry !== null && $entry['cloud'] instanceof V10CloudOptions) {
+                yield $entry['cloud'];
+            }
+        }
     }
 
     /** 财务添加 V10 供应商时，按 data.list 计数，始终显示公开起价。 */

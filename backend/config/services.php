@@ -20,5 +20,11 @@ return [
         )))),
         // 自动新购开关保留给后续阶段；当前 main 不提供带绑定的 clear/settle/pay 路由。
         'v10_purchase_enabled' => env('ZJMF_UPSTREAM_V10_PURCHASE_ENABLED', false) === true,
+        // 财务 3.8 本地代理。只读目录/报价阶段按账号显式授权站内商品，留空关闭。
+        'local_products' => env('ZJMF_UPSTREAM_LOCAL_PRODUCTS', ''),
+        // 以下交易与管理开关预留给后续阶段；当前只读切片不注册对应写路由。
+        'local_purchase_enabled' => env('ZJMF_UPSTREAM_LOCAL_PURCHASE_ENABLED', false) === true,
+        'local_management_enabled' => env('ZJMF_UPSTREAM_LOCAL_MANAGEMENT_ENABLED', false) === true,
+        'local_control_enabled' => env('ZJMF_UPSTREAM_LOCAL_CONTROL_ENABLED', false) === true,
     ],
 ];

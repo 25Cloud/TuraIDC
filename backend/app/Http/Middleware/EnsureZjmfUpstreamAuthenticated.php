@@ -57,8 +57,8 @@ class EnsureZjmfUpstreamAuthenticated
             return $this->unauthorized($request, 'account_unavailable', $userId, '对接账号不可用');
         }
 
-        if ($protocol === 'v10') {
-            $tag = $this->service->credentialTag($user, (string) $request->ip(), 'v10');
+        if ($protocol !== 'finance') {
+            $tag = $this->service->credentialTag($user, (string) $request->ip(), $protocol);
             if ($tag === '' || ! hash_equals($tag, (string) ($claims['credential'] ?? ''))) {
                 return $this->unauthorized($request, 'credential_changed', $userId, 'JWT 无效或已过期');
             }
@@ -69,6 +69,14 @@ class EnsureZjmfUpstreamAuthenticated
         $reason = $this->policy->rejectionReason($user, (string) $request->ip());
         if ($reason !== '') {
             return $this->unauthorized($request, 'policy_rejected', $userId, $reason);
+        }
+
+        if ($protocol === 'local') {
+            $ids = $this->policy->localProductIds($user);
+            if ($ids === []) {
+                return $this->unauthorized($request, 'local_revoked', $userId, '未授权本地代理商品');
+            }
+            $request->attributes->set('zjmf_local_products', $ids);
         }
 
         $request->setUserResolver(fn () => $user);

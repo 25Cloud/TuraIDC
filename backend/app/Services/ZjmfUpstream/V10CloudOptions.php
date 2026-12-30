@@ -19,6 +19,8 @@ final class V10CloudOptions
 
     private array $fixed = [];
 
+    private int $fixedNatAclLimit = 0;
+
     private array $areas = [];
 
     private array $networks = ['normal' => null];
@@ -65,6 +67,10 @@ final class V10CloudOptions
                 }
                 $fixedId = array_key_first($option['sub']);
                 $this->fixed[$option['id']] = $fixedId;
+                if ($key === 'nat_acl_limit') {
+                    $limit = filter_var($option['sub'][$fixedId]['value'], FILTER_VALIDATE_INT);
+                    $this->fixedNatAclLimit = max(0, (int) $limit);
+                }
 
                 continue;
             }
@@ -97,6 +103,23 @@ final class V10CloudOptions
                 'country_name' => $iso ?: $group,
             ];
         }
+    }
+
+    public function fixedNatAclLimit(): int
+    {
+        return $this->fixedNatAclLimit;
+    }
+
+    /** 本地代理将区域编号同时作为线路和套餐编号，仅接受实际导出的区域。 */
+    public function localLine(int $areaId): int
+    {
+        foreach ($this->areas as $line => $area) {
+            if ($area['id'] === $areaId) {
+                return $line;
+            }
+        }
+
+        throw new BusinessException('商品套餐不可用');
     }
 
     public static function productIdForLine(int $line): int

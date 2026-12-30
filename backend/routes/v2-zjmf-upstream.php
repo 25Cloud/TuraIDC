@@ -7,12 +7,14 @@ use App\Http\Controllers\ZjmfUpstream\CartController;
 use App\Http\Controllers\ZjmfUpstream\CreditController;
 use App\Http\Controllers\ZjmfUpstream\DcimController;
 use App\Http\Controllers\ZjmfUpstream\HostController;
+use App\Http\Controllers\ZjmfUpstream\LocalProxyController;
 use App\Http\Controllers\ZjmfUpstream\ProductController;
 use App\Http\Controllers\ZjmfUpstream\ProvisionController;
 use App\Http\Controllers\ZjmfUpstream\PushController;
 use App\Http\Controllers\ZjmfUpstream\TicketController;
 use App\Http\Controllers\ZjmfUpstream\UpgradeController;
 use App\Http\Controllers\ZjmfUpstream\V10UpstreamController;
+use App\Http\Middleware\ThrottleLocalProxyLogin;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -27,6 +29,22 @@ use Illuminate\Support\Facades\Route;
 // 登录：换取 JWT（免鉴权，单独限流防爆破）
 Route::post('/zjmf_api_login', [AuthController::class, 'login'])
     ->middleware('throttle:20,1');
+
+// 财务 3.8 选择「智简魔方」并使用 mf_cloud 本地代理时的只读导入/报价入口。
+// 当前阶段只提供商品目录、成本/报价配置和空网络查询；新购、支付、续费和控制路由均未注册。
+Route::prefix('local')->group(function (): void {
+    Route::post('/zjmf_api_login', [LocalProxyController::class, 'login'])->middleware(ThrottleLocalProxyLogin::class);
+
+    Route::middleware(['zjmf.upstream:required,local', 'throttle:zjmf-upstream-api'])
+        ->controller(LocalProxyController::class)->group(function (): void {
+            Route::get('/console/v1/cart', 'probe');
+            Route::get('/cart/all', 'listing');
+            Route::get('/cart/credit', 'credit');
+            Route::get('/cart/get_product_config', 'configuration');
+            Route::get('/api/product/{id}', 'show')->whereNumber('id');
+            Route::get('/local_proxy/product/{id}/mf_cloud/vpc_network/search', 'networks')->whereNumber('id');
+        });
+});
 
 // 魔方财务选择「V10」供应商时的原生协议（相对基址 /api/v2/zjmf/v10）。
 // 自动新购与余额支付默认关闭（services.zjmf_upstream.v10_purchase_enabled），

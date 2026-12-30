@@ -35,8 +35,8 @@ class ZjmfUpstreamService
     }
 
     /**
-     * 各入站协议使用独立签名密钥：财务 3.x 沿用 app.key，V10 用 HKDF 派生，
-     * 两种令牌不能互换，V10 选配页令牌也不能访问传统财务的支付/主机接口。
+     * 各入站协议使用独立签名密钥：财务 3.x 沿用 app.key，V10/local 用 HKDF 派生，
+     * 三种令牌不能互换，选配页令牌也不能访问传统财务或另一协议的支付/主机接口。
      */
     public function jwtKey(string $protocol = 'finance'): string
     {
@@ -48,6 +48,7 @@ class ZjmfUpstreamService
         return match ($protocol) {
             'finance' => $key,
             'v10' => (string) hash_hkdf('sha256', $key, 32, 'zjmf/v10'),
+            'local' => (string) hash_hkdf('sha256', $key, 32, 'zjmf/local'),
             default => '',
         };
     }
@@ -98,9 +99,13 @@ class ZjmfUpstreamService
         // 再登录成功 → 再 405」的死循环，下游表现为对接持续 405。
         $path = match ($protocol) {
             'v10' => 'api/v2/zjmf/v10/api/v1/auth',
+            'local' => 'api/v2/zjmf/local/zjmf_api_login',
             default => 'api/v2/zjmf/zjmf_api_login',
         };
         $reason = $this->policy->rejectionReason($user, $ip);
+        if ($reason === '' && $protocol === 'local' && $this->policy->localProductIds($user) === []) {
+            $reason = '未授权本地代理商品';
+        }
         if ($reason !== '') {
             $this->recordLogin($user, $ip, 403, $path);
             Log::warning('[zjmf-upstream] 登录被拒', [
@@ -121,9 +126,9 @@ class ZjmfUpstreamService
             'exp' => $now + self::JWT_TTL,
         ];
 
-        if ($protocol === 'v10') {
-            $claims['credential'] = $this->credentialTag($user, $ip, 'v10');
-            // 同一秒、同一出口的两次 V10 登录必须是独立会话，供后续购物车隔离使用。
+        if (in_array($protocol, ['v10', 'local'], true)) {
+            $claims['credential'] = $this->credentialTag($user, $ip, $protocol);
+            // 同一秒、同一出口的两次协议登录必须是独立会话，供后续购物车/幂等隔离使用。
             $claims['jti'] = bin2hex(random_bytes(16));
         }
         $jwt = UpstreamJwt::encode($claims, $key);
