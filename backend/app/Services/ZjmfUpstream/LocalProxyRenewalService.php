@@ -40,6 +40,9 @@ final class LocalProxyRenewalService
     {
         $cycle = array_search($data['billingcycles'], Service::SUPPORTED_RENEW_BILLING_CYCLES, true)
             ?: BillingCycle::normalize($data['billingcycles']);
+        if (! array_key_exists($cycle, Service::SUPPORTED_RENEW_BILLING_CYCLES)) {
+            throw new BusinessException('续费周期无效');
+        }
         $months = BillingCycle::months($cycle);
         $seconds = (int) $data['duration'];
         if (! $months || $seconds < $months * 28 * 86400 || $seconds > $months * 31 * 86400) {

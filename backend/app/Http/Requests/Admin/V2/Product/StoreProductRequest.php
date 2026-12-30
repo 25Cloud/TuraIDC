@@ -99,6 +99,7 @@ class StoreProductRequest extends AdminFormRequest
             'upstream_binding' => ['nullable', 'array'],
             'upstream_binding.supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'upstream_binding.upstream_product_id' => ['nullable'],
+            'upstream_binding.max_monthly_cost' => ['sometimes', 'required', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/D', 'numeric', 'min:0.01'],
             ...$this->allPaginationRules(),
         ];
     }

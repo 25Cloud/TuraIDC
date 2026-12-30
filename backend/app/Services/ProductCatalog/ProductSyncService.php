@@ -24,6 +24,7 @@ use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
 use App\Services\ProductCatalog\Concerns\HandlesProductCatalogHelpers;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\ProductGroupHierarchyFields;
 use App\Support\TextSanitizer;
@@ -418,6 +419,7 @@ class ProductSyncService
         throw_if($supplierProductIds->isEmpty(), new BusinessException('请选择至少一个上游商品'));
 
         $catalogCapability = $this->resolveCatalogCapability($supplier);
+        $managedImport = $catalogCapability instanceof ProvidesManagedProductImport;
         $catalog = $catalogCapability->getProductCatalog($supplier);
         $catalogProducts = collect($catalog['products'] ?? [])
             ->filter(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) > 0)
@@ -459,21 +461,33 @@ class ProductSyncService
             (int) ($data['first_product_group_id'] ?? 0)
         );
         $productType = ProductType::businessValueForFirstGroup($firstGroup, $firstGroupCode);
-        $targetSecondGroup = $this->resolveImportedSecondProductGroup(
+        throw_if($managedImport && $productType !== 'cloud_server', new BusinessException('请选择云服务器商品分组'));
+        $autoCreate = $managedImport && ! empty($data['auto_create_groups']);
+        $secondId = (int) ($data['second_product_group_id'] ?? 0);
+        $targetSecondGroup = $autoCreate && $secondId <= 0 ? null : $this->resolveImportedSecondProductGroup(
             $firstGroup,
-            (int) ($data['second_product_group_id'] ?? 0),
+            $secondId,
             TextSanitizer::nullable((string) ($data['second_product_group_name'] ?? ''))
         );
-        $targetThirdGroup = $this->resolveImportedThirdProductGroup(
+        $targetThirdGroup = $autoCreate ? null : ($this->resolveImportedThirdProductGroup(
             $targetSecondGroup,
             (int) ($data['third_product_group_id'] ?? 0),
             TextSanitizer::nullable((string) ($data['third_product_group_name'] ?? ''))
-        ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类');
+        ) ?? $this->resolveOrCreateImportedThirdProductGroup($targetSecondGroup, '默认分类'));
+
+        throw_if($managedImport && (
+            ProductType::normalizeBusinessValueFromMenuCode($firstGroupCode) !== 'cloud_server'
+            || ! ProductType::isVisible($firstGroupCode)
+            || (int) $firstGroup->is_visible !== 1
+            || ($targetSecondGroup && (int) $targetSecondGroup->is_visible !== 1)
+            || ($targetThirdGroup && (int) $targetThirdGroup->is_visible !== 1)
+        ), new BusinessException($autoCreate ? '请选择已公开的云服务器目录' : '请选择已公开的三级云服务器分类'));
 
         $importedProducts = [];
         $skippedItems = [];
         $createdCount = 0;
         $updatedCount = 0;
+        $createdGroupCount = 0;
 
         foreach ($supplierProductIds as $supplierProductId) {
             $supplierProduct = $catalogProducts->get($supplierProductId);
@@ -487,16 +501,35 @@ class ProductSyncService
                 continue;
             }
 
-            $pricing = $this->buildImportedPricing($supplierProduct);
-            if ($pricing === []) {
-                // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里。
-                // 这里只确认「配置项确实有价」以决定是否导入，pricing 一律写零价：
-                // 写成配置合计会变成商品基础价，与明细里的配置项重复相加
-                // （上游 2.00 的配置成本会被报成 1.10 + 2.00 = 3.10）。
-                // 起始价由 ProductStartingPriceResolver 按配置项推导（它跳过 0 值）。
-                $minimumConfig = $this->resolveImportedMinConfigMonthly($supplier, $supplierProductId, $supplierProduct);
-                if ($minimumConfig > 0) {
-                    $pricing = $this->buildZeroPricing();
+            $localProduct = $existingProducts->get($supplierProductId);
+            if ($managedImport && $localProduct instanceof Product && ! $localProduct->trashed()) {
+                $skippedItems[] = $this->buildBulkConnectSkippedItem($supplierProductId, $supplierProduct, '套餐已对接，保留本站售价和采购上限');
+
+                continue;
+            }
+
+            $managed = null;
+            if ($managedImport) {
+                try {
+                    $managed = $catalogCapability->prepareProductImport($supplierProduct);
+                    $pricing = $managed['pricing'];
+                } catch (BusinessException $exception) {
+                    $skippedItems[] = $this->buildBulkConnectSkippedItem($supplierProductId, $supplierProduct, $exception->getMessage());
+
+                    continue;
+                }
+            } else {
+                $pricing = $this->buildImportedPricing($supplierProduct);
+                if ($pricing === []) {
+                    // 弹性商品（虚拟主机这类）在上游没有基础月价，价格全在配置项里。
+                    // 这里只确认「配置项确实有价」以决定是否导入，pricing 一律写零价：
+                    // 写成配置合计会变成商品基础价，与明细里的配置项重复相加
+                    // （上游 2.00 的配置成本会被报成 1.10 + 2.00 = 3.10）。
+                    // 起始价由 ProductStartingPriceResolver 按配置项推导（它跳过 0 值）。
+                    $minimumConfig = $this->resolveImportedMinConfigMonthly($supplier, $supplierProductId, $supplierProduct);
+                    if ($minimumConfig > 0) {
+                        $pricing = $this->buildZeroPricing();
+                    }
                 }
             }
 
@@ -520,18 +553,35 @@ class ProductSyncService
                 continue;
             }
 
-            $targetHierarchy = $this->buildImportedTargetHierarchy(
-                $firstGroup,
-                $targetSecondGroup,
-                $targetThirdGroup
-            );
+            $targetHierarchy = $targetThirdGroup
+                ? $this->buildImportedTargetHierarchy($firstGroup, $targetSecondGroup, $targetThirdGroup)
+                : [
+                    'product_type' => $productType,
+                    'service_type_code' => $productType,
+                    'product_group_id' => 0,
+                ];
 
             $configOptions = $this->resolveImportedBatchConfigOptions(
                 $supplier,
                 $supplierProduct,
-                $syncConfigOptions,
-                $existingProducts->get($supplierProductId)?->config_options ?? []
+                $managedImport || $syncConfigOptions,
+                $managedImport ? [] : ($localProduct?->config_options ?? []),
+                $managedImport ? $catalogCapability : null
             );
+            if ($managedImport && $configOptions === []) {
+                $skippedItems[] = $this->buildBulkConnectSkippedItem($supplierProductId, $supplierProduct, '未能导入套餐配置及镜像');
+
+                continue;
+            }
+            if ($managed !== null) {
+                try {
+                    $catalogCapability->validateProductSale($managed['product_config'], $pricing, $configOptions, true);
+                } catch (BusinessException $exception) {
+                    $skippedItems[] = $this->buildBulkConnectSkippedItem($supplierProductId, $supplierProduct, $exception->getMessage());
+
+                    continue;
+                }
+            }
 
             $payload = $this->buildBulkConnectProductPayload(
                 $supplier,
@@ -539,12 +589,15 @@ class ProductSyncService
                 $supplierProduct,
                 $productType,
                 $pricing,
-                $defaultStatus,
-                $defaultAutoSetup,
+                $managedImport ? 0 : $defaultStatus,
+                $managedImport ? 1 : $defaultAutoSetup,
                 $configOptions
             );
-
-            $localProduct = $existingProducts->get($supplierProductId);
+            if ($managed !== null) {
+                $payload['upstream_binding']['product_config'] = $managed['product_config'];
+                $payload['console_template'] = Product::CONSOLE_TEMPLATE_COMPUTE;
+                $payload['cpu_model'] = $managed['cpu_model'];
+            }
             if ($localProduct instanceof Product) {
                 $payload['sort_order'] = (int) ($localProduct->sort_order ?? 0);
                 // 已经人工设过展示名的商品，重复对接时保留人工值。
@@ -555,15 +608,46 @@ class ProductSyncService
                 if (trim((string) ($localProduct->description ?? '')) !== '') {
                     unset($payload['description']);
                 }
-                $localProduct = DB::transaction(
-                    fn () => $this->persistProductWithStructuredSync($localProduct, $payload)
-                );
+            }
+
+            // 先完成上游校验，再把目录、商品和绑定一起写入，跳过或回滚的套餐不留下空目录。
+            $updating = $localProduct instanceof Product;
+            try {
+                [$localProduct, $newGroups] = DB::transaction(function () use (
+                    $supplier, $supplierProduct, $managedImport, $firstGroup, $targetSecondGroup,
+                    $targetThirdGroup, $localProduct, $payload
+                ) {
+                    if ($managedImport) {
+                        $active = Supplier::query()->whereKey($supplier->id)->lockForUpdate()->value('status');
+                        throw_if((int) $active !== 1, new BusinessException('供应商已停用或不存在'));
+                        $boundId = $this->bindingResolver()->productIdForSupplierAndUpstreamProduct($supplier->id, $supplierProduct['id']);
+                        throw_if($boundId && Product::query()->whereKey($boundId)->exists(),
+                            new BusinessException('套餐已对接，保留本站售价和采购上限'));
+                    }
+
+                    [$group, $newGroups] = $targetThirdGroup
+                        ? [$targetThirdGroup, 0]
+                        : $this->resolveAutoImportGroups($firstGroup, $targetSecondGroup, $supplierProduct);
+                    $payload['product_group_id'] = (int) $group->id;
+                    $product = $localProduct instanceof Product
+                        ? $this->persistProductWithStructuredSync($localProduct, $payload)
+                        : $this->createProductWithStructuredSync($payload);
+
+                    return [$product, $newGroups];
+                });
+            } catch (BusinessException $exception) {
+                if (! $autoCreate) {
+                    throw $exception;
+                }
+                $skippedItems[] = $this->buildBulkConnectSkippedItem($supplierProductId, $supplierProduct, $exception->getMessage());
+
+                continue;
+            }
+            $createdGroupCount += $newGroups;
+            if ($updating) {
                 $updatedCount++;
                 $action = 'updated';
             } else {
-                $localProduct = DB::transaction(
-                    fn () => $this->createProductWithStructuredSync($payload)
-                );
                 $createdCount++;
                 $action = 'created';
             }
@@ -582,6 +666,7 @@ class ProductSyncService
 
         return [
             'selected_count' => $supplierProductIds->count(),
+            ...($autoCreate ? ['created_group_count' => $createdGroupCount] : []),
             'created_count' => $createdCount,
             'updated_count' => $updatedCount,
             'skipped_count' => count($skippedItems),
@@ -2092,6 +2177,34 @@ class ProductSyncService
                 return $this->buildBatchSyncSkippedItem((int) $product->id, $product, '未找到对应的上游商品');
             }
 
+            $provider = $this->providerResolver->resolveForSupplier($supplier);
+            if ($provider->supports(ProvidesManagedProductImport::class)) {
+                // 受托管的固定套餐只按本站月价补齐缺失周期，不覆盖已有售价与采购上限。
+                $managed = $provider->require(ProvidesManagedProductImport::class);
+                $current = $product->pricing;
+                $completed = $managed instanceof ProvidesManagedProductImport ? $managed->completePricing($current) : $current;
+                if ($completed !== $current) {
+                    $payload['pricing'] = $completed;
+                    $updatedFields[] = 'pricing';
+                }
+
+                $remoteStock = $this->resolveRemoteCatalogStock($remoteProduct);
+                if ($remoteStock !== (int) ($product->stock ?? 0)) {
+                    $payload['stock'] = $remoteStock;
+                    $updatedFields[] = 'stock';
+                }
+
+                // 跳过下方通用上游改价逻辑，把流程交给配置项/试用同步。
+                $syncPricing = false;
+            }
+        }
+
+        if ($syncPricing) {
+            $remoteProduct = $catalogProducts[$supplierProductId] ?? null;
+            if (! is_array($remoteProduct)) {
+                return $this->buildBatchSyncSkippedItem((int) $product->id, $product, '未找到对应的上游商品');
+            }
+
             $pricing = $this->buildImportedPricing($remoteProduct);
             if ($pricing === []) {
                 // 弹性商品上游没有基础月价（价格全在配置项里）：写零价，让起始价回落
@@ -2484,15 +2597,19 @@ class ProductSyncService
         return '默认子菜单';
     }
 
-    private function resolveImportedConfigOptions(Supplier $supplier, array $supplierProduct, array $fallback = []): array
-    {
+    private function resolveImportedConfigOptions(
+        Supplier $supplier,
+        array $supplierProduct,
+        array $fallback = [],
+        ?ProvidesManagedProductImport $managedCatalog = null
+    ): array {
         $supplierProductId = (int) ($supplierProduct['id'] ?? 0);
         if ($supplierProductId <= 0) {
             return $fallback;
         }
 
         try {
-            $template = $this->resolveCatalogCapability($supplier)->getProductConfigTemplate($supplier, $supplierProductId);
+            $template = ($managedCatalog ?? $this->resolveCatalogCapability($supplier))->getProductConfigTemplate($supplier, $supplierProductId);
             $configOptions = $this->normalizeImportedConfigOptions($template['config_options'] ?? []);
 
             return $configOptions !== [] ? $configOptions : $fallback;
@@ -2769,7 +2886,8 @@ class ProductSyncService
         Supplier $supplier,
         array $supplierProduct,
         bool $syncConfigOptions,
-        mixed $fallbackConfigOptions
+        mixed $fallbackConfigOptions,
+        ?ProvidesManagedProductImport $managedCatalog = null
     ): array {
         $fallback = $this->normalizeConfigOptions($fallbackConfigOptions);
         // 本地还没有任何配置项时，即使没勾「同步配置项」也尽力拉一次：
@@ -2779,7 +2897,7 @@ class ProductSyncService
             return $fallback;
         }
 
-        return $this->resolveImportedConfigOptions($supplier, $supplierProduct, $fallback);
+        return $this->resolveImportedConfigOptions($supplier, $supplierProduct, $fallback, $managedCatalog);
     }
 
     private function buildBulkConnectProductPayload(
@@ -3066,12 +3184,51 @@ class ProductSyncService
         return $candidate;
     }
 
-    private function resolveOrCreateImportedSecondProductGroup(FirstProductGroup $firstGroup, string $name): SecondProductGroup
+    /**
+     * 按上游目录路径解析/创建二级、三级目录；同一父级下只复用唯一且公开的同名目录。
+     *
+     * @param  array<string, mixed>  $supplierProduct
+     * @return array{0: ThirdProductGroup, 1: int}
+     */
+    private function resolveAutoImportGroups(
+        FirstProductGroup $firstGroup,
+        ?SecondProductGroup $secondGroup,
+        array $supplierProduct
+    ): array {
+        $path = $supplierProduct['remote_group_path'] ?? [];
+        $parent = TextSanitizer::clean((string) ($path[0] ?? ''));
+        $child = TextSanitizer::clean((string) ($path[1] ?? ''));
+        throw_if($parent === '' || $child === '', new BusinessException('上游商品目录不完整'));
+
+        // 同一父级串行查建，不能把导入前已隐藏、移走的目录重新公开。
+        $root = FirstProductGroup::query()->whereKey($firstGroup->id)->lockForUpdate()->first();
+        throw_if(! $root || ! $root->is_visible || $root->code !== $firstGroup->code
+            || ProductType::businessValueForFirstGroup($root) !== 'cloud_server', new BusinessException('目标一级目录已变更或隐藏'));
+        if ($secondGroup) {
+            $second = SecondProductGroup::query()->whereKey($secondGroup->id)
+                ->where('first_product_group_id', $root->id)->lockForUpdate()->first();
+            throw_if(! $second || ! $second->is_visible, new BusinessException('目标二级目录已变更或隐藏'));
+            if ($second->name !== $this->importGroupName($parent)) {
+                $child = $parent.' · '.$child;
+            }
+        } else {
+            $second = $this->resolveOrCreateImportedSecondProductGroup($root, $this->importGroupName($parent), true);
+        }
+        $third = $this->resolveOrCreateImportedThirdProductGroup($second, $this->importGroupName($child), true);
+
+        return [$third, (int) $second->wasRecentlyCreated + (int) $third->wasRecentlyCreated];
+    }
+
+    private function importGroupName(string $name): string
     {
-        $existing = SecondProductGroup::query()
+        return mb_strlen($name) <= 100 ? $name : mb_substr($name, 0, 89).' · '.substr(sha1($name), 0, 8);
+    }
+
+    private function resolveOrCreateImportedSecondProductGroup(FirstProductGroup $firstGroup, string $name, bool $autoCreate = false): SecondProductGroup
+    {
+        $existing = $this->findImportedGroup(SecondProductGroup::query()
             ->where('first_product_group_id', (int) $firstGroup->id)
-            ->where('name', $name)
-            ->first();
+            ->where('name', $name), $name, $autoCreate);
 
         if ($existing instanceof SecondProductGroup) {
             return $existing;
@@ -3091,12 +3248,11 @@ class ProductSyncService
         return $group;
     }
 
-    private function resolveOrCreateImportedThirdProductGroup(SecondProductGroup $secondGroup, string $name): ThirdProductGroup
+    private function resolveOrCreateImportedThirdProductGroup(SecondProductGroup $secondGroup, string $name, bool $autoCreate = false): ThirdProductGroup
     {
-        $existing = ThirdProductGroup::query()
+        $existing = $this->findImportedGroup(ThirdProductGroup::query()
             ->where('second_product_group_id', (int) $secondGroup->id)
-            ->where('name', $name)
-            ->first();
+            ->where('name', $name), $name, $autoCreate);
 
         if ($existing instanceof ThirdProductGroup) {
             return $existing;
@@ -3111,6 +3267,27 @@ class ProductSyncService
             'sort_order' => 0,
             'is_visible' => 1,
         ]);
+
+        return $group;
+    }
+
+    /**
+     * @template TGroup of SecondProductGroup|ThirdProductGroup
+     *
+     * @param  Builder<TGroup>  $query
+     * @return TGroup|null
+     */
+    private function findImportedGroup(Builder $query, string $name, bool $autoCreate): SecondProductGroup|ThirdProductGroup|null
+    {
+        $query->where('name', $name);
+        if (! $autoCreate) {
+            return $query->first();
+        }
+
+        $matches = $query->lockForUpdate()->limit(2)->get();
+        throw_if($matches->count() > 1, new BusinessException("存在多个同名目录「{$name}」，请手动选择目标目录"));
+        $group = $matches->first();
+        throw_if($group && ! $group->is_visible, new BusinessException("目录「{$name}」已隐藏，未上架"));
 
         return $group;
     }
@@ -3153,7 +3330,7 @@ class ProductSyncService
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return array{supplier_id: int, upstream_product_id: string}|null
+     * @return array{supplier_id: int, upstream_product_id: string, product_config: array<string, mixed>}|null
      */
     private function extractUpstreamBindingPayload(array $payload): ?array
     {
@@ -3168,6 +3345,7 @@ class ProductSyncService
         return [
             'supplier_id' => $supplierId,
             'upstream_product_id' => $upstreamProductId,
+            'product_config' => is_array($binding['product_config'] ?? null) ? $binding['product_config'] : [],
         ];
     }
 
@@ -3185,7 +3363,8 @@ class ProductSyncService
         $this->upstreamBindingWriter()->syncProductBinding(
             $product,
             $supplier,
-            $bindingPayload['upstream_product_id']
+            $bindingPayload['upstream_product_id'],
+            productConfig: $bindingPayload['product_config'] !== [] ? $bindingPayload['product_config'] : null
         );
     }
 

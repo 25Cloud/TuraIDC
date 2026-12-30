@@ -435,7 +435,7 @@ class ClientServiceConsoleService
     }
 
     /** @internal 供监控 Trait 调用 */
-    private function fetchSupportedModules(Supplier $supplier, int $hostId, string $jwt): array
+    private function fetchSupportedModules(Supplier $supplier, int|string $hostId, string $jwt): array
     {
         return $this->detailService->fetchSupportedModules($supplier, $hostId, $jwt);
     }
@@ -453,13 +453,13 @@ class ClientServiceConsoleService
     }
 
     /** @internal 供监控 Trait 调用 */
-    private function buildMonitorModuleCacheKey(Supplier $supplier, int $hostId): string
+    private function buildMonitorModuleCacheKey(Supplier $supplier, int|string $hostId): string
     {
         return $this->detailService->buildMonitorModuleCacheKey($supplier, $hostId);
     }
 
     /** @internal 供监控 Trait 调用 */
-    private function fetchMonitorChartResponse(Supplier $supplier, int $hostId, string $jwt, array $query): array
+    private function fetchMonitorChartResponse(Supplier $supplier, int|string $hostId, string $jwt, array $query): array
     {
         $runtime = $this->detailService->resolveRuntimeCapabilityForSupplier($supplier);
 
@@ -471,7 +471,7 @@ class ClientServiceConsoleService
     }
 
     /** @internal 供监控 Trait 调用 */
-    private function fetchMonitorChartResponses(Supplier $supplier, int $hostId, array $queries, string $jwt): array
+    private function fetchMonitorChartResponses(Supplier $supplier, int|string $hostId, array $queries, string $jwt): array
     {
         $runtime = $this->detailService->resolveRuntimeCapabilityForSupplier($supplier);
 

@@ -206,6 +206,12 @@ trait HandlesAdminUserServices
             is_array($service->product?->pricing ?? null) ? $service->product->pricing : []
         );
         $currentRenewPricing = $service->resolveRenewPricingConfig($productPricing);
+        $renewCycles = Service::SUPPORTED_RENEW_BILLING_CYCLES;
+        foreach (array_keys($currentRenewPricing) as $cycle) {
+            if (isset(BillingCycle::EXTENDED_LABELS[$cycle])) {
+                $renewCycles[$cycle] = BillingCycle::EXTENDED_LABELS[$cycle];
+            }
+        }
         $amountChangedForPricing = $newAmount !== null
             && $newAmount > 0
             && abs($newAmount - $previousAmount) > 0.0001;
@@ -218,7 +224,7 @@ trait HandlesAdminUserServices
             : [];
         $storedLockedPricing = is_array($service->locked_pricing ?? null) ? $service->locked_pricing : [];
         $hasStructuredLockedPricing = false;
-        foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+        foreach ($renewCycles as $cycle => $label) {
             if (is_array($storedLockedPricing[$cycle] ?? null)) {
                 $hasStructuredLockedPricing = true;
                 break;
@@ -234,7 +240,7 @@ trait HandlesAdminUserServices
         } elseif (isset($data['locked_pricing']) && is_array($data['locked_pricing'])) {
             $newLockedPricing = [];
 
-            foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $cycleLabel) {
+            foreach ($renewCycles as $cycle => $cycleLabel) {
                 $incoming = is_array($data['locked_pricing'][$cycle] ?? null) ? $data['locked_pricing'][$cycle] : [];
                 $currentCycleConfig = is_array($currentRenewPricing[$cycle] ?? null) ? $currentRenewPricing[$cycle] : [
                     'enabled' => false,
@@ -274,7 +280,7 @@ trait HandlesAdminUserServices
             $pricingChangedByAmount = false;
 
             if (is_array($pricingToUpdate)) {
-                foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+                foreach ($renewCycles as $cycle => $label) {
                     $currentCycleConfig = is_array($currentRenewPricing[$cycle] ?? null)
                         ? $currentRenewPricing[$cycle]
                         : [];
@@ -551,7 +557,7 @@ trait HandlesAdminUserServices
             try {
                 $renewPricingChanges = [];
                 if ($newLockedPricing !== 'skip') {
-                    foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+                    foreach ($renewCycles as $cycle => $label) {
                         $entry = is_array($newLockedPricing[$cycle] ?? null) ? $newLockedPricing[$cycle] : [];
                         $renewPricingChanges[] = [
                             'billing_cycle' => $cycle,

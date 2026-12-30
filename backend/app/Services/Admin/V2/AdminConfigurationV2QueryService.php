@@ -719,6 +719,7 @@ class AdminConfigurationV2QueryService
             'created_count',
             'updated_count',
             'skipped_count',
+            'skipped_items',
             'failed_count',
             'total_count',
         ];

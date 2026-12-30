@@ -9,7 +9,9 @@ use App\Exceptions\BusinessException;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\Contracts\ProvidesUpstreamQuoting;
+use App\Services\Upstream\Contracts\ValidatesUpstreamPurchase;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\Money;
 use App\Support\ProductConfigOptionPresenter;
@@ -81,6 +83,8 @@ trait HandlesOrderCalculation
             : (float) $product->getPriceByBillingCycle($billingCycle);
         $quantity = max($quantity, 1);
 
+        $this->validateUpstreamPurchase($product, $billingCycle, $config, $quantity);
+
         $quote = $this->buildQuoteBreakdown($product, $billingCycle, $config);
         $exemptConfigAmount = (float) ($quote['discount_exempt_amount'] ?? 0);
         $upstreamQuote = $this->resolveUpstreamConfigQuote($product, $config, $billingCycle);
@@ -146,6 +150,26 @@ trait HandlesOrderCalculation
             'total_amount' => $this->formatAmount($totalAmount),
             'items' => $scaledItems,
         ];
+    }
+
+    /**
+     * 对声明了采购校验能力的上游，在报价时拒绝无法交付的周期、镜像或选配。
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function validateUpstreamPurchase(Product $product, string $billingCycle, array $config, int $quantity): void
+    {
+        $provider = app(ProviderResolver::class)->resolveForProduct($product);
+        if (! $provider->supports(ValidatesUpstreamPurchase::class)) {
+            return;
+        }
+
+        $bindings = app(PluginBindingResolver::class);
+        $supplier = $bindings->supplierForProduct($product);
+        $capability = $provider->require(ValidatesUpstreamPurchase::class);
+        throw_if(! $supplier instanceof Supplier || ! $capability instanceof ValidatesUpstreamPurchase,
+            new BusinessException('商品上游配置不可用，暂不能下单'));
+        $capability->validatePurchase($bindings->supplierWithRuntimeCredentials($supplier, providerKey: $provider->key()), $product, $billingCycle, $config, $quantity);
     }
 
     public function buildConfigPricingSnapshot(Product $product, string $billingCycle, array $config = [], int $quantity = 1): array
@@ -558,6 +582,10 @@ trait HandlesOrderCalculation
      */
     public function managedUpstreamPurchaseFingerprint(Product $product): ?string
     {
+        if (app(ProviderResolver::class)->resolveForProduct($product)->supports(ProvidesManagedProductImport::class)) {
+            return app(PluginBindingResolver::class)->productPurchaseBinding($product)['fingerprint'] ?? null;
+        }
+
         $binding = DB::table('product_upstream_bindings')
             ->where('product_id', (int) $product->id)
             ->first();
@@ -1106,13 +1134,30 @@ trait HandlesOrderCalculation
             // 子项系数（对齐魔方子项 coefficient）：作用于档位步价。
             // 范围型档位的初装费不参与计价（数量型的「每档一次初装费」语义
             // 容易与「每档增量」混淆，等产品确认后再开）。
+            $coefficient = $this->normalizeCoefficient($sub['coefficient'] ?? 1);
             $stepPrice = round(
                 $this->resolvePricingAmount($pricing, $billingCycle)
-                * $this->normalizeCoefficient($sub['coefficient'] ?? 1),
+                * $coefficient,
                 2
             );
+            // 阶梯型档位可以声明「进入本档前已经累计的增量价」；插件目录价按月
+            // 给出，结算时取当前周期显式价。非阶梯类型忽略该字段，保持原行为。
+            $basePrice = $this->isStagePricedRangeOption($item)
+                ? round(
+                    $this->resolvePricingAmount($this->normalizePricing($sub['range_base_pricing'] ?? []), $billingCycle)
+                    * $coefficient,
+                    2
+                )
+                : 0.0;
 
             if ($stepPrice <= 0) {
+                if ($covered && $basePrice > 0) {
+                    return [
+                        'amount' => $basePrice,
+                        'selected_value' => $value,
+                        'steps' => 0,
+                    ];
+                }
                 // 零价档位只在该值确实落在它覆盖区间内时才算兜底命中；
                 // 否则「0GB 免费」这类占位档会把越界取值也认成免费。
                 if ($covered) {
@@ -1123,7 +1168,7 @@ trait HandlesOrderCalculation
             }
 
             // 正价档位不论是否覆盖当前值都先记下来：值落在档位空隙时要靠它兜底计价。
-            $pricedTiers[] = ['min' => $subMin, 'price' => $stepPrice];
+            $pricedTiers[] = ['min' => $subMin, 'price' => $stepPrice, 'base' => $basePrice];
 
             if (! $covered) {
                 continue;
@@ -1138,7 +1183,7 @@ trait HandlesOrderCalculation
                 : $this->guardChargeSteps(ceil($value / $rangeStep));
 
             return [
-                'amount' => Money::multiply($stepPrice, $steps),
+                'amount' => Money::add($basePrice, Money::multiply($stepPrice, $steps)),
                 'selected_value' => $value,
                 'steps' => $steps,
             ];
@@ -1170,7 +1215,7 @@ trait HandlesOrderCalculation
                     : $this->calculateRangeChargeSteps($value, $tier['min'], $rangeStep);
 
                 return [
-                    'amount' => Money::multiply($tier['price'], $steps),
+                    'amount' => Money::add($tier['base'], Money::multiply($tier['price'], $steps)),
                     'selected_value' => $value,
                     'steps' => $steps,
                 ];
@@ -1197,8 +1242,8 @@ trait HandlesOrderCalculation
      * 例：系统盘 120G 免费、131~1024 每 G 0.8 元时，121~130 取 131 那一档，
      * 计 1 个台阶（0.8 元），与 131 的价格连续且单调。
      *
-     * @param  array<int, array{min:int, price:float}>  $pricedTiers
-     * @return array{min:int, price:float}|null
+     * @param  array<int, array{min:int, price:float, base:float}>  $pricedTiers
+     * @return array{min:int, price:float, base:float}|null
      */
     private function resolveGapFallbackTier(array $pricedTiers, int $value): ?array
     {

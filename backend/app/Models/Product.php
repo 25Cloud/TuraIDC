@@ -69,7 +69,7 @@ class Product extends Model
         'console_template',
         'custom_display_name', 'remark', 'description',
         'description_sync_enabled',
-        'pricing',
+        'pricing', 'cpu_model',
         'setup_fee', 'setup_fees', 'config_options', 'purchase_requires', 'stock', 'status',
         'sort_order', 'auto_setup', 'allow_qty', 'pay_type', 'referral_reward_rate',
         'product_discount_group_id',

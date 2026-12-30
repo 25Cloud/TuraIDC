@@ -91,7 +91,7 @@ trait HandlesProductCatalogHelpers
         return $filteredIds;
     }
 
-    private function normalizePricing(mixed $pricing): array
+    private function normalizePricing(mixed $pricing, bool $expandMonthly = true): array
     {
         if (! is_array($pricing)) {
             return [];
@@ -115,7 +115,7 @@ trait HandlesProductCatalogHelpers
         // 值一律由 number_format() 产生，本身就是数字字符串，不需要再 is_numeric 一次
         $monthly = isset($normalized['monthly']) ? (float) $normalized['monthly'] : null;
 
-        if ($monthly !== null && $monthly > 0) {
+        if ($expandMonthly && $monthly !== null && $monthly > 0) {
             foreach (BillingCycle::RENEWABLE_MONTHS as $cycle => $months) {
                 if (! array_key_exists($cycle, $normalized)) {
                     $normalized[$cycle] = number_format($monthly * $months, 2, '.', '');

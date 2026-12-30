@@ -148,6 +148,17 @@ final class BillingCycle
         self::ANNUALLY => self::MONTHS[self::ANNUALLY],
     ];
 
+    /** 多年付必须显式定价，普通上游仍按原四个周期生成价格。 */
+    public const EXTENDED_MONTHS = self::RENEWABLE_MONTHS + [
+        self::BIENNIALLY => self::MONTHS[self::BIENNIALLY],
+        self::TRIENNIALLY => self::MONTHS[self::TRIENNIALLY],
+    ];
+
+    public const EXTENDED_LABELS = self::RENEWABLE_LABELS + [
+        self::BIENNIALLY => self::LABELS[self::BIENNIALLY],
+        self::TRIENNIALLY => self::LABELS[self::TRIENNIALLY],
+    ];
+
     /**
      * 别名归一 + 去空白 + 转小写。无法识别时原样返回（保留原值便于排查脏数据）。
      */

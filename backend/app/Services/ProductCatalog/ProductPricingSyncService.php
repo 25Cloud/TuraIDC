@@ -8,6 +8,8 @@ use App\Constants\BillingCycle;
 use App\Exceptions\BusinessException;
 use App\Models\Product;
 use App\Services\System\OperationLogService;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
+use App\Services\Upstream\ProviderResolver;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +50,8 @@ final class ProductPricingSyncService
      */
     public function copy(Product $product, array $payload, array $context = []): array
     {
+        throw_if(app(ProviderResolver::class)->resolveForProduct($product)->supports(ProvidesManagedProductImport::class),
+            new BusinessException('此上游商品仅支持按上游周期定价，不能生成其他周期价格'));
         $fromCycle = BillingCycle::normalize((string) ($payload['from_cycle'] ?? ''));
         $toCycles = $this->normalizeTargetCycles((array) ($payload['to_cycles'] ?? []), $fromCycle);
         $overwrite = (bool) ($payload['overwrite'] ?? false);

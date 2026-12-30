@@ -645,7 +645,7 @@ class ServiceConsoleAreaService
      * @param  array<int, mixed>  $modules
      * @return array{areas: array<int, array{key: string, name: string}>, nat_supported: bool, monitor_supported: bool}
      */
-    private function deriveModuleCapabilities(array $modules, int $hostId): array
+    private function deriveModuleCapabilities(array $modules, int|string $hostId): array
     {
         $areas = [];
         $areaKeys = [];
@@ -753,7 +753,7 @@ class ServiceConsoleAreaService
         array $capabilities,
         object $runtime,
         Supplier $supplier,
-        int $hostId,
+        int|string $hostId,
         string $jwt
     ): array {
         if (! is_callable([$runtime, 'getHostHeaderPayload'])) {
@@ -838,7 +838,7 @@ class ServiceConsoleAreaService
     private function applyNatCapabilityMemory(
         object $runtime,
         Supplier $supplier,
-        int $hostId,
+        int|string $hostId,
         string $jwt,
         array $capabilities
     ): array {
@@ -891,7 +891,7 @@ class ServiceConsoleAreaService
      * 仍不做长重试：能力接口是进控制台的必经路径，8 × 120ms 的等待上限约 1 秒；
      * 面板内部的取页重试另有 6 次预算（见 ServiceNatService::fetchCustomModulePage）。
      */
-    private function probeNatModulePage(object $runtime, Supplier $supplier, int $hostId, string $jwt): bool
+    private function probeNatModulePage(object $runtime, Supplier $supplier, int|string $hostId, string $jwt): bool
     {
         if (! is_callable([$runtime, 'fetchCustomModulePage'])) {
             return false;
@@ -947,7 +947,7 @@ class ServiceConsoleAreaService
         return $current || $remembered;
     }
 
-    private function buildNatCapabilityMemoryKey(int $supplierId, int $hostId): string
+    private function buildNatCapabilityMemoryKey(int $supplierId, int|string $hostId): string
     {
         return 'service_console:nat_capability:'.$supplierId.':'.$hostId;
     }
@@ -956,7 +956,7 @@ class ServiceConsoleAreaService
      * 与正向记忆分开一把键：正向是「有」，负向是「探过了、确实没有」。
      * 混用同一个键会让负向标记在探到 NAT 后立刻变成正向记忆，语义就乱了。
      */
-    private function buildNatProbedCacheKey(int $supplierId, int $hostId): string
+    private function buildNatProbedCacheKey(int $supplierId, int|string $hostId): string
     {
         return 'service_console:nat_probed_miss:'.$supplierId.':'.$hostId;
     }
@@ -1069,7 +1069,7 @@ class ServiceConsoleAreaService
      *   1. 剥离上游渲染进片段的转售 API 凭据（片段会原样下发给终端用户）；
      *   2. 注入本地运行时并包成完整文档（片段是「半页」HTML，假定父页面提供全局依赖）。
      */
-    private function rewriteModulePage(string $html, int $hostId, Supplier $supplier, string $ticket): string
+    private function rewriteModulePage(string $html, int|string $hostId, Supplier $supplier, string $ticket): string
     {
         $relativeActionUrl = 'actions?ticket='.rawurlencode($ticket);
         $rootUrl = rtrim($this->detailService->resolveSupplierRootUrl($supplier), '/');

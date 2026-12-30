@@ -369,7 +369,7 @@ trait HandlesClientServiceConsoleMonitoring
         }
     }
 
-    private function getCachedMonitorChartOptions(Supplier $supplier, int $hostId): array
+    private function getCachedMonitorChartOptions(Supplier $supplier, int|string $hostId): array
     {
         $cachedModules = Cache::get($this->buildMonitorModuleCacheKey($supplier, $hostId));
         if (! is_array($cachedModules) || $cachedModules === []) {
@@ -381,7 +381,7 @@ trait HandlesClientServiceConsoleMonitoring
 
     private function fetchMonitorChart(
         Supplier $supplier,
-        int $hostId,
+        int|string $hostId,
         string $jwt,
         string $type,
         int $start,
@@ -417,7 +417,7 @@ trait HandlesClientServiceConsoleMonitoring
 
     private function fetchMonitorChartsBatch(
         Supplier $supplier,
-        int $hostId,
+        int|string $hostId,
         string $jwt,
         array $types,
         array $range,
@@ -1400,7 +1400,7 @@ trait HandlesClientServiceConsoleMonitoring
         );
     }
 
-    private function buildMonitorChartCacheKey(Supplier $supplier, int $hostId, string $type, int $start, int $end): string
+    private function buildMonitorChartCacheKey(Supplier $supplier, int|string $hostId, string $type, int $start, int $end): string
     {
         $normalizedRange = $this->normalizeMonitorCacheRange($start, $end);
         $providerKey = app(PluginBindingResolver::class)->providerKeyForSupplier($supplier);
@@ -1452,7 +1452,7 @@ trait HandlesClientServiceConsoleMonitoring
         return intdiv($timestamp, self::MONITOR_CACHE_BUCKET_MS) * self::MONITOR_CACHE_BUCKET_MS;
     }
 
-    private function getCachedMonitorChart(Supplier $supplier, int $hostId, string $type, int $start, int $end): ?array
+    private function getCachedMonitorChart(Supplier $supplier, int|string $hostId, string $type, int $start, int $end): ?array
     {
         $cacheKeys = $this->buildMonitorChartCacheLookupKeys($supplier, $hostId, $type, $start, $end);
         $cachedValues = Cache::many($cacheKeys);
@@ -1473,7 +1473,7 @@ trait HandlesClientServiceConsoleMonitoring
         return null;
     }
 
-    private function getCachedMonitorChartsMap(Supplier $supplier, int $hostId, array $types, int $start, int $end): array
+    private function getCachedMonitorChartsMap(Supplier $supplier, int|string $hostId, array $types, int $start, int $end): array
     {
         if ($types === []) {
             return [];
@@ -1508,7 +1508,7 @@ trait HandlesClientServiceConsoleMonitoring
         return $result;
     }
 
-    private function buildMonitorChartCacheLookupKeys(Supplier $supplier, int $hostId, string $type, int $start, int $end): array
+    private function buildMonitorChartCacheLookupKeys(Supplier $supplier, int|string $hostId, string $type, int $start, int $end): array
     {
         $ranges = [
             ['start' => $start, 'end' => $end],
@@ -1535,7 +1535,7 @@ trait HandlesClientServiceConsoleMonitoring
         return $keys;
     }
 
-    private function putMonitorChartCache(Supplier $supplier, int $hostId, string $type, int $start, int $end, array $chart): void
+    private function putMonitorChartCache(Supplier $supplier, int|string $hostId, string $type, int $start, int $end, array $chart): void
     {
         Cache::put(
             $this->buildMonitorChartCacheKey($supplier, $hostId, $type, $start, $end),

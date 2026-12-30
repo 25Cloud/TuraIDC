@@ -41,6 +41,7 @@ class ServiceVncService
             'order:id,order_no,status,paid_at,created_at',
         ]);
         throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));
+        throw_if(! $this->transformService->supportsConsoleAction($service, 'vnc'), new BusinessException('当前上游不支持远程控制台'));
 
         try {
             [$runtime, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
@@ -378,7 +379,7 @@ class ServiceVncService
         return $exception;
     }
 
-    private function requestUpstreamVncUrl(object $runtime, mixed $supplier, int $hostId, string $jwt): array
+    private function requestUpstreamVncUrl(object $runtime, mixed $supplier, int|string $hostId, string $jwt): array
     {
         if (is_callable([$runtime, 'getVncUrl'])) {
             return $runtime->getVncUrl($supplier, $hostId, $jwt);
@@ -415,7 +416,7 @@ class ServiceVncService
             || str_contains($message, '登陆已过期');
     }
 
-    private function refreshVncJwt(object $runtime, mixed $supplier, int $serviceId, int $hostId): string
+    private function refreshVncJwt(object $runtime, mixed $supplier, int $serviceId, int|string $hostId): string
     {
         if (! is_callable([$runtime, 'refreshJwt'])) {
             return '';

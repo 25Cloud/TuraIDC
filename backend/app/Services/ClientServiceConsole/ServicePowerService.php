@@ -107,6 +107,7 @@ class ServicePowerService
 
         $action = trim($action);
         throw_if(! isset(ClientServiceConsoleService::POWER_ACTIONS[$action]), new BusinessException('不支持的电源动作', 42200));
+        throw_if(! $this->transformService->supportsConsoleAction($service, $action), new BusinessException('当前上游不支持此电源动作'));
         throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));
 
         return $this->withConsoleActionLock($service->id, function () use ($service, $action, $context, $beforeWrite): array {
@@ -335,6 +336,7 @@ class ServicePowerService
             'order:id,order_no,status,paid_at,created_at',
         ]);
         throw_if(! $this->transformService->canResetPassword($service), new BusinessException('当前实例状态不支持该操作', 42200));
+        throw_if(! $this->transformService->supportsConsoleAction($service, 'password_reset'), new BusinessException('当前上游不支持重置密码'));
 
         [$runtime, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
         $password = (string) ($data['password'] ?? '');
@@ -383,6 +385,7 @@ class ServicePowerService
             'order:id,order_no,status,paid_at,created_at',
         ]);
         throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));
+        throw_if(! $this->transformService->supportsConsoleAction($service, 'reinstall'), new BusinessException('当前上游不支持重装系统'));
 
         $port = null;
         if (array_key_exists('port', $data) && $data['port'] !== null && $data['port'] !== '') {
@@ -550,7 +553,7 @@ class ServicePowerService
      */
     private function remapStaleReinstallOsId(
         Supplier $supplier,
-        int $hostId,
+        int|string $hostId,
         object $runtime,
         ?string $jwt,
         string $staleOsId,

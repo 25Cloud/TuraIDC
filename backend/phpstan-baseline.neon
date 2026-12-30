@@ -3013,12 +3013,6 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServiceTransformService.php
 
 		-
-			message: '#^Method App\\Services\\ClientServiceConsole\\ServiceTransformService\:\:resolveExpiry\(\) should return Carbon\\Carbon\|null but returns string\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceTransformService.php
-
-		-
 			message: '#^Offset ''combined_display…'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -5969,12 +5963,6 @@ parameters:
 		-
 			message: '#^Cannot call method format\(\) on string\.$#'
 			identifier: method.nonObject
-			count: 2
-			path: app/Services/Provisioning/ServiceRenewService.php
-
-		-
-			message: '#^Comparison operation "\>" between int\<1, max\> and 0 is always true\.$#'
-			identifier: greater.alwaysTrue
 			count: 2
 			path: app/Services/Provisioning/ServiceRenewService.php
 

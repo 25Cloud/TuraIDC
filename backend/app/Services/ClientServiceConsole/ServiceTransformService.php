@@ -16,12 +16,14 @@ use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\Provisioning\ServiceExpiryService;
 use App\Services\System\SettingService;
+use App\Services\Upstream\Contracts\ProvidesConsoleActionPolicy;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
 use App\Support\LocalRenewalBillingPolicy;
 use App\Support\PanelAccessExtractor;
 use App\Support\ServiceHostname;
+use App\Support\UpstreamInstanceId;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -194,7 +196,7 @@ class ServiceTransformService
             'custom_service_name' => (string) ($provisionData['custom_service_name'] ?? ''),
             'has_custom_service_name' => trim((string) ($provisionData['custom_service_name'] ?? '')) !== '',
             'upstream' => [
-                'host_id' => (int) (($this->bindingResolver()->upstreamServiceIdForService($service) ?? 0) ?: 0),
+                'host_id' => $this->resolveUpstreamHostId($service) ?? 0,
                 'status' => (string) ($provisionData['upstream_status'] ?? ''),
                 'status_label' => $this->resolveUpstreamStatusLabel((string) ($provisionData['upstream_status'] ?? '')),
                 'dedicated_ip' => $this->sanitizeIpValue((string) ($provisionData['dedicated_ip'] ?? '')),
@@ -317,7 +319,7 @@ class ServiceTransformService
                 'provider_key' => (string) ($this->bindingResolver()->providerKeyForService($service) ?? ''),
                 'supplier_id' => $this->resolveManagedSupplierId($service, $provisionData),
                 'upstream_product_id' => $this->resolveUpstreamProductId($service, $provisionData),
-                'host_id' => $this->resolveUpstreamHostId($service, $provisionData),
+                'host_id' => $this->resolveUpstreamHostId($service) ?? 0,
                 'invoice_id' => (int) (($provisionData['upstream_invoice_id'] ?? 0) ?: 0),
                 'status' => $serviceStatus,
                 'status_label' => $this->resolveUpstreamStatusLabel($serviceStatus),
@@ -382,6 +384,8 @@ class ServiceTransformService
         bool $trafficPackageEnabled
     ): array {
         $canManageService = $this->canManageService($service);
+        $allowed = $canManageService ? $this->declaredConsoleActions($service) : null;
+        $supports = static fn (string $action): bool => $allowed === null || in_array($action, $allowed, true);
 
         $actions = [
             'refresh' => true,
@@ -390,11 +394,14 @@ class ServiceTransformService
             'manual_provision' => $this->canManualProvisionService($service),
             'extend_expiry' => app(ServiceExpiryService::class)->canExtend($service),
             'upstream_provision' => $this->canAutoProvisionUpstream($service),
-            'password_reset' => $this->canResetPassword($service, $serviceStatus),
-            'reinstall' => $canExecuteConsoleActions,
-            'rescue' => $canExecuteConsoleActions,
-            'traffic_package' => $canManageService && $trafficPackageEnabled,
-            'available' => array_keys(self::POWER_ACTIONS),
+            'password_reset' => $supports('password_reset') && $this->canResetPassword($service, $serviceStatus),
+            'reinstall' => $canExecuteConsoleActions && $supports('reinstall'),
+            'rescue' => $canExecuteConsoleActions && $supports('rescue'),
+            'suspend' => $canManageService && $supports('suspend'),
+            'traffic_package' => $canManageService && $trafficPackageEnabled && $supports('traffic_package'),
+            'available' => $allowed === null || $canExecuteConsoleActions
+                ? array_values(array_filter(array_keys(self::POWER_ACTIONS), $supports))
+                : [],
         ];
 
         if (! $this->isPanelProduct($service)) {
@@ -406,6 +413,7 @@ class ServiceTransformService
         $actions['rescue'] = false;
         $actions['password_reset'] = false;
         $actions['traffic_package'] = false;
+        $actions['suspend'] = false;
         $actions['available'] = [];
 
         return $actions;
@@ -546,8 +554,14 @@ class ServiceTransformService
     private function transformRenewPricingCycles(array $config): array
     {
         $cycles = [];
+        $cycleLabels = Service::SUPPORTED_RENEW_BILLING_CYCLES;
+        foreach (array_keys($config) as $cycle) {
+            if (isset(BillingCycle::EXTENDED_LABELS[$cycle])) {
+                $cycleLabels[$cycle] = BillingCycle::EXTENDED_LABELS[$cycle];
+            }
+        }
 
-        foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+        foreach ($cycleLabels as $cycle => $label) {
             $entry = is_array($config[$cycle] ?? null) ? $config[$cycle] : [];
             $baseAmount = $entry['base_amount'] ?? null;
             $manualAmount = $entry['manual_amount'] ?? null;
@@ -571,11 +585,33 @@ class ServiceTransformService
     {
         $provisionData = $this->serviceProvisionData($service);
         $supplierId = $this->resolveManagedSupplierId($service, $provisionData);
-        $hostId = $this->resolveUpstreamHostId($service, $provisionData);
+        $hostId = $this->resolveUpstreamHostId($service);
 
         return app(ProviderResolver::class)->resolveForService($service)->supports(ProvidesConsoleRuntime::class)
-            && $hostId > 0
+            && $hostId !== null
             && $supplierId > 0;
+    }
+
+    public function supportsConsoleAction(Service $service, string $action): bool
+    {
+        $allowed = $this->declaredConsoleActions($service);
+
+        return $allowed === null || in_array($action, $allowed, true);
+    }
+
+    /**
+     * @return list<string>|null null 表示上游未声明动作白名单，沿用平台默认
+     */
+    private function declaredConsoleActions(Service $service): ?array
+    {
+        $provider = app(ProviderResolver::class)->resolveForService($service);
+        if (! $provider->supports(ProvidesConsoleActionPolicy::class)) {
+            return null;
+        }
+
+        $policy = $provider->require(ProvidesConsoleActionPolicy::class);
+
+        return $policy instanceof ProvidesConsoleActionPolicy ? $policy->consoleActions() : [];
     }
 
     public function canExecuteConsoleActions(Service $service, string $upstreamStatus = '', string $runtimeStatus = ''): bool
@@ -639,7 +675,8 @@ class ServiceTransformService
 
         $provisionData = $this->serviceProvisionData($service);
 
-        return (int) ($provisionData['upstream_host_id'] ?? 0) <= 0;
+        return $this->resolveUpstreamHostId($service) === null
+            && UpstreamInstanceId::normalize($provisionData['upstream_host_id'] ?? null) === null;
     }
 
     /**
@@ -1117,6 +1154,7 @@ class ServiceTransformService
         return match (strtolower(trim($status))) {
             'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
             'suspended', 'suspend' => ServiceStatus::SUSPENDED,
+            'expired' => ServiceStatus::EXPIRED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };
@@ -1264,17 +1302,9 @@ class ServiceTransformService
         return 0;
     }
 
-    /**
-     * @param  array<string, mixed>  $provisionData
-     */
-    private function resolveUpstreamHostId(Service $service, array $provisionData): int
+    private function resolveUpstreamHostId(Service $service): int|string|null
     {
-        $upstreamServiceId = $this->bindingResolver()->upstreamServiceIdForService($service);
-        if ($upstreamServiceId !== null) {
-            return (int) $upstreamServiceId;
-        }
-
-        return 0;
+        return UpstreamInstanceId::normalize($this->bindingResolver()->upstreamServiceIdForService($service));
     }
 
     private ?PluginBindingResolver $resolvedBindingResolver = null;

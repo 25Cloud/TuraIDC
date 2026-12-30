@@ -20,6 +20,9 @@ use App\Services\Integrations\Plugins\UpstreamBindingWriter;
 use App\Services\ProductCatalog\Concerns\HandlesProductCatalogHelpers;
 use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
+use App\Services\Upstream\ProviderResolver;
+use App\Support\Money;
 use App\Support\ProductAutoSetup;
 use App\Support\ProductPayType;
 use App\Support\ProductProvisionHostname;
@@ -306,6 +309,10 @@ class ProductAdminService
     {
         $product = DB::transaction(function () use ($data) {
             $prepared = $this->prepareProductPayload($data);
+            if ($prepared['binding_supplier'] instanceof Supplier) {
+                throw_if(app(ProviderResolver::class)->resolveForSupplier($prepared['binding_supplier'])->supports(ProvidesManagedProductImport::class),
+                    new BusinessException('请从该供应商的批量对接入口导入套餐'));
+            }
 
             /** @var Product $product */
             $product = Product::withoutEvents(
@@ -328,6 +335,7 @@ class ProductAdminService
     public function updateProduct(Product $product, array $data): Product
     {
         $updatedProduct = DB::transaction(function () use ($product, $data) {
+            $product = Product::query()->withTrashed()->lockForUpdate()->findOrFail($product->id);
             if (! array_key_exists('console_template', $data)) {
                 $data['console_template'] = $product->console_template;
             }
@@ -345,12 +353,14 @@ class ProductAdminService
             $prepared = $this->prepareProductPayload(array_replace($data, [
                 'id' => (int) $product->id,
             ]));
+            $productConfig = $this->prepareManagedProductUpdate($product, $prepared, $data);
             Product::withoutEvents(fn () => $product->update($prepared['base']));
             $product->refresh()->loadMissing('supplier');
             $this->upstreamBindingWriter()->syncProductBinding(
                 $product,
                 $prepared['binding_supplier'],
                 $prepared['upstream_product_id'],
+                productConfig: $productConfig,
             );
 
             return $this->loadProductSnapshot($product);
@@ -867,12 +877,33 @@ class ProductAdminService
 
     public function restoreProduct(Product $product): Product
     {
-        throw_if(! $product->trashed(), new BusinessException('商品未删除，无需恢复'));
+        $restored = DB::transaction(function () use ($product): Product {
+            $locked = Product::query()->withTrashed()->lockForUpdate()->findOrFail($product->id);
+            throw_if(! $locked->trashed(), new BusinessException('商品未删除，无需恢复'));
 
-        $product->restore();
+            $managed = app(ProviderResolver::class)->resolveForProduct($locked)->maybe(ProvidesManagedProductImport::class);
+            if ($managed instanceof ProvidesManagedProductImport) {
+                try {
+                    $managed->validateProductSale(
+                        app(PluginBindingResolver::class)->productPurchaseBinding($locked)['config'] ?? [],
+                        $locked->pricing,
+                        (array) $locked->config_options,
+                        (int) $locked->auto_setup === 1
+                    );
+                } catch (BusinessException) {
+                    // 无效的托管套餐允许恢复后继续修正，但不能带着上架状态回到售卖目录。
+                    $locked->forceFill(['status' => 0]);
+                }
+            }
+
+            $locked->restore();
+
+            return $locked->refresh()->load(['productGroup.secondProductGroup.firstProductGroup', 'supplier']);
+        });
+
         $this->forgetSiteCatalogCache();
 
-        return $product->refresh()->load(['productGroup.secondProductGroup.firstProductGroup', 'supplier']);
+        return $restored;
     }
 
     public function forceDeleteProduct(Product $product): void
@@ -896,13 +927,71 @@ class ProductAdminService
 
     public function toggleProductStatus(Product $product): Product
     {
-        $product->update([
-            'status' => $product->status === 1 ? 0 : 1,
-        ]);
+        $product = DB::transaction(function () use ($product): Product {
+            $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $status = $locked->status === 1 ? 0 : 1;
+            if ($status === 1) {
+                app(ProviderResolver::class)->resolveForProduct($locked)->maybe(ProvidesManagedProductImport::class)?->validateProductSale(
+                    app(PluginBindingResolver::class)->productPurchaseBinding($locked)['config'] ?? [],
+                    $locked->pricing,
+                    (array) $locked->config_options,
+                    (int) $locked->auto_setup === 1
+                );
+            }
+            $locked->update(['status' => $status]);
+
+            return $locked;
+        });
 
         $this->forgetSiteCatalogCache();
 
         return $product->refresh()->load(['productGroup.secondProductGroup.firstProductGroup', 'supplier']);
+    }
+
+    /**
+     * 固定套餐只允许维护售价与采购上限，不允许在商品编辑页换绑上游套餐。
+     *
+     * @param  array<string, mixed>  $prepared
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>|null
+     */
+    private function prepareManagedProductUpdate(Product $product, array &$prepared, array $input): ?array
+    {
+        $resolver = app(ProviderResolver::class);
+        $current = $resolver->resolveForProduct($product)->maybe(ProvidesManagedProductImport::class);
+        $supplier = $prepared['binding_supplier'];
+        $target = $supplier instanceof Supplier ? $resolver->resolveForSupplier($supplier)->supports(ProvidesManagedProductImport::class) : false;
+        if (! $current instanceof ProvidesManagedProductImport && ! $target) {
+            return null;
+        }
+
+        $binding = app(PluginBindingResolver::class)->productPurchaseBinding($product);
+        throw_if(! $current instanceof ProvidesManagedProductImport || ! $target || $binding === null
+            || $binding['supplier_id'] !== (int) $supplier->id || $binding['upstream_product_id'] !== $prepared['upstream_product_id'],
+            new BusinessException('已对接的固定套餐不可换绑，请另行导入新套餐'));
+
+        // 普通商品编辑页只提交它认识的周期；托管固定套餐不能因此丢失两年/三年价。
+        // 先沿用原周期，再补回缺失周期（按月价折算），最后覆盖本次显式提交的价格。
+        $pricing = array_replace(
+            $product->pricing,
+            $prepared['pricing']
+        );
+        $pricing = $current->completePricing($pricing);
+        $prepared['pricing'] = $pricing;
+        $prepared['base']['pricing'] = $pricing;
+
+        $config = $binding['config'];
+        if (isset($input['upstream_binding']['max_monthly_cost'])) {
+            $config['max_monthly_cost'] = Money::format($input['upstream_binding']['max_monthly_cost']);
+        }
+        if (! isset($config['max_monthly_cost']) || ! is_numeric($config['max_monthly_cost']) || (float) $config['max_monthly_cost'] <= 0) {
+            $config['max_monthly_cost'] = Money::format($pricing['monthly'] ?? 0);
+        }
+        if ((int) $prepared['base']['status'] === 1) {
+            $current->validateProductSale($config, $prepared['pricing'], $prepared['config_options'], (int) $prepared['base']['auto_setup'] === 1);
+        }
+
+        return $config;
     }
 
     private function applyAdminProductFilters(Builder $query, array $filters): Builder
@@ -1742,9 +1831,6 @@ class ProductAdminService
         $targetHierarchy = $this->resolveTargetHierarchy($data);
         $productTypeCode = (string) $targetHierarchy['service_type_code'];
 
-        $pricing = $this->normalizePricing($data['pricing'] ?? []);
-        throw_if($pricing === [], new BusinessException('请至少配置一个计费周期价格'));
-
         $upstreamBinding = is_array($data['upstream_binding'] ?? null) ? $data['upstream_binding'] : [];
         $supplierId = $this->normalizeNullableInt($upstreamBinding['supplier_id'] ?? null);
         $upstreamProductId = $this->normalizeNullableString(
@@ -1768,6 +1854,10 @@ class ProductAdminService
         if ($supplierId === null) {
             $upstreamProductId = null;
         }
+
+        $managed = $supplier instanceof Supplier && app(ProviderResolver::class)->resolveForSupplier($supplier)->supports(ProvidesManagedProductImport::class);
+        $pricing = $this->normalizePricing($data['pricing'] ?? [], expandMonthly: ! $managed);
+        throw_if($pricing === [], new BusinessException('请至少配置一个计费周期价格'));
 
         $derivedDisplayName = $this->deriveInternalProductName($data);
         $customDisplayName = $this->resolveSubmittedCustomDisplayName($data, $derivedDisplayName);

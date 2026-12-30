@@ -31,6 +31,7 @@ use App\Services\System\NotificationService;
 use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
 use App\Services\Upstream\Contracts\ProvidesContextualRenewalRecovery;
+use App\Services\Upstream\Contracts\ProvidesDirectInvoiceRenewal;
 use App\Services\Upstream\Contracts\ProvidesInvoiceRenewal;
 use App\Services\Upstream\Contracts\ProvidesRenewableCycleFiltering;
 use App\Services\Upstream\Contracts\ProvidesRenewal;
@@ -42,6 +43,7 @@ use App\Support\ManualServiceStatusOverride;
 use App\Support\Money;
 use App\Support\OrderInvoiceNoGenerator;
 use App\Support\SensitiveDataSanitizer;
+use App\Support\UpstreamInstanceId;
 use Carbon\Carbon;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -51,6 +53,8 @@ use Illuminate\Support\Facades\Log;
 class ServiceRenewService
 {
     private const EXPIRED_SUSPENDED_AT_KEY = 'expired_suspended_at';
+
+    private const UPSTREAM_RENEW_UNAVAILABLE = '上游续费暂不可用，请联系管理员';
 
     private const RENEW_FULFILLMENT_STATUS_KEY = 'renew_fulfillment_status';
 
@@ -203,6 +207,7 @@ class ServiceRenewService
         $cycleOption = collect($renewConfig['cycles'])->firstWhere('billing_cycle', $cycle);
         $effectiveProduct = $this->resolveEffectiveProduct($service) ?? $service->product;
 
+        throw_if($renewConfig['upstream_blocked'] ?? false, new BusinessException(self::UPSTREAM_RENEW_UNAVAILABLE));
         throw_if(! is_array($cycleOption), new BusinessException('当前服务不支持所选续费周期'));
         throw_if(! $effectiveProduct instanceof Product, new BusinessException('服务关联商品不存在，无法创建续费账单'));
 
@@ -461,6 +466,7 @@ class ServiceRenewService
         $cycleOption = collect($renewConfig['cycles'])->firstWhere('billing_cycle', $cycle);
         $effectiveProduct = $this->resolveEffectiveProduct($service) ?? $service->product;
 
+        throw_if($renewConfig['upstream_blocked'] ?? false, new BusinessException(self::UPSTREAM_RENEW_UNAVAILABLE));
         throw_if(! is_array($cycleOption), new BusinessException('当前服务不支持所选续费周期'));
         throw_if(! $effectiveProduct instanceof Product, new BusinessException('服务关联商品不存在，无法创建续费订单'));
 
@@ -774,7 +780,22 @@ class ServiceRenewService
             return $service->fresh(['product.supplier']) ?? $service;
         }
 
-        $newerPaidInvoice = $this->findNewerPaidRenewInvoice($invoice, $service);
+        if ($this->hasDirectRenewCheckpoint($invoice) && $this->resolveDirectRenewalTarget($service) === null) {
+            $message = '上游续费结果待核实：实例绑定或直扣续费能力异常，已停止本地续费';
+            $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_FAILED, [
+                'renew_error' => $message,
+            ]);
+            Log::warning('[服务续费·账单] 直扣续费检查点存在但无法继续核实，禁止本地履约', [
+                'invoice_id' => (int) $invoice->id,
+                'service_id' => (int) $service->id,
+                'message' => $message,
+            ]);
+
+            return $service->fresh(['product.supplier']) ?? $service;
+        }
+
+        $directRenewal = $this->providerResolver->resolveForService($service)->supports(ProvidesDirectInvoiceRenewal::class);
+        $newerPaidInvoice = $directRenewal ? null : $this->findNewerPaidRenewInvoice($invoice, $service);
         if ($newerPaidInvoice instanceof Invoice) {
             Log::warning('[服务续费·账单] 已有较新的已支付续费账单，跳过旧账单处理', [
                 'invoice_id' => (int) $invoice->id,
@@ -805,7 +826,7 @@ class ServiceRenewService
             $supplier = $this->supplierWithRuntimeCredentials($boundSupplier);
             $hostId = $this->resolveUpstreamHostId($service);
 
-            if ($supplier instanceof Supplier && $hostId > 0) {
+            if ($supplier instanceof Supplier && $hostId !== null) {
                 $existingProvisionData = $this->serviceProvisionData($service);
                 // 上游账单号归属本续费单时一律走恢复路径：本地履约记账一旦被覆盖，
                 // 只看 renew_invoice_id 会漏判「上游已收单」，重复提交上游续费会二次扣供应商余额。
@@ -816,7 +837,13 @@ class ServiceRenewService
                         throw new BusinessException('检测到当前续费账单已创建上游账单，正在恢复支付状态');
                     }
 
-                    $renewal = $this->resolveRenewalCapability($service, $effectiveProduct);
+                    $renewal = $directRenewal
+                        ? $this->providerResolver->resolveForService($service)->require(ProvidesDirectInvoiceRenewal::class)
+                        : $this->resolveRenewalCapability($service, $effectiveProduct);
+                    if ($renewal instanceof ProvidesDirectInvoiceRenewal) {
+                        return $this->processDirectRenewal($renewal, $supplier, $service, $invoice, (string) $hostId, $billingCycle);
+                    }
+                    throw_if(! is_int($hostId), new BusinessException(self::UPSTREAM_RENEW_UNAVAILABLE));
                     $this->assertNoStaleRenewInflight($service, $invoice, $billingCycle);
                     $expectedAmount = null;
                     if ($renewal instanceof ProvidesRenewalQuote) {
@@ -988,7 +1015,7 @@ class ServiceRenewService
                         $existingUpstreamInvoiceId > 0
                         && isset($supplier)
                         && $supplier instanceof Supplier
-                        && $hostId > 0
+                        && is_int($hostId)
                     ) {
                         try {
                             $renewal = $this->resolveRenewalCapability($currentService, $effectiveProduct);
@@ -1156,6 +1183,17 @@ class ServiceRenewService
                             ? $exception->getMessage()
                             : '上游续费失败，请联系管理员处理');
 
+                    if ($directRenewal) {
+                        $this->syncInvoiceRenewFulfillmentSnapshot($invoice->fresh() ?? $invoice, self::RENEW_FULFILLMENT_FAILED, [
+                            'renew_error' => $message,
+                        ]);
+                        Log::error('[服务续费·账单] 直扣续费未完成', [
+                            'invoice_id' => $invoice->id, 'service_id' => $service->id, 'host_id' => $hostId, 'message' => $message,
+                        ]);
+
+                        return $currentService;
+                    }
+
                     if ($exception instanceof ProvisionRetryNotAllowedException && ($renewal ?? null) instanceof ProvidesRenewalQuote) {
                         // 预检失败时保留原服务的账单归属，防止把上一笔已支付账单当成本次续费。
                         $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_FAILED, [
@@ -1171,7 +1209,7 @@ class ServiceRenewService
                     ]);
                     $failureProvisionData = $this->serviceProvisionData($service);
                     $this->recordRenewInvoiceAttempt($service, $effectiveProduct, $invoice, $failureProvisionData, 'failed', $message, [
-                        'upstream_host_id' => $hostId > 0 ? $hostId : null,
+                        'upstream_host_id' => $hostId,
                         'upstream_invoice_id' => (int) ($failureProvisionData['upstream_invoice_id'] ?? 0) > 0
                             ? (int) $failureProvisionData['upstream_invoice_id']
                             : null,
@@ -1193,6 +1231,195 @@ class ServiceRenewService
 
         // 不支持上游续费或条件不满足时，走本地续费
         return $this->completeLocalRenewByInvoice($service, $invoice, $billingCycle);
+    }
+
+    /**
+     * 无上游账单的直扣续费：按账单持久化提交检查点与上游确认的到期时间。
+     *
+     * 结果不明时不再重复扣费，也不虚构上游账单号；下一次续费会因检查点被阻断，
+     * 退款守卫同样读取 direct_renew_checkpoint 拒绝未核实退款。
+     */
+    private function processDirectRenewal(
+        ProvidesDirectInvoiceRenewal $renewal,
+        Supplier $supplier,
+        Service $service,
+        Invoice $invoice,
+        string $hostId,
+        string $cycle
+    ): Service {
+        // 锁定同一实例的续费，即使出现两张不同的已付账单，也不在结果不明时再次扣费。
+        return Cache::lock("lock:renew:direct:{$service->id}", 60)->block(5, function () use ($renewal, $supplier, $service, $invoice, $hostId, $cycle): Service {
+            $service = $service->fresh() ?? $service;
+            $invoice = $invoice->fresh() ?? $invoice;
+            if ($this->isRenewInvoiceFulfilled($invoice, $service)) {
+                return $service;
+            }
+            throw_if((int) $invoice->status !== InvoiceStatus::PAID
+                || ! in_array((int) $service->status, [ServiceStatus::ACTIVE, ServiceStatus::SUSPENDED, ServiceStatus::EXPIRED], true),
+                new BusinessException('当前账单或实例状态不允许向上游续费'));
+            $boundSupplier = $this->pluginBindingResolver()->supplierForService($service)
+                ?? ($service->product instanceof Product ? $this->pluginBindingResolver()->supplierForProduct($service->product) : null);
+            throw_if((string) $this->resolveUpstreamHostId($service) !== $hostId
+                || (int) $boundSupplier?->id !== (int) $supplier->id,
+                new BusinessException('实例上游绑定已变化，请核对续费账单后处理'));
+            throw_if(! in_array($cycle, $renewal->directRenewalCycles(), true), new BusinessException('当前上游不支持此续费周期'));
+
+            $inflight = $this->findDirectRenewalInFlight($service);
+            throw_if($inflight !== null && (int) $inflight->id !== (int) $invoice->id,
+                new BusinessException('已有上游续费结果待核实，已停止再次提交，请核对供应商扣费记录'));
+            $checkpoint = (array) ($invoice->config_snapshot['direct_renew_checkpoint'] ?? []);
+            $nextDueAt = null;
+            if ($checkpoint !== []) {
+                throw_if((int) ($checkpoint['invoice_id'] ?? 0) !== (int) $invoice->id
+                    || ($checkpoint['host_id'] ?? '') !== $hostId
+                    || (int) ($checkpoint['supplier_id'] ?? 0) !== (int) $supplier->id
+                    || ! is_int($checkpoint['next_due_at'] ?? null),
+                    new BusinessException('已有上游续费结果待核实，已停止再次提交，请核对供应商扣费记录'));
+                $nextDueAt = $checkpoint['next_due_at'];
+            }
+            if ($nextDueAt === null) {
+                $renewal->validateRenewal($supplier, $service, $hostId, $cycle);
+                $previousDueAt = $service->expires_at !== null && $service->expires_at !== ''
+                    ? Carbon::parse($service->expires_at)->getTimestamp()
+                    : 0;
+                $checkpoint = ['invoice_id' => (int) $invoice->id, 'host_id' => $hostId, 'supplier_id' => (int) $supplier->id];
+                // 检查点以账单为准；服务详情和定时同步不会改写账单快照。
+                $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_PROCESSING, ['direct_renew_checkpoint' => $checkpoint, 'renew_error' => null]);
+                $result = $renewal->renewInstance($supplier, $hostId, $cycle);
+                $nextDueAt = $result['next_due_at'];
+                throw_if($nextDueAt <= max($previousDueAt, now()->timestamp),
+                    new BusinessException('上游未确认到期时间延长，请先核对扣费记录'));
+                $checkpoint['next_due_at'] = $nextDueAt;
+                $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_PROCESSING, ['direct_renew_checkpoint' => $checkpoint]);
+            }
+
+            $service = $service->fresh() ?? $service;
+            $data = $this->serviceProvisionData($service);
+            unset($data['upstream_invoice_id']);
+            // 续费响应只证明到期时间，不推断虚拟机的电源状态。
+            $data['upstream_status'] = '';
+            $data['last_renewed_at'] = now()->toDateTimeString();
+            $data['last_renew_billing_cycle'] = $cycle;
+            $data['last_renew_invoice_id'] = (int) $invoice->id;
+            $data['last_renew_invoice_no'] = (string) $invoice->invoice_no;
+            $data['last_renew_source'] = 'upstream';
+            $data['renew_error'] = null;
+
+            return $this->finalizeRenewInvoiceSuccess($service, $invoice, $data, Carbon::createFromTimestamp($nextDueAt, config('app.timezone')));
+        });
+    }
+
+    /**
+     * 人工复核上游扣费与到期时间后推进已停住的直扣续费账单。
+     *
+     * 这是 direct_renew_checkpoint 的唯一人工清点入口：必须显式给出上游确认的
+     * 新到期时间和核对说明，不能由本地按月价推算，也不会再次调用上游扣费。
+     */
+    public function confirmDirectRenewalManually(Invoice $invoice, int $nextDueAt, string $reason, ?int $operatorId = null): Service
+    {
+        $reason = trim($reason);
+        throw_if($reason === '', new BusinessException('人工确认直扣续费必须填写上游核实说明'));
+
+        return Cache::lock("lock:renew:direct:{$invoice->service_id}", 60)->block(5, function () use ($invoice, $nextDueAt, $reason, $operatorId): Service {
+            $invoice = $invoice->fresh();
+            throw_if(! $invoice instanceof Invoice || (int) $invoice->status !== InvoiceStatus::PAID,
+                new BusinessException('当前账单状态不允许人工确认续费'));
+            $service = Service::with(['product.supplier'])->find((int) $invoice->service_id);
+            throw_if(! $service instanceof Service, new BusinessException('续费账单未关联服务'));
+            if ($this->isRenewInvoiceFulfilled($invoice, $service)) {
+                return $service->fresh(['product.supplier']) ?? $service;
+            }
+
+            $checkpoint = is_array($invoice->config_snapshot['direct_renew_checkpoint'] ?? null)
+                ? (array) $invoice->config_snapshot['direct_renew_checkpoint']
+                : [];
+            throw_if($checkpoint === [], new BusinessException('该账单没有待核实的直扣续费检查点'));
+            throw_if((int) ($checkpoint['invoice_id'] ?? 0) !== (int) $invoice->id,
+                new BusinessException('直扣续费检查点与账单不一致，禁止人工清点'));
+            $previousDueAt = $service->expires_at !== null && $service->expires_at !== ''
+                ? Carbon::parse($service->expires_at)->getTimestamp()
+                : 0;
+            throw_if($nextDueAt <= max($previousDueAt, now()->timestamp),
+                new BusinessException('人工确认的上游到期时间未晚于当前到期时间'));
+
+            $checkpoint['next_due_at'] = $nextDueAt;
+            $checkpoint['manual_confirmed_at'] = now()->toDateTimeString();
+            $checkpoint['manual_confirmed_reason'] = $reason;
+            $checkpoint['manual_confirmed_by'] = $operatorId;
+            $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_PROCESSING, [
+                'direct_renew_checkpoint' => $checkpoint,
+                'renew_error' => null,
+            ]);
+
+            $data = $this->serviceProvisionData($service);
+            unset($data['upstream_invoice_id']);
+            $data['upstream_status'] = '';
+            $data['last_renewed_at'] = now()->toDateTimeString();
+            $data['last_renew_billing_cycle'] = (string) $invoice->billing_cycle;
+            $data['last_renew_invoice_id'] = (int) $invoice->id;
+            $data['last_renew_invoice_no'] = (string) $invoice->invoice_no;
+            $data['last_renew_source'] = 'upstream';
+            $data['renew_error'] = null;
+
+            Log::warning('[服务续费·人工确认] 管理员核实上游后清点直扣续费检查点', [
+                'invoice_id' => (int) $invoice->id,
+                'service_id' => (int) $service->id,
+                'operator_id' => $operatorId,
+                'reason' => $reason,
+                'next_due_at' => $nextDueAt,
+            ]);
+
+            return $this->finalizeRenewInvoiceSuccess(
+                $service,
+                $invoice,
+                $data,
+                Carbon::createFromTimestamp($nextDueAt, config('app.timezone'))
+            );
+        });
+    }
+
+    private function hasDirectRenewCheckpoint(Invoice $invoice): bool
+    {
+        $snapshot = is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : [];
+        $checkpoint = $snapshot['direct_renew_checkpoint'] ?? null;
+
+        return is_array($checkpoint) && (int) ($checkpoint['invoice_id'] ?? 0) > 0;
+    }
+
+    /**
+     * 仅在服务绑定、供应商和直扣续费能力都完整且实例标识为字符串时允许继续核实。
+     *
+     * @return array{0: string, 1: Supplier}|null
+     */
+    private function resolveDirectRenewalTarget(Service $service): ?array
+    {
+        $provider = $this->providerResolver->resolveForService($service);
+        if (! $provider->supports(ProvidesDirectInvoiceRenewal::class)) {
+            return null;
+        }
+        $bindings = $this->pluginBindingResolver();
+        $boundHostId = $bindings->upstreamServiceIdForService($service);
+        $supplierId = $bindings->supplierIdForService($service);
+        if (! is_string($boundHostId) || trim($boundHostId) === '' || $supplierId === null) {
+            return null;
+        }
+        $supplier = Supplier::query()->find($supplierId);
+        if (! $supplier instanceof Supplier) {
+            return null;
+        }
+
+        return [$boundHostId, $this->supplierWithRuntimeCredentials($supplier)];
+    }
+
+    private function findDirectRenewalInFlight(Service $service): ?Invoice
+    {
+        return Invoice::query()
+            ->where('service_id', $service->id)
+            ->where('type', OrderType::RENEW)
+            ->where('status', InvoiceStatus::PAID)
+            ->whereNotNull('config_snapshot->direct_renew_checkpoint->invoice_id')
+            ->oldest('id')
+            ->first();
     }
 
     private function completeLocalRenewByInvoice(Service $service, Invoice $invoice, string $billingCycle): Service
@@ -1260,6 +1487,9 @@ class ServiceRenewService
             $mergedProvisionData[self::RENEW_FULFILLMENT_STATUS_KEY] = self::RENEW_FULFILLMENT_SUCCEEDED;
             $mergedProvisionData['renew_invoice_id'] = (int) $invoice->id;
             $mergedProvisionData['renew_invoice_no'] = (string) $invoice->invoice_no;
+            if (array_key_exists('direct_renew_checkpoint', (array) ($invoice->config_snapshot ?? []))) {
+                $mergedProvisionData['direct_renew_checkpoint'] = null;
+            }
             unset(
                 $mergedProvisionData[self::EXPIRED_SUSPENDED_AT_KEY],
                 $mergedProvisionData['expiry_suspend_requested'],
@@ -1290,6 +1520,7 @@ class ServiceRenewService
                 'renew_invoice_id' => (int) $invoice->id,
                 'renew_invoice_no' => (string) $invoice->invoice_no,
                 'renew_error' => null,
+                ...(array_key_exists('direct_renew_checkpoint', (array) ($invoice->config_snapshot ?? [])) ? ['direct_renew_checkpoint' => null] : []),
             ]);
 
             // 续费账单的影子订单履约成功后需一并完结，否则订单列表永远停留在"已付款"。
@@ -1352,12 +1583,38 @@ class ServiceRenewService
         $cycles = [];
         $defaultCycle = trim((string) $service->billing_cycle);
         $hostId = $this->resolveUpstreamHostId($service);
+        if ($this->findDirectRenewalInFlight($service) !== null) {
+            return [
+                'cycles' => [],
+                'default_cycle' => $defaultCycle,
+                'supports_upstream' => false,
+                'host_id' => $hostId,
+                'upstream_blocked' => true,
+            ];
+        }
         $supportsUpstream = $this->supportsUpstreamRenew($service, $effectiveProduct);
-        $localPricing = Service::extractSupportedRenewPricing(
-            is_array($effectiveProduct?->pricing ?? null) ? $effectiveProduct->pricing : []
-        );
+        $provider = $this->providerResolver->resolveForService($service);
+        $renewSupplier = $this->pluginBindingResolver()->supplierForService($service)
+            ?? ($effectiveProduct instanceof Product
+                ? $this->pluginBindingResolver()->supplierForProduct($effectiveProduct)
+                : null);
+        $supportsUpstream = $supportsUpstream && $renewSupplier instanceof Supplier;
+        if ($supportsUpstream && $provider->supports(ProvidesDirectInvoiceRenewal::class) && is_string($hostId)
+            && (! in_array((int) $service->status, [ServiceStatus::ACTIVE, ServiceStatus::SUSPENDED, ServiceStatus::EXPIRED], true)
+                || ! empty($service->provision_data['direct_upgrade_pending']))) {
+            return [
+                'cycles' => [],
+                'default_cycle' => $defaultCycle,
+                'supports_upstream' => false,
+                'host_id' => $hostId,
+                'upstream_blocked' => true,
+            ];
+        }
+        $productPricing = is_array($effectiveProduct?->pricing ?? null) ? $effectiveProduct->pricing : [];
+        $localPricing = Service::extractSupportedRenewPricing($productPricing);
+        $renewCycles = Service::supportedRenewCyclesForPricing($productPricing);
 
-        foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+        foreach ($renewCycles as $cycle => $label) {
             $cycleConfig = $service->getRenewPricingCycle($cycle, $localPricing);
             if (! is_array($cycleConfig) || empty($cycleConfig['enabled'])) {
                 continue;
@@ -1414,6 +1671,7 @@ class ServiceRenewService
             'default_cycle' => $defaultCycle,
             'supports_upstream' => $supportsUpstream,
             'host_id' => $hostId,
+            'upstream_blocked' => false,
         ];
     }
 
@@ -1432,10 +1690,10 @@ class ServiceRenewService
         Service $service,
         ?Product $effectiveProduct,
         bool $supportsUpstream,
-        int $hostId,
+        int|string|null $hostId,
         array $cycles,
     ): array {
-        if (! $supportsUpstream || $hostId <= 0 || $cycles === []) {
+        if (! $supportsUpstream || $hostId === null || $cycles === []) {
             return $cycles;
         }
 
@@ -1450,8 +1708,21 @@ class ServiceRenewService
         }
 
         try {
-            $renewal = $this->resolveRenewalCapability($service, $effectiveProduct);
+            $provider = $this->providerResolver->resolveForService($service);
+            $renewal = $provider->supports(ProvidesDirectInvoiceRenewal::class)
+                ? $provider->require(ProvidesDirectInvoiceRenewal::class)
+                : $this->resolveRenewalCapability($service, $effectiveProduct);
         } catch (\Throwable) {
+            return is_string($hostId) ? [] : $cycles;
+        }
+
+        if ($renewal instanceof ProvidesDirectInvoiceRenewal) {
+            $allowed = $renewal->directRenewalCycles();
+
+            return array_values(array_filter($cycles, fn (array $item): bool => in_array((string) $item['billing_cycle'], $allowed, true)));
+        }
+
+        if (! is_int($hostId)) {
             return $cycles;
         }
 
@@ -1826,7 +2097,7 @@ class ServiceRenewService
             ? $this->supplierWithRuntimeCredentials($boundSupplier)
             : null;
         $hostId = $this->resolveUpstreamHostId($service);
-        if (! $supplier instanceof Supplier || $hostId <= 0) {
+        if (! $supplier instanceof Supplier || ! is_int($hostId)) {
             return false;
         }
 
@@ -2230,8 +2501,14 @@ class ServiceRenewService
 
     private function supportsUpstreamRenew(Service $service, ?Product $product = null): bool
     {
-        return $this->resolveUpstreamHostId($service) > 0
-            && $this->providerResolver->resolveForService($service)->supports(ProvidesRenewal::class);
+        $id = $this->resolveUpstreamHostId($service);
+        if ($id === null) {
+            return false;
+        }
+        $provider = $this->providerResolver->resolveForService($service);
+
+        return (is_int($id) || $provider->supports(ProvidesDirectInvoiceRenewal::class))
+            && $provider->supports(ProvidesRenewal::class);
     }
 
     private function resolveEffectiveProduct(Service $service): ?Product
@@ -2293,10 +2570,10 @@ class ServiceRenewService
         return $service;
     }
 
-    private function resolveUpstreamHostId(Service $service): int
+    private function resolveUpstreamHostId(Service $service): int|string|null
     {
-        $boundHostId = (int) (($this->pluginBindingResolver()->upstreamServiceIdForService($service) ?? '') ?: 0);
-        if ($boundHostId > 0) {
+        $boundHostId = UpstreamInstanceId::normalize($this->pluginBindingResolver()->upstreamServiceIdForService($service));
+        if ($boundHostId !== null) {
             return $boundHostId;
         }
 
@@ -2306,7 +2583,7 @@ class ServiceRenewService
         // 保证绑定缺失的服务仍按上游服务续费。
         $provisionData = $this->serviceProvisionData($service);
 
-        return (int) ($provisionData['upstream_host_id'] ?? 0);
+        return UpstreamInstanceId::normalize($provisionData['upstream_host_id'] ?? null);
     }
 
     private function resolveProviderKeyForService(Service $service, ?Product $product = null): string

@@ -47,6 +47,10 @@ final class InvoiceRefundResourceGuard
 
     public function blockedReason(Invoice $invoice, bool $lockForUpdate = false): ?string
     {
+        if (! empty($invoice->config_snapshot['direct_renew_checkpoint'])) {
+            return '上游续费结果待核实，请先核对供应商扣费记录';
+        }
+
         $orderId = (int) ($invoice->order_id ?? 0);
         $loadedOrder = $invoice->relationLoaded('order') ? $invoice->getRelation('order') : null;
         $order = $loadedOrder instanceof Order

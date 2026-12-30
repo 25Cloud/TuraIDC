@@ -23,6 +23,7 @@ use App\Support\LocalRenewalBillingPolicy;
 use App\Support\ManualServiceStatusOverride;
 use App\Support\SensitiveDataSanitizer;
 use App\Support\ServiceHostname;
+use App\Support\UpstreamInstanceId;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -207,7 +208,7 @@ class ServiceStatusSyncService
         $hostId = $this->resolveHostId($service);
 
         return $this->providerResolver->resolveForService($service)->supports(ProvidesStatusSync::class)
-            && $hostId > 0
+            && $hostId !== null
             && in_array((int) $service->status, [
                 ServiceStatus::PENDING,
                 ServiceStatus::ACTIVE,
@@ -468,7 +469,7 @@ class ServiceStatusSyncService
     private function buildPluginStatusSyncItems(Collection $services): array
     {
         return $services
-            ->filter(fn ($service): bool => $service instanceof Service && $this->resolveHostId($service) > 0)
+            ->filter(fn ($service): bool => $service instanceof Service && $this->resolveHostId($service) !== null)
             ->map(fn (Service $service): array => [
                 'service_id' => (int) $service->id,
                 'host_id' => $this->resolveHostId($service),
@@ -503,7 +504,7 @@ class ServiceStatusSyncService
             }
 
             $hostId = $this->resolveHostId($service);
-            if ($hostId <= 0) {
+            if ($hostId === null) {
                 continue;
             }
 
@@ -947,14 +948,9 @@ class ServiceStatusSyncService
         return 0;
     }
 
-    private function resolveHostId(Service $service): int
+    private function resolveHostId(Service $service): int|string|null
     {
-        $bindingHostId = $this->bindingResolver()->upstreamServiceIdForService($service);
-        if ($bindingHostId !== null) {
-            return (int) $bindingHostId;
-        }
-
-        return 0;
+        return UpstreamInstanceId::normalize($this->bindingResolver()->upstreamServiceIdForService($service));
     }
 
     private function applySyncableUpstreamBindingScope($query, ?string $providerKey = null, array $excludedProviderKeys = []): void
@@ -1044,6 +1040,7 @@ class ServiceStatusSyncService
         return match (strtolower(trim($status))) {
             'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
             'suspended', 'suspend' => ServiceStatus::SUSPENDED,
+            'expired' => ServiceStatus::EXPIRED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };

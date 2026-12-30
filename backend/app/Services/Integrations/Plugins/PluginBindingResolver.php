@@ -204,6 +204,56 @@ class PluginBindingResolver
     }
 
     /**
+     * 采购绑定身份：绑定行、供应商插件绑定或远端商品变化都会改变指纹。
+     *
+     * @return array{id:int,supplier_id:int|null,upstream_product_id:string,config:array<string,mixed>,fingerprint:string}|null
+     */
+    public function productPurchaseBinding(Product $product): ?array
+    {
+        $binding = $this->productBindingForProduct($product);
+        if ($binding === null) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $binding->id,
+            'supplier_id' => $this->supplierIdFromProductBinding($binding),
+            'upstream_product_id' => (string) $binding->upstream_product_id,
+            'config' => $this->configFromProductBindingPolicy($binding->provision_policy_json ?? null),
+            'fingerprint' => hash('sha256', implode(':', [$binding->id, $binding->supplier_plugin_binding_id, $binding->upstream_product_id])),
+        ];
+    }
+
+    /**
+     * 服务实例建立时冻结的商品绑定配置；商品换绑后实例仍按原绑定核价。
+     *
+     * @return array<string, mixed>
+     */
+    public function productBindingConfigForService(Service $service): array
+    {
+        $binding = $this->serviceBinding((int) $service->id);
+        $bindingId = $this->positiveInt($binding->product_upstream_binding_id ?? null);
+        if ($bindingId === null) {
+            return [];
+        }
+        $policy = DB::table('product_upstream_bindings')->where('id', $bindingId)
+            ->where('supplier_plugin_binding_id', $binding->supplier_plugin_binding_id)
+            ->value('provision_policy_json');
+
+        return $this->configFromProductBindingPolicy($policy);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function configFromProductBindingPolicy(mixed $policy): array
+    {
+        $config = $this->decodePayload($policy)['product_config'] ?? [];
+
+        return is_array($config) ? $config : [];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function supplierBindingProjection(Supplier $supplier, bool $includeSecrets = false, ?string $providerKey = null): array

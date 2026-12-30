@@ -48,7 +48,8 @@ class ServiceUpstreamBindingWriter
             return null;
         }
 
-        $productBindingId = $this->resolveProductBindingId($product);
+        $pinnedBindingId = (int) ($provisionData['product_upstream_binding_id'] ?? 0);
+        $productBindingId = $pinnedBindingId > 0 ? $pinnedBindingId : $this->resolveProductBindingId($product);
         $supplierBindingId = $this->resolveSupplierBindingId($service, $product, $provisionData, $providerKey, $productBindingId);
         $runtimeSnapshot = $this->runtimeSnapshotPayload($provisionData, $providerKey);
         $connectionSnapshot = $this->connectionPayload($service, $provisionData);

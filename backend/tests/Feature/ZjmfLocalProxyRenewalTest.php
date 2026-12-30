@@ -302,4 +302,24 @@ final class ZjmfLocalProxyRenewalTest extends ZjmfLocalProxyTestCase
         $this->pay($id)->assertJsonPath('status', 200)->assertJsonPath('data.invoice_status', 'Paid');
         $this->assertSame('244.00', $this->buyer->fresh()->balance);
     }
+
+    public function test_long_cycles_are_not_accepted_by_local_proxy_renewal(): void
+    {
+        $service = $this->activeLocalHost();
+
+        foreach ([
+            ['billingcycles' => '两年付', 'duration' => 24 * 31 * 86400],
+            ['billingcycles' => '三年付', 'duration' => 36 * 31 * 86400],
+            ['billingcycles' => 'biennially', 'duration' => 24 * 31 * 86400],
+            ['billingcycles' => 'triennially', 'duration' => 36 * 31 * 86400],
+        ] as $index => $fields) {
+            $this->post(self::BASE.'/host/renew', $fields + [
+                'hostid' => (string) $service->id,
+                'price_basis' => 'agent',
+                'idempotency_key' => 'long-cycle-'.$index,
+            ], $this->login())->assertOk()->assertJsonPath('status', 400);
+        }
+
+        $this->assertSame(0, Invoice::where('service_id', $service->id)->where('type', InvoiceType::RENEW)->count());
+    }
 }

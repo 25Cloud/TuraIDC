@@ -26,6 +26,7 @@ use App\Support\SensitiveDataSanitizer;
 use App\Support\ServiceHostname;
 use App\Support\SqlLike;
 use App\Support\TextSanitizer;
+use App\Support\UpstreamInstanceId;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -568,7 +569,8 @@ class ServiceDetailService
             $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
         } else {
             $provisionData = $this->serviceProvisionData($service);
-            $hostId = (int) (($provisionData['upstream_host_id'] ?? 0) ?: 0);
+            $hostId = UpstreamInstanceId::normalize($provisionData['upstream_host_id'] ?? null);
+            throw_if($hostId === null, new BusinessException('当前服务未绑定有效的上游主机', 42200));
             $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
         }
 
@@ -586,6 +588,9 @@ class ServiceDetailService
             $this->assertSuccess($detailResponse, '读取主机详情', $this->providerKeyForSupplier($supplier));
             $detailPayload = $this->extractPayload($detailResponse);
         } catch (\Throwable $exception) {
+            if (! is_callable([$runtime, 'getText'])) {
+                throw $exception;
+            }
             Log::info('[实例详情] 上游 API 详情不可用，尝试网页登录详情接口', [
                 'service_id' => (int) $service->id,
                 'supplier_id' => (int) $supplier->id,
@@ -701,7 +706,7 @@ class ServiceDetailService
      *
      * @return array<int, string>
      */
-    private function fetchAreaHtmlFragments(object $runtime, Supplier $supplier, int $hostId, string $jwt): array
+    private function fetchAreaHtmlFragments(object $runtime, Supplier $supplier, int|string $hostId, string $jwt): array
     {
         if ($jwt === '' || ! is_callable([$runtime, 'fetchCustomModulePage'])) {
             return [];
@@ -752,7 +757,7 @@ class ServiceDetailService
         return $fragments;
     }
 
-    private function fetchWebServiceDetailPayload(ProvidesConsoleRuntime $runtime, Supplier $supplier, int $hostId): array
+    private function fetchWebServiceDetailPayload(ProvidesConsoleRuntime $runtime, Supplier $supplier, int|string $hostId): array
     {
         $headers = $this->buildSupplierWebSessionHeaders($supplier);
         throw_if($headers === [], new BusinessException('供应商 API 登录失败，且未配置网页登录会话 Cookie', 42200));
@@ -797,7 +802,7 @@ class ServiceDetailService
             ->all();
     }
 
-    public function fetchSupportedModules(Supplier $supplier, int $hostId, string $jwt, bool $fresh = false): array
+    public function fetchSupportedModules(Supplier $supplier, int|string $hostId, string $jwt, bool $fresh = false): array
     {
         $cacheKey = $this->buildMonitorModuleCacheKey($supplier, $hostId);
         $cachedModules = $fresh ? null : Cache::get($cacheKey);
@@ -876,8 +881,8 @@ class ServiceDetailService
                 new BusinessException('当前服务绑定的上游类型不支持实例控制', 42200)
             );
 
-            $hostId = (int) (($this->bindingResolver->upstreamServiceIdForService($service) ?? '') ?: 0);
-            throw_if($hostId <= 0, new BusinessException('当前服务未绑定有效的上游主机', 42200));
+            $hostId = UpstreamInstanceId::normalize($this->bindingResolver->upstreamServiceIdForService($service));
+            throw_if($hostId === null, new BusinessException('当前服务未绑定有效的上游主机', 42200));
 
             return [$supplier, $hostId];
         }
@@ -946,7 +951,7 @@ class ServiceDetailService
         return is_array($payload['second_verify'] ?? null) ? $payload['second_verify'] : [];
     }
 
-    public function fetchModuleStatusPayload(Supplier $supplier, int $hostId, string $jwt, string $type): array
+    public function fetchModuleStatusPayload(Supplier $supplier, int|string $hostId, string $jwt, string $type): array
     {
         $normalizedType = $this->normalizeModuleStatusType($type);
         $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
@@ -1044,7 +1049,7 @@ class ServiceDetailService
         ];
     }
 
-    public function buildReinstallOptionsCacheKey(Supplier $supplier, int $hostId): string
+    public function buildReinstallOptionsCacheKey(Supplier $supplier, int|string $hostId): string
     {
         return 'upstream:'.$this->providerKeyForSupplier($supplier).":reinstall_options:{$supplier->id}:{$hostId}";
     }
@@ -1065,7 +1070,7 @@ class ServiceDetailService
             .optional($service->product?->updated_at)?->timestamp;
     }
 
-    public function buildMonitorModuleCacheKey(Supplier $supplier, int $hostId): string
+    public function buildMonitorModuleCacheKey(Supplier $supplier, int|string $hostId): string
     {
         // v3：chart 模块选项名改读上游 module_chart.title（原先误读 label/name，标签退化），
         // 旧缓存里存的是退化后的标签，必须换版本号让它自然失效。
@@ -1273,7 +1278,7 @@ class ServiceDetailService
      *   [['label' => '1024GB', 'target_value' => 1024, 'price' => '20.00', 'enabled' => 1, 'sort_order' => 1, 'flow_packet_id' => 1], ...]
      * 无法获取或解析时返回空数组。
      */
-    public function fetchFlowPacketList(Supplier $supplier, int $hostId, string $jwt = ''): array
+    public function fetchFlowPacketList(Supplier $supplier, int|string $hostId, string $jwt = ''): array
     {
         $rootUrl = $this->resolveSupplierRootUrl($supplier);
         $url = $rootUrl.'/servicedetail?'.http_build_query([
@@ -1522,7 +1527,7 @@ class ServiceDetailService
         return trim((string) ($provisionData['nat_remote_checked_at'] ?? '')) === '';
     }
 
-    private function fetchNatRemoteConnection(Supplier $supplier, int $hostId, string $jwt): array
+    private function fetchNatRemoteConnection(Supplier $supplier, int|string $hostId, string $jwt): array
     {
         $runtime = $this->resolveRuntimeCapabilityForSupplier($supplier);
         if (is_callable([$runtime, 'getNatRules'])) {
@@ -1591,7 +1596,7 @@ class ServiceDetailService
      * 「外网地址:端口」放在规则行的单元格里，所以按「第一个含冒号的单元格」取即可，
      * 不为模板差异再分一次支。
      */
-    private function extractNatRemoteAddressFromModulePage(object $runtime, Supplier $supplier, int $hostId, string $jwt): string
+    private function extractNatRemoteAddressFromModulePage(object $runtime, Supplier $supplier, int|string $hostId, string $jwt): string
     {
         if (! is_callable([$runtime, 'fetchCustomModulePage'])) {
             return '';

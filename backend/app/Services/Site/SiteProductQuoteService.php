@@ -9,6 +9,8 @@ use App\Services\Finance\AgentDiscountService;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\CouponService;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
+use App\Services\Upstream\ProviderResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
@@ -99,6 +101,7 @@ class SiteProductQuoteService
                 'user_id' => $userId,
                 'request_id' => (string) ($requestContext['request_id'] ?? ''),
                 'ip_address' => (string) ($requestContext['ip_address'] ?? ''),
+                'upstream_purchase_fingerprint' => $this->managedFingerprint($product),
             ]
         );
 
@@ -158,8 +161,18 @@ class SiteProductQuoteService
                 'user_id' => $userId,
                 'request_id' => (string) ($requestContext['request_id'] ?? ''),
                 'ip_address' => (string) ($requestContext['ip_address'] ?? ''),
+                'upstream_purchase_fingerprint' => $this->managedFingerprint($product),
             ]
         ));
+    }
+
+    private function managedFingerprint(Product $product): ?string
+    {
+        if (! app(ProviderResolver::class)->resolveForProduct($product)->supports(ProvidesManagedProductImport::class)) {
+            return null;
+        }
+
+        return $this->checkoutService->managedUpstreamPurchaseFingerprint($product);
     }
 
     /**

@@ -24,6 +24,8 @@ use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductFullPathResolver;
 use App\Services\System\OperationLogService;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
+use App\Services\Upstream\ProviderResolver;
 use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Support\Money;
 use App\Support\OrderInvoiceNoGenerator;
@@ -389,8 +391,11 @@ class CheckoutService
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
                     // 配置项联动：依赖条件不满足的组合直接拒绝
                     $this->assertConfigDependencies($product, $normalizedConfig);
-                    // V10 报价绑定上游采购指纹；普通下单不开启，保持既有报价令牌与缓存指纹兼容。
-                    $upstreamPurchaseFingerprint = ($context['enforce_upstream_purchase_fingerprint'] ?? false) === true
+                    // V10 报价绑定上游采购指纹；受托管的固定套餐始终冻结绑定身份。
+                    $managedImport = app(ProviderResolver::class)
+                        ->resolveForProduct($product)
+                        ->supports(ProvidesManagedProductImport::class);
+                    $upstreamPurchaseFingerprint = (($context['enforce_upstream_purchase_fingerprint'] ?? false) === true || $managedImport)
                         ? $this->managedUpstreamPurchaseFingerprint($product)
                         : null;
                     $fingerprintConfig = $upstreamPurchaseFingerprint === null

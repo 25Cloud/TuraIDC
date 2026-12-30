@@ -25,6 +25,7 @@ use App\Services\Integrations\Support\ProviderErrorMapper;
 use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\Supplier\SupplierBalanceService;
 use App\Services\System\SettingService;
+use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\ProviderKey;
@@ -345,7 +346,8 @@ class ProvisionService
                 'upstream_host_id' => $result['upstream_host_id'] ?? null,
                 'upstream_host_ids' => $result['upstream_host_ids'] ?? null,
                 'downstream_id' => $result['downstream_id'] ?? null,
-                'upstream_product_id' => $this->resolveUpstreamProductId($order->product),
+                'upstream_product_id' => $result['upstream_product_id'] ?? $this->resolveUpstreamProductId($order->product),
+                ...(isset($result['product_upstream_binding_id']) ? ['product_upstream_binding_id' => (int) $result['product_upstream_binding_id']] : []),
                 'upstream_product_name' => trim((string) ($hostDetail['product_name'] ?? '')),
                 'upstream_status' => (string) ($hostDetail['domainstatus'] ?? ''),
                 'dedicated_ip' => (string) ($hostDetail['dedicatedip'] ?? ''),
@@ -372,7 +374,10 @@ class ProvisionService
                 'status' => $resolvedServiceStatus,
                 'name' => (string) ($service->name ?: $order->display_product_name ?: $order->product?->name ?: '未命名服务'),
                 'domain' => (string) ($hostDetail['domain'] ?? $requestedHost),
-                'expires_at' => $this->resolveServiceExpiry($hostDetail, $order),
+                'expires_at' => $serviceStatus === ServiceStatus::PENDING && empty($hostDetail['nextduedate'])
+                    && is_string($result['upstream_host_id'] ?? null) && ! ctype_digit($result['upstream_host_id'])
+                    ? $service->expires_at
+                    : $this->resolveServiceExpiry($hostDetail, $order),
                 'suspended_reason' => $resolvedSuspendedReason,
                 'provision_data' => $persistedProvisionData,
             ])->save();
@@ -764,6 +769,13 @@ class ProvisionService
     private function provisionViaUpstream(Order $order, ?Service $service = null): array
     {
         $product = $order->product;
+        $frozen = $order->config_pricing_snapshot['upstream_purchase_fingerprint'] ?? null;
+        if ($frozen !== null && $product instanceof Product
+            && $this->providerResolver->resolveForProduct($product)->supports(ProvidesManagedProductImport::class)
+            && (! $service instanceof Service || $this->resolveServiceUpstreamServiceId($service) === null)) {
+            $current = $this->pluginBindingResolver()->productPurchaseBinding($product)['fingerprint'] ?? null;
+            throw_if($frozen !== $current, new ProvisionRetryNotAllowedException('订单的上游套餐绑定已变更，禁止按新规格开通，请人工核对'));
+        }
         $supplier = $this->resolveProductSupplier($product);
 
         if (! $supplier instanceof Supplier) {
@@ -1402,6 +1414,7 @@ class ProvisionService
         return match (strtolower(trim((string) ($hostDetail['domainstatus'] ?? '')))) {
             'active', 'on', 'off', 'task', 'wait_reboot', 'paused' => ServiceStatus::ACTIVE,
             'suspended', 'suspend' => ServiceStatus::SUSPENDED,
+            'expired' => ServiceStatus::EXPIRED,
             'cancelled', 'deleted' => ServiceStatus::CANCELLED,
             default => ServiceStatus::PENDING,
         };
