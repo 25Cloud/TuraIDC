@@ -26,5 +26,7 @@ return [
         'local_purchase_enabled' => env('ZJMF_UPSTREAM_LOCAL_PURCHASE_ENABLED', false) === true,
         'local_management_enabled' => env('ZJMF_UPSTREAM_LOCAL_MANAGEMENT_ENABLED', false) === true,
         'local_control_enabled' => env('ZJMF_UPSTREAM_LOCAL_CONTROL_ENABLED', false) === true,
+        // 运维登记的财务本地代理重装镜像来源：JSON 用户→HTTPS站点→本站商品→财务本地商品。
+        'local_image_sources' => env('ZJMF_UPSTREAM_LOCAL_IMAGE_SOURCES', ''),
     ],
 ];
