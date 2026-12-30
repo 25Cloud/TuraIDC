@@ -55,7 +55,7 @@ final class LocalProxyPurchaseRequest extends FormRequest
             'recommend_config_id' => $custom ? 'sometimes|integer|in:0' : $id,
             'image_id' => $id, 'duration_id' => $id,
             'data_center_id' => 'sometimes|integer|min:1', 'line_id' => 'sometimes|integer|min:1',
-            'network_type' => 'sometimes|string|in:normal',
+            'network_type' => 'sometimes|string|in:normal,vpc',
             'system_disk' => 'sometimes|array:size,disk_limit_id,disk_type',
             'system_disk.size' => 'required_with:config_options.system_disk|integer|min:1',
             'data_disk' => 'nullable|array|list|max:1',
@@ -68,7 +68,7 @@ final class LocalProxyPurchaseRequest extends FormRequest
         foreach (['cpu', 'memory', 'bw', 'ip_num', 'ipv6_num', 'peak_defence'] as $key) {
             $options[$key] = 'nullable|integer|min:0';
         }
-        foreach (['vpc.id', 'ssh_key_id', 'security_group_id', 'system_disk.disk_limit_id', 'data_disk.*.disk_limit_id',
+        foreach (['ssh_key_id', 'security_group_id', 'system_disk.disk_limit_id', 'data_disk.*.disk_limit_id',
             'gpu_num', 'flow', 'backup_num', 'snap_num', 'resource_package_id', 'ip_mac_bind_enable', 'nat_acl_limit_enable',
             'nat_web_limit_enable', 'ipv6_num_enable', 'line_spec_id', 'app_preset_id', 'auto_renew', 'port', 'rand_port'] as $key) {
             $options[$key] = 'nullable|integer|in:0';
@@ -77,14 +77,16 @@ final class LocalProxyPurchaseRequest extends FormRequest
             $options = array_replace($options, [
                 'data_center_id' => $id,
                 'line_id' => $id,
-                // VPC 写与独立网络在 Phase2A 尚未启用；只接受普通网络，拒绝下游硬编码网络编号。
-                'network_type' => 'required|string|in:normal',
+                // 仅允许自动规划（id=0/不传），禁止财务硬编码已有网络编号或 IP。
+                'network_type' => 'required|string|in:normal,vpc',
                 'peak_defence' => 'nullable|integer|in:0',
                 // 这是商品固定配额，不是可购买的附加项。
                 'nat_acl_limit' => 'sometimes|integer|min:0',
                 'nat_acl_limit_enable' => 'nullable|integer|in:0,1',
             ]);
         }
+        // 允许财务回传本站自动规划逻辑编号（0 表示自动分配），归属与版本在加购/结算/付款时重查。
+        $options['vpc.id'] = 'nullable|integer|min:0';
         // 表单中的回显字段不参与报价，也不写入购物车、账单或绑定。
         foreach (['notes', 'name', 'password', 're_password'] as $key) {
             $options[$key] = 'nullable|string|max:255';

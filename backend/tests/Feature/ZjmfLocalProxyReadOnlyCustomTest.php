@@ -146,7 +146,6 @@ final class ZjmfLocalProxyReadOnlyCustomTest extends ZjmfLocalProxyTestCase
         ];
         $this->clearCart($site)->assertJsonPath('status', 200);
         foreach ([
-            ['network_type' => 'vpc', 'vpc' => ['id' => 0]],
             ['network_type' => 'vpc', 'vpc' => ['id' => 0, 'ips' => ['192.0.2.10']]],
             ['network_type' => 'normal', 'vpc' => ['id' => 1]],
             ['data_disk' => [['size' => 1001]]],

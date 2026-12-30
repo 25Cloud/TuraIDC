@@ -52,6 +52,11 @@ final class LocalProxyControlAttempt
         ]), (string) Crypt::getKey());
     }
 
+    public function claimed(): bool
+    {
+        return $this->claimId !== null;
+    }
+
     /** 调用前必须通过当前权限、原购买单和主控绑定校验。 */
     public function replay(): ?array
     {
@@ -81,11 +86,15 @@ final class LocalProxyControlAttempt
         if ($last->action === 'reinstall' && $last->created_at > now()->subSeconds(self::REINSTALL_SECONDS)->toDateTimeString()) {
             return '刚提交过重装，请先核对实例状态，未重复提交';
         }
-        $repeatSeconds = in_array($last->action, ['reset_password', 'rescue', 'rescue_exit'], true)
+        $repeatSeconds = in_array($this->action, ['reset_password', 'rescue', 'rescue_exit'], true)
+            || str_starts_with($this->action, 'nat_')
             ? self::SENSITIVE_UNKNOWN_SECONDS
             : self::REPEAT_SECONDS;
-        if ($last->created_at > now()->subSeconds($repeatSeconds)->toDateTimeString()
-            && hash_equals((string) $last->intent_hash, $this->intentHash)) {
+        $recentSameIntent = DB::table(self::TABLE)->where('service_id', $this->service->id)
+            ->where('intent_hash', $this->intentHash)
+            ->where('created_at', '>', now()->subSeconds($repeatSeconds)->toDateTimeString())
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        if ($recentSameIntent) {
             return '短时间内已提交同一操作，请先核对实例状态';
         }
 

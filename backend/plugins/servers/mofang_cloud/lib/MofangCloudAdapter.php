@@ -376,6 +376,27 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         return $this->operations($supplier)->statistics($hostId, $type, ['start' => $start, 'end' => $end]);
     }
 
+    public function getLocalProxyResource(
+        Supplier $supplier,
+        int $hostId,
+        string $action,
+        array $query = [],
+        ?string $jwt = null,
+    ): array {
+        $operations = $this->operations($supplier);
+        throw_unless(
+            $operations instanceof LegacyCloudOperations,
+            new BusinessException('当前主控不支持旧版财务监控接口', 42200),
+        );
+
+        return match ($action) {
+            'chart' => $operations->localProxyChart($hostId, $query),
+            'flow' => $operations->localProxyFlow($hostId),
+            'flow_data' => $operations->localProxyFlowData($hostId, $query),
+            default => throw new BusinessException('不支持的本地代理监控接口', 42200),
+        };
+    }
+
     /**
      * @param  array<array-key, mixed>  $queries
      * @return array<array-key, array{status_code:int, response:array<string, mixed>}>

@@ -22,6 +22,7 @@ final class LocalProxyPurchaseService
 {
     public function __construct(
         private readonly LocalProxyQuoteService $quotes,
+        private readonly LocalProxyVpcService $vpcs,
         private readonly CheckoutService $checkout,
         private readonly ProvisionService $provisioning,
         private readonly V10CartService $reservations,
@@ -100,6 +101,9 @@ final class LocalProxyPurchaseService
                     $cache->forget($slot);
                     throw new BusinessException('存在交错加购，请重新查单');
                 }
+                if (isset($item['local_vpc'])) {
+                    $this->vpcs->claim($item['local_vpc'], $user, (int) $item['product_id'], (int) $snapshot['config_version'], $identity);
+                }
                 $cache->put($slot, $cart + ['item' => $item], 120);
 
                 return [];
@@ -121,7 +125,7 @@ final class LocalProxyPurchaseService
 
     private function selection(array $item): array
     {
-        return array_intersect_key($item, array_flip(['product_id', 'billing_cycle', 'config', 'selection', 'export_hash']));
+        return array_intersect_key($item, array_flip(['product_id', 'billing_cycle', 'config', 'selection', 'export_hash', 'local_vpc']));
     }
 
     private function checkSite(int $userId, array $site, bool $lock = false): void
@@ -153,7 +157,10 @@ final class LocalProxyPurchaseService
                 $this->checkSite((int) $buyer->id, $site, true);
                 $this->quotes->checkItem($buyer, $item, $site['snapshot'], true);
                 $service = $this->provisioning->reserveDownstreamService($invoice, $product);
-                $fields = $this->quotes->provisionFields($item);
+                $fields = $this->quotes->provisionFields($invoice, $item, $site);
+                if (($item['config']['network_type'] ?? '') === 'vpc' || isset($item['local_vpc'])) {
+                    throw new BusinessException('当前主控未提供独立客户隔离，本地代理暂不开放 VPC/固定 NAT 新购开通');
+                }
                 if ($fields) {
                     $order = $invoice->order;
                     if (! $order instanceof Order) {

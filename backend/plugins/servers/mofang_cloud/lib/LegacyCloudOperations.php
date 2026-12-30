@@ -573,6 +573,189 @@ final class LegacyCloudOperations implements CloudOperations
         return $points;
     }
 
+    public function localProxyFlow(int $hostId): array
+    {
+        $body = $this->client->request('GET', '/net_info', [], ['host_id' => $hostId]);
+        $this->assertMetricResponse($body);
+        $meta = is_array($body['meta'] ?? null) ? $body['meta'] : [];
+        if (! is_numeric($meta['traffic_quota'] ?? null) || ! is_numeric($meta['tmp_traffic'] ?? 0)) {
+            throw new CloudApiException('主控流量信息不完整', null, CloudApiMode::Legacy);
+        }
+        $limit = (float) $meta['traffic_quota'];
+        $reset = $meta['flow_reset_time'] ?? null;
+
+        return [
+            'total' => $limit > 0 ? ($limit + (float) ($meta['tmp_traffic'] ?? 0)).' GB' : '-',
+            'leave' => '-',
+            'reset_flow_date' => is_string($reset) && $this->validFlowTime($reset) ? $reset : '-',
+        ];
+    }
+
+    private function validFlowTime(string $time): bool
+    {
+        return preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $time) === 1
+            && date('Y-m-d H:i:s', (int) strtotime($time)) === $time;
+    }
+
+    private function assertMetricResponse(array $body, bool $hostDetail = false): void
+    {
+        if (! in_array($body['code'] ?? 200, [200, '200'], true) || ! empty($body['error'])
+            || ! empty($body['second_verify']) || ! empty($body['data']['error']) || ! empty($body['data']['second_verify'])
+            || ! in_array($body['status'] ?? 200, $hostDetail ? [200, '200', 'success', 'on', 'off', 'task', 'paused', 'wait_reboot'] : [200, '200', 'success'], true)) {
+            throw new CloudApiException('主控未确认监控数据', null, CloudApiMode::Legacy);
+        }
+    }
+
+    public function localProxyFlowData(int $hostId, array $query): array
+    {
+        $body = $this->client->request('GET', '/clouds/'.$hostId.'/flow_data', [], [
+            'type' => 2, 'unit' => 'GB',
+            'start_time' => $this->millisecond($query['start_time']),
+            'end_time' => $this->millisecond($query['end_time']),
+        ]);
+        $this->assertMetricResponse($body);
+        $rawUnit = $body['unit'] ?? 'GB';
+        if ($rawUnit === null || $rawUnit === '') {
+            $rawUnit = 'GB';
+        }
+        $unit = is_string($rawUnit) ? strtoupper(trim($rawUnit)) : '';
+        $factor = match ($unit) {
+            'GB' => 1.0,
+            'MB' => 1 / 1024,
+            'KB' => 1 / 1048576,
+            'B' => 1 / self::GB_DIVISOR,
+            'TB' => 1024.0,
+            default => throw new CloudApiException('主控流量单位不受支持', null, CloudApiMode::Legacy),
+        };
+        if (! is_array($body['data'] ?? null) || ! array_is_list($body['data'])) {
+            throw new CloudApiException('主控流量单位或数据格式不正确', null, CloudApiMode::Legacy);
+        }
+        $list = [];
+        foreach ($body['data'] as $item) {
+            if (! is_array($item)) {
+                throw new CloudApiException('主控流量采样不完整', null, CloudApiMode::Legacy);
+            }
+            $time = $item['time'] ?? null;
+            if (is_string($time) && $this->validFlowTime($time)) {
+                $timestamp = $time;
+            } elseif (is_int($time) || is_float($time) || (is_string($time) && ctype_digit(trim($time)))) {
+                $seconds = (int) $time;
+                if (is_float($time) && (! is_finite($time) || $time <= 0) || $seconds <= 0) {
+                    throw new CloudApiException('主控流量采样时间无效', null, CloudApiMode::Legacy);
+                }
+                if ($seconds >= 1_000_000_000_000) {
+                    $seconds = intdiv($seconds, 1000);
+                }
+                $timestamp = date('Y-m-d H:i:s', $seconds);
+            } else {
+                throw new CloudApiException('主控流量采样时间无效', null, CloudApiMode::Legacy);
+            }
+            $in = $item['in'] ?? null;
+            $out = $item['out'] ?? null;
+            if (! is_numeric($in) || ! is_numeric($out) || ! is_finite((float) $in) || ! is_finite((float) $out)
+                || min((float) $in, (float) $out) < 0) {
+                throw new CloudApiException('主控流量采样不完整', null, CloudApiMode::Legacy);
+            }
+            $inBytes = round((float) $in * self::GB_DIVISOR * $factor);
+            $outBytes = round((float) $out * self::GB_DIVISOR * $factor);
+            if (! is_finite($inBytes) || ! is_finite($outBytes) || $inBytes < 0 || $outBytes < 0
+                || $inBytes > PHP_INT_MAX || $outBytes > PHP_INT_MAX) {
+                throw new CloudApiException('主控流量采样超出支持范围', null, CloudApiMode::Legacy);
+            }
+            $list[] = [
+                'time' => $timestamp,
+                'in' => (int) $inBytes,
+                'out' => (int) $outBytes,
+            ];
+        }
+
+        return ['list' => $list];
+    }
+
+    public function localProxyChart(int $hostId, array $query): array
+    {
+        [$metric, $columns] = match ($query['type'] ?? null) {
+            'cpu' => ['cpu', [1 => 'value']],
+            'memory' => ['memory', [2 => 'total', 3 => 'used']],
+            'disk_io' => ['disk', [1 => 'read_bytes', 2 => 'write_bytes', 3 => 'read_iops', 4 => 'write_iops']],
+            'bw' => ['network', [1 => 'in_bw', 2 => 'out_bw']],
+            default => throw new CloudApiException('主控不支持该监控类型', null, CloudApiMode::Legacy),
+        };
+        $rows = $this->statisticsRows($hostId, $metric, [
+            'st' => $this->millisecond($query['start_time']),
+            'et' => $this->millisecond($query['end_time']),
+        ], true);
+        $list = [];
+        foreach ($rows as $item) {
+            $point = is_array($item) ? $this->localProxyChartPoint($item, $columns) : null;
+            if ($point !== null) {
+                $list[] = $point;
+            }
+        }
+
+        return ['list' => $list];
+    }
+
+    private function statisticsRows(int $hostId, string $metric, array $query, bool $verify = false): array
+    {
+        $detail = $this->client->request('GET', '/clouds/'.$hostId);
+        if ($verify) {
+            $this->assertMetricResponse($detail, true);
+            if (! in_array($detail['id'] ?? null, [$hostId, (string) $hostId], true)) {
+                throw new CloudApiException('主控实例不匹配', null, CloudApiMode::Legacy);
+            }
+        }
+        $nodeId = (int) ($detail['node_id'] ?? 0);
+        $kvmid = $this->string($detail['kvmid'] ?? '');
+        if ($nodeId <= 0 || $kvmid === '') {
+            throw new CloudApiException('缺少实例监控所需的节点或虚机编号', null, CloudApiMode::Legacy);
+        }
+        $params = [
+            'node_id' => $nodeId, 'kvm' => $kvmid,
+            'type' => match ($metric) {
+                'disk' => 'disk_io',
+                'network' => 'net_adapter',
+                default => 'kvm_info',
+            },
+            'st' => $this->string($query['st'] ?? $query['start'] ?? ''),
+            'et' => $this->string($query['et'] ?? $query['end'] ?? ''),
+        ];
+        if ($metric === 'disk') {
+            $params['dev_name'] = $this->string($query['dev_name'] ?? $query['select'] ?? 'vda');
+        }
+        if ($metric === 'network') {
+            $params['kvm_ifname'] = $this->string($query['kvm_ifname'] ?? $kvmid.'.0');
+        }
+        $body = $this->client->request('GET', '/statistics', [], $params);
+        if ($verify) {
+            $this->assertMetricResponse($body);
+            if (! array_is_list($body) && (! is_array($body['data'] ?? null) || ! array_is_list($body['data']))) {
+                throw new CloudApiException('主控监控数据格式错误', null, CloudApiMode::Legacy);
+            }
+        }
+
+        return array_is_list($body) ? $body : $this->rows($body);
+    }
+
+    private function localProxyChartPoint(array $item, array $columns): ?array
+    {
+        $time = $this->timestamp($item[0] ?? 0);
+        if ($time <= 0) {
+            return null;
+        }
+        foreach (array_keys($columns) as $index) {
+            if (! is_numeric($item[$index] ?? null) || ! is_finite((float) $item[$index]) || $item[$index] < 0) {
+                return null;
+            }
+        }
+        $point = ['time' => $time];
+        foreach ($columns as $index => $name) {
+            $point[$name] = $this->float($item[$index]);
+        }
+
+        return $point;
+    }
+
     public function statistics(int $hostId, string $type, array $query): array
     {
         $detail = $this->client->request('GET', '/clouds/'.$hostId);
@@ -847,9 +1030,11 @@ final class LegacyCloudOperations implements CloudOperations
             }
             throw new CloudApiException('端口转发结果未确认，请刷新列表核对', $exception->httpCode(), CloudApiMode::Legacy);
         }
-        if (! empty($body['error']) || ! in_array($body['status'] ?? null, ['success', 200, '200'], true)) {
+        if (! empty($body['error'])
+            || ! in_array($body['code'] ?? '', ['', 200, '200'], true)
+            || ! in_array($body['status'] ?? null, ['success', 200, '200'], true)) {
             $fallback = $method === 'POST' ? '创建 NAT 转发失败' : '删除 NAT 转发失败';
-            throw new CloudApiException($this->failureMessage($body, $fallback), null, CloudApiMode::Legacy);
+            throw new CloudApiException($this->failureMessage($body, $fallback), null, CloudApiMode::Legacy, explicitRejection: true);
         }
         $this->assertControlReceipt($body, '端口转发结果未确认，请刷新列表核对', 200);
         $this->assertNatHost($body, $hostId);

@@ -25,6 +25,7 @@ final class LocalProxyQuoteService
         private readonly ProvisionService $provisioning,
         private readonly UpstreamCredentialPolicy $policy,
         private readonly PluginBindingResolver $bindings,
+        private readonly LocalProxyVpcService $vpcs,
     ) {}
 
     public function cartItem(User $user, array $data, array $snapshot): array
@@ -39,9 +40,6 @@ final class LocalProxyQuoteService
         if ($area <= 0
             || (int) ($options['line_id'] ?? $area) !== $area || (int) ($options['data_center_id'] ?? $area) !== $area) {
             throw new BusinessException('商品套餐或区域与线路不一致');
-        }
-        if (! empty($options['network_type']) && $options['network_type'] !== 'normal') {
-            throw new BusinessException('暂不支持本地代理 VPC 购买');
         }
         $options['line_id'] = $options['recommend_config_id'] = $cloud->localLine($area);
 
@@ -92,23 +90,55 @@ final class LocalProxyQuoteService
         $this->checkItem($user, $item, $payload['snapshot'], true);
         $order = $invoice->order;
         $provision = $order instanceof Order && is_array($order->config_snapshot ?? null) ? $order->config_snapshot : [];
-        foreach ($this->provisionFields($item) as $key => $value) {
+        foreach ($this->provisionFields($invoice, $item, $payload) as $key => $value) {
             if (($provision[$key] ?? null) !== $value || ! empty($provision['vpc'])) {
                 throw new BusinessException('原订单开通参数已变更');
             }
         }
     }
 
-    /** 本地代理开通所需的最小补充字段。VPC 启用前，网络只接受普通网络。 */
-    public function provisionFields(array $item): array
+    /** 只补充本地代理开通所需字段，账单保留原报价选项；不能复用代理账户下其他买家的 VPC。 */
+    public function provisionFields(Invoice $invoice, array $item, array $binding): array
     {
         $config = is_array($item['config'] ?? null) ? $item['config'] : [];
-        if (($config['network_type'] ?? '') === 'vpc' || ! empty($item['local_vpc']) || ! empty($config['vpc'])) {
-            throw new BusinessException('暂不支持本地代理 VPC 购买');
-        }
         $fields = [];
         if (isset($config['system_disk_size'])) {
             $fields['disk'] = (int) $config['system_disk_size'];
+        }
+        $network = $config['network_type'] ?? '';
+        $fixedNat = (int) ($config['nat_acl_limit'] ?? 0) > 0;
+        if ($network === 'vpc' || isset($item['local_vpc'])) {
+            if (! empty($config['vpc'])) {
+                throw new BusinessException('商品指定了固定网络，不能创建独立 VPC');
+            }
+            $reserved = ['client', 'client_id', 'vpc', 'vpc_name'];
+            $product = $invoice->product;
+            if (! $product instanceof Product) {
+                throw new BusinessException('无法核实原商品的网络配置');
+            }
+            $optionNames = array_keys($config);
+            foreach ((array) $product->config_options as $group) {
+                if (is_array($group)) {
+                    $optionNames[] = trim((string) ($group['submit_field'] ?? $group['field'] ?? ''));
+                }
+            }
+            if (array_intersect($reserved, $optionNames)) {
+                throw new BusinessException('商品指定了固定客户或网络，不能创建独立 VPC');
+            }
+        }
+        if (isset($item['local_vpc'])) {
+            if ($network !== 'vpc') {
+                throw new BusinessException('原订单网络配置不一致');
+            }
+            $provisionedName = $this->vpcs->provisionName(
+                $invoice, $item['local_vpc'], (string) $binding['identity'], (int) ($binding['snapshot']['config_version'] ?? 0),
+            );
+            if (! $fixedNat) {
+                $fields['vpc_name'] = $provisionedName;
+            }
+            // 固定 NAT 商品仍先完成 claim/版本/identity 复核，仅省略 vpc_name 由主控自动规划。
+        } elseif ($network === 'vpc' && ! $fixedNat) {
+            $fields['vpc_name'] = 'VPC-'.substr(hash('sha256', (string) $invoice->idempotency_key), 0, 16);
         }
 
         return $fields;
@@ -130,11 +160,12 @@ final class LocalProxyQuoteService
         }
         $network = $options['network_type'] ?? '';
         $vpc = (int) ($options['vpc']['id'] ?? 0);
-        if ($network !== 'normal'
-            || empty($page['config']['support_normal_network'])
-            || empty($export['config']['support_normal_network'])
-            || $vpc > 0 || ! empty($options['vpc']['ips']) || ! empty($options['vpc']['id']) && ! is_numeric($options['vpc']['id'])) {
-            throw new BusinessException('暂不支持本地代理 VPC 购买');
+        if (! in_array($network, ['normal', 'vpc'], true)
+            || empty($page['config']['support_'.$network.'_network'])
+            || empty($export['config']['support_'.$network.'_network'])
+            || ($vpc && $network !== 'vpc') || ! empty($options['vpc']['ips'])
+            || ! empty($options['vpc']['id']) && ! is_numeric($options['vpc']['id'])) {
+            throw new BusinessException('网络类型不可用，仅支持自动分配 VPC');
         }
         unset($options['vpc']);
 
@@ -168,6 +199,9 @@ final class LocalProxyQuoteService
             || (int) ($options['nat_acl_limit'] ?? $nat) !== $nat
             || (! empty($options['nat_acl_limit_enable']) && $nat <= 0)) {
             throw new BusinessException('商品规格无法映射至云主控');
+        }
+        if ($vpc) {
+            $item['local_vpc'] = ['id' => $vpc, 'data_center_id' => $area];
         }
 
         return $item;

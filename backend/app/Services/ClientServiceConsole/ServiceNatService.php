@@ -140,7 +140,7 @@ class ServiceNatService
         }
     }
 
-    public function createNatForwardingForUser(User $user, int $serviceId, array $data, array $context = []): array
+    public function createNatForwardingForUser(User $user, int $serviceId, array $data, array $context = [], ?\Closure $beforeWrite = null): array
     {
         $service = $this->detailService->findUserService($user, $serviceId, [
             'product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires',
@@ -151,6 +151,9 @@ class ServiceNatService
         [$runtime, $supplier, $hostId, $jwt, $natContext] = $this->resolveNatAclContext($service, true);
         $protocol = trim((string) ($data['protocol'] ?? ''));
         $this->assertNatProtocolAllowed((array) ($natContext['protocols'] ?? []), $protocol);
+        if ($beforeWrite !== null) {
+            $beforeWrite($supplier, $hostId, $natContext);
+        }
 
         if ($this->isNativeNatContext($natContext)) {
             // 原生通道：驱动没实现 createNatRule 时按能力缺口拒绝，不落到空 endpoint 的 HTML 提交。
@@ -200,7 +203,7 @@ class ServiceNatService
         ];
     }
 
-    public function deleteNatForwardingForUser(User $user, int $serviceId, int $forwardingId, array $context = []): array
+    public function deleteNatForwardingForUser(User $user, int $serviceId, int $forwardingId, array $context = [], ?\Closure $beforeWrite = null): array
     {
         $service = $this->detailService->findUserService($user, $serviceId, [
             'product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires',
@@ -209,6 +212,9 @@ class ServiceNatService
         ]);
 
         [$runtime, $supplier, $hostId, $jwt, $natContext] = $this->resolveNatAclContext($service, true);
+        if ($beforeWrite !== null) {
+            $beforeWrite($supplier, $hostId, $natContext);
+        }
 
         // 归属校验必须发生在任何删除请求之前：原生分支只是把 forwardingId 转发给上游，
         // HTML 分支即使查不到该行也照样提交删除请求，两条分支都要先过这一关。

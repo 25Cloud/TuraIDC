@@ -43,6 +43,8 @@ Route::prefix('local')->group(function (): void {
             Route::get('/cart/get_product_config', 'configuration');
             Route::get('/api/product/{id}', 'show')->whereNumber('id');
             Route::get('/local_proxy/product/{id}/mf_cloud/vpc_network/search', 'networks')->whereNumber('id');
+            Route::post('/local_proxy/product/{id}/mf_cloud/vpc_network', 'createNetwork')->whereNumber('id')
+                ->middleware('throttle:zjmf-upstream-write');
             Route::delete('/console/v1/cart', 'purchase')->defaults('action', 'clear');
             Route::post('/console/v1/cart', 'purchase')->defaults('action', 'add');
             Route::post('/console/v1/cart/settle', 'purchase')->defaults('action', 'settle')->middleware('throttle:zjmf-upstream-write');
@@ -55,6 +57,14 @@ Route::prefix('local')->group(function (): void {
                 Route::get('/console/v1/mf_cloud/{id}/'.$action, 'host')->defaults('action', $action)->whereNumber('id');
             }
             Route::get('/console/v1/mf_cloud/{id}/disk', 'resource')->whereNumber('id');
+            foreach (['chart', 'flow', 'flow_data'] as $action) {
+                Route::get('/console/v1/mf_cloud/{id}/'.$action, 'resource')->defaults('action', $action)->whereNumber('id');
+            }
+            Route::get('/console/v1/mf_cloud/{id}/nat_acl', 'nat')->whereNumber('id');
+            Route::post('/console/v1/mf_cloud/{id}/nat_acl', 'nat')->whereNumber('id')
+                ->middleware('throttle:zjmf-upstream-write');
+            Route::delete('/console/v1/mf_cloud/{id}/nat_acl', 'nat')->whereNumber('id')
+                ->middleware('throttle:zjmf-upstream-write');
             foreach (['on', 'off', 'reboot', 'hard_off', 'hard_reboot'] as $action) {
                 Route::post('/console/v1/mf_cloud/{id}/'.$action, 'power')->defaults('action', $action)->whereNumber('id')
                     ->middleware('throttle:zjmf-upstream-write');

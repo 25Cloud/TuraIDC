@@ -7,8 +7,10 @@ namespace App\Http\Controllers\ZjmfUpstream;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ZjmfUpstream\LocalProxyLifecycleRequest;
+use App\Http\Requests\ZjmfUpstream\LocalProxyNatRequest;
 use App\Http\Requests\ZjmfUpstream\LocalProxyPurchaseRequest;
 use App\Http\Requests\ZjmfUpstream\LocalProxyRenewRequest;
+use App\Http\Requests\ZjmfUpstream\LocalProxyVpcRequest;
 use App\Http\Requests\ZjmfUpstream\V10AuthRequest;
 use App\Models\User;
 use App\Services\ZjmfUpstream\LocalProxyAccess;
@@ -16,6 +18,8 @@ use App\Services\ZjmfUpstream\LocalProxyCatalog;
 use App\Services\ZjmfUpstream\LocalProxyDiskService;
 use App\Services\ZjmfUpstream\LocalProxyHostService;
 use App\Services\ZjmfUpstream\LocalProxyLifecycleService;
+use App\Services\ZjmfUpstream\LocalProxyMetricsService;
+use App\Services\ZjmfUpstream\LocalProxyNatService;
 use App\Services\ZjmfUpstream\LocalProxyPowerService;
 use App\Services\ZjmfUpstream\LocalProxyPurchaseService;
 use App\Services\ZjmfUpstream\LocalProxyRenewalService;
@@ -92,6 +96,13 @@ final class LocalProxyController extends Controller
         return $this->localResult(['list' => [], 'count' => 0]);
     }
 
+    public function createNetwork(LocalProxyVpcRequest $request, int $id, LocalProxyVpcService $vpcs): JsonResponse
+    {
+        return $this->localResult($vpcs->create(
+            $this->upstreamUser($request), $this->authorizedProducts($request), $id, $request->validated(),
+        ));
+    }
+
     public function purchase(LocalProxyPurchaseRequest $request, LocalProxyPurchaseService $service, string $action): JsonResponse
     {
         if ($request->isRenewalPayment()) {
@@ -164,14 +175,30 @@ final class LocalProxyController extends Controller
         return $this->respond($service->execute($this->upstreamUser($request), $id, $action, $request->post()));
     }
 
-    public function resource(Request $request, LocalProxyAccess $access, LocalProxyDiskService $disk): JsonResponse
-    {
+    public function resource(
+        Request $request,
+        LocalProxyAccess $access,
+        LocalProxyDiskService $disk,
+        LocalProxyMetricsService $metrics,
+    ): JsonResponse {
         $access->assertEnabled();
+        $action = (string) ($request->route('action') ?: 'disk');
+        $host = $access->host($this->upstreamUser($request), $this->hostId($request->route('id')));
 
-        return $this->respond($disk->read($access->host(
+        return $this->respond($action === 'disk'
+            ? $disk->read($host)
+            : $metrics->read($host, $action, $request->query()));
+    }
+
+    public function nat(LocalProxyNatRequest $request, LocalProxyAccess $access, LocalProxyNatService $service): JsonResponse
+    {
+        return $this->respond($service->execute(
             $this->upstreamUser($request),
             $this->hostId($request->route('id')),
-        )));
+            $request->method(),
+            $request->validated(),
+            $request->input('_idempotency_key'),
+        ));
     }
 
     private function upstreamUser(Request $request): User
