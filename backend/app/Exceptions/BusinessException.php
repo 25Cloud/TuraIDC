@@ -7,6 +7,7 @@ namespace App\Exceptions;
 use App\Support\ApiResponseBuilder;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Lang;
 
 class BusinessException extends Exception
@@ -87,8 +88,14 @@ class BusinessException extends Exception
         return false;
     }
 
-    public function render(): JsonResponse
+    public function render(?Request $request = null): JsonResponse|false
     {
+        // Laravel 优先调用异常自身的 render。魔方请求交回 bootstrap/app.php 统一按协议应答
+        // （HTTP 200，业务码放 body.status），不能被通用 API 的 422 响应截断。
+        if ($request?->is('api/v2/zjmf/*')) {
+            return false;
+        }
+
         return ApiResponseBuilder::error($this->errorCode, $this->getMessage(), $this->context, $this->httpStatus);
     }
 }

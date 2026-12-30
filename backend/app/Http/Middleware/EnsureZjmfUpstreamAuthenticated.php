@@ -33,13 +33,18 @@ class EnsureZjmfUpstreamAuthenticated
         private readonly ApiKeyUsageLogService $usageLogs,
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $mode = 'required', string $protocol = 'finance'): Response
     {
         if (! $this->service->enabled()) {
             return $this->unauthorized($request, 'disabled', 0, '上游 API 未开放');
         }
 
-        $claims = $this->resolveClaims($request);
+        // V10 公开目录允许匿名读公开价；只要带了 Authorization 头（哪怕无效）就必须完整验签。
+        if ($mode === 'catalog' && ! $request->headers->has('Authorization')) {
+            return $next($request);
+        }
+
+        $claims = $this->resolveClaims($request, $protocol);
         if ($claims === []) {
             return $this->unauthorized($request, 'jwt_invalid', 0, 'JWT 无效或已过期');
         }
@@ -51,6 +56,13 @@ class EnsureZjmfUpstreamAuthenticated
             return $this->unauthorized($request, 'account_unavailable', $userId, '对接账号不可用');
         }
 
+        if ($protocol === 'v10') {
+            $tag = $this->service->credentialTag($user, (string) $request->ip(), 'v10');
+            if ($tag === '' || ! hash_equals($tag, (string) ($claims['credential'] ?? ''))) {
+                return $this->unauthorized($request, 'credential_changed', $userId, 'JWT 无效或已过期');
+            }
+        }
+
         // JWT 有效期（约 2 小时）内策略可能被改动：关闭对接、凭据过期、IP 白名单收紧。
         // 因此每个请求都要重新判定，不能只在登录时判一次。
         $reason = $this->policy->rejectionReason($user, (string) $request->ip());
@@ -60,6 +72,16 @@ class EnsureZjmfUpstreamAuthenticated
 
         $request->setUserResolver(fn () => $user);
         $request->attributes->set('zjmf_upstream_user', $user);
+
+        if ($protocol === 'v10') {
+            // 为后续自动新购保留会话标记：必须是 32 位 hex jti 且出口在凭据白名单明确列出。
+            // 本轮不存在加购/结算/支付路由，也不会读写该会话对应的购物车或订单。
+            $session = (string) ($claims['jti'] ?? '');
+            if (preg_match('/^[a-f0-9]{32}$/D', $session)
+                && in_array(strtolower((string) $request->ip()), array_map('strtolower', $this->policy->ipAllowlist($user)), true)) {
+                $request->attributes->set('zjmf_v10_purchase_session', $session);
+            }
+        }
 
         $response = $next($request);
         $this->logUsage($request, $user, $response->getStatusCode());
@@ -92,14 +114,14 @@ class EnsureZjmfUpstreamAuthenticated
     /**
      * @return array<string, mixed>
      */
-    private function resolveClaims(Request $request): array
+    private function resolveClaims(Request $request, string $protocol): array
     {
-        $header = (string) $request->header('Authorization', '');
-        if (! preg_match('/Bearer\s+(.+)/i', $header, $matches)) {
+        $header = trim((string) $request->header('Authorization', ''));
+        if (! preg_match('/^Bearer\s+(\S+)$/iD', $header, $matches)) {
             return [];
         }
 
-        $claims = UpstreamJwt::decode(trim($matches[1]), $this->service->jwtKey());
+        $claims = UpstreamJwt::decode($matches[1], $this->service->jwtKey($protocol));
 
         return is_array($claims) ? $claims : [];
     }
@@ -123,6 +145,6 @@ class EnsureZjmfUpstreamAuthenticated
             'path' => $request->path(),
         ]);
 
-        return response()->json(['status' => 405, 'msg' => $message], 200);
+        return response()->json(['status' => 405, 'msg' => $message], 200, ['Cache-Control' => 'private, no-store']);
     }
 }

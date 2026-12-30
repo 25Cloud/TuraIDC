@@ -34,23 +34,50 @@ class ZjmfUpstreamService
         return (bool) config('services.zjmf_upstream.enabled', true);
     }
 
-    public function jwtKey(): string
+    /**
+     * 各入站协议使用独立签名密钥：财务 3.x 沿用 app.key，V10 用 HKDF 派生，
+     * 两种令牌不能互换，V10 选配页令牌也不能访问传统财务的支付/主机接口。
+     */
+    public function jwtKey(string $protocol = 'finance'): string
     {
-        return (string) config('app.key');
+        $key = (string) config('app.key');
+        if (trim($key) === '' || $key === 'base64:') {
+            return '';
+        }
+
+        return match ($protocol) {
+            'finance' => $key,
+            'v10' => (string) hash_hkdf('sha256', $key, 32, 'zjmf/v10'),
+            default => '',
+        };
+    }
+
+    /**
+     * 将 V10 会话绑定到财务服务器出口 IP 与当前凭据（不把 IP/密码哈希写进令牌）。
+     */
+    public function credentialTag(User $user, string $ip, string $protocol): string
+    {
+        $key = $this->jwtKey($protocol);
+        if ($key === '' || $ip === '' || ! $user->api_password) {
+            return '';
+        }
+
+        return hash_hmac('sha256', 'credential:'.$user->id.':'.$ip.':'.$user->api_password, $key);
     }
 
     /**
      * @param  string  $ip  调用方 IP，用于白名单判定（与鉴权中间件同一口径）
-     * @return array<string, mixed> 失败返回 {status:400,msg}，成功返回 {jwt,status:200,msg}
+     * @return array<string, mixed> 失败返回 {status:400,msg}；财务成功返回顶层 jwt，V10 返回 data.jwt
      */
-    public function login(string $username, string $password, string $ip = ''): array
+    public function login(string $username, string $password, string $ip = '', string $protocol = 'finance'): array
     {
-        if (! $this->enabled()) {
+        $key = $this->jwtKey($protocol);
+        if (! $this->enabled() || $key === '') {
             return ['status' => 400, 'msg' => '上游 API 未开放'];
         }
 
         $username = trim($username);
-        if ($username === '' || $password === '') {
+        if ($username === '' || $password === '' || ($protocol !== 'finance' && $ip === '')) {
             return ['status' => 400, 'msg' => '鉴权失败'];
         }
 
@@ -69,9 +96,13 @@ class ZjmfUpstreamService
         // 与鉴权中间件共用同一份准入判定（见 UpstreamCredentialPolicy）：
         // 登录放行但中间件拒绝会形成「登录成功 → 每次请求 405 → 魔方财务强制重登 →
         // 再登录成功 → 再 405」的死循环，下游表现为对接持续 405。
+        $path = match ($protocol) {
+            'v10' => 'api/v2/zjmf/v10/api/v1/auth',
+            default => 'api/v2/zjmf/zjmf_api_login',
+        };
         $reason = $this->policy->rejectionReason($user, $ip);
         if ($reason !== '') {
-            $this->recordLogin($user, $ip, 403);
+            $this->recordLogin($user, $ip, 403, $path);
             Log::warning('[zjmf-upstream] 登录被拒', [
                 'reason' => $reason,
                 'user_id' => (int) $user->id,
@@ -90,28 +121,31 @@ class ZjmfUpstreamService
             'exp' => $now + self::JWT_TTL,
         ];
 
+        if ($protocol === 'v10') {
+            $claims['credential'] = $this->credentialTag($user, $ip, 'v10');
+            // 同一秒、同一出口的两次 V10 登录必须是独立会话，供后续购物车隔离使用。
+            $claims['jti'] = bin2hex(random_bytes(16));
+        }
+        $jwt = UpstreamJwt::encode($claims, $key);
         $this->credentials->touchLastUsed($user);
-        $this->recordLogin($user, $ip, 200);
+        $this->recordLogin($user, $ip, 200, $path);
 
-        return [
-            'jwt' => UpstreamJwt::encode($claims, $this->jwtKey()),
-            'status' => 200,
-            'msg' => '鉴权成功',
-        ];
+        return ['status' => 200, 'msg' => '鉴权成功']
+            + ($protocol === 'v10' ? ['data' => ['jwt' => $jwt]] : ['jwt' => $jwt]);
     }
 
     /**
      * 登录事件进审计：魔方链路此前没有任何调用留痕，出问题时无法回答
      * 「谁在哪个 IP 什么时候来换过 JWT」。
      */
-    private function recordLogin(User $user, string $ip, int $statusCode): void
+    private function recordLogin(User $user, string $ip, int $statusCode, string $path): void
     {
         try {
             $this->logs->record(
                 0,
                 (int) $user->id,
                 'POST',
-                'api/v2/zjmf/zjmf_api_login',
+                $path,
                 $statusCode,
                 $ip,
                 0,

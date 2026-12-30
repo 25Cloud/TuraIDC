@@ -12,6 +12,7 @@ use App\Http\Controllers\ZjmfUpstream\ProvisionController;
 use App\Http\Controllers\ZjmfUpstream\PushController;
 use App\Http\Controllers\ZjmfUpstream\TicketController;
 use App\Http\Controllers\ZjmfUpstream\UpgradeController;
+use App\Http\Controllers\ZjmfUpstream\V10UpstreamController;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -26,6 +27,38 @@ use Illuminate\Support\Facades\Route;
 // 登录：换取 JWT（免鉴权，单独限流防爆破）
 Route::post('/zjmf_api_login', [AuthController::class, 'login'])
     ->middleware('throttle:20,1');
+
+// 魔方财务选择「V10」供应商时的原生协议（相对基址 /api/v2/zjmf/v10）。
+// 本轮仅开放认证、账户、原生目录与云主机选配/报价/试加购；不提供带绑定的
+// 原单查询、真实加购、结算与余额支付，避免在未验收的资金链路前产生扣款或预留。
+Route::prefix('v10')->group(function (): void {
+    Route::post('/api/v1/auth', [V10UpstreamController::class, 'auth'])->middleware('throttle:20,1');
+
+    // 原版 V10 对公开商品允许匿名读标准价；带认证头时必须完整验签，不能回退匿名。
+    Route::middleware(['throttle:60,1,zjmf-v10-catalog', 'zjmf.upstream:catalog,v10'])->group(function (): void {
+        Route::get('/api/v1/product', [V10UpstreamController::class, 'products']);
+        Route::get('/api/v1/group/product', [V10UpstreamController::class, 'groups']);
+        Route::get('/api/v1/product/{id}', [V10UpstreamController::class, 'show'])->whereNumber('id');
+    });
+
+    Route::prefix('console/v1')->middleware(['zjmf.upstream:required,v10', 'throttle:zjmf-upstream-api'])
+        ->controller(V10UpstreamController::class)->group(function (): void {
+            Route::get('/account', 'account');
+            Route::prefix('product/{id}')->whereNumber('id')->group(function (): void {
+                Route::get('/mf_cloud/order_page', 'orderPage');
+                Route::get('/mf_cloud/image', 'images');
+                Route::get('/mf_cloud/line/{line_id}', 'line')->whereNumber('line_id');
+                Route::get('/mf_cloud/data_center', 'centers');
+                Route::get('/mf_cloud/vpc_network/search', 'networks');
+                Route::get('/self_defined_field/order_page', 'fields');
+                Route::post('/mf_cloud/duration', 'durations');
+                Route::post('/config_option', 'quote');
+            });
+            // 只做试算校验：POST cart 不持久化会话/不占库存，DELETE cart 仅空参成功。
+            Route::post('/cart', 'checkCart');
+            Route::delete('/cart', 'clearCart');
+        });
+});
 
 // 其余业务接口统一走 zjmf.upstream 鉴权中间件。
 // 限流放在鉴权之后：中间件顺序即数组顺序，先解析 JWT 得到对接账号（限流按账号+IP

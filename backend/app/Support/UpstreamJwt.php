@@ -17,6 +17,10 @@ final class UpstreamJwt
 
     public static function encode(array $claims, string $key): string
     {
+        if ($key === '') {
+            throw new \InvalidArgumentException('上游 API 签名密钥未配置');
+        }
+
         $header = self::base64UrlEncode((string) json_encode(['typ' => 'JWT', 'alg' => 'HS256']));
         $payload = self::base64UrlEncode((string) json_encode($claims));
 
@@ -28,6 +32,10 @@ final class UpstreamJwt
      */
     public static function decode(string $token, string $key): ?array
     {
+        if ($key === '') {
+            return null;
+        }
+
         $parts = explode('.', $token);
         if (count($parts) !== 3) {
             return null;
