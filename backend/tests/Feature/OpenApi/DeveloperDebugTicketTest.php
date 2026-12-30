@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\OpenApi\ApiKeyService;
 use App\Services\OpenApi\Documentation\OpenApiDocumentationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -180,6 +182,68 @@ final class DeveloperDebugTicketTest extends TestCase
         $this->withToken($ticket)->getJson("/api/v2/client/developer/keys/{$key->id}/batches")->assertUnauthorized();
     }
 
+    public function test_debug_whitelist_is_derived_from_published_get_operations_only(): void
+    {
+        Setting::setValues('open_api', ['enabled' => '1', 'debug_enabled' => '1']);
+        $owner = $this->createUser();
+        $this->owner = $owner;
+        [$key] = app(ApiKeyService::class)->createForUser($owner, 'dynamic debug key', [
+            'products' => 'read',
+            'orders' => 'read',
+        ]);
+        $release1 = $this->publishDocs();
+        Sanctum::actingAs($owner);
+
+        // 基线 release1 尚未包含新注册的 GET 路由：未发布操作必须拒绝，live 不提前暴露。
+        $routeUri = 'api/v2/open/review-debug-read';
+        $path = '/api/v2/open/review-debug-read';
+        Route::get($routeUri, [DynamicDebugReadAction::class, 'handle'])->middleware('api.key:products,read');
+        $this->postJson('/api/v2/client/developer/ticket', [
+            'key_id' => (int) $key->id,
+            'path' => $path,
+            'release' => $release1,
+        ])->assertForbidden();
+        $catalogBefore = $this->getJson('/api/v2/client/developer/catalog')->assertOk();
+        $this->assertNotContains($path, $catalogBefore->json('data.live'));
+
+        // 扫描并发布新 GET 操作，同时在草稿隐藏 balance。
+        $docs = app(OpenApiDocumentationService::class);
+        $synced = $docs->syncDraft();
+        $state = $docs->state();
+        $balance = collect($state['operations'])->firstWhere('path', '/api/v2/open/balance');
+        $this->assertNotNull($balance);
+        $hidden = $docs->editOperation((int) $balance['id'], [
+            'visibility' => 'hidden',
+        ], (int) $synced['revision']);
+        $release2 = $docs->publish((int) $hidden['revision'], '动态调试发布', null);
+
+        $catalog = $this->getJson('/api/v2/client/developer/catalog')->assertOk();
+        $live = $catalog->json('data.live');
+        $this->assertContains($path, $live);
+        $this->assertContains('/api/v2/open/products', $live);
+        $this->assertNotContains('/api/v2/open/balance', $live);
+        // orders 是已发布只读 GET，仍应在 live；写操作/内部路径绝不在 live。
+        $this->assertContains('/api/v2/open/orders', $live);
+        foreach ($live as $template) {
+            $this->assertStringStartsWith('/api/v2/open/', $template);
+            $this->assertStringNotContainsString('console', $template);
+            $this->assertStringNotContainsString('admin', $template);
+        }
+        // 用发布后的 release_no 重新签发（release2 会替换 release1）。
+        $newRelease = (int) $release2['release_no'];
+        $ticket = $this->issueTicket((int) $key->id, $path, $newRelease);
+        $this->withToken($ticket)->getJson($path)->assertOk()->assertJsonPath('ok', true);
+        $this->flushHeaders();
+
+        // 隐藏的 GET 已在 release2 排除，不能签发；写方法同路径也不能签发。
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v2/client/developer/ticket', [
+            'key_id' => (int) $key->id,
+            'path' => '/api/v2/open/balance',
+            'release' => $newRelease,
+        ])->assertForbidden();
+    }
+
     private function issueTicket(int $keyId, string $path, int $release): string
     {
         $this->flushHeaders();
@@ -221,5 +285,13 @@ final class DeveloperDebugTicketTest extends TestCase
             'referrer_user_id' => null,
             'verified_at' => null,
         ]);
+    }
+}
+
+final class DynamicDebugReadAction
+{
+    public function handle(): JsonResponse
+    {
+        return response()->json(['ok' => true]);
     }
 }

@@ -43,7 +43,9 @@ final class OpenApiDocumentationService
         foreach ($categoryRows as $row) {
             $categoryCodes[(int) $row->id] = (string) $row->code;
         }
-        $categories = $categoryRows->map(fn ($row): array => $this->presentCategory((object) $row))->all();
+        $categories = $categoryRows->map(
+            fn ($row): array => $this->presentCategory((object) $row) + ['id' => (int) $row->id]
+        )->all();
         $operations = DB::table('api_doc_operations')
             ->where('catalog_id', (int) $catalog->id)
             ->orderBy('sort_order')->orderBy('id')->get()
@@ -233,20 +235,32 @@ final class OpenApiDocumentationService
                 throw new BusinessException('文档操作不存在', 40400, 404);
             }
             $body = $this->decode((string) $row->draft_body);
-            $body['summary'] = trim((string) $input['summary']);
-            $body['description'] = trim((string) ($input['description'] ?? ''));
-            if ($body['summary'] === '') {
-                throw new BusinessException('公开标题不能为空');
+            if (array_key_exists('summary', $input)) {
+                $body['summary'] = trim((string) $input['summary']);
+                if ($body['summary'] === '') {
+                    throw new BusinessException('公开标题不能为空');
+                }
             }
-            if (($input['visibility'] ?? '') === 'visible' && $body['description'] === '') {
-                $body['description'] = $body['summary'];
+            if (trim((string) ($body['summary'] ?? '')) === '') {
+                $body['summary'] = (string) $row->operation_id;
             }
-            DB::table('api_doc_operations')->where('id', $operationId)->update([
+            if (array_key_exists('description', $input)) {
+                $body['description'] = trim((string) ($input['description'] ?? ''));
+            }
+            $visibility = (string) ($input['visibility'] ?? $row->visibility);
+            if ($visibility === 'visible' && trim((string) ($body['description'] ?? '')) === '') {
+                $body['description'] = (string) ($body['summary'] ?? $row->operation_id);
+            }
+            $update = [
                 'draft_body' => json_encode($body, JSON_THROW_ON_ERROR),
-                'visibility' => (string) $input['visibility'],
+                'visibility' => $visibility,
                 'revision' => (int) $row->revision + 1,
                 'updated_at' => now(),
-            ]);
+            ];
+            if (array_key_exists('sort_order', $input)) {
+                $update['sort_order'] = (int) $input['sort_order'];
+            }
+            DB::table('api_doc_operations')->where('id', $operationId)->update($update);
             $newRevision = (int) $catalog->draft_revision + 1;
             DB::table('api_doc_catalogs')->where('id', (int) $catalog->id)->update([
                 'draft_revision' => $newRevision,
@@ -260,6 +274,118 @@ final class OpenApiDocumentationService
             $presented['revision'] = $newRevision;
 
             return $presented;
+        });
+    }
+
+    /**
+     * 分类草稿编辑：多语 labels/enabled/sort_order，乐观 revision + 审计由控制器记录。
+     * 只改草稿分类表，不触碰已发布 release 快照。
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function editCategory(string $code, array $input, int $expectedRevision): array
+    {
+        return DB::transaction(function () use ($code, $input, $expectedRevision): array {
+            $catalog = $this->lockCatalogOrFail();
+            if ((int) $catalog->draft_revision !== $expectedRevision) {
+                throw new BusinessException('文档草稿已被更新，请刷新后重试', 40900, 409);
+            }
+            $row = DB::table('api_doc_categories')
+                ->where('catalog_id', (int) $catalog->id)->where('code', $code)->lockForUpdate()->first();
+            if (! $row) {
+                throw new BusinessException('文档分类不存在', 40400, 404);
+            }
+            $labels = $this->decode((string) $row->labels);
+            if (array_key_exists('labels', $input)) {
+                if (! is_array($input['labels'])) {
+                    throw new BusinessException('分类标签格式无效', 42200, 422);
+                }
+                foreach ($input['labels'] as $locale => $label) {
+                    if (! in_array((string) $locale, self::LOCALES, true)) {
+                        throw new BusinessException('不支持的分类语言', 42200, 422);
+                    }
+                    $value = trim((string) $label);
+                    if ($value === '') {
+                        throw new BusinessException('分类标签不能为空');
+                    }
+                    $labels[(string) $locale] = mb_substr($value, 0, 200);
+                }
+            }
+            $enabled = array_key_exists('enabled', $input) ? (bool) $input['enabled'] : (bool) $row->enabled;
+            $sortOrder = array_key_exists('sort_order', $input) ? (int) $input['sort_order'] : (int) $row->sort_order;
+            DB::table('api_doc_categories')->where('id', (int) $row->id)->update([
+                'labels' => json_encode($labels, JSON_THROW_ON_ERROR),
+                'enabled' => $enabled ? 1 : 0,
+                'sort_order' => $sortOrder,
+                'updated_at' => now(),
+            ]);
+            $newRevision = (int) $catalog->draft_revision + 1;
+            DB::table('api_doc_catalogs')->where('id', (int) $catalog->id)->update([
+                'draft_revision' => $newRevision,
+                'updated_at' => now(),
+            ]);
+            $presented = $this->presentCategory(
+                (object) DB::table('api_doc_categories')->where('id', (int) $row->id)->first()
+            );
+            $presented['id'] = (int) $row->id;
+            $presented['revision'] = $newRevision;
+
+            return $presented;
+        });
+    }
+
+    /**
+     * 只清理超过保留期的 missing 草稿操作；发布版本/发布历史/快照永不删除。
+     * days<=0 表示默认保留全部，不做任何写操作。
+     *
+     * @return array<string, mixed>
+     */
+    public function pruneMissingDrafts(int $days): array
+    {
+        $catalog = $this->catalogRow();
+        $revision = $catalog ? (int) $catalog->draft_revision : 0;
+        $releasesRetained = $catalog
+            ? (int) DB::table('api_doc_releases')->where('catalog_id', (int) $catalog->id)->count()
+            : 0;
+        if ($days <= 0 || ! $catalog) {
+            return [
+                'days' => max($days, 0),
+                'deleted' => 0,
+                'revision' => $revision,
+                'retain_all' => true,
+                'releases_retained' => $releasesRetained,
+            ];
+        }
+
+        return DB::transaction(function () use ($days): array {
+            $catalog = $this->lockCatalogOrFail();
+            $cutoff = now()->subDays($days);
+            $deleted = (int) DB::table('api_doc_operations')
+                ->where('catalog_id', (int) $catalog->id)
+                ->where('sync_state', 'missing')
+                ->where('updated_at', '<', $cutoff)
+                ->delete();
+            $revision = (int) $catalog->draft_revision;
+            if ($deleted > 0) {
+                $revision++;
+                DB::table('api_doc_catalogs')->where('id', (int) $catalog->id)->update([
+                    'draft_revision' => $revision,
+                    'updated_at' => now(),
+                ]);
+            }
+            $releasesRetained = (int) DB::table('api_doc_releases')
+                ->where('catalog_id', (int) $catalog->id)->count();
+
+            return [
+                'days' => $days,
+                'deleted' => $deleted,
+                'revision' => $revision,
+                'retain_all' => false,
+                'cutoff' => $cutoff->toDateTimeString(),
+                'releases_retained' => $releasesRetained,
+                'releases_deleted' => 0,
+            ];
         });
     }
 

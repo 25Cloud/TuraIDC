@@ -21,7 +21,7 @@ final class DeveloperController extends Controller
 {
     public function __construct(private readonly OpenApiDocumentationService $docs) {}
 
-    public function catalog(Request $request, OpenApiConfig $config): JsonResponse
+    public function catalog(Request $request, OpenApiConfig $config, DebugTicket $tickets): JsonResponse
     {
         $locale = (string) $request->query('locale', '');
         if (! in_array($locale, OpenApiDocumentationService::LOCALES, true)) {
@@ -36,13 +36,7 @@ final class DeveloperController extends Controller
         $catalog = $this->docs->publishedCatalog($locale, $release);
         $live = [];
         if ($config->enabled() && $config->debugEnabled()) {
-            foreach (DebugTicket::READS as $template => $scope) {
-                $operation = $this->docs->publishedOperation('GET', $template, $release);
-                $expected = $scope === '' ? '' : $scope.':read';
-                if ($operation && (string) ($operation['scope'] ?? '') === $expected) {
-                    $live[] = $template;
-                }
-            }
+            $live = array_keys($tickets->allowedReads($release));
         }
 
         return $this->success([

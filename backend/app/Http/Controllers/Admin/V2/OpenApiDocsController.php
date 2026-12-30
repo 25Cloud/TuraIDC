@@ -10,6 +10,7 @@ use App\Services\OpenApi\SdkBuilder;
 use App\Services\System\OperationLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * 管理端 API 文档最小工作台：草稿读取/扫描/同步、编辑公开摘要、发布/回滚/列表、构建 SDK。
@@ -44,18 +45,43 @@ final class OpenApiDocsController extends Controller
     {
         $data = $request->validate([
             'revision' => ['required', 'integer', 'min:1'],
-            'summary' => ['required', 'string', 'max:200'],
+            'summary' => ['sometimes', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'visibility' => ['required', 'in:visible,hidden'],
+            'visibility' => ['sometimes', 'in:visible,hidden'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
         ]);
+        $this->requireAny($data, ['summary', 'description', 'visibility', 'sort_order']);
         $result = $this->docs->editOperation($operation, $data, (int) $data['revision']);
         $this->recordAudit($request, 'openapi.docs.operation.update', $operation, [
             'operation_id' => (string) $result['operation_id'],
             'visibility' => (string) $result['visibility'],
+            'sort_order' => (int) $result['sort_order'],
             'revision' => (int) $result['revision'],
         ]);
 
         return $this->success($result, '文档操作已更新')->header('Cache-Control', 'private, no-store');
+    }
+
+    public function category(Request $request, string $code): JsonResponse
+    {
+        $data = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'],
+            'labels' => ['sometimes', 'array'],
+            'labels.*' => ['string', 'max:200'],
+            'enabled' => ['sometimes', 'boolean'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+        ]);
+        $this->requireAny($data, ['labels', 'enabled', 'sort_order']);
+        $result = $this->docs->editCategory($code, $data, (int) $data['revision']);
+        $this->recordAudit($request, 'openapi.docs.category.update', (int) ($result['id'] ?? 0), [
+            'code' => (string) $result['code'],
+            'enabled' => (bool) $result['enabled'],
+            'sort_order' => (int) $result['sort_order'],
+            'labels' => array_keys((array) ($result['labels'] ?? [])),
+            'revision' => (int) $result['revision'],
+        ]);
+
+        return $this->success($result, '文档分类已更新')->header('Cache-Control', 'private, no-store');
     }
 
     public function publish(Request $request): JsonResponse
@@ -138,5 +164,19 @@ final class OpenApiDocsController extends Controller
             detail: $detail + ['operator' => (string) ($request->user()->username ?? '')],
             ipAddress: (string) $request->ip(),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $keys
+     */
+    private function requireAny(array $data, array $keys): void
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                return;
+            }
+        }
+        throw ValidationException::withMessages(['payload' => '至少需要提供一个可更新字段']);
     }
 }

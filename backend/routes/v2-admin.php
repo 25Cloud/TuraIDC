@@ -587,6 +587,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::middleware('permission:'.AdminPermissions::OPEN_API_DOCS_EDIT)->group(function (): void {
             Route::post('/sync', 'sync');
             Route::put('/operations/{operation}', 'operation')->whereNumber('operation');
+            Route::put('/categories/{code}', 'category')->where('code', '[a-z0-9_-]+');
         });
         Route::middleware('permission:'.AdminPermissions::OPEN_API_DOCS_PUBLISH)->group(function (): void {
             Route::post('/publish', 'publish');

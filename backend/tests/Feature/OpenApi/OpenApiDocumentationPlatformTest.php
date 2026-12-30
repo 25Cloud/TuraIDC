@@ -14,6 +14,7 @@ use App\Services\OpenApi\Documentation\OpenApiDocumentationService;
 use App\Support\AdminPermissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -352,6 +353,164 @@ final class OpenApiDocumentationPlatformTest extends TestCase
 
         $spec2 = json_decode($docs->publishedSpec(), true, 128, JSON_THROW_ON_ERROR);
         $this->assertSame('显式版本 v2', $spec2['paths']['/api/v2/open/products/{product}/quotes']['get']['summary']);
+    }
+
+    public function test_admin_can_edit_category_and_operation_sort_with_optimistic_revision_and_publish_snapshot_only(): void
+    {
+        $admin = $this->createAdmin([
+            AdminPermissions::OPEN_API_DOCS_VIEW,
+            AdminPermissions::OPEN_API_DOCS_EDIT,
+            AdminPermissions::OPEN_API_DOCS_PUBLISH,
+        ]);
+        Sanctum::actingAs($admin);
+        $synced = $this->postJson('/api/v2/admin/open-api/docs/sync')->assertOk();
+        $revision = (int) $synced->json('data.revision');
+        $state = $this->getJson('/api/v2/admin/open-api/docs')->assertOk()->json('data');
+        $quotes = collect($state['operations'])->firstWhere('path', '/api/v2/open/products/{product}/quotes');
+        $this->assertNotNull($quotes);
+        $originalSummary = (string) $quotes['draft_body']['summary'];
+
+        $category = $this->putJson('/api/v2/admin/open-api/docs/categories/products', [
+            'revision' => $revision,
+            'labels' => [
+                'zh-CN' => '商品目录',
+                'en' => 'Product Catalog',
+                'zh-TW' => '商品目錄',
+            ],
+            'sort_order' => 50,
+            'enabled' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.code', 'products')
+            ->assertJsonPath('data.labels.en', 'Product Catalog')
+            ->assertJsonPath('data.sort_order', 50)
+            ->assertJsonPath('data.enabled', true);
+        $revision = (int) $category->json('data.revision');
+        $categoryId = (int) $category->json('data.id');
+
+        // 旧 revision 竞争必须 409，不能覆盖分类/排序。
+        $this->putJson('/api/v2/admin/open-api/docs/categories/products', [
+            'revision' => (int) $synced->json('data.revision'),
+            'sort_order' => 1,
+        ])->assertStatus(409);
+
+        // operation 只更新 sort_order 也必须支持，并保留原标题/说明。
+        $sorted = $this->putJson("/api/v2/admin/open-api/docs/operations/{$quotes['id']}", [
+            'revision' => $revision,
+            'sort_order' => 500,
+        ])->assertOk()
+            ->assertJsonPath('data.sort_order', 500)
+            ->assertJsonPath('data.draft_body.summary', $originalSummary);
+        $revision = (int) $sorted->json('data.revision');
+        $first = $this->postJson('/api/v2/admin/open-api/docs/publish', [
+            'revision' => $revision,
+            'reason' => '分类与排序发布',
+        ])->assertOk()->assertJsonPath('data.release_no', 1);
+        $release1 = (int) $first->json('data.release_id');
+
+        $en = $this->getJson('/api/v2/site/api-docs/en/catalog')->assertOk();
+        $productsEn = collect($en->json('categories'))->firstWhere('code', 'products');
+        $this->assertNotNull($productsEn);
+        $this->assertSame('Product Catalog', $productsEn['name']);
+        $this->getJson('/api/v2/site/api-docs/openapi.json')->assertOk()
+            ->assertHeader('X-API-Docs-Release', '1');
+        $this->assertDatabaseHas('operation_logs', [
+            'action' => 'openapi.docs.category.update',
+            'module' => 'open_api_docs',
+            'subject_id' => $categoryId,
+        ]);
+
+        // 草稿禁用分类但不发布：公开仍是 release1 的商品目录；发布后公开端才排除。
+        $disabled = $this->putJson('/api/v2/admin/open-api/docs/categories/products', [
+            'revision' => $revision,
+            'enabled' => false,
+        ])->assertOk()->assertJsonPath('data.enabled', false);
+        $revision = (int) $disabled->json('data.revision');
+        $this->getJson('/api/v2/site/api-docs/en/catalog')->assertOk();
+        $this->assertContains('products', array_column($this->getJson('/api/v2/site/api-docs/en/catalog')->json('categories'), 'code'));
+        $second = $this->postJson('/api/v2/admin/open-api/docs/publish', [
+            'revision' => $revision,
+            'reason' => '禁用商品分类发布',
+        ])->assertOk()->assertJsonPath('data.release_no', 2);
+        $release2 = (int) $second->json('data.release_id');
+        $spec2 = $this->getJson('/api/v2/site/api-docs/openapi.json')->assertOk()->json();
+        $this->assertArrayNotHasKey('/api/v2/open/products/{product}/quotes', $spec2['paths']);
+        $categories2 = array_column($this->getJson('/api/v2/site/api-docs/en/catalog')->assertOk()->json('categories'), 'code');
+        $this->assertNotContains('products', $categories2);
+
+        $this->postJson('/api/v2/admin/open-api/docs/rollback', ['release_id' => $release1])->assertOk();
+        $spec1 = $this->getJson('/api/v2/site/api-docs/openapi.json')->assertOk()->assertHeader('X-API-Docs-Release', '1')->json();
+        $this->assertArrayHasKey('/api/v2/open/products/{product}/quotes', $spec1['paths']);
+        $this->assertGreaterThan($release1, $release2);
+
+        // 未登记语言不能污染分类 labels。
+        $this->putJson('/api/v2/admin/open-api/docs/categories/products', [
+            'revision' => $revision,
+            'labels' => ['fr' => 'Produits'],
+        ])->assertUnprocessable();
+    }
+
+    public function test_prune_docs_retains_published_history_and_only_cleans_expired_missing_draft(): void
+    {
+        $docs = app(OpenApiDocumentationService::class);
+        $uri = '/api/v2/open/prune-review-action';
+        $routeUri = 'api/v2/open/prune-review-action';
+        Route::get($routeUri, [ScannerActionOne::class, 'handle'])->middleware('api.key:products,read');
+        $synced = $docs->syncDraft();
+        $release = $docs->publish((int) $synced['revision'], 'prune 发布保留', null);
+        $releaseId = (int) $release['release_id'];
+
+        Route::get($routeUri, [ScannerActionOne::class, 'handle'])->middleware('api.key:products,read,console');
+        $missing = $docs->syncDraft();
+        $missingRevision = (int) $missing['revision'];
+        $this->assertGreaterThan(0, $missing['missing']);
+        $this->assertSame(1, (int) DB::table('api_doc_releases')->where('id', $releaseId)->count());
+
+        // 默认不传 --days：保留全部草稿/发布，并留下结构化审计日志。
+        Log::spy();
+        $this->artisan('openapi:prune-docs')->assertSuccessful();
+        Log::shouldHaveReceived('info', function (string $message, array $context) use ($missingRevision): bool {
+            return $message === 'open_api_docs.prune'
+                && array_keys($context) === [
+                    'trace_id', 'command', 'days', 'deleted', 'revision',
+                    'releases_kept', 'releases_deleted', 'retain_all',
+                ]
+                && is_string($context['trace_id']) && preg_match('/\A[0-9a-f-]{36}\z/', $context['trace_id']) === 1
+                && $context['command'] === 'openapi:prune-docs'
+                && $context['days'] === 0
+                && $context['deleted'] === 0
+                && $context['revision'] === $missingRevision
+                && $context['releases_kept'] === 1
+                && $context['releases_deleted'] === 0
+                && $context['retain_all'] === true;
+        })->once();
+        $this->assertSame(1, (int) DB::table('api_doc_operations')->where('path', $uri)->count());
+        $this->assertSame(1, (int) DB::table('api_doc_releases')->where('id', $releaseId)->count());
+
+        $this->travel(31 * 24)->hours();
+        Log::spy();
+        $this->artisan('openapi:prune-docs', ['--days' => 30])->assertSuccessful();
+        $afterRevision = (int) DB::table('api_doc_catalogs')->where('api_version', 'v2')->value('draft_revision');
+        Log::shouldHaveReceived('info', function (string $message, array $context) use ($afterRevision): bool {
+            return $message === 'open_api_docs.prune'
+                && array_keys($context) === [
+                    'trace_id', 'command', 'days', 'deleted', 'revision',
+                    'releases_kept', 'releases_deleted', 'retain_all',
+                ]
+                && is_string($context['trace_id']) && preg_match('/\A[0-9a-f-]{36}\z/', $context['trace_id']) === 1
+                && $context['command'] === 'openapi:prune-docs'
+                && $context['days'] === 30
+                && $context['deleted'] === 1
+                && $context['revision'] === $afterRevision
+                && $context['releases_kept'] === 1
+                && $context['releases_deleted'] === 0
+                && $context['retain_all'] === false;
+        })->once();
+        $this->assertSame(0, (int) DB::table('api_doc_operations')->where('path', $uri)->count());
+        $this->assertSame(1, (int) DB::table('api_doc_releases')->where('id', $releaseId)->count());
+        $this->assertGreaterThan($missingRevision, $afterRevision);
+        $spec = json_decode($docs->publishedSpec(), true, 128, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey($uri, $spec['paths']);
+        $this->artisan('openapi:prune-docs', ['--days' => 'invalid'])->assertFailed();
     }
 
     private function createUser(): User

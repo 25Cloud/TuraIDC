@@ -26,39 +26,6 @@ final class DebugTicket
 
     public const TTL_SECONDS = 45;
 
-    /** 当前 main 真实只读 GET 开放接口白名单（模板 => 密钥所需 read scope；空串为仅认证）。 */
-    public const READS = [
-        '/api/v2/open/balance' => 'finance',
-        '/api/v2/open/batches' => 'batches',
-        '/api/v2/open/batches/{batch}' => 'batches',
-        '/api/v2/open/batches/{batch}/items' => 'batches',
-        '/api/v2/open/keys/self' => '',
-        '/api/v2/open/orders' => 'orders',
-        '/api/v2/open/orders/{invoice}' => 'orders',
-        '/api/v2/open/products' => 'products',
-        '/api/v2/open/products/batch-purchase-options' => 'products',
-        '/api/v2/open/products/batch-quotes' => 'products',
-        '/api/v2/open/products/reference-prices' => 'products',
-        '/api/v2/open/products/{product}' => 'products',
-        '/api/v2/open/products/{product}/purchase-options' => 'products',
-        '/api/v2/open/products/{product}/quotes' => 'products',
-        '/api/v2/open/services' => 'services',
-        '/api/v2/open/services/batch-status' => 'batch_status',
-        '/api/v2/open/services/{service}' => 'services',
-        '/api/v2/open/services/{service}/flow-packages' => 'services',
-        '/api/v2/open/services/{service}/reinstall-options' => 'services',
-        '/api/v2/open/services/{service}/renewals' => 'services',
-        '/api/v2/open/services/{service}/upgrades' => 'services',
-        '/api/v2/open/tickets' => 'tickets',
-        '/api/v2/open/tickets/{ticket}' => 'tickets',
-        '/api/v2/open/tickets/{ticket}/replies' => 'tickets',
-        '/api/v2/open/webhooks' => 'webhooks',
-        '/api/v2/open/webhooks/events' => 'webhooks',
-        '/api/v2/open/webhooks/{webhook}' => 'webhooks',
-        '/api/v2/open/webhooks/{webhook}/deliveries' => 'deliveries',
-        '/api/v2/open/webhooks/{webhook}/deliveries/{delivery}' => 'deliveries',
-    ];
-
     public function __construct(
         private readonly OpenApiDocumentationService $docs,
         private readonly OpenApiConfig $config,
@@ -66,13 +33,52 @@ final class DebugTicket
     ) {}
 
     /**
-     * 将具体请求路径匹配到白名单模板（动态段仅允许正整数编号）。
+     * 从当前已发布 release 的公开 READ 操作动态派生可调试白名单。
      *
+     * 仅 GET + scope 以 :read 结尾的公开 snapshot 操作；无 scope 的 GET 只允许
+     * 已知只读的 keys/self。隐藏、未发布、写操作、内部管理/console 永远不会进入。
+     * 至少存在已发布 release 才能签发（调用方先 currentRelease，无发布直接 404）。
+     *
+     * @return array<string, string> 模板 path => 密钥所需 scope domain（空串为仅认证）
+     */
+    public function allowedReads(?object $release = null): array
+    {
+        $release ??= $this->docs->currentRelease();
+        $snapshot = $this->docs->snapshotOfRelease($release);
+        $reads = [];
+        foreach ((array) ($snapshot['operations'] ?? []) as $operation) {
+            $method = strtoupper((string) ($operation['method'] ?? ''));
+            $path = (string) ($operation['path'] ?? '');
+            $scope = $operation['scope'] ?? null;
+            if ($method !== 'GET'
+                || preg_match('~\A/api/v2/open/[a-zA-Z0-9_{}-]+(?:/[a-zA-Z0-9_{}-]+)*\z~D', $path) !== 1) {
+                continue;
+            }
+            if (is_string($scope) && str_ends_with($scope, ':read')) {
+                $domain = substr($scope, 0, -5);
+                if (preg_match('/\A[a-z][a-z0-9_]*\z/', $domain) === 1) {
+                    $reads[$path] = $domain;
+                }
+            } elseif ($path === '/api/v2/open/keys/self' && ($scope === null || $scope === '')) {
+                // 仅认证不校验业务 scope 的已知只读自身密钥查询。
+                $reads[$path] = '';
+            }
+        }
+        ksort($reads);
+
+        return $reads;
+    }
+
+    /**
+     * 将具体请求路径匹配到派生白名单模板（动态段仅允许正整数编号）。
+     *
+     * @param  array<string, string>|null  $reads
      * @return array{template: string, scope: string}|null
      */
-    public function templateFor(string $path): ?array
+    public function templateFor(string $path, ?array $reads = null): ?array
     {
-        foreach (self::READS as $template => $scope) {
+        $reads ??= $this->allowedReads();
+        foreach ($reads as $template => $scope) {
             $parts = preg_split('/\{[a-z_]+\}/', $template);
             if (! is_array($parts)) {
                 continue;
@@ -100,21 +106,14 @@ final class DebugTicket
         if ($path === '' || $path[0] !== '/' || str_contains($path, '?') || str_contains($path, '#')) {
             throw new BusinessException('调试路径无效', 42200, 422);
         }
-        $match = $this->templateFor($path);
-        if (! $match) {
-            throw new BusinessException('此接口不允许在线调试', 40300, 403);
-        }
         $release = $this->docs->currentRelease();
         if ($releaseNo !== (int) $release->release_no) {
             throw new BusinessException('文档版本已变化，请刷新后重试', 40900, 409);
         }
-        $operation = $this->docs->publishedOperation('GET', $match['template'], $release);
-        if (! $operation) {
-            throw new BusinessException('此接口尚未发布或不允许在线调试', 40300, 403);
-        }
-        $expectedScope = $match['scope'] === '' ? '' : $match['scope'].':read';
-        if ((string) ($operation['scope'] ?? '') !== $expectedScope) {
-            throw new BusinessException('此接口 scope 与调试白名单不一致', 40300, 403);
+        $reads = $this->allowedReads($release);
+        $match = $this->templateFor($path, $reads);
+        if (! $match) {
+            throw new BusinessException('此接口未发布、已隐藏或不允许在线调试', 40300, 403);
         }
 
         $key = $this->keys->activeOwnedKey($userId, $keyId);
@@ -156,6 +155,8 @@ final class DebugTicket
         } catch (BusinessException) {
             // 发布版本消失/未发布视为票据失效。
         }
+        $currentReads = $currentRelease ? $this->allowedReads($currentRelease) : [];
+        $grantTemplate = is_array($grant) ? (string) ($grant['template'] ?? '') : '';
         if (! is_array($grant)
             || $request->getRealMethod() !== 'GET' || ! $request->isMethod('GET')
             || ! $this->config->enabled() || ! $this->config->debugEnabled()
@@ -164,7 +165,7 @@ final class DebugTicket
             || ($grant['ip'] ?? null) !== $request->ip()
             || ($grant['scope'] ?? null) !== $domain
             || $level !== 'read'
-            || (self::READS[$grant['template']] ?? null) !== $domain
+            || ($currentReads[$grantTemplate] ?? '__missing__') !== $domain
             || ! $currentRelease
             || (int) ($grant['release_id'] ?? 0) !== (int) $currentRelease->release_id) {
             throw new BusinessException('调试授权已失效，请重新发送请求', 40100, 401);
