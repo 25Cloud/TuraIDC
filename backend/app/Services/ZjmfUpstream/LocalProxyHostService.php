@@ -59,6 +59,11 @@ final class LocalProxyHostService
                 : $this->success(['domainstatus' => $status]);
         }
 
+        if ($action === 'real_data') {
+            return $status === 'Active'
+                ? $this->success($this->runtime->usage($service))
+                : ['status' => 400, 'msg' => '当前实例状态不支持获取监控数据'];
+        }
         if (! in_array($action, ['detail', 'remote_info', 'ip', 'header'], true)) {
             return ['status' => 400, 'msg' => '接口不存在'];
         }

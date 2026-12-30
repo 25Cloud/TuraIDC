@@ -21,6 +21,7 @@ use App\Models\ZjmfUpstreamBinding;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Services\ZjmfUpstream\LocalProxyQuoteService;
+use App\Services\ZjmfUpstream\LocalProxyRenewalService;
 use App\Support\StockReservation;
 use Illuminate\Support\Facades\Schema;
 
@@ -84,8 +85,8 @@ final class ZjmfV10Reservation
     /** 原生 V10/本地代理预留只支持整单余额付款，所有网关与组合支付入口必须拒绝。 */
     public static function assertGatewayAllowed(?Invoice $invoice): void
     {
-        if ($invoice && DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
-            throw new BusinessException(DownstreamOrderIdentity::isLocalPurchase($invoice)
+        if ($invoice && (DownstreamOrderIdentity::isPurchaseInvoice($invoice) || LocalProxyRenewalService::owns($invoice))) {
+            throw new BusinessException(DownstreamOrderIdentity::isLocalPurchase($invoice) || LocalProxyRenewalService::owns($invoice)
                 ? '请从财务本地代理使用原账单余额支付'
                 : '请从财务 V10 原订单使用余额支付');
         }
@@ -94,6 +95,11 @@ final class ZjmfV10Reservation
     /** 余额扣款或零元结算与清除待付标记同时提交；履约稍后执行时也不能再撤单。 */
     public static function confirmPayment(Invoice $invoice, ?string $localIdentity = null): void
     {
+        if (LocalProxyRenewalService::owns($invoice)) {
+            app(LocalProxyRenewalService::class)->confirmPayment($invoice, $localIdentity);
+
+            return;
+        }
         if (! DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
             return;
         }

@@ -161,14 +161,14 @@ final class ZjmfLocalProxyReadOnlyFoundationTest extends ZjmfLocalProxyTestCase
         $this->assertContains(0, $rejected->pluck('user_id')->map(fn ($id) => (int) $id)->all());
     }
 
-    public function test_local_route_surface_only_registers_new_purchase_writes_and_read_only_host_routes(): void
+    public function test_local_route_surface_registers_phase2b_writes_but_no_control_nat_or_vpc_write_routes(): void
     {
         $local = collect(app('router')->getRoutes()->getRoutes())
             ->filter(fn ($route): bool => str_starts_with($route->uri(), 'api/v2/zjmf/local'))
             ->map(fn ($route): array => ['methods' => $route->methods(), 'uri' => $route->uri()])
             ->values();
 
-        $this->assertCount(16, $local);
+        $this->assertCount(27, $local);
         $this->assertSame([
             'api/v2/zjmf/local/api/product/{id}',
             'api/v2/zjmf/local/cart/all',
@@ -179,11 +179,22 @@ final class ZjmfLocalProxyReadOnlyFoundationTest extends ZjmfLocalProxyTestCase
             'api/v2/zjmf/local/console/v1/cart',
             'api/v2/zjmf/local/console/v1/cart/settle',
             'api/v2/zjmf/local/console/v1/mf_cloud/{id}',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/disk',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/hard_off',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/hard_reboot',
             'api/v2/zjmf/local/console/v1/mf_cloud/{id}/ip',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/off',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/on',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/real_data',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/reboot',
             'api/v2/zjmf/local/console/v1/mf_cloud/{id}/remote_info',
             'api/v2/zjmf/local/console/v1/mf_cloud/{id}/status',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/suspend',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/unsuspend',
             'api/v2/zjmf/local/console/v1/pay',
+            'api/v2/zjmf/local/host/cancel',
             'api/v2/zjmf/local/host/header',
+            'api/v2/zjmf/local/host/renew',
             'api/v2/zjmf/local/local_proxy/product/{id}/mf_cloud/vpc_network/search',
             'api/v2/zjmf/local/zjmf_api_login',
         ], $local->pluck('uri')->sort()->values()->all());
@@ -194,6 +205,15 @@ final class ZjmfLocalProxyReadOnlyFoundationTest extends ZjmfLocalProxyTestCase
             'POST api/v2/zjmf/local/console/v1/cart',
             'POST api/v2/zjmf/local/console/v1/cart/settle',
             'POST api/v2/zjmf/local/console/v1/pay',
+            'POST api/v2/zjmf/local/host/renew',
+            'POST api/v2/zjmf/local/host/cancel',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/on',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/off',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/reboot',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/hard_off',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/hard_reboot',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/suspend',
+            'POST api/v2/zjmf/local/console/v1/mf_cloud/{id}/unsuspend',
         ];
         $writes = [];
         foreach ($local as $route) {
@@ -204,8 +224,8 @@ final class ZjmfLocalProxyReadOnlyFoundationTest extends ZjmfLocalProxyTestCase
             if ($writeMethods === []) {
                 $this->assertContains('GET', $route['methods']);
             }
-            // 当前本地代理不得出现续费、控制、NAT、VPC 写或监控/磁盘接口。
-            $this->assertDoesNotMatchRegularExpression('~/(renew|power|on|off|reboot|vnc|reinstall|reset_password|rescue|nat_acl|suspend|unsuspend|disk|chart|flow|flow_data|real_data)~', $route['uri']);
+            // 本阶段仍不得出现 VNC/重装/改密/救援、NAT、VPC 写或图表/流量接口。
+            $this->assertDoesNotMatchRegularExpression('~/(vnc|reinstall|reset_password|rescue|rescue_exit|nat_acl|chart|flow|flow_data)~', $route['uri']);
         }
         sort($writes);
         sort($allowedWrites);

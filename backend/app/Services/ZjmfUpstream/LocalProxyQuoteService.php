@@ -65,8 +65,16 @@ final class LocalProxyQuoteService
     }
 
     /** 与余额扣减同一事务内复核原单、当前授权/配置/价格和开通参数，任何变化整笔回滚。 */
-    public function checkPayment(Invoice $invoice, ZjmfUpstreamBinding $binding): void
+    public function checkPayment(Invoice $invoice, ZjmfUpstreamBinding $binding, ?string $localIdentity = null): void
     {
+        if (LocalProxyRenewalService::owns($invoice)) {
+            if ($localIdentity === null) {
+                throw new BusinessException('请从财务本地代理支付续费原单');
+            }
+            app(LocalProxyRenewalService::class)->confirmPayment($invoice, $localIdentity);
+
+            return;
+        }
         $payload = $binding->payload;
         $user = User::query()->findOrFail($invoice->user_id);
         $item = $payload['item'] ?? [];

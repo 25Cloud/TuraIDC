@@ -82,8 +82,10 @@ final class V10CartService
         $service = $services->first();
         $serviceId = $service instanceof Service ? (int) $service->id : 0;
         $linkedIds = array_filter([(int) $invoice->service_id, (int) $order->service_id, (int) $binding->service_id, $expectedServiceId]);
+        $localRenewedService = $service instanceof Service && $binding->isFinanceLocal()
+            && LocalProxyAccess::currentInvoiceMatches($service, $invoice);
         if ($services->count() > 1 || array_diff($linkedIds, [$serviceId])
-            || ($service?->invoice_id && (int) $service->invoice_id !== (int) $invoice->id)) {
+            || ($service?->invoice_id && (int) $service->invoice_id !== (int) $invoice->id && ! $localRenewedService)) {
             return ['status' => 400, 'msg' => '下游服务与原订单绑定不一致', 'data' => array_replace($data, ['domainstatus' => 'Failed'])];
         }
 

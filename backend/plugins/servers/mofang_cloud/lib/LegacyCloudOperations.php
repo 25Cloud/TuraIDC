@@ -188,8 +188,13 @@ final class LegacyCloudOperations implements CloudOperations
         // 冲突标志、明确拒绝或二次验证不能被「无业务状态」的回执兜底吞成成功。
         try {
             $this->assertControlReceipt($body, '电源操作失败', 200);
-        } catch (CloudApiException) {
-            throw new CloudApiException($message ?: $this->failureMessage($body, '电源操作失败'), null, CloudApiMode::Legacy);
+        } catch (CloudApiException $exception) {
+            throw new CloudApiException(
+                $message ?: $this->failureMessage($body, '电源操作失败'),
+                null,
+                CloudApiMode::Legacy,
+                explicitRejection: $exception->explicitRejection,
+            );
         }
 
         // 旧版魔方财务客户端会替成功的 HTTP 回执补 success，主控原始响应可以不带此字段。

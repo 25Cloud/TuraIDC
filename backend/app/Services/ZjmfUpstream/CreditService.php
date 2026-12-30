@@ -99,6 +99,9 @@ class CreditService
 
         // 原生 /v10 新购账单只能由 /v10/console/v1/pay 按原绑定支付；
         // 旧财务协议（另一套 JWT/绑定语义）不得跨协议扣款或查询开通回执。
+        if (LocalProxyRenewalService::owns($invoice)) {
+            return ['status' => 400, 'msg' => '请从财务本地代理使用原账单余额支付'];
+        }
         if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
             return ['status' => 400, 'msg' => DownstreamOrderIdentity::isLocalPurchase($invoice)
                 ? '请从财务本地代理使用原账单余额支付'
@@ -245,6 +248,9 @@ class CreditService
             return ['status' => 400, 'msg' => '账单不存在'];
         }
 
+        if (LocalProxyRenewalService::owns($invoice)) {
+            return ['status' => 400, 'msg' => '请从财务本地代理使用原账单余额支付'];
+        }
         if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
             return ['status' => 400, 'msg' => DownstreamOrderIdentity::isLocalPurchase($invoice)
                 ? '请从财务本地代理使用原账单余额支付'

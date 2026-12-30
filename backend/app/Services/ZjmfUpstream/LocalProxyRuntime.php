@@ -13,18 +13,23 @@ use App\Models\Service;
 use App\Models\ServiceUpstreamBinding;
 use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
+use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
 /**
- * 本地代理运行状态与原单开通确认的只读适配器。
- * Phase2A 仅提供稳定运行状态、详情所需的最小快照与只读开通确认，不包含电源/重装/监控等写控制。
+ * 本地代理运行状态与原单开通确认适配器。运行快照只缓存原版需要的最小字段；
+ * 电源过渡态按动作代次和主控稳定态核销，旧轮询结果不得覆盖新动作。
  */
 final class LocalProxyRuntime
 {
     private const SNAPSHOT_SECONDS = 5;
+
+    private const POLL_SECONDS = 90;
 
     public function __construct(
         private readonly LocalProxyAccess $access,
@@ -35,6 +40,28 @@ final class LocalProxyRuntime
     private static function scope(Service $service, array $target): string
     {
         return hash('sha256', serialize([$service->user_id, $service->order_id, $service->product_id, $target]));
+    }
+
+    public static function invalidate(int $serviceId): void
+    {
+        self::recordAction($serviceId, []);
+    }
+
+    private static function recordAction(int $serviceId, array $action): void
+    {
+        // 已受理的指令不可因缓存失败误报为未提交。旧请求即使稍后写回，也只影响旧版本。
+        try {
+            Cache::put(self::revisionKey($serviceId), [
+                'nonce' => bin2hex(random_bytes(8)), 'at' => now()->timestamp,
+            ] + $action, 120);
+        } catch (Throwable $error) {
+            Log::warning('财务本地代理运行状态缓存刷新失败', ['service_id' => $serviceId, 'exception' => $error::class]);
+        }
+    }
+
+    private static function revisionKey(int $serviceId): string
+    {
+        return "zjmf:local:{$serviceId}:revision";
     }
 
     public function provisioningScope(Service $service): string
@@ -125,39 +152,220 @@ final class LocalProxyRuntime
 
     public function snapshot(Service $service): array
     {
+        return $this->readSnapshot($service);
+    }
+
+    public function powerStatus(Service $service): array
+    {
+        $snapshot = $this->readSnapshot($service, $this->pendingPower($service), polling: true);
+
+        return $snapshot['power'] ?? self::power(null);
+    }
+
+    private function readSnapshot(Service $service, ?array $pending = null, bool $polling = false): array
+    {
+        return $this->read($service, $pending === null ? 'host' : 'power', self::SNAPSHOT_SECONDS, function (
+            object $runtime, $supplier, $hostId, $jwt, array $target, mixed $revision
+        ) use ($service, $pending): array {
+            // 刚提交重启时，首轮 on 可能仍是指令执行前的状态。至少等一个 Snapshot 周期后再采信。
+            $earlyReboot = ($pending['status'] ?? null) === 'rebooting'
+                && $pending['requestedAt'] > now()->subSeconds(self::SNAPSHOT_SECONDS)->toDateTimeString();
+            $recentPower = $pending !== null
+                && $pending['requestedAt'] > now()->subSeconds(self::POLL_SECONDS)->toDateTimeString();
+            $raw = $this->verifiedHost($runtime->getHostDetail($supplier, (int) $hostId, $jwt), (int) $hostId);
+            $power = self::power($raw['status'] ?? '');
+            if ($pending !== null && in_array($power['status'], ['on', 'off'], true)
+                && ($earlyReboot || $power['status'] !== $pending['expected']
+                    || ! $this->persistStablePower($service, $pending, $target, $revision, $power))) {
+                // 指令可能还没开始，或查询途中绑定/动作已变。不要让原版停止轮询。
+                $power = self::power($recentPower ? 'operating' : null);
+            }
+
+            return [
+                'power' => $power,
+                'private_ip' => $this->privateIp($raw),
+                'rescue' => self::rescueFlag($raw) ?? 0,
+            ];
+        }, polling: $polling);
+    }
+
+    /** 保持 5 秒快照缓存；电源过渡态由调用方传入 pending 并轮询核销。 */
+    private function pendingPower(Service $service): ?array
+    {
+        $state = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        $action = $state['last_power_action'] ?? null;
+        $requestedAt = $state['last_power_action_requested_at'] ?? null;
+        [$status, $expected] = match ($action) {
+            'on' => ['starting', 'on'],
+            'off', 'hard_off' => ['stopping', 'off'],
+            'reboot', 'hard_reboot' => ['rebooting', 'on'],
+            default => [null, null],
+        };
+        if ($status === null || ($state['runtime_status'] ?? null) !== $status
+            || ! is_string($requestedAt) || trim($requestedAt) === '') {
+            return null;
+        }
+
+        return compact('action', 'requestedAt', 'status', 'expected');
+    }
+
+    private function persistStablePower(Service $service, array $pending, array $target, mixed $revision, array $power): bool
+    {
+        $id = (int) $service->id;
+        // 与控制台电源/重装共用动作锁，但不在取主控详情时占用它。
+        $lock = Cache::lock("lock:service:console-action:{$id}", 120);
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            return DB::transaction(function () use ($id, $service, $pending, $target, $revision, $power): bool {
+                $current = Service::query()->lockForUpdate()->find($id);
+                if (! $current instanceof Service || $current->user_id !== $service->user_id
+                    || $current->order_id !== $service->order_id || $current->product_id !== $service->product_id
+                    || $this->pendingPower($current) !== $pending
+                    || $this->access->controllerTarget($current) !== $target
+                    || Cache::get(self::revisionKey($id)) !== $revision) {
+                    return false;
+                }
+                $this->bindings->forgetService($id);
+                $provision = is_array($current->provision_data ?? null) ? $current->provision_data : [];
+                $provision['runtime_status'] = $power['status'];
+                $provision['runtime_description'] = $power['desc'];
+                $current->forceFill(['provision_data' => $provision])->save();
+                app(ServiceUpstreamBindingWriter::class)->syncServiceState($current, null, $provision);
+                $this->bindings->forgetService($id);
+
+                return true;
+            });
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function usage(Service $service): array
+    {
+        $empty = ['cpu_usage' => '-', 'memory_usage' => -1];
+        if ($this->snapshot($service) === []) {
+            return $empty;
+        }
+        $metrics = $this->read($service, 'usage', 30, function ($runtime, $supplier, $hostId): array {
+            $end = now()->getTimestampMs();
+            $start = $end - 600_000;
+            $metrics = [];
+            if (! is_callable([$runtime, 'getHostStatistics'])) {
+                return $metrics;
+            }
+            foreach (['cpu', 'memory'] as $type) {
+                $rows = $runtime->getHostStatistics($supplier, $hostId, $type, $start, $end);
+                $latest = collect($rows)->whereBetween('time', [intdiv($start, 1000), intdiv($end, 1000)])->sortByDesc('time')->first();
+                if (! is_array($latest)) {
+                    continue;
+                }
+                $value = $latest['value'] ?? -1;
+                if ($type === 'cpu' && $value >= 0 && $value <= 100) {
+                    $metrics['cpu_usage'] = round($value, 2);
+                }
+                $used = $latest['value2'] ?? -1;
+                if ($type === 'memory' && $value > 0 && $used >= 0 && $used <= $value) {
+                    $metrics['memory_usage'] = round(100 * $used / $value, 2);
+                }
+            }
+
+            return $metrics;
+        });
+
+        return $metrics + $empty;
+    }
+
+    /** 资源列表会写入财务本地表。失败不得缓存为空列表，返回前再次确认请求期间没有改绑。 */
+    public function resource(Service $service, string $key, callable $callback): array
+    {
+        $target = $this->access->controllerTarget($service);
+        $data = $this->read($service, 'resource:'.$key, 10, function ($runtime, $supplier, $hostId, $jwt) use ($callback): array {
+            return $callback($runtime, $supplier, $hostId, $jwt);
+        });
+        if ($data === []) {
+            throw new BusinessException('主控未确认资源数据，请稍后重试');
+        }
+        $this->bindings->forgetService((int) $service->id);
+        $current = $this->access->revalidate($service);
+        if ($this->access->controllerTarget($current) !== $target) {
+            throw new BusinessException('实例绑定已变化，请刷新后重试');
+        }
+
+        return $data;
+    }
+
+    private function read(
+        Service $service,
+        string $key,
+        int $ttl,
+        callable $callback,
+        bool $fresh = false,
+        bool $polling = false,
+    ): array {
+        $target = null;
         try {
             $target = $this->access->controllerTarget($service);
+            $revision = Cache::get(self::revisionKey((int) $service->id));
             $hash = hash('sha256', serialize([
-                $target, (int) $service->id, $service->updated_at?->format('U.u'),
-                $service->provision_data['upstream_status'] ?? null,
+                $target, $service->order_id, $service->user_id, $service->updated_at?->format('U.u'),
+                $service->provision_data['last_power_action_requested_at'] ?? null,
+                $service->provision_data['last_power_action'] ?? null,
                 $service->provision_data['runtime_status'] ?? null,
+                $revision,
             ]));
-            $key = 'zjmf:local:host:'.(int) $service->id.':'.$hash;
-
-            return Cache::lock($key.':lock', 30)->block(4, fn () => Cache::remember($key, self::SNAPSHOT_SECONDS, function () use ($service, $target): array {
+            $cacheKey = "zjmf:local:{$service->id}:{$key}:{$hash}";
+            $cached = $fresh ? null : Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+            $fetch = function () use ($service, $target, $revision, $callback): array {
                 [$runtime, $supplier, $hostId, $jwt] = $this->console->resolveUpstreamContext($service);
                 if ((int) $supplier->id !== $target['supplier_id'] || (string) $hostId !== $target['host_id']) {
                     throw new BusinessException('实例绑定已变化');
                 }
-                $raw = $this->verifiedHost($runtime->getHostDetail($supplier, (int) $hostId, $jwt), (int) $hostId);
 
-                return [
-                    'power' => self::power($raw['status'] ?? ''),
-                    'rescue' => self::rescueFlag($raw) ?? 0,
-                ];
-            }));
+                return $callback($runtime, $supplier, $hostId, $jwt, $target, $revision);
+            };
+
+            // 原版并行请求详情、状态和用量。拿锁后重查缓存，避免并发多次向主控取相同的详情。
+            return Cache::lock($cacheKey.':lock', 30)->block(4, fn () => $fresh ? $fetch() : Cache::remember($cacheKey, $ttl, $fetch));
         } catch (Throwable $error) {
-            Log::info('财务本地代理暂未取得运行数据', ['service_id' => $service->id, 'exception' => $error::class]);
+            Log::info('财务本地代理暂未取得运行数据', ['service_id' => $service->id, 'type' => $key, 'exception' => $error::class]);
+
+            $connectionFailed = (get_object_vars($error)['connectionFailed'] ?? false) === true;
+            if ($polling && isset($target) && ($error instanceof LockTimeoutException || $connectionFailed)) {
+                $pending = $this->pendingPower($service);
+                if ($pending !== null && $pending['requestedAt'] > now()->subSeconds(self::POLL_SECONDS)->toDateTimeString()) {
+                    return ['power' => self::power('operating')];
+                }
+            }
 
             return [];
         }
     }
 
-    public function powerStatus(Service $service): array
+    private function privateIp(array $raw): string
     {
-        $snapshot = $this->snapshot($service);
+        if (($raw['network_type'] ?? '') !== 'vpc') {
+            return '';
+        }
+        foreach ((array) ($raw['network'] ?? []) as $nic) {
+            if ((int) ($nic['vpc'] ?? 0) <= 0) {
+                continue;
+            }
+            foreach ((array) ($nic['ipaddress'] ?? []) as $address) {
+                $ip = $address['ipaddress'] ?? '';
+                if (is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+                    && IpUtils::checkIp($ip, ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'])) {
+                    return $ip;
+                }
+            }
+        }
 
-        return $snapshot['power'] ?? self::power(null);
+        return '';
     }
 
     public function verifiedHost(array $response, int $hostId): array

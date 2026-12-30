@@ -116,6 +116,12 @@ final class LocalProxyAccess
         return $this->boundTarget($service);
     }
 
+    /** 生命周期出站前复核当前真实主控绑定；不额外要求实例仍处于 ACTIVE。 */
+    public function bindingTarget(Service $service): array
+    {
+        return $this->boundTarget($service);
+    }
+
     /** 仅供原开通单的只读复查，不能用于主机控制。 */
     public function provisioningTarget(Service $service): array
     {

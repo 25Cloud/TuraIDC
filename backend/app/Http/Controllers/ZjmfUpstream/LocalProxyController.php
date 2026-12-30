@@ -6,20 +6,26 @@ namespace App\Http\Controllers\ZjmfUpstream;
 
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ZjmfUpstream\LocalProxyLifecycleRequest;
 use App\Http\Requests\ZjmfUpstream\LocalProxyPurchaseRequest;
+use App\Http\Requests\ZjmfUpstream\LocalProxyRenewRequest;
 use App\Http\Requests\ZjmfUpstream\V10AuthRequest;
 use App\Models\User;
 use App\Services\ZjmfUpstream\LocalProxyAccess;
 use App\Services\ZjmfUpstream\LocalProxyCatalog;
+use App\Services\ZjmfUpstream\LocalProxyDiskService;
 use App\Services\ZjmfUpstream\LocalProxyHostService;
+use App\Services\ZjmfUpstream\LocalProxyLifecycleService;
+use App\Services\ZjmfUpstream\LocalProxyPowerService;
 use App\Services\ZjmfUpstream\LocalProxyPurchaseService;
+use App\Services\ZjmfUpstream\LocalProxyRenewalService;
 use App\Services\ZjmfUpstream\LocalProxyVpcService;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** 财务直连 mf_cloud 的本地代理入口：目录、本地新购余额支付与只读主机展示（不含续费/控制）。 */
+/** 财务直连 mf_cloud 的本地代理入口：目录/新购/续费、生命周期、电源与只读资源。 */
 final class LocalProxyController extends Controller
 {
     public function login(V10AuthRequest $request, ZjmfUpstreamService $service): JsonResponse
@@ -85,6 +91,13 @@ final class LocalProxyController extends Controller
 
     public function purchase(LocalProxyPurchaseRequest $request, LocalProxyPurchaseService $service, string $action): JsonResponse
     {
+        if ($request->isRenewalPayment()) {
+            return $this->respond(app(LocalProxyRenewalService::class)->pay(
+                $this->upstreamUser($request),
+                (int) $request->validated('invoiceid'),
+            ));
+        }
+
         return $this->localResult($service->purchase(
             $this->upstreamUser($request),
             $this->authorizedProducts($request),
@@ -103,6 +116,44 @@ final class LocalProxyController extends Controller
         $id = $action === 'header' ? $request->query('host_id') : $request->route('id');
 
         return $this->respond($hosts->read($access->host($this->upstreamUser($request), $this->hostId($id)), $action));
+    }
+
+    public function renew(LocalProxyRenewRequest $request, LocalProxyRenewalService $service): JsonResponse
+    {
+        return $this->respond($service->renew($this->upstreamUser($request), $request->validated()));
+    }
+
+    public function lifecycle(LocalProxyLifecycleRequest $request, LocalProxyLifecycleService $service): JsonResponse
+    {
+        $action = (string) $request->route('action');
+        $id = $action === 'cancel' ? $request->validated('id') : $request->route('id');
+
+        return $this->respond($service->execute(
+            $this->upstreamUser($request),
+            $this->hostId($id),
+            $action,
+            $request->validated(),
+        ));
+    }
+
+    public function power(Request $request, LocalProxyPowerService $service): JsonResponse
+    {
+        return $this->respond($service->execute(
+            $this->upstreamUser($request),
+            $this->hostId($request->route('id')),
+            (string) $request->route('action'),
+            $request->post('_idempotency_key'),
+        ));
+    }
+
+    public function resource(Request $request, LocalProxyAccess $access, LocalProxyDiskService $disk): JsonResponse
+    {
+        $access->assertEnabled();
+
+        return $this->respond($disk->read($access->host(
+            $this->upstreamUser($request),
+            $this->hostId($request->route('id')),
+        )));
     }
 
     private function upstreamUser(Request $request): User

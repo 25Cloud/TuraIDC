@@ -67,7 +67,7 @@ final class DownstreamLifecycleService
      * @param  array<string, mixed>  $data
      * @return array{status:int,msg:string}
      */
-    public function execute(User $user, int $serviceId, string $action, array $data = []): array
+    public function execute(User $user, int $serviceId, string $action, array $data = [], ?callable $beforeWrite = null): array
     {
         $type = $data['type'] ?? 'Immediate';
         if ($action === 'terminate' && (! is_string($type) || strcasecmp(trim($type), 'Immediate') !== 0)) {
@@ -87,7 +87,7 @@ final class DownstreamLifecycleService
         }
 
         try {
-            if (! $this->process((int) $user->id, $serviceId, $action, $reason)) {
+            if (! $this->process((int) $user->id, $serviceId, $action, $reason, null, $beforeWrite)) {
                 return ['status' => 400, 'msg' => self::PENDING_MESSAGE];
             }
 
@@ -168,8 +168,14 @@ final class DownstreamLifecycleService
         }
     }
 
-    private function process(int $userId, int $serviceId, string $action, string $reason, ?string $requestId = null): bool
-    {
+    private function process(
+        int $userId,
+        int $serviceId,
+        string $action,
+        string $reason,
+        ?string $requestId = null,
+        ?callable $beforeWrite = null,
+    ): bool {
         $lock = Cache::lock("lock:service:console-action:{$serviceId}", 180);
         if (! $lock->get()) {
             throw new BusinessException('该实例的上一个控制台操作还在处理中，请稍后再试');
@@ -255,6 +261,11 @@ final class DownstreamLifecycleService
                 : $this->supportsSuspension($runtime, $supplier, $hostId, $jwt);
             if (! $supported) {
                 throw new BusinessException('当前主控未提供该操作');
+            }
+
+            // 通用本地代理等调用方可在最后一次出站复核当前真实绑定；默认不传则行为不变。
+            if ($beforeWrite !== null) {
+                $beforeWrite($service);
             }
 
             // 出站前先持久化待确认标记：超时、进程中断或响应丢失后，同一操作

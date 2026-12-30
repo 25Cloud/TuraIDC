@@ -90,8 +90,13 @@ class ServicePowerService
         ]);
     }
 
-    public function powerActionForUser(User $user, int $serviceId, string $action, array $context = []): array
-    {
+    public function powerActionForUser(
+        User $user,
+        int $serviceId,
+        string $action,
+        array $context = [],
+        ?callable $beforeWrite = null,
+    ): array {
         $service = $this->detailService->findUserService($user, $serviceId, [
             'product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires',
             'product.productGroup.secondProductGroup.firstProductGroup',
@@ -103,8 +108,11 @@ class ServicePowerService
         throw_if(! isset(ClientServiceConsoleService::POWER_ACTIONS[$action]), new BusinessException('不支持的电源动作', 42200));
         throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));
 
-        return $this->withConsoleActionLock($service->id, function () use ($service, $action, $context): array {
+        return $this->withConsoleActionLock($service->id, function () use ($service, $action, $context, $beforeWrite): array {
             [$runtime, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
+            if ($beforeWrite !== null) {
+                $beforeWrite($supplier, $hostId);
+            }
             // 契约分层：实现具名 powerAction 的驱动走具名协议，通用 REST runtime
             // 回退 PUT /v1/hosts/{hostId}/module/{action}。
             $response = is_callable([$runtime, 'powerAction'])

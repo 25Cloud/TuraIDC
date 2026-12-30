@@ -9,9 +9,18 @@ use Illuminate\Validation\Validator;
 
 final class LocalProxyPurchaseRequest extends FormRequest
 {
+    public function isRenewalPayment(): bool
+    {
+        return $this->route('action') === 'pay' && $this->has('enough');
+    }
+
     public function rules(): array
     {
         $id = 'required|integer|min:1';
+        // 本地续费付款只有账单号和两个余额标记。新购仍须原始绑定和完整快照。
+        if ($this->isRenewalPayment()) {
+            return ['invoiceid' => $id, 'use_credit' => 'required|integer|in:1', 'enough' => 'required|integer|in:1'];
+        }
         // 原版 testLink/清空购物车可以带空参；带绑定时按完整身份查原单或启动本地身份。
         if ($this->route('action') === 'clear' && $this->all() === []) {
             return [];
@@ -114,7 +123,7 @@ final class LocalProxyPurchaseRequest extends FormRequest
                     $validator->errors()->add('request', '交易字段格式无效');
                 }
             });
-            if ($validator->errors()->isEmpty() && $input !== []
+            if ($validator->errors()->isEmpty() && isset($input['downstream_id'], $input['downstream_host_id'])
                 && ((int) $input['downstream_id'] !== (int) $input['downstream_host_id']
                     || (isset($input['product_id']) && (int) $input['product_id'] !== (int) $input['direct_upstream_product_id']))) {
                 $validator->errors()->add('request', '下游主机或直接上游商品不一致');
