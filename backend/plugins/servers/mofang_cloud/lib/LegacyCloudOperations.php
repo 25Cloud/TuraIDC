@@ -848,6 +848,11 @@ final class LegacyCloudOperations implements CloudOperations
         // 不认的话实例已在上游建好，本地却当成失败，重试还会重复下单。
         $id = $body['data']['id'] ?? $body['id'] ?? null;
         $hostId = is_int($id) || is_string($id) ? (int) $id : 0;
+        if (! empty($params['local_purchase']) && (! $this->consistentHost($body, $hostId)
+            || (array_key_exists('status', $body) && ! in_array($body['status'], ['success', 200, '200'], true)))) {
+            // 本地代理直接使用下游订单开通，没有上游账单可核对；回包编号不唯一/不合法时禁止当作实例回执。
+            throw new CloudApiException('开通回执缺少可信的实例编号，请人工核对原订单', null, CloudApiMode::Legacy);
+        }
         $status = $body['status'] ?? null;
         $code = $body['code'] ?? null;
         $statusText = $status === null || $status === '' ? '' : $this->string($status);

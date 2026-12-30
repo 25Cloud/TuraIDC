@@ -186,8 +186,8 @@ class PaymentService
                     ]
                 );
 
-                // V10 原生预留：与余额扣款同一事务确认付款并标记待履约；普通账单与续费账单无副作用。
-                ZjmfV10Reservation::confirmPayment($lockedInvoice);
+                // 原生 V10/本地代理预留：与余额扣款同一事务确认付款并标记待履约；普通账单与续费账单无副作用。
+                ZjmfV10Reservation::confirmPayment($lockedInvoice, $context['local_purchase_identity'] ?? null);
                 $lockedInvoice->forceFill([
                     'status' => InvoiceStatus::PAID,
                     'paid_amount' => $lockedInvoice->amount,
@@ -362,9 +362,9 @@ class PaymentService
                 }
                 throw_if($amount > 0, new BusinessException('当前账单仍需支付，无法按 0 元收口'));
 
-                // V10 原生预留只允许按原单正金额余额支付；正常 V10 新购不产生零元单，
+                // V10/本地代理预留只允许按原单正金额余额支付；正常新购不产生零元单，
                 // 此处保证任何意外零元账单也不会绕过预留确认（matchesAmount 会拒绝 0 元）。
-                ZjmfV10Reservation::confirmPayment($lockedInvoice);
+                ZjmfV10Reservation::confirmPayment($lockedInvoice, $context['local_purchase_identity'] ?? null);
                 $lockedInvoice->forceFill([
                     'status' => InvoiceStatus::PAID,
                     'paid_amount' => $lockedInvoice->amount,

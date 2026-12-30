@@ -35,6 +35,12 @@ class ZjmfUpstreamBinding extends Model
             && ($this->payload['upstream_protocol'] ?? null) === 'v10';
     }
 
+    public function isFinanceLocal(): bool
+    {
+        return ($this->payload['downstream_system_type'] ?? null) === 'finance'
+            && ($this->payload['upstream_protocol'] ?? null) === 'local';
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

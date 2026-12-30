@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\InvoiceStatus;
 use App\Models\AgentGroup;
+use App\Models\Payment;
 use Illuminate\Support\Facades\Http;
 
 /** 自定义数据盘、同价双网络与固定 NAT 展示的只读导出测试（不创建 VPC 或订单）。 */
@@ -132,6 +134,41 @@ final class ZjmfLocalProxyReadOnlyCustomTest extends ZjmfLocalProxyTestCase
 
         config(['services.zjmf_upstream.local_products' => json_encode([$this->buyer->id => [$id + 1]])]);
         $this->getJson($url, $auth)->assertOk()->assertExactJson(['status' => 400, 'msg' => '商品不可用']);
+        Http::assertNothingSent();
+    }
+
+    public function test_custom_normal_network_charges_discounted_disk_price_and_vpc_writes_stay_rejected(): void
+    {
+        $site = $this->purchaseFixture();
+        $options = [
+            'recommend_config_id' => 0, 'data_center_id' => $this->product->id, 'line_id' => $this->product->id,
+            'nat_acl_limit' => 10, 'network_type' => 'normal', 'duration_id' => 1, 'data_disk' => [['size' => 50]],
+        ];
+        $this->clearCart($site)->assertJsonPath('status', 200);
+        foreach ([
+            ['network_type' => 'vpc', 'vpc' => ['id' => 0]],
+            ['network_type' => 'vpc', 'vpc' => ['id' => 0, 'ips' => ['192.0.2.10']]],
+            ['network_type' => 'normal', 'vpc' => ['id' => 1]],
+            ['data_disk' => [['size' => 1001]]],
+            ['data_disk' => [['size' => 1], ['size' => 2]]],
+            ['nat_acl_limit' => 11],
+        ] as $invalid) {
+            $this->addCart($site, $invalid + $options)->assertJsonPath('status', 400);
+        }
+        $this->settleCart($site)->assertJsonPath('status', 400)->assertJsonMissingPath('data.invoiceid');
+        Http::assertNothingSent();
+
+        $invoice = $this->createInvoice($site, $options);
+        $this->assertSame('32.00', (string) $invoice->amount);
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status);
+        $this->assertSame('normal', $invoice->config_snapshot['network_type']);
+        $this->assertSame(50, (int) $invoice->config_snapshot['data_disk_size']);
+        $this->assertSame(10, (int) $invoice->config_snapshot['nat_acl_limit']);
+        $provision = $invoice->order->config_snapshot;
+        $this->assertSame(30, (int) $provision['disk']);
+        $this->assertArrayNotHasKey('vpc', $provision);
+        $this->assertArrayNotHasKey('vpc_name', $provision);
+        $this->assertFalse(Payment::where('invoice_id', $invoice->id)->exists());
         Http::assertNothingSent();
     }
 }

@@ -30,7 +30,9 @@ final class V10CartService
     /** 仅原生 V10 新购账单返回已核验绑定，其余订单一律不属于 V10 预留。 */
     public function paymentBinding(Invoice $invoice): ?ZjmfUpstreamBinding
     {
-        return DownstreamOrderIdentity::isPurchaseInvoice($invoice) ? $this->verifiedBinding($invoice) : null;
+        // isPurchaseInvoice 也包含本地代理 zjmf10:l；V10 绑定匹配只查询 upstream_protocol=v10，
+        // 因此此公共入口必须限定原生 V10，不能把本地账单送进 V10 matchingBinding。
+        return DownstreamOrderIdentity::isNativePurchase($invoice) ? $this->verifiedBinding($invoice) : null;
     }
 
     /** 兼容旧上游 /provision/default 重放：只读取原生 V10 原单的确认开通结果，不补开主控。 */

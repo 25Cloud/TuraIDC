@@ -147,7 +147,21 @@ class UpstreamBindingWriter
         }
 
         $resolvedUpstreamProductId = trim((string) ($upstreamProductId ?? ''));
-        if ($resolvedUpstreamProductId === '') {
+        // 魔方云可按节点与镜像开通，不要求远端套餐 ID；其它 provider 仍必须有 SKU。
+        $isProviderOnlyBinding = $resolvedUpstreamProductId === ''
+            && trim((string) ($supplierBinding->provider_key ?? '')) === ProviderKey::MOFANG_CLOUD_API;
+        if ($isProviderOnlyBinding) {
+            // 已有带远端套餐号的绑定（原生 V10/其他采购商品）时，不带 SKU 的同步只是确保绑定存在，
+            // 绝不能另外插入一条空 SKU 的 provider-only 记录改变解析结果。
+            $hasRemoteProduct = DB::table('product_upstream_bindings')
+                ->where('product_id', (int) $product->id)
+                ->where('upstream_product_id', '<>', '')
+                ->exists();
+            if ($hasRemoteProduct) {
+                return $existingProductBindingId;
+            }
+        }
+        if ($resolvedUpstreamProductId === '' && ! $isProviderOnlyBinding) {
             return $existingProductBindingId;
         }
 
@@ -177,12 +191,13 @@ class UpstreamBindingWriter
             'upstream_product_id' => $resolvedUpstreamProductId,
             'upstream_product_snapshot_json' => $this->encodeJson($upstreamSnapshot ?? [
                 'name' => $product->supplier_product_name ?: $product->name,
-                'source' => 'product_sync',
+                'source' => $isProviderOnlyBinding ? 'provider_only_binding' : 'product_sync',
+                'remote_product_id_available' => ! $isProviderOnlyBinding,
             ]),
             'option_schema_json' => $this->encodeJson($optionSchema ?? (array) ($product->config_options ?? [])),
             'auto_setup' => (int) ($product->auto_setup ?? 0) === 1 ? 1 : 0,
             'status' => (int) ($product->status ?? 0),
-            'last_synced_at' => $now,
+            'last_synced_at' => $isProviderOnlyBinding ? null : $now,
             'last_sync_error' => null,
             'updated_at' => $now,
         ];

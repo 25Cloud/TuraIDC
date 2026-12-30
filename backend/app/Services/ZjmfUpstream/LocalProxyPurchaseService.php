@@ -1,0 +1,222 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\ZjmfUpstream;
+
+use App\Constants\InvoiceStatus;
+use App\Exceptions\BusinessException;
+use App\Models\Invoice;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\User;
+use App\Models\ZjmfUpstreamBinding;
+use App\Services\Finance\CheckoutService;
+use App\Services\Provisioning\ProvisionService;
+use App\Support\Money;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
+
+/** 财务本地代理每步都会重新登录。购物车按下游主机隔离，结算后只以原账单为准。 */
+final class LocalProxyPurchaseService
+{
+    public function __construct(
+        private readonly LocalProxyQuoteService $quotes,
+        private readonly CheckoutService $checkout,
+        private readonly ProvisionService $provisioning,
+        private readonly V10CartService $reservations,
+        private readonly CreditService $credit,
+    ) {}
+
+    public function purchase(User $user, array $ids, string $action, array $data, string $ip): array
+    {
+        if ($action === 'clear' && $data === []) {
+            return [];
+        }
+        $product = (int) $data['direct_upstream_product_id'];
+        if (! in_array($product, $ids, true) || $data['product_uid'] !== LocalProxySnapshot::productUid($product)) {
+            throw new BusinessException('商品不可用');
+        }
+
+        $url = DownstreamOrderIdentity::normalizeSite($data['downstream_url']) ?? throw new BusinessException('下游站点地址无效');
+        $host = (int) $data['downstream_host_id'];
+        $client = (int) $data['downstream_client_id'];
+        $node = (int) $data['direct_upstream_node_id'];
+        $token = strtolower($data['downstream_token']);
+        $key = DownstreamOrderIdentity::localKey((int) $user->id, $url, $host);
+        $identity = DownstreamOrderIdentity::localIdentity($key, $client, $token, $node, $product);
+        $snapshot = [
+            'product_uid' => $data['product_uid'], 'config_version' => (int) $data['config_version'],
+            'config_hash' => $data['config_hash'], 'config_version_source' => $data['config_version_source'],
+        ];
+        $site = compact('key', 'identity', 'url', 'host', 'client', 'node', 'token', 'snapshot');
+
+        if ($action === 'pay') {
+            $invoice = $this->find($user, $key);
+            if (! $invoice || (int) $invoice->id !== (int) $data['invoiceid']) {
+                throw new BusinessException('原账单不存在');
+            }
+            $binding = $this->binding($invoice, $identity);
+            if ((int) $invoice->status !== InvoiceStatus::PAID) {
+                LocalProxyAccess::assertPurchaseEnabled();
+                $stored = $binding->payload['snapshot'] ?? null;
+                if (! is_array($stored) || LocalProxySnapshot::digest($stored) !== LocalProxySnapshot::digest($snapshot)) {
+                    throw new BusinessException('snapshot_stale');
+                }
+                $this->credit->payOrRecover($invoice, $user, $identity);
+            }
+
+            return $this->result($invoice->refresh(), $identity);
+        }
+
+        return Cache::lock('zjmf:local:lock:'.$key, 60)->block(3, function () use ($user, $action, $site, $key, $identity, $snapshot, $data, $ip) {
+            $invoice = $this->find($user, $key);
+            if ($invoice) {
+                if ($action === 'add') {
+                    throw new BusinessException('该主机已有订单，请重新查单');
+                }
+
+                return $this->result($invoice, $identity);
+            }
+            LocalProxyAccess::assertPurchaseEnabled();
+            $cache = Cache::store('redis_volatile');
+            $slot = 'zjmf:local:cart:'.$key;
+            $cart = $cache->get($slot);
+            if (is_array($cart) && ($cart['identity'] ?? null) !== $identity) {
+                throw new BusinessException('下游绑定不一致');
+            }
+            if ($action === 'clear') {
+                $this->checkSite((int) $user->id, $site);
+                $cache->put($slot, compact('identity', 'snapshot'), 120);
+
+                return [];
+            }
+            if (! is_array($cart) || ($cart['snapshot'] ?? null) !== $snapshot) {
+                throw new BusinessException('加购已失效，请重新查单');
+            }
+            if ($action === 'add') {
+                $item = $this->quotes->cartItem($user, $data, $snapshot);
+                if (isset($cart['item']) && $this->selection($cart['item']) !== $this->selection($item)) {
+                    $cache->forget($slot);
+                    throw new BusinessException('存在交错加购，请重新查单');
+                }
+                $cache->put($slot, $cart + ['item' => $item], 120);
+
+                return [];
+            }
+            if ($action !== 'settle' || ! is_array($cart['item'] ?? null)) {
+                throw new BusinessException('请先加购商品');
+            }
+            $invoice = $this->settle($user, $site, $cart['item'], $ip);
+            $cache->forget($slot);
+
+            return $this->result($invoice, $identity);
+        });
+    }
+
+    private function find(User $user, string $key): ?Invoice
+    {
+        return Invoice::query()->where('user_id', $user->id)->where('idempotency_key', $key)->first();
+    }
+
+    private function selection(array $item): array
+    {
+        return array_intersect_key($item, array_flip(['product_id', 'billing_cycle', 'config', 'selection', 'export_hash']));
+    }
+
+    private function checkSite(int $userId, array $site, bool $lock = false): void
+    {
+        $other = ZjmfUpstreamBinding::query()->where('user_id', $userId)
+            ->where('downstream_id', $site['host'])->where('downstream_token', $site['token'])
+            ->where('payload->downstream_system_type', 'finance')
+            ->where('payload->upstream_protocol', 'local')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        if ($other && $other->downstream_url !== $site['url']) {
+            throw new BusinessException('该主机已绑定其他站点地址，请核对原订单');
+        }
+    }
+
+    private function settle(User $user, array $site, array $item, string $ip): Invoice
+    {
+        $this->quotes->checkItem($user, $item, $site['snapshot']);
+        try {
+            return $this->checkout->create((int) $user->id, $item, [
+                'idempotency_key' => $site['key'], 'trace_id' => $site['key'], 'ip_address' => $ip,
+                'isolate_external_order' => true, 'exclude_setup_fee_from_renewal' => true,
+                'enforce_upstream_purchase_fingerprint' => true,
+            ], function (Invoice $invoice, Product $product) use ($site, $item): void {
+                if ((int) $product->stock >= 0 && ($invoice->config_snapshot['stock_reserved'] ?? null) !== 1) {
+                    throw new BusinessException('商品库存不足');
+                }
+                // 建单、预扣库存、预留服务和写入绑定必须同时成功。锁内再查一次跨站复用和配置。
+                $buyer = User::query()->lockForUpdate()->findOrFail($invoice->user_id);
+                $this->checkSite((int) $buyer->id, $site, true);
+                $this->quotes->checkItem($buyer, $item, $site['snapshot'], true);
+                $service = $this->provisioning->reserveDownstreamService($invoice, $product);
+                $fields = $this->quotes->provisionFields($item);
+                if ($fields) {
+                    $order = $invoice->order;
+                    if (! $order instanceof Order) {
+                        throw new BusinessException('原订单不存在');
+                    }
+                    $order->forceFill(['config_snapshot' => $fields + (array) $order->config_snapshot])->saveOrFail();
+                }
+                ZjmfUpstreamBinding::query()->create([
+                    'user_id' => $invoice->user_id, 'service_id' => $service->id, 'invoice_id' => $invoice->id,
+                    'downstream_url' => $site['url'], 'downstream_id' => $site['host'], 'downstream_token' => $site['token'],
+                    'payload' => [
+                        'downstream_system_type' => 'finance', 'upstream_protocol' => 'local',
+                        'direct_upstream_node_id' => $site['node'], 'downstream_client_id' => $site['client'],
+                        'identity' => $site['identity'], 'amount' => Money::format($invoice->amount),
+                        'item' => $this->selection($item), 'snapshot' => $site['snapshot'],
+                    ],
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $error) {
+            return $this->find($user, $site['key']) ?? throw $error;
+        }
+    }
+
+    private function binding(Invoice $invoice, ?string $identity): ZjmfUpstreamBinding
+    {
+        $bindings = ZjmfUpstreamBinding::query()->where('invoice_id', $invoice->id)->limit(2)->get();
+        $binding = $bindings->first();
+        if (! DownstreamOrderIdentity::isLocalPurchase($invoice) || $bindings->count() !== 1
+            || ! $binding instanceof ZjmfUpstreamBinding || ! $binding->isFinanceLocal()
+            || ! DownstreamOrderIdentity::bindingMatches($invoice, $binding)
+            || ($identity !== null && ! hash_equals((string) ($binding->payload['identity'] ?? ''), $identity))
+            || ! $binding->service_id || (int) $binding->service_id !== (int) $invoice->service_id) {
+            throw new BusinessException('下游订单绑定不一致');
+        }
+        if (! in_array((int) $invoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE, InvoiceStatus::PAID], true)) {
+            throw new BusinessException('该下游订单已关闭，请核对原账单');
+        }
+        $this->reservations->assertReservation($invoice, $binding);
+        if ((int) $invoice->status !== InvoiceStatus::PAID && ! DownstreamOrderIdentity::matchesAmount($invoice, $binding)) {
+            throw new BusinessException('原订单金额已变更，请核对原账单');
+        }
+
+        return $binding;
+    }
+
+    private function result(Invoice $invoice, ?string $identity): array
+    {
+        $binding = $this->binding($invoice, $identity);
+        $paid = (int) $invoice->status === InvoiceStatus::PAID;
+        $data = [
+            'invoiceid' => (int) $invoice->id, 'orderid' => (int) $invoice->order_id,
+            'total' => Money::format($invoice->amount), 'paid' => $paid,
+        ];
+        if (! $paid) {
+            return $data + ['hostid' => []];
+        }
+        $result = $this->reservations->paidPurchaseResult($invoice, $binding, (int) $binding->service_id);
+        $status = $result['data']['domainstatus'];
+        if (! in_array($status, ['Active', 'Pending'], true)) {
+            throw new BusinessException($result['msg']);
+        }
+
+        // 原版会保存已支付待开通的主机编号，后续按编号查询状态。未付时不能提前返回该编号。
+        return $data + ['hostid' => [(int) $binding->service_id], 'domainstatus' => $status];
+    }
+}

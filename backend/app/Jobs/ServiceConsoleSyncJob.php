@@ -7,6 +7,8 @@ namespace App\Jobs;
 use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\ServiceStatus;
+use App\Exceptions\BusinessException;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -14,6 +16,8 @@ use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\ProviderResolver;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
+use App\Services\ZjmfUpstream\LocalProxyRuntime;
 use App\Support\ManualServiceStatusOverride;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,15 +51,18 @@ class ServiceConsoleSyncJob implements ShouldQueue
 
     public array $backoff = [10];
 
-    /** @var array{host_id:int, provider_key:string, supplier_id:int, supplier_plugin_binding_id?:int|null}|null */
+    /** @var array{host_id:int, provider_key:string, supplier_id:int, supplier_plugin_binding_id?:int|null, local_scope?:string}|null */
     public ?array $pendingProvision = null;
 
     /**
-     * @param  array{host_id:int, provider_key:string, supplier_id:int, supplier_plugin_binding_id?:int|null}|null  $pendingProvision
+     * @param  array{host_id:int, provider_key:string, supplier_id:int, supplier_plugin_binding_id?:int|null, local_scope?:string}|null  $pendingProvision
      */
     public function __construct(public int $serviceId, public int $userId, ?array $pendingProvision = null)
     {
         $this->pendingProvision = $pendingProvision;
+        if (isset($pendingProvision['local_scope'])) {
+            $this->tries = 4;
+        }
         // 使用默认业务队列，避免为单个任务引入新队列导致部署侧需要额外配置 worker
         $this->afterCommit();
     }
@@ -94,6 +101,32 @@ class ServiceConsoleSyncJob implements ShouldQueue
             }
 
             if ($this->pendingProvision !== null) {
+                $scope = $this->pendingProvision['local_scope'] ?? null;
+                $service->loadMissing('order.invoice');
+                $pendingOrder = $service->order;
+                $invoice = $pendingOrder instanceof Order ? $pendingOrder->invoice : null;
+                if ($scope !== null || ($invoice instanceof Invoice && DownstreamOrderIdentity::isLocalPurchase($invoice))) {
+                    $runtime = app(LocalProxyRuntime::class);
+                    if ($scope === null) {
+                        $scope = $runtime->provisioningScope($service);
+                    }
+                    $current = $runtime->confirmProvisioning($service, (string) $scope);
+                    if ((int) $current->status === ServiceStatus::ACTIVE) {
+                        $this->markChanged($current);
+                        $detailService->forgetDetailCaches($current);
+                    } elseif ($this->attempts() < $this->tries) {
+                        try {
+                            if ($runtime->provisioningScope($current) === $scope) {
+                                $this->release(60 * 2 ** max($this->attempts() - 1, 0));
+                            }
+                        } catch (BusinessException) {
+                            // 原单、绑定或状态已变化：丢弃，不继续重试。
+                        }
+                    }
+
+                    return;
+                }
+
                 $remote = $this->fetchPendingRemoteState($detailService, $service);
                 $host = $remote['host'];
                 if ((int) ($host['id'] ?? 0) !== (int) ($this->pendingProvision['host_id'] ?? 0)
@@ -358,12 +391,17 @@ class ServiceConsoleSyncJob implements ShouldQueue
         $service->refresh();
 
         if ($before !== $detailService->buildSnapshotSignature($service)) {
-            Cache::put(
-                "service_console:changed:{$service->id}",
-                now()->format('Y-m-d H:i:s'),
-                now()->addSeconds(60)
-            );
+            $this->markChanged($service);
         }
+    }
+
+    private function markChanged(Service $service): void
+    {
+        Cache::put(
+            "service_console:changed:{$service->id}",
+            now()->format('Y-m-d H:i:s'),
+            now()->addSeconds(60)
+        );
     }
 
     public function failed(\Throwable $exception): void

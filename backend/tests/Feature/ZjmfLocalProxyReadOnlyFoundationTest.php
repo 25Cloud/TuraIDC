@@ -161,34 +161,55 @@ final class ZjmfLocalProxyReadOnlyFoundationTest extends ZjmfLocalProxyTestCase
         $this->assertContains(0, $rejected->pluck('user_id')->map(fn ($id) => (int) $id)->all());
     }
 
-    public function test_local_route_surface_is_read_only_except_the_login_post(): void
+    public function test_local_route_surface_only_registers_new_purchase_writes_and_read_only_host_routes(): void
     {
         $local = collect(app('router')->getRoutes()->getRoutes())
             ->filter(fn ($route): bool => str_starts_with($route->uri(), 'api/v2/zjmf/local'))
             ->map(fn ($route): array => ['methods' => $route->methods(), 'uri' => $route->uri()])
             ->values();
 
-        $this->assertCount(7, $local);
+        $this->assertCount(16, $local);
         $this->assertSame([
             'api/v2/zjmf/local/api/product/{id}',
             'api/v2/zjmf/local/cart/all',
             'api/v2/zjmf/local/cart/credit',
             'api/v2/zjmf/local/cart/get_product_config',
             'api/v2/zjmf/local/console/v1/cart',
+            'api/v2/zjmf/local/console/v1/cart',
+            'api/v2/zjmf/local/console/v1/cart',
+            'api/v2/zjmf/local/console/v1/cart/settle',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/ip',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/remote_info',
+            'api/v2/zjmf/local/console/v1/mf_cloud/{id}/status',
+            'api/v2/zjmf/local/console/v1/pay',
+            'api/v2/zjmf/local/host/header',
             'api/v2/zjmf/local/local_proxy/product/{id}/mf_cloud/vpc_network/search',
             'api/v2/zjmf/local/zjmf_api_login',
         ], $local->pluck('uri')->sort()->values()->all());
 
+        $allowedWrites = [
+            'POST api/v2/zjmf/local/zjmf_api_login',
+            'DELETE api/v2/zjmf/local/console/v1/cart',
+            'POST api/v2/zjmf/local/console/v1/cart',
+            'POST api/v2/zjmf/local/console/v1/cart/settle',
+            'POST api/v2/zjmf/local/console/v1/pay',
+        ];
+        $writes = [];
         foreach ($local as $route) {
             $writeMethods = array_values(array_diff($route['methods'], ['GET', 'HEAD']));
-            if ($route['uri'] === 'api/v2/zjmf/local/zjmf_api_login') {
-                $this->assertSame(['POST'], $writeMethods);
-
-                continue;
+            foreach ($writeMethods as $method) {
+                $writes[] = $method.' '.$route['uri'];
             }
-            $this->assertSame([], $writeMethods, $route['uri'].' 不应注册写方法');
-            $this->assertContains('GET', $route['methods']);
+            if ($writeMethods === []) {
+                $this->assertContains('GET', $route['methods']);
+            }
+            // 当前本地代理不得出现续费、控制、NAT、VPC 写或监控/磁盘接口。
+            $this->assertDoesNotMatchRegularExpression('~/(renew|power|on|off|reboot|vnc|reinstall|reset_password|rescue|nat_acl|suspend|unsuspend|disk|chart|flow|flow_data|real_data)~', $route['uri']);
         }
+        sort($writes);
+        sort($allowedWrites);
+        $this->assertSame($allowedWrites, $writes);
     }
 
     private function otherLogin(array $credentials): array

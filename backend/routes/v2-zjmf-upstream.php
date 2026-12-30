@@ -30,8 +30,8 @@ use Illuminate\Support\Facades\Route;
 Route::post('/zjmf_api_login', [AuthController::class, 'login'])
     ->middleware('throttle:20,1');
 
-// 财务 3.8 选择「智简魔方」并使用 mf_cloud 本地代理时的只读导入/报价入口。
-// 当前阶段只提供商品目录、成本/报价配置和空网络查询；新购、支付、续费和控制路由均未注册。
+// 财务 3.8 选择「智简魔方」并使用 mf_cloud 本地代理：目录/报价、本地新购余额支付与只读主机展示。
+// 续费、电源/VNC/重装/改密/救援、NAT、监控、VPC 写均未注册。
 Route::prefix('local')->group(function (): void {
     Route::post('/zjmf_api_login', [LocalProxyController::class, 'login'])->middleware(ThrottleLocalProxyLogin::class);
 
@@ -43,6 +43,15 @@ Route::prefix('local')->group(function (): void {
             Route::get('/cart/get_product_config', 'configuration');
             Route::get('/api/product/{id}', 'show')->whereNumber('id');
             Route::get('/local_proxy/product/{id}/mf_cloud/vpc_network/search', 'networks')->whereNumber('id');
+            Route::delete('/console/v1/cart', 'purchase')->defaults('action', 'clear');
+            Route::post('/console/v1/cart', 'purchase')->defaults('action', 'add');
+            Route::post('/console/v1/cart/settle', 'purchase')->defaults('action', 'settle')->middleware('throttle:zjmf-upstream-write');
+            Route::post('/console/v1/pay', 'purchase')->defaults('action', 'pay')->middleware('throttle:zjmf-upstream-write');
+            Route::get('/host/header', 'host')->defaults('action', 'header');
+            Route::get('/console/v1/mf_cloud/{id}', 'host')->defaults('action', 'detail')->whereNumber('id');
+            foreach (['status', 'remote_info', 'ip'] as $action) {
+                Route::get('/console/v1/mf_cloud/{id}/'.$action, 'host')->defaults('action', $action)->whereNumber('id');
+            }
         });
 });
 

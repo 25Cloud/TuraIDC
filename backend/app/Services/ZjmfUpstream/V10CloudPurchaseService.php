@@ -131,7 +131,7 @@ final class V10CloudPurchaseService
 
     private function assertAutomatic(Product $product): void
     {
-        if (! $this->provisioning->shouldAutoProvision($product)) {
+        if (! $this->provisioning->shouldAutoProvision($product, true)) {
             throw new BusinessException('该商品当前无法自动开通，请联系上游');
         }
     }

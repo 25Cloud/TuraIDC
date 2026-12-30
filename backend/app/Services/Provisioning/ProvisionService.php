@@ -30,6 +30,7 @@ use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
+use App\Services\ZjmfUpstream\LocalProxyRuntime;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
 use App\Support\ManualServiceStatusOverride;
 use App\Support\ProductConfigOptionPresenter;
@@ -87,8 +88,10 @@ class ProvisionService
         $downstreamInvoice = null;
         if ($downstream) {
             $downstreamInvoice = Invoice::query()->where('order_id', $order->id)->where('user_id', $order->user_id)
-                ->where('idempotency_key', 'like', 'zjmf10:n%')->first();
+                ->where(fn ($query) => $query->where('idempotency_key', 'like', 'zjmf10:n%')
+                    ->orWhere('idempotency_key', 'like', 'zjmf10:l%'))->first();
             if (! $downstreamInvoice instanceof Invoice
+                || ! DownstreamOrderIdentity::isPurchaseInvoice($downstreamInvoice)
                 || (int) $downstreamInvoice->status !== InvoiceStatus::PAID
                 || ! in_array((int) $order->status, [OrderStatus::PAID, OrderStatus::PROCESSING, OrderStatus::COMPLETED], true)
                 || ! $order->service_id || (int) $downstreamInvoice->service_id !== (int) $order->service_id) {
@@ -134,7 +137,10 @@ class ProvisionService
             return $service;
         }
 
-        if (! $this->shouldAutoProvision($order->product)) {
+        if (! $this->shouldAutoProvision(
+            $order->product,
+            ! ($downstreamInvoice instanceof Invoice && DownstreamOrderIdentity::isLocalPurchase($downstreamInvoice)),
+        )) {
             $this->markPending($order, $service, '待人工开通');
 
             return $service;
@@ -504,12 +510,22 @@ class ProvisionService
 
         try {
             $supplierPluginBindingId = $this->resolvePendingSupplierPluginBindingId($service, $providerKey, $hostId);
-            ServiceConsoleSyncJob::dispatch((int) $service->id, (int) $service->user_id, array_filter([
+            $pending = [
                 'host_id' => $hostId,
                 'provider_key' => $providerKey,
                 'supplier_id' => $supplierId,
                 'supplier_plugin_binding_id' => $supplierPluginBindingId,
-            ], static fn (mixed $value): bool => $value !== null))->delay(now()->addMinute());
+            ];
+            $service->loadMissing('order.invoice');
+            $pendingOrder = $service->order;
+            $invoice = $pendingOrder instanceof Order ? $pendingOrder->invoice : null;
+            if ($invoice instanceof Invoice && DownstreamOrderIdentity::isLocalPurchase($invoice)) {
+                $pending['local_scope'] = app(LocalProxyRuntime::class)->provisioningScope($service);
+            }
+            ServiceConsoleSyncJob::dispatch((int) $service->id, (int) $service->user_id, array_filter(
+                $pending,
+                static fn (mixed $value): bool => $value !== null,
+            ))->delay(now()->addMinute());
         } catch (\Throwable $exception) {
             Log::warning('[自动开通] 无法派发实例状态复查，等待定时同步', [
                 'service_id' => (int) $service->id,
@@ -719,13 +735,16 @@ class ProvisionService
         ])->save();
     }
 
-    public function shouldAutoProvision(Product $product): bool
+    public function shouldAutoProvision(Product $product, bool $requireUpstreamProductId = false): bool
     {
         $this->ensureProductBinding($product);
+        $hasUpstreamProduct = $this->resolveUpstreamProductId($product) > 0;
+        $providerKey = $this->resolveProviderKeyForProduct($product);
+        $providerOnlyAllowed = ! $requireUpstreamProductId && $providerKey === ProviderKey::MOFANG_CLOUD_API;
 
         return (int) $product->auto_setup === 1
             && $this->resolveProductSupplierId($product) > 0
-            && $this->resolveUpstreamProductId($product) > 0
+            && ($hasUpstreamProduct || $providerOnlyAllowed)
             && $this->providerResolver->resolveForProduct($product)->supports(ProvidesProvisioning::class);
     }
 

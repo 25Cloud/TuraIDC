@@ -100,7 +100,9 @@ class CreditService
         // 原生 /v10 新购账单只能由 /v10/console/v1/pay 按原绑定支付；
         // 旧财务协议（另一套 JWT/绑定语义）不得跨协议扣款或查询开通回执。
         if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
-            return ['status' => 400, 'msg' => '请使用 V10 协议原订单支付'];
+            return ['status' => 400, 'msg' => DownstreamOrderIdentity::isLocalPurchase($invoice)
+                ? '请从财务本地代理使用原账单余额支付'
+                : '请使用 V10 协议原订单支付'];
         }
 
         // 撤销余额使用（协议兼容：恢复账单原价）
@@ -145,13 +147,14 @@ class CreditService
      * 扣余额并在异常后按数据库状态恢复；返回本次调用是否实际完成了直接支付。
      * 供 V10 原生余额支付与旧 /apply_credit 共用，避免两份不同的错误恢复逻辑。
      */
-    public function payOrRecover(Invoice $invoice, User $user): bool
+    public function payOrRecover(Invoice $invoice, User $user, ?string $localIdentity = null): bool
     {
         try {
             retry(3, fn () => $this->payment->payByBalance($invoice, $user, [
                 'trace_id' => 'zjmf:'.(int) $user->id.':'.$invoice->id,
                 'operator' => '智简魔方财务API',
                 'operator_name' => '智简魔方财务API',
+                'local_purchase_identity' => $localIdentity,
             ]), 0, fn (\Throwable $error) => $error instanceof BusinessException && $error->getErrorCode() === 40900);
         } catch (\Throwable $exception) {
             if ((int) $invoice->refresh()->status !== InvoiceStatus::PAID) {
@@ -243,7 +246,9 @@ class CreditService
         }
 
         if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
-            return ['status' => 400, 'msg' => '请使用 V10 协议原订单支付'];
+            return ['status' => 400, 'msg' => DownstreamOrderIdentity::isLocalPurchase($invoice)
+                ? '请从财务本地代理使用原账单余额支付'
+                : '请使用 V10 协议原订单支付'];
         }
 
         return ['status' => 400, 'msg' => '上游账户余额不足，且暂不支持信用额支付，请为对接账户充值后重试'];

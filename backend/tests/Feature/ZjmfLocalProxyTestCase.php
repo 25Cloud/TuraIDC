@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Constants\ProductType;
+use App\Jobs\PushServiceToZjmfDownstreamJob;
+use App\Jobs\SyncSupplierBalanceJob;
 use App\Models\AgentGroup;
 use App\Models\FirstProductGroup;
+use App\Models\Invoice;
 use App\Models\Product;
-use App\Models\ProductUpstreamBinding;
 use App\Models\SecondProductGroup;
+use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\ThirdProductGroup;
 use App\Models\User;
@@ -17,9 +20,10 @@ use App\Services\Integrations\Plugins\UpstreamBindingWriter;
 use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderRegistry;
 use App\Services\Upstream\ProviderResolver;
+use App\Services\User\AccountService;
 use App\Services\ZjmfUpstream\UpstreamApiCredentialService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -102,22 +106,10 @@ abstract class ZjmfLocalProxyTestCase extends TestCase
             'provider_key' => ProviderKey::MOFANG_CLOUD_API, 'base_url' => 'https://cloud.example.test',
             'account_name' => 'fixture', 'api_key' => bin2hex(random_bytes(16)), 'provider_config' => ['api_mode' => 'legacy'],
         ]);
-        $supplierBinding = DB::table('supplier_plugin_bindings')
-            ->where('supplier_id', $supplier->id)->where('provider_key', ProviderKey::MOFANG_CLOUD_API)->first();
-        $this->assertNotNull($supplierBinding);
+        $id = $writer->syncProductBinding($this->product, $supplier);
+        $this->assertNotNull($id);
 
-        // 只读切片验证本地自营商品的 provider-only 绑定形态；交易阶段的 writer 兼容另在后续切片处理。
-        return (int) ProductUpstreamBinding::query()->create([
-            'product_id' => $this->product->id,
-            'supplier_plugin_binding_id' => (int) $supplierBinding->id,
-            'plugin_id' => (int) $supplierBinding->plugin_id,
-            'provider_key' => ProviderKey::MOFANG_CLOUD_API,
-            'upstream_product_id' => '',
-            'upstream_product_snapshot_json' => ['source' => 'provider_only_binding'],
-            'option_schema_json' => $this->product->config_options,
-            'auto_setup' => 1,
-            'status' => 1,
-        ])->id;
+        return $id;
     }
 
     protected function login(): array
@@ -126,6 +118,84 @@ abstract class ZjmfLocalProxyTestCase extends TestCase
             ->assertJsonPath('status', 200)->assertJsonMissingPath('data.jwt')->json('jwt');
 
         return ['Authorization' => 'Bearer '.$jwt];
+    }
+
+    protected function purchaseFixture(): array
+    {
+        config(['services.zjmf_upstream.local_purchase_enabled' => true]);
+        $this->product->update(['console_template' => Product::CONSOLE_TEMPLATE_COMPUTE]);
+        $this->bindController();
+        Bus::fake([PushServiceToZjmfDownstreamJob::class, SyncSupplierBalanceJob::class]);
+        Http::fake([
+            'cloud.example.test/v1/login*' => Http::response('"simulated-session"'),
+            'cloud.example.test/v1/user/check' => Http::response(['id' => 12]),
+            'cloud.example.test/v1/image*' => Http::response(['data' => [['id' => 7, 'name' => 'Debian 12', 'status' => 1]]]),
+            'cloud.example.test/v1/clouds' => Http::response(['id' => 88]),
+            'cloud.example.test/v1/clouds/88*' => Http::response(['id' => 88, 'status' => 'on', 'mainip' => '192.0.2.88']),
+            'cloud.example.test/*' => Http::response([]),
+        ]);
+        $detail = $this->getJson($this->path, $this->login())->assertJsonPath('status', 200)->json('data');
+
+        return [
+            'downstream_url' => 'https://finance.example.test/shop', 'downstream_token' => bin2hex(random_bytes(16)),
+            'downstream_id' => 36, 'downstream_host_id' => 36, 'downstream_client_id' => 7,
+            'downstream_system_type' => 'finance', 'price_basis' => 'agent', 'direct_upstream_node_id' => 3,
+            'direct_upstream_product_id' => $this->product->id, 'product_uid' => $detail['product_uid'],
+            'config_version_source' => 'upstream', 'config_version' => $detail['config_version'], 'config_hash' => $detail['config_hash'],
+        ];
+    }
+
+    protected function clearCart(array $site): TestResponse
+    {
+        return $this->delete(self::CONSOLE.'/cart', $site, $this->login())->assertOk();
+    }
+
+    protected function addCart(array $site, array $options = []): TestResponse
+    {
+        return $this->post(self::CONSOLE.'/cart', $site + [
+            'qty' => '1', 'product_id' => $this->product->id,
+            'config_options' => $options + [
+                'recommend_config_id' => $this->product->id, 'duration_id' => '1', 'image_id' => '21',
+                'cpu' => '2', 'memory' => '2', 'system_disk' => ['size' => '30'], 'bw' => '10',
+                'network_type' => 'normal', 'data_disk' => [], 'security_group_protocol' => [],
+            ],
+            'customfield' => ['scene' => 'new', 'promo_code' => '', 'billing_cycle_time' => '', 'event_promotion' => ''],
+            'self_defined_field' => [],
+        ], $this->login())->assertOk();
+    }
+
+    protected function settleCart(array $site): TestResponse
+    {
+        return $this->post(self::CONSOLE.'/cart/settle', $site + ['positions' => ['0']], $this->login())->assertOk();
+    }
+
+    protected function payInvoice(array $site, int $id): TestResponse
+    {
+        return $this->post(self::CONSOLE.'/pay', $site + ['invoiceid' => $id, 'use_credit' => '1'], $this->login())->assertOk();
+    }
+
+    protected function createInvoice(array $site, array $options = []): Invoice
+    {
+        $this->clearCart($site)->assertJsonPath('data', []);
+        $this->addCart($site, $options)->assertJsonPath('status', 200);
+        $data = $this->settleCart($site)->assertJsonPath('status', 200)->assertJsonPath('data.hostid', [])
+            ->assertJsonPath('data.paid', false)->json('data');
+        $invoice = Invoice::findOrFail($data['invoiceid']);
+        $this->assertSame($invoice->order_id, $data['orderid']);
+        $this->assertSame($invoice->amount, $data['total']);
+
+        return $invoice;
+    }
+
+    protected function activeLocalHost(): Service
+    {
+        config(['services.zjmf_upstream.local_management_enabled' => true]);
+        $site = $this->purchaseFixture();
+        $invoice = $this->createInvoice($site);
+        app(AccountService::class)->setCashBalance($this->buyer, '300.00');
+        $this->payInvoice($site, $invoice->id)->assertJsonPath('data.domainstatus', 'Active');
+
+        return $invoice->refresh()->service;
     }
 
     protected function loginResponse(): TestResponse

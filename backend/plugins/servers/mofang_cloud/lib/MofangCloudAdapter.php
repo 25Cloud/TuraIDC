@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TuraIDC\Plugins\Servers\MofangCloud\Lib;
 
 use App\Exceptions\BusinessException;
+use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductUpstreamBinding;
@@ -21,6 +22,7 @@ use App\Services\Upstream\Contracts\ProvidesHostTermination;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Contracts\UsesLocalRenewalBilling;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use Throwable;
 
 /**
@@ -767,13 +769,16 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         $operations = $this->operations($supplier);
 
         // 幂等：本地已经绑定过上游实例时只核实其存在，绝不重复下单。
+        $localPurchase = $order->invoice && DownstreamOrderIdentity::isLocalPurchase($order->invoice);
         $existingHostId = (int) ($existingService?->provision_data['upstream_host_id'] ?? 0);
         if ($existingService instanceof Service && $existingHostId <= 0) {
             $existingHostId = (int) ($existingService->upstreamBinding?->upstream_service_id ?? 0);
         }
 
         if ($existingHostId > 0) {
-            $detail = $operations->hostDetail($existingHostId);
+            $detail = $localPurchase
+                ? $this->localProvisionDetail($operations, $existingHostId)
+                : $operations->hostDetail($existingHostId);
 
             return [
                 'requested_host' => (string) (($existingService?->provision_data['requested_host'] ?? '') ?: ''),
@@ -784,6 +789,18 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         }
 
         $params = $this->buildProvisionParams($order, $product, $supplier);
+        // 下游本地代理订单没有供魔方云去重的请求号。发出创建请求前先写未确认标记，
+        // 防止进程中断/丢响应后重启再次创建；只有人工核对后才能清除。
+        $checkpoint = $localPurchase && $existingService instanceof Service && $existingService->exists;
+        if ($checkpoint) {
+            $state = is_array($existingService->provision_data ?? null) ? $existingService->provision_data : [];
+            throw_if(! empty($state['upstream_provision_uncertain_at']),
+                new ProvisionRetryNotAllowedException('上次魔方云开通结果未确认，请先人工核对'));
+            $state['upstream_provision_uncertain_at'] = now()->toDateTimeString();
+            $state['upstream_provision_uncertain_reason'] = '魔方云创建请求尚未取得实例编号';
+            $existingService->forceFill(['provision_data' => $state])->saveOrFail();
+        }
+        $params['local_purchase'] = $localPurchase;
 
         $result = $operations->provision($params);
         if (($result['ok'] ?? false) !== true) {
@@ -796,11 +813,18 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         }
 
         $hostId = (int) $hostId;
+        if ($checkpoint) {
+            $state['upstream_host_id'] = $hostId;
+            unset($state['upstream_provision_uncertain_at'], $state['upstream_provision_uncertain_reason']);
+            $existingService->forceFill(['provision_data' => $state])->saveOrFail();
+        }
         $detail = [];
 
         try {
             // 刚开通的实例可能还在装系统，详情读不到不影响开通结果。
-            $detail = $operations->hostDetail($hostId);
+            $detail = $localPurchase
+                ? $this->localProvisionDetail($operations, $hostId)
+                : $operations->hostDetail($hostId);
         } catch (Throwable) {
             $detail = [];
         }
@@ -811,6 +835,28 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
             'upstream_host_id' => $hostId,
             'host_detail' => $detail,
         ];
+    }
+
+    /**
+     * 本地代理尚未确认的自动开通只接受主控明确稳定且已开机的实例；off/task/unknown
+     * 或实例号不一致都返回空，由只读复查任务继续核对，避免把关机或创建中误判为已开通。
+     *
+     * @return array<string, mixed>
+     */
+    private function localProvisionDetail(CloudOperations $operations, int $hostId): array
+    {
+        try {
+            $detail = $operations->confirmedProvisionDetail($hostId);
+        } catch (Throwable) {
+            return [];
+        }
+        if (! is_array($detail) || $detail === []
+            || (int) ($detail['id'] ?? 0) !== $hostId
+            || ! in_array(strtolower(trim((string) ($detail['domainstatus'] ?? ''))), ['on', 'active'], true)) {
+            return [];
+        }
+
+        return $detail;
     }
 
     /**

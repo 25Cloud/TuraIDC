@@ -6,16 +6,20 @@ namespace App\Http\Controllers\ZjmfUpstream;
 
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ZjmfUpstream\LocalProxyPurchaseRequest;
 use App\Http\Requests\ZjmfUpstream\V10AuthRequest;
 use App\Models\User;
+use App\Services\ZjmfUpstream\LocalProxyAccess;
 use App\Services\ZjmfUpstream\LocalProxyCatalog;
+use App\Services\ZjmfUpstream\LocalProxyHostService;
+use App\Services\ZjmfUpstream\LocalProxyPurchaseService;
 use App\Services\ZjmfUpstream\LocalProxyVpcService;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** 财务直连 mf_cloud 的本地代理入口：只读商品目录、成本与空网络查询切片。 */
+/** 财务直连 mf_cloud 的本地代理入口：目录、本地新购余额支付与只读主机展示（不含续费/控制）。 */
 final class LocalProxyController extends Controller
 {
     public function login(V10AuthRequest $request, ZjmfUpstreamService $service): JsonResponse
@@ -79,6 +83,28 @@ final class LocalProxyController extends Controller
         return $this->localResult(['list' => [], 'count' => 0]);
     }
 
+    public function purchase(LocalProxyPurchaseRequest $request, LocalProxyPurchaseService $service, string $action): JsonResponse
+    {
+        return $this->localResult($service->purchase(
+            $this->upstreamUser($request),
+            $this->authorizedProducts($request),
+            $action,
+            $request->validated(),
+            (string) $request->ip(),
+        ));
+    }
+
+    public function host(Request $request, LocalProxyAccess $access, LocalProxyHostService $hosts): JsonResponse
+    {
+        $action = (string) $request->route('action');
+        if ($action !== 'status') {
+            $access->assertEnabled();
+        }
+        $id = $action === 'header' ? $request->query('host_id') : $request->route('id');
+
+        return $this->respond($hosts->read($access->host($this->upstreamUser($request), $this->hostId($id)), $action));
+    }
+
     private function upstreamUser(Request $request): User
     {
         $user = $request->attributes->get('zjmf_upstream_user');
@@ -104,6 +130,15 @@ final class LocalProxyController extends Controller
         }
 
         return array_values($valid);
+    }
+
+    private function hostId(mixed $id): int
+    {
+        if ((! is_string($id) && ! is_int($id)) || (int) $id < 1 || (string) (int) $id !== (string) $id) {
+            throw new BusinessException('主机编号无效');
+        }
+
+        return (int) $id;
     }
 
     private function productResult(?array $data): JsonResponse
