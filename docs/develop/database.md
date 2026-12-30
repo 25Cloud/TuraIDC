@@ -11,13 +11,13 @@
 > 只有需要「整体评估结构规模 / 约束总量」时才值得看汇总数字。
 
 - 文档性质：参考资料 / 实库结构快照
-- 生成时间：`2026-12-31 00:07:40 +08:00`
+- 生成时间：`2026-12-31 03:52:07 +08:00`
 - 数据来源：Laravel 默认连接 `mysql` 直连 MySQL `information_schema` 与业务库 `idc_test`
 - 数据库：`idc_test`
 - MySQL 版本：`5.7.26`
-- 当前表数量：`96`
-- 字段数量：`1340`
-- 索引数量：`432`
+- 当前表数量：`101`
+- 字段数量：`1396`
+- 索引数量：`449`
 - 外键约束数量：`106`
 - CHECK 约束数量：`0`
 - 说明：
@@ -34,125 +34,136 @@
 
 | 表名 | 类型 | 引擎 | 估算行数 | 数据大小 | 索引大小 | 自增值 | 排序规则 | 表注释 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| `account_transactions` | BASE TABLE | InnoDB | 339 | 96 KB | 96 KB | 2,475 | utf8mb4_unicode_ci | 账户流水表，记录现金账户、授信账户、推荐奖励账户的每一次余额变化 |
-| `activity_logs` | BASE TABLE | InnoDB | 1,098 | 512 KB | 240 KB | 1,052,609 | utf8mb4_unicode_ci | — |
-| `admin_users` | BASE TABLE | InnoDB | 378 | 96 KB | 80 KB | 1,693 | utf8mb4_unicode_ci | — |
+| `account_transactions` | BASE TABLE | InnoDB | 514 | 128 KB | 192 KB | 3,564 | utf8mb4_unicode_ci | 账户流水表，记录现金账户、授信账户、推荐奖励账户的每一次余额变化 |
+| `activity_logs` | BASE TABLE | InnoDB | 1,162 | 1.52 MB | 256 KB | 1,070,227 | utf8mb4_unicode_ci | — |
+| `admin_users` | BASE TABLE | InnoDB | 381 | 96 KB | 80 KB | 1,971 | utf8mb4_unicode_ci | — |
 | `admin_user_roles` | BASE TABLE | InnoDB | 1 | 16 KB | 32 KB | 208 | utf8mb4_unicode_ci | — |
 | `agent_applications` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
-| `agent_groups` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 950 | utf8mb4_unicode_ci | — |
+| `agent_groups` | BASE TABLE | InnoDB | 1 | 16 KB | 16 KB | 2,002 | utf8mb4_unicode_ci | — |
 | `agent_group_discounts` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 5 | utf8mb4_unicode_ci | — |
 | `ai_conversations` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
 | `ai_messages` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 1 | utf8mb4_unicode_ci | — |
 | `ai_tool_invocations` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1 | utf8mb4_unicode_ci | — |
 | `ai_usage_daily` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 1 | utf8mb4_unicode_ci | — |
-| `api_keys` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 981 | utf8mb4_unicode_ci | — |
-| `api_key_usage_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 80 KB | 36,028 | utf8mb4_unicode_ci | — |
+| `api_doc_catalogs` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 68 | utf8mb4_unicode_ci | — |
+| `api_doc_categories` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 604 | utf8mb4_unicode_ci | — |
+| `api_doc_operations` | BASE TABLE | InnoDB | 0 | 16 KB | 64 KB | 3,423 | utf8mb4_unicode_ci | — |
+| `api_doc_releases` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 78 | utf8mb4_unicode_ci | — |
+| `api_keys` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1,750 | utf8mb4_unicode_ci | — |
+| `api_key_usage_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 80 KB | 78,685 | utf8mb4_unicode_ci | — |
 | `archive_audit_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
-| `automation_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 57 | utf8mb4_unicode_ci | — |
-| `auto_refund_applications` | BASE TABLE | InnoDB | 1 | 16 KB | 112 KB | 98 | utf8mb4_unicode_ci | — |
-| `auto_refund_product_rules` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 180 | utf8mb4_unicode_ci | — |
+| `automation_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 73 | utf8mb4_unicode_ci | — |
+| `auto_refund_applications` | BASE TABLE | InnoDB | 0 | 16 KB | 112 KB | 125 | utf8mb4_unicode_ci | — |
+| `auto_refund_product_rules` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 232 | utf8mb4_unicode_ci | — |
 | `content_articles` | BASE TABLE | InnoDB | 8 | 16 KB | 96 KB | 45 | utf8mb4_unicode_ci | — |
 | `content_categories` | BASE TABLE | InnoDB | 6 | 16 KB | 48 KB | 19 | utf8mb4_unicode_ci | — |
-| `coupons` | BASE TABLE | InnoDB | 18 | 16 KB | 48 KB | 159 | utf8mb4_unicode_ci | — |
+| `coupons` | BASE TABLE | InnoDB | 18 | 16 KB | 48 KB | 211 | utf8mb4_unicode_ci | — |
 | `coupon_campaigns` | BASE TABLE | InnoDB | 3 | 16 KB | 48 KB | 19 | utf8mb4_unicode_ci | — |
 | `customer_groups` | BASE TABLE | InnoDB | 1 | 16 KB | 16 KB | 58 | utf8mb4_unicode_ci | — |
 | `customer_group_discounts` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 5 | utf8mb4_unicode_ci | — |
 | `failed_jobs` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 1 | utf8mb4_unicode_ci | — |
-| `first_product_groups` | BASE TABLE | InnoDB | 106 | 16 KB | 32 KB | 1,334 | utf8mb4_unicode_ci | — |
+| `first_product_groups` | BASE TABLE | InnoDB | 107 | 16 KB | 32 KB | 2,411 | utf8mb4_unicode_ci | — |
 | `gateway_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 112 KB | 1 | utf8mb4_unicode_ci | — |
-| `integration_plugins` | BASE TABLE | InnoDB | 2 | 16 KB | 48 KB | 1,485 | utf8mb4_unicode_ci | — |
+| `integration_plugins` | BASE TABLE | InnoDB | 4 | 16 KB | 48 KB | 2,293 | utf8mb4_unicode_ci | — |
 | `integration_plugin_bindings` | BASE TABLE | InnoDB | 0 | 16 KB | 80 KB | 27 | utf8mb4_unicode_ci | — |
-| `integration_plugin_configs` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 216 | utf8mb4_unicode_ci | — |
-| `integration_plugin_runtime_logs` | BASE TABLE | InnoDB | 208 | 176 KB | 80 KB | 1,014,279 | utf8mb4_unicode_ci | — |
-| `invoices` | BASE TABLE | InnoDB | 1,470 | 464 KB | 848 KB | 6,208 | utf8mb4_unicode_ci | 账单主表，所有购买、续费、充值、扣款和退款流程以账单为财务入口 |
-| `invoice_items` | BASE TABLE | InnoDB | 175 | 64 KB | 16 KB | 3,678 | utf8mb4_unicode_ci | 账单明细表，记录账单内每个收费项目和快照信息 |
+| `integration_plugin_configs` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 269 | utf8mb4_unicode_ci | — |
+| `integration_plugin_runtime_logs` | BASE TABLE | InnoDB | 208 | 176 KB | 80 KB | 1,014,282 | utf8mb4_unicode_ci | — |
+| `invoices` | BASE TABLE | InnoDB | 2,433 | 1.52 MB | 1.23 MB | 8,719 | utf8mb4_unicode_ci | 账单主表，所有购买、续费、充值、扣款和退款流程以账单为财务入口 |
+| `invoice_items` | BASE TABLE | InnoDB | 293 | 80 KB | 16 KB | 4,965 | utf8mb4_unicode_ci | 账单明细表，记录账单内每个收费项目和快照信息 |
 | `jobs` | BASE TABLE | InnoDB | 10 | 16 KB | 16 KB | 21 | utf8mb4_unicode_ci | — |
 | `media_files` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1 | utf8mb4_unicode_ci | — |
 | `member_levels` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1 | utf8mb4_unicode_ci | — |
-| `message_logs` | BASE TABLE | InnoDB | 394 | 7.52 MB | 176 KB | 17,703 | utf8mb4_unicode_ci | — |
-| `migrations` | BASE TABLE | InnoDB | 229 | 48 KB | 0 B | 249 | utf8mb4_unicode_ci | — |
+| `message_logs` | BASE TABLE | InnoDB | 398 | 7.52 MB | 176 KB | 65,566 | utf8mb4_unicode_ci | — |
+| `migrations` | BASE TABLE | InnoDB | 229 | 48 KB | 0 B | 251 | utf8mb4_unicode_ci | — |
 | `notice_reads` | BASE TABLE | InnoDB | 2 | 16 KB | 32 KB | 175 | utf8mb4_unicode_ci | — |
 | `notification_templates` | BASE TABLE | InnoDB | 22 | 464 KB | 32 KB | 873 | utf8mb4_unicode_ci | — |
 | `oauth_providers` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
-| `open_api_batches` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 99 | utf8mb4_unicode_ci | — |
-| `open_api_deliveries` | BASE TABLE | InnoDB | 0 | 16 KB | 64 KB | 181 | utf8mb4_unicode_ci | — |
-| `open_api_webhooks` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 106 | utf8mb4_unicode_ci | — |
-| `operation_logs` | BASE TABLE | InnoDB | 945 | 448 KB | 256 KB | 182,253 | utf8mb4_unicode_ci | — |
-| `orders` | BASE TABLE | InnoDB | 1,175 | 304 KB | 592 KB | 5,873 | utf8mb4_unicode_ci | — |
+| `open_api_batches` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 152 | utf8mb4_unicode_ci | — |
+| `open_api_deliveries` | BASE TABLE | InnoDB | 0 | 16 KB | 64 KB | 289 | utf8mb4_unicode_ci | — |
+| `open_api_webhooks` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 177 | utf8mb4_unicode_ci | — |
+| `operation_logs` | BASE TABLE | InnoDB | 1,239 | 1.52 MB | 304 KB | 199,871 | utf8mb4_unicode_ci | — |
+| `orders` | BASE TABLE | InnoDB | 1,970 | 432 KB | 816 KB | 8,038 | utf8mb4_unicode_ci | — |
 | `password_reset_tokens` | BASE TABLE | InnoDB | 0 | 16 KB | 0 B | — | utf8mb4_unicode_ci | — |
-| `payments` | BASE TABLE | InnoDB | 714 | 352 KB | 464 KB | 1,420 | utf8mb4_unicode_ci | 第三方支付记录表，仅记录真实外部资金流入和退款状态，不记录余额/免费/手工开服 |
-| `payment_callbacks` | BASE TABLE | InnoDB | 446 | 304 KB | 128 KB | 1,099 | utf8mb4_unicode_ci | 支付回调审计表，保存第三方通知、查询、退款等回调验签结果 |
+| `payments` | BASE TABLE | InnoDB | 1,367 | 1.52 MB | 736 KB | 2,247 | utf8mb4_unicode_ci | 第三方支付记录表，仅记录真实外部资金流入和退款状态，不记录余额/免费/手工开服 |
+| `payment_callbacks` | BASE TABLE | InnoDB | 758 | 512 KB | 240 KB | 1,462 | utf8mb4_unicode_ci | 支付回调审计表，保存第三方通知、查询、退款等回调验签结果 |
 | `payment_methods` | BASE TABLE | InnoDB | 2 | 16 KB | 32 KB | 3 | utf8mb4_unicode_ci | — |
 | `payment_reconciliations` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
 | `payment_reconciliation_items` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1 | utf8mb4_unicode_ci | — |
-| `personal_access_tokens` | BASE TABLE | InnoDB | 1 | 16 KB | 48 KB | 175 | utf8mb4_unicode_ci | — |
-| `products` | BASE TABLE | InnoDB | 1,251 | 256 KB | 192 KB | 7,763 | utf8mb4_unicode_ci | 商品表，记录可售卖产品的分类、定价、库存、上游绑定和开通策略 |
+| `personal_access_tokens` | BASE TABLE | InnoDB | 7 | 16 KB | 48 KB | 189 | utf8mb4_unicode_ci | — |
+| `products` | BASE TABLE | InnoDB | 1,952 | 384 KB | 256 KB | 10,974 | utf8mb4_unicode_ci | 商品表，记录可售卖产品的分类、定价、库存、上游绑定和开通策略 |
 | `product_discount_groups` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 17 | utf8mb4_unicode_ci | — |
-| `product_upstream_bindings` | BASE TABLE | InnoDB | 126 | 16 KB | 96 KB | 1,551 | utf8mb4_unicode_ci | — |
-| `recharge_records` | BASE TABLE | InnoDB | 83 | 48 KB | 144 KB | 89 | utf8mb4_unicode_ci | — |
+| `product_upstream_bindings` | BASE TABLE | InnoDB | 323 | 48 KB | 96 KB | 2,812 | utf8mb4_unicode_ci | — |
+| `recharge_records` | BASE TABLE | InnoDB | 118 | 64 KB | 144 KB | 121 | utf8mb4_unicode_ci | — |
 | `referral_account_logs` | BASE TABLE | InnoDB | 0 | 16 KB | 64 KB | 1 | utf8mb4_unicode_ci | — |
-| `referral_rewards` | BASE TABLE | InnoDB | 6 | 16 KB | 96 KB | 7 | utf8mb4_unicode_ci | — |
-| `referral_withdrawals` | BASE TABLE | InnoDB | 3 | 16 KB | 48 KB | 15 | utf8mb4_unicode_ci | — |
-| `refunds` | BASE TABLE | InnoDB | 84 | 32 KB | 96 KB | 106 | utf8mb4_unicode_ci | — |
-| `roles` | BASE TABLE | InnoDB | 386 | 80 KB | 16 KB | 1,791 | utf8mb4_unicode_ci | — |
+| `referral_rewards` | BASE TABLE | InnoDB | 8 | 16 KB | 96 KB | 9 | utf8mb4_unicode_ci | — |
+| `referral_withdrawals` | BASE TABLE | InnoDB | 3 | 16 KB | 48 KB | 17 | utf8mb4_unicode_ci | — |
+| `refunds` | BASE TABLE | InnoDB | 154 | 48 KB | 96 KB | 207 | utf8mb4_unicode_ci | — |
+| `roles` | BASE TABLE | InnoDB | 389 | 80 KB | 16 KB | 2,102 | utf8mb4_unicode_ci | — |
 | `schedule_run_logs` | BASE TABLE | InnoDB | 4 | 16 KB | 80 KB | 151,570 | utf8mb4_unicode_ci | — |
 | `schedule_task_runs` | BASE TABLE | InnoDB | 0 | 16 KB | 96 KB | 1 | utf8mb4_unicode_ci | — |
 | `schedule_ticks` | BASE TABLE | InnoDB | 0 | 16 KB | 64 KB | 1 | utf8mb4_unicode_ci | — |
-| `second_product_groups` | BASE TABLE | InnoDB | 189 | 48 KB | 32 KB | 1,960 | utf8mb4_unicode_ci | — |
-| `services` | BASE TABLE | InnoDB | 855 | 384 KB | 352 KB | 5,546 | utf8mb4_unicode_ci | 服务实例表，记录用户已购买产品的生命周期、计费、上游和续费状态 |
-| `service_connection_snapshots` | BASE TABLE | InnoDB | 121 | 144 KB | 80 KB | 939 | utf8mb4_unicode_ci | — |
-| `service_provision_attempts` | BASE TABLE | InnoDB | 110 | 96 KB | 80 KB | 1,326 | utf8mb4_unicode_ci | — |
-| `service_runtime_snapshots` | BASE TABLE | InnoDB | 111 | 64 KB | 80 KB | 937 | utf8mb4_unicode_ci | — |
-| `service_upstream_bindings` | BASE TABLE | InnoDB | 108 | 64 KB | 112 KB | 1,387 | utf8mb4_unicode_ci | — |
+| `second_product_groups` | BASE TABLE | InnoDB | 190 | 48 KB | 32 KB | 3,235 | utf8mb4_unicode_ci | — |
+| `services` | BASE TABLE | InnoDB | 1,586 | 1.52 MB | 560 KB | 8,170 | utf8mb4_unicode_ci | 服务实例表，记录用户已购买产品的生命周期、计费、上游和续费状态 |
+| `service_connection_snapshots` | BASE TABLE | InnoDB | 284 | 384 KB | 80 KB | 1,922 | utf8mb4_unicode_ci | — |
+| `service_provision_attempts` | BASE TABLE | InnoDB | 134 | 96 KB | 80 KB | 2,360 | utf8mb4_unicode_ci | — |
+| `service_runtime_snapshots` | BASE TABLE | InnoDB | 305 | 128 KB | 80 KB | 1,920 | utf8mb4_unicode_ci | — |
+| `service_upstream_bindings` | BASE TABLE | InnoDB | 319 | 160 KB | 112 KB | 2,543 | utf8mb4_unicode_ci | — |
+| `service_upstream_deletion_evidence` | BASE TABLE | InnoDB | 132 | 48 KB | 32 KB | 133 | utf8mb4_unicode_ci | — |
 | `sessions` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | — | utf8mb4_unicode_ci | — |
-| `settings` | BASE TABLE | InnoDB | 93 | 16 KB | 16 KB | 2,613 | utf8mb4_unicode_ci | — |
-| `suppliers` | BASE TABLE | InnoDB | 155 | 16 KB | 32 KB | 1,516 | utf8mb4_unicode_ci | — |
-| `supplier_balances` | BASE TABLE | InnoDB | 17 | 16 KB | 32 KB | 54 | utf8mb4_unicode_ci | — |
+| `settings` | BASE TABLE | InnoDB | 97 | 16 KB | 16 KB | 3,892 | utf8mb4_unicode_ci | — |
+| `suppliers` | BASE TABLE | InnoDB | 352 | 64 KB | 32 KB | 2,798 | utf8mb4_unicode_ci | — |
+| `supplier_balances` | BASE TABLE | InnoDB | 17 | 16 KB | 32 KB | 60 | utf8mb4_unicode_ci | — |
 | `supplier_balance_logs` | BASE TABLE | InnoDB | 2 | 16 KB | 32 KB | 3 | utf8mb4_unicode_ci | — |
-| `supplier_plugin_bindings` | BASE TABLE | InnoDB | 139 | 48 KB | 80 KB | 1,418 | utf8mb4_unicode_ci | — |
-| `third_product_groups` | BASE TABLE | InnoDB | 228 | 48 KB | 32 KB | 2,059 | utf8mb4_unicode_ci | — |
-| `tickets` | BASE TABLE | InnoDB | 108 | 16 KB | 80 KB | 380 | utf8mb4_unicode_ci | — |
-| `ticket_delivery_rules` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 8 | utf8mb4_unicode_ci | — |
+| `supplier_plugin_bindings` | BASE TABLE | InnoDB | 353 | 96 KB | 80 KB | 2,693 | utf8mb4_unicode_ci | — |
+| `third_product_groups` | BASE TABLE | InnoDB | 204 | 48 KB | 32 KB | 3,334 | utf8mb4_unicode_ci | — |
+| `tickets` | BASE TABLE | InnoDB | 108 | 16 KB | 80 KB | 419 | utf8mb4_unicode_ci | — |
+| `ticket_delivery_rules` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 9 | utf8mb4_unicode_ci | — |
 | `ticket_delivery_rule_products` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
-| `ticket_replies` | BASE TABLE | InnoDB | 230 | 48 KB | 32 KB | 488 | utf8mb4_unicode_ci | — |
+| `ticket_replies` | BASE TABLE | InnoDB | 230 | 48 KB | 32 KB | 513 | utf8mb4_unicode_ci | — |
 | `ticket_reply_deliveries` | BASE TABLE | InnoDB | 3 | 16 KB | 48 KB | 4 | utf8mb4_unicode_ci | — |
-| `ticket_upstream_bindings` | BASE TABLE | InnoDB | 7 | 16 KB | 48 KB | 12 | utf8mb4_unicode_ci | — |
-| `ticket_upstream_delivery_logs` | BASE TABLE | InnoDB | 10 | 16 KB | 80 KB | 36 | utf8mb4_unicode_ci | — |
-| `users` | BASE TABLE | InnoDB | 1,752 | 352 KB | 688 KB | 996,268 | utf8mb4_unicode_ci | — |
-| `user_accounts` | BASE TABLE | InnoDB | 461 | 64 KB | 0 B | — | utf8mb4_unicode_ci | 用户账户余额源表，集中承载现金余额、授信和推荐奖励余额 |
-| `user_coupons` | BASE TABLE | InnoDB | 18 | 16 KB | 64 KB | 122 | utf8mb4_unicode_ci | — |
-| `user_notifications` | BASE TABLE | InnoDB | 30 | 16 KB | 48 KB | 516 | utf8mb4_unicode_ci | — |
+| `ticket_upstream_bindings` | BASE TABLE | InnoDB | 7 | 16 KB | 48 KB | 13 | utf8mb4_unicode_ci | — |
+| `ticket_upstream_delivery_logs` | BASE TABLE | InnoDB | 10 | 16 KB | 80 KB | 49 | utf8mb4_unicode_ci | — |
+| `users` | BASE TABLE | InnoDB | 2,603 | 512 KB | 912 KB | 1,000,143 | utf8mb4_unicode_ci | — |
+| `user_accounts` | BASE TABLE | InnoDB | 568 | 80 KB | 0 B | — | utf8mb4_unicode_ci | 用户账户余额源表，集中承载现金余额、授信和推荐奖励余额 |
+| `user_coupons` | BASE TABLE | InnoDB | 42 | 16 KB | 64 KB | 150 | utf8mb4_unicode_ci | — |
+| `user_notifications` | BASE TABLE | InnoDB | 29 | 16 KB | 48 KB | 1,419 | utf8mb4_unicode_ci | — |
 | `user_social_bindings` | BASE TABLE | InnoDB | 0 | 16 KB | 48 KB | 1 | utf8mb4_unicode_ci | — |
 | `user_two_factors` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 1 | utf8mb4_unicode_ci | — |
 | `user_two_factor_recovery_codes` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | 1 | utf8mb4_unicode_ci | — |
-| `verification_histories` | BASE TABLE | InnoDB | 14 | 16 KB | 48 KB | 121 | utf8mb4_unicode_ci | — |
+| `verification_histories` | BASE TABLE | InnoDB | 10 | 16 KB | 48 KB | 121 | utf8mb4_unicode_ci | — |
 | `webauthn_credentials` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
-| `zjmf_local_control_requests` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 1 | utf8mb4_unicode_ci | — |
+| `zjmf_local_control_requests` | BASE TABLE | InnoDB | 0 | 16 KB | 32 KB | 294 | utf8mb4_unicode_ci | — |
 | `zjmf_local_vpc_networks` | BASE TABLE | InnoDB | 0 | 16 KB | 16 KB | — | utf8mb4_unicode_ci | — |
-| `zjmf_upstream_bindings` | BASE TABLE | InnoDB | 2 | 16 KB | 48 KB | 649 | utf8mb4_unicode_ci | — |
+| `zjmf_upstream_bindings` | BASE TABLE | InnoDB | 1 | 16 KB | 48 KB | 1,490 | utf8mb4_unicode_ci | — |
 
 ### 1.2 字段类型分布
 
 | 类型 | 字段数 |
 | --- | ---: |
-| `bigint` | 278 |
-| `char` | 5 |
+| `bigint` | 296 |
+| `char` | 7 |
 | `date` | 2 |
 | `datetime` | 10 |
 | `decimal` | 65 |
-| `int` | 71 |
-| `json` | 67 |
+| `int` | 73 |
+| `json` | 73 |
 | `longtext` | 12 |
 | `mediumtext` | 1 |
 | `smallint` | 8 |
 | `text` | 29 |
-| `timestamp` | 257 |
-| `tinyint` | 74 |
-| `varchar` | 461 |
+| `timestamp` | 268 |
+| `tinyint` | 75 |
+| `varchar` | 477 |
 
 ### 1.3 JSON 字段
 
 - `activity_logs.context`
+- `api_doc_catalogs.draft_meta`
+- `api_doc_catalogs.draft_guides`
+- `api_doc_categories.labels`
+- `api_doc_operations.source_meta`
+- `api_doc_operations.draft_body`
+- `api_doc_releases.snapshot`
 - `api_keys.scopes`
 - `api_keys.ip_allowlist`
 - `automation_logs.meta`
@@ -226,10 +237,10 @@
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`339`
-- 数据大小：`96 KB`
-- 索引大小：`96 KB`
-- 自增值：`2475`
+- 估算行数：`514`
+- 数据大小：`128 KB`
+- 索引大小：`192 KB`
+- 自增值：`3564`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：账户流水表，记录现金账户、授信账户、推荐奖励账户的每一次余额变化
 
@@ -258,13 +269,13 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `account_transactions_created_at_idx` | 否 | `BTREE` | `created_at` | 126 | — |
-| `account_transactions_origin_idx` | 否 | `BTREE` | `origin_type`, `origin_id` | 263 | — |
-| `account_transactions_source_idx` | 否 | `BTREE` | `source_type`, `source_id` | 263 | — |
-| `account_transactions_trace_id_idx` | 否 | `BTREE` | `trace_id` | 169 | — |
-| `account_transactions_user_account_created_idx` | 否 | `BTREE` | `user_id`, `account_type`, `created_at`, `id` | 339 | — |
-| `account_transactions_user_event_created_idx` | 否 | `BTREE` | `user_id`, `event_type`, `created_at` | 324 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 339 | — |
+| `account_transactions_created_at_idx` | 否 | `BTREE` | `created_at` | 202 | — |
+| `account_transactions_origin_idx` | 否 | `BTREE` | `origin_type`, `origin_id` | 401 | — |
+| `account_transactions_source_idx` | 否 | `BTREE` | `source_type`, `source_id` | 403 | — |
+| `account_transactions_trace_id_idx` | 否 | `BTREE` | `trace_id` | 283 | — |
+| `account_transactions_user_account_created_idx` | 否 | `BTREE` | `user_id`, `account_type`, `created_at`, `id` | 507 | — |
+| `account_transactions_user_event_created_idx` | 否 | `BTREE` | `user_id`, `event_type`, `created_at` | 479 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 507 | — |
 
 #### 外键约束
 
@@ -276,10 +287,10 @@
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1,098`
-- 数据大小：`512 KB`
-- 索引大小：`240 KB`
-- 自增值：`1052609`
+- 估算行数：`1,162`
+- 数据大小：`1.52 MB`
+- 索引大小：`256 KB`
+- 自增值：`1070227`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -305,11 +316,11 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `activity_logs_actor_id_index` | 否 | `BTREE` | `actor_id` | 371 | — |
-| `activity_logs_created_at_index` | 否 | `BTREE` | `created_at` | 248 | — |
-| `activity_logs_module_action_index` | 否 | `BTREE` | `module`, `action` | 303 | — |
-| `activity_logs_subject_type_subject_id_index` | 否 | `BTREE` | `subject_type`, `subject_id` | 383 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 984 | — |
+| `activity_logs_actor_id_index` | 否 | `BTREE` | `actor_id` | 414 | — |
+| `activity_logs_created_at_index` | 否 | `BTREE` | `created_at` | 336 | — |
+| `activity_logs_module_action_index` | 否 | `BTREE` | `module`, `action` | 326 | — |
+| `activity_logs_subject_type_subject_id_index` | 否 | `BTREE` | `subject_type`, `subject_id` | 524 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,162 | — |
 
 #### 外键约束
 
@@ -319,10 +330,10 @@
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`378`
+- 估算行数：`381`
 - 数据大小：`96 KB`
 - 索引大小：`80 KB`
-- 自增值：`1693`
+- 自增值：`1971`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -437,10 +448,10 @@
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`0`
+- 估算行数：`1`
 - 数据大小：`16 KB`
 - 索引大小：`16 KB`
-- 自增值：`950`
+- 自增值：`2002`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -462,8 +473,8 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `agent_groups_code_unique` | 是 | `BTREE` | `code` | 0 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
+| `agent_groups_code_unique` | 是 | `BTREE` | `code` | 1 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1 | — |
 
 #### 外键约束
 
@@ -668,14 +679,170 @@
 
 无数据库级外键约束。
 
-### 2.12 `api_keys`
+### 2.12 `api_doc_catalogs`
+
+- 类型：`BASE TABLE`
+- 引擎：`InnoDB`
+- 估算行数：`0`
+- 数据大小：`16 KB`
+- 索引大小：`32 KB`
+- 自增值：`68`
+- 排序规则：`utf8mb4_unicode_ci`
+- 表注释：—
+
+#### 字段
+
+| 序号 | 字段 | 类型 | 可空 | 默认值 | 键 | 额外 | 字符集 | 排序规则 | 注释 |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `bigint(20) unsigned` | 否 | — | PRI | auto_increment | — | — | — |
+| 2 | `api_version` | `varchar(32)` | 否 | — | UNI | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 3 | `draft_revision` | `bigint(20) unsigned` | 否 | `1` | — | — | — | — | — |
+| 4 | `draft_meta` | `json` | 否 | — | — | — | — | — | — |
+| 5 | `draft_guides` | `json` | 否 | — | — | — | — | — | — |
+| 6 | `published_release_id` | `bigint(20) unsigned` | 是 | `NULL` | MUL | — | — | — | — |
+| 7 | `created_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 8 | `updated_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+
+#### 索引
+
+| 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
+| --- | --- | --- | --- | ---: | --- |
+| `api_doc_catalogs_api_version_unique` | 是 | `BTREE` | `api_version` | 0 | — |
+| `api_doc_catalogs_published_release_id_index` | 否 | `BTREE` | `published_release_id` | 0 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
+
+#### 外键约束
+
+无数据库级外键约束。
+
+### 2.13 `api_doc_categories`
+
+- 类型：`BASE TABLE`
+- 引擎：`InnoDB`
+- 估算行数：`0`
+- 数据大小：`16 KB`
+- 索引大小：`16 KB`
+- 自增值：`604`
+- 排序规则：`utf8mb4_unicode_ci`
+- 表注释：—
+
+#### 字段
+
+| 序号 | 字段 | 类型 | 可空 | 默认值 | 键 | 额外 | 字符集 | 排序规则 | 注释 |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `bigint(20) unsigned` | 否 | — | PRI | auto_increment | — | — | — |
+| 2 | `catalog_id` | `bigint(20) unsigned` | 否 | — | MUL | — | — | — | — |
+| 3 | `code` | `varchar(64)` | 否 | — | — | — | ascii | ascii_bin | — |
+| 4 | `labels` | `json` | 否 | — | — | — | — | — | — |
+| 5 | `icon_key` | `varchar(64)` | 是 | `NULL` | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 6 | `sort_order` | `int(10) unsigned` | 否 | `0` | — | — | — | — | — |
+| 7 | `enabled` | `tinyint(1)` | 否 | `1` | — | — | — | — | — |
+| 8 | `created_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 9 | `updated_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+
+#### 索引
+
+| 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
+| --- | --- | --- | --- | ---: | --- |
+| `api_doc_categories_catalog_code_unique` | 是 | `BTREE` | `catalog_id`, `code` | 0 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
+
+#### 外键约束
+
+无数据库级外键约束。
+
+### 2.14 `api_doc_operations`
+
+- 类型：`BASE TABLE`
+- 引擎：`InnoDB`
+- 估算行数：`0`
+- 数据大小：`16 KB`
+- 索引大小：`64 KB`
+- 自增值：`3423`
+- 排序规则：`utf8mb4_unicode_ci`
+- 表注释：—
+
+#### 字段
+
+| 序号 | 字段 | 类型 | 可空 | 默认值 | 键 | 额外 | 字符集 | 排序规则 | 注释 |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `bigint(20) unsigned` | 否 | — | PRI | auto_increment | — | — | — |
+| 2 | `catalog_id` | `bigint(20) unsigned` | 否 | — | MUL | — | — | — | — |
+| 3 | `category_id` | `bigint(20) unsigned` | 是 | `NULL` | MUL | — | — | — | — |
+| 4 | `operation_id` | `varchar(191)` | 否 | — | — | — | ascii | ascii_bin | — |
+| 5 | `method` | `varchar(12)` | 否 | — | — | — | ascii | ascii_bin | — |
+| 6 | `path` | `varchar(512)` | 否 | — | — | — | ascii | ascii_bin | — |
+| 7 | `scope` | `varchar(100)` | 是 | `NULL` | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 8 | `source_hash` | `char(64)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 9 | `source_meta` | `json` | 否 | — | — | — | — | — | — |
+| 10 | `sync_state` | `varchar(24)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 11 | `draft_body` | `json` | 否 | — | — | — | — | — | — |
+| 12 | `visibility` | `varchar(16)` | 否 | `visible` | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 13 | `sort_order` | `int(10) unsigned` | 否 | `0` | — | — | — | — | — |
+| 14 | `revision` | `bigint(20) unsigned` | 否 | `1` | — | — | — | — | — |
+| 15 | `created_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 16 | `updated_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+
+#### 索引
+
+| 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
+| --- | --- | --- | --- | ---: | --- |
+| `api_doc_operations_catalog_category_sort_idx` | 否 | `BTREE` | `catalog_id`, `category_id`, `sort_order` | 0 | — |
+| `api_doc_operations_catalog_method_path_unique` | 是 | `BTREE` | `catalog_id`, `method`, `path` | 0 | — |
+| `api_doc_operations_catalog_operation_unique` | 是 | `BTREE` | `catalog_id`, `operation_id` | 0 | — |
+| `api_doc_operations_category_id_index` | 否 | `BTREE` | `category_id` | 0 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
+
+#### 外键约束
+
+无数据库级外键约束。
+
+### 2.15 `api_doc_releases`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`981`
+- 自增值：`78`
+- 排序规则：`utf8mb4_unicode_ci`
+- 表注释：—
+
+#### 字段
+
+| 序号 | 字段 | 类型 | 可空 | 默认值 | 键 | 额外 | 字符集 | 排序规则 | 注释 |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `bigint(20) unsigned` | 否 | — | PRI | auto_increment | — | — | — |
+| 2 | `catalog_id` | `bigint(20) unsigned` | 否 | — | MUL | — | — | — | — |
+| 3 | `release_no` | `bigint(20) unsigned` | 否 | — | — | — | — | — | — |
+| 4 | `base_release_id` | `bigint(20) unsigned` | 是 | `NULL` | MUL | — | — | — | — |
+| 5 | `snapshot` | `json` | 否 | — | — | — | — | — | — |
+| 6 | `checksum` | `char(64)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 7 | `published_by` | `bigint(20) unsigned` | 是 | `NULL` | — | — | — | — | — |
+| 8 | `published_at` | `timestamp` | 否 | `CURRENT_TIMESTAMP` | — | — | — | — | — |
+| 9 | `reason` | `varchar(500)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+
+#### 索引
+
+| 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
+| --- | --- | --- | --- | ---: | --- |
+| `api_doc_releases_base_release_id_index` | 否 | `BTREE` | `base_release_id` | 0 | — |
+| `api_doc_releases_catalog_id_idx` | 否 | `BTREE` | `catalog_id`, `id` | 0 | — |
+| `api_doc_releases_catalog_release_unique` | 是 | `BTREE` | `catalog_id`, `release_no` | 0 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
+
+#### 外键约束
+
+无数据库级外键约束。
+
+### 2.16 `api_keys`
+
+- 类型：`BASE TABLE`
+- 引擎：`InnoDB`
+- 估算行数：`0`
+- 数据大小：`16 KB`
+- 索引大小：`48 KB`
+- 自增值：`1750`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -711,14 +878,14 @@
 
 无数据库级外键约束。
 
-### 2.13 `api_key_usage_logs`
+### 2.17 `api_key_usage_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`80 KB`
-- 自增值：`36028`
+- 自增值：`78685`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -758,7 +925,7 @@
 
 无数据库级外键约束。
 
-### 2.14 `archive_audit_logs`
+### 2.18 `archive_audit_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -799,14 +966,14 @@
 
 无数据库级外键约束。
 
-### 2.15 `automation_logs`
+### 2.19 `automation_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`57`
+- 自增值：`73`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -838,14 +1005,14 @@
 
 无数据库级外键约束。
 
-### 2.16 `auto_refund_applications`
+### 2.20 `auto_refund_applications`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1`
+- 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`112 KB`
-- 自增值：`98`
+- 自增值：`125`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -886,27 +1053,27 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `auto_refund_applications_active_service_unique` | 是 | `BTREE` | `active_service_id` | 1 | — |
-| `auto_refund_applications_created_index` | 否 | `BTREE` | `created_at` | 1 | — |
-| `auto_refund_applications_no_unique` | 是 | `BTREE` | `application_no` | 1 | — |
-| `auto_refund_applications_service_index` | 否 | `BTREE` | `service_id` | 1 | — |
-| `auto_refund_applications_status_index` | 否 | `BTREE` | `status` | 1 | — |
-| `auto_refund_applications_ticket_index` | 否 | `BTREE` | `ticket_id` | 1 | — |
-| `auto_refund_applications_user_index` | 否 | `BTREE` | `user_id` | 1 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1 | — |
+| `auto_refund_applications_active_service_unique` | 是 | `BTREE` | `active_service_id` | 0 | — |
+| `auto_refund_applications_created_index` | 否 | `BTREE` | `created_at` | 0 | — |
+| `auto_refund_applications_no_unique` | 是 | `BTREE` | `application_no` | 0 | — |
+| `auto_refund_applications_service_index` | 否 | `BTREE` | `service_id` | 0 | — |
+| `auto_refund_applications_status_index` | 否 | `BTREE` | `status` | 0 | — |
+| `auto_refund_applications_ticket_index` | 否 | `BTREE` | `ticket_id` | 0 | — |
+| `auto_refund_applications_user_index` | 否 | `BTREE` | `user_id` | 0 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 0 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.17 `auto_refund_product_rules`
+### 2.21 `auto_refund_product_rules`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`32 KB`
-- 自增值：`180`
+- 自增值：`232`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -937,7 +1104,7 @@
 
 无数据库级外键约束。
 
-### 2.18 `content_articles`
+### 2.22 `content_articles`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -997,7 +1164,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_content_articles_category_id` | `category_id` | `content_categories` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.19 `content_categories`
+### 2.23 `content_categories`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1037,14 +1204,14 @@
 
 无数据库级外键约束。
 
-### 2.20 `coupons`
+### 2.24 `coupons`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`18`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`159`
+- 自增值：`211`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1095,7 +1262,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_coupons_coupon_campaign_id` | `coupon_campaign_id` | `coupon_campaigns` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.21 `coupon_campaigns`
+### 2.25 `coupon_campaigns`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1151,7 +1318,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_coupon_campaigns_last_coupon_id` | `last_coupon_id` | `coupons` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.22 `customer_groups`
+### 2.26 `customer_groups`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1188,7 +1355,7 @@
 
 无数据库级外键约束。
 
-### 2.23 `customer_group_discounts`
+### 2.27 `customer_group_discounts`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1225,7 +1392,7 @@
 | `customer_group_discounts_customer_group_id_foreign` | `customer_group_id` | `customer_groups` | `id` | `RESTRICT` | `CASCADE` |
 | `customer_group_discounts_product_discount_group_id_foreign` | `product_discount_group_id` | `product_discount_groups` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.24 `failed_jobs`
+### 2.28 `failed_jobs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1259,14 +1426,14 @@
 
 无数据库级外键约束。
 
-### 2.25 `first_product_groups`
+### 2.29 `first_product_groups`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`106`
+- 估算行数：`107`
 - 数据大小：`16 KB`
 - 索引大小：`32 KB`
-- 自增值：`1334`
+- 自增值：`2411`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1294,15 +1461,15 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `first_product_groups_code_unique` | 是 | `BTREE` | `code` | 106 | — |
-| `first_product_groups_slug_unique` | 是 | `BTREE` | `slug` | 106 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 106 | — |
+| `first_product_groups_code_unique` | 是 | `BTREE` | `code` | 107 | — |
+| `first_product_groups_slug_unique` | 是 | `BTREE` | `slug` | 107 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 107 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.26 `gateway_logs`
+### 2.30 `gateway_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1354,14 +1521,14 @@
 | `fk_stage2_gateway_logs_invoice_id` | `invoice_id` | `invoices` | `id` | `RESTRICT` | `SET NULL` |
 | `gateway_logs_plugin_fk` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.27 `integration_plugins`
+### 2.31 `integration_plugins`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`2`
+- 估算行数：`4`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`1485`
+- 自增值：`2293`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1394,16 +1561,16 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `integration_plugins_domain_key_unique` | 是 | `BTREE` | `domain`, `plugin_key` | 2 | — |
-| `integration_plugins_domain_slug_unique` | 是 | `BTREE` | `domain`, `slug` | 2 | — |
-| `integration_plugins_domain_status_index` | 否 | `BTREE` | `domain`, `status` | 1 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 2 | — |
+| `integration_plugins_domain_key_unique` | 是 | `BTREE` | `domain`, `plugin_key` | 4 | — |
+| `integration_plugins_domain_slug_unique` | 是 | `BTREE` | `domain`, `slug` | 4 | — |
+| `integration_plugins_domain_status_index` | 否 | `BTREE` | `domain`, `status` | 2 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 4 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.28 `integration_plugin_bindings`
+### 2.32 `integration_plugin_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1455,14 +1622,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `integration_plugin_bindings_plugin_id_foreign` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.29 `integration_plugin_configs`
+### 2.33 `integration_plugin_configs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`16 KB`
-- 自增值：`216`
+- 自增值：`269`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1492,14 +1659,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `integration_plugin_configs_plugin_id_foreign` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.30 `integration_plugin_runtime_logs`
+### 2.34 `integration_plugin_runtime_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`208`
 - 数据大小：`176 KB`
 - 索引大小：`80 KB`
-- 自增值：`1014279`
+- 自增值：`1014282`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1544,14 +1711,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `integration_plugin_runtime_logs_plugin_id_foreign` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.31 `invoices`
+### 2.35 `invoices`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1,470`
-- 数据大小：`464 KB`
-- 索引大小：`848 KB`
-- 自增值：`6208`
+- 估算行数：`2,433`
+- 数据大小：`1.52 MB`
+- 索引大小：`1.23 MB`
+- 自增值：`8719`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：账单主表，所有购买、续费、充值、扣款和退款流程以账单为财务入口
 
@@ -1600,20 +1767,20 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `fk_invoices_user_coupon_id` | 否 | `BTREE` | `user_coupon_id` | 14 | — |
-| `idx_stage2_invoices_coupon_id` | 否 | `BTREE` | `coupon_id` | 14 | — |
-| `invoices_invoice_no_unique` | 是 | `BTREE` | `invoice_no` | 1,434 | — |
-| `invoices_order_id_idx` | 否 | `BTREE` | `order_id` | 1,084 | — |
-| `invoices_origin_invoice_id_foreign` | 否 | `BTREE` | `origin_invoice_id` | 85 | — |
-| `invoices_product_id_idx` | 否 | `BTREE` | `product_id` | 329 | — |
-| `invoices_service_id_idx` | 否 | `BTREE` | `service_id` | 341 | — |
-| `invoices_status_due_date_index` | 否 | `BTREE` | `status`, `due_date` | 12 | — |
-| `invoices_status_paid_at_idx` | 否 | `BTREE` | `status`, `paid_at` | 502 | — |
-| `invoices_trace_id_idx` | 否 | `BTREE` | `trace_id` | 1,300 | — |
-| `invoices_user_idempotency_key_unique` | 是 | `BTREE` | `user_id`, `idempotency_key` | 1,237 | — |
-| `invoices_user_status_created_idx` | 否 | `BTREE` | `user_id`, `status`, `created_at` | 1,367 | — |
-| `invoices_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 1,434 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1,457 | — |
+| `fk_invoices_user_coupon_id` | 否 | `BTREE` | `user_coupon_id` | 26 | — |
+| `idx_stage2_invoices_coupon_id` | 否 | `BTREE` | `coupon_id` | 26 | — |
+| `invoices_invoice_no_unique` | 是 | `BTREE` | `invoice_no` | 2,430 | — |
+| `invoices_order_id_idx` | 否 | `BTREE` | `order_id` | 1,865 | — |
+| `invoices_origin_invoice_id_foreign` | 否 | `BTREE` | `origin_invoice_id` | 178 | — |
+| `invoices_product_id_idx` | 否 | `BTREE` | `product_id` | 417 | — |
+| `invoices_service_id_idx` | 否 | `BTREE` | `service_id` | 533 | — |
+| `invoices_status_due_date_index` | 否 | `BTREE` | `status`, `due_date` | 17 | — |
+| `invoices_status_paid_at_idx` | 否 | `BTREE` | `status`, `paid_at` | 855 | — |
+| `invoices_trace_id_idx` | 否 | `BTREE` | `trace_id` | 2,262 | — |
+| `invoices_user_idempotency_key_unique` | 是 | `BTREE` | `user_id`, `idempotency_key` | 2,064 | — |
+| `invoices_user_status_created_idx` | 否 | `BTREE` | `user_id`, `status`, `created_at` | 2,301 | — |
+| `invoices_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 2,430 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 2,433 | — |
 
 #### 外键约束
 
@@ -1627,14 +1794,14 @@
 | `fk_stage2_invoices_service_id` | `service_id` | `services` | `id` | `RESTRICT` | `SET NULL` |
 | `invoices_origin_invoice_id_foreign` | `origin_invoice_id` | `invoices` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.32 `invoice_items`
+### 2.36 `invoice_items`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`175`
-- 数据大小：`64 KB`
+- 估算行数：`293`
+- 数据大小：`80 KB`
 - 索引大小：`16 KB`
-- 自增值：`3678`
+- 自增值：`4965`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：账单明细表，记录账单内每个收费项目和快照信息
 
@@ -1658,8 +1825,8 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `invoice_items_invoice_id_index` | 否 | `BTREE` | `invoice_id` | 175 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 175 | — |
+| `invoice_items_invoice_id_index` | 否 | `BTREE` | `invoice_id` | 286 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 286 | — |
 
 #### 外键约束
 
@@ -1667,7 +1834,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_invoice_items_invoice_id` | `invoice_id` | `invoices` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.33 `jobs`
+### 2.37 `jobs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1701,7 +1868,7 @@
 
 无数据库级外键约束。
 
-### 2.34 `media_files`
+### 2.38 `media_files`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1742,7 +1909,7 @@
 
 无数据库级外键约束。
 
-### 2.35 `member_levels`
+### 2.39 `member_levels`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1782,14 +1949,14 @@
 
 无数据库级外键约束。
 
-### 2.36 `message_logs`
+### 2.40 `message_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`394`
+- 估算行数：`398`
 - 数据大小：`7.52 MB`
 - 索引大小：`176 KB`
-- 自增值：`17703`
+- 自增值：`65566`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1821,14 +1988,14 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `message_logs_channel_driver_idx` | 否 | `BTREE` | `channel`, `driver_key`, `created_at` | 17 | — |
-| `message_logs_driver_created_idx` | 否 | `BTREE` | `driver_key`, `created_at` | 17 | — |
+| `message_logs_channel_driver_idx` | 否 | `BTREE` | `channel`, `driver_key`, `created_at` | 23 | — |
+| `message_logs_driver_created_idx` | 否 | `BTREE` | `driver_key`, `created_at` | 23 | — |
 | `message_logs_origin_idx` | 否 | `BTREE` | `origin_type`, `origin_id` | 4 | — |
-| `message_logs_plugin_created_idx` | 否 | `BTREE` | `plugin_id`, `created_at` | 16 | — |
-| `message_logs_recipient_created_at_idx` | 否 | `BTREE` | `recipient`, `created_at` | 394 | — |
+| `message_logs_plugin_created_idx` | 否 | `BTREE` | `plugin_id`, `created_at` | 22 | — |
+| `message_logs_recipient_created_at_idx` | 否 | `BTREE` | `recipient`, `created_at` | 398 | — |
 | `message_logs_request_id_idx` | 否 | `BTREE` | `request_id` | 5 | — |
-| `message_logs_trace_idx` | 否 | `BTREE` | `trace_id` | 394 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 394 | — |
+| `message_logs_trace_idx` | 否 | `BTREE` | `trace_id` | 398 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 398 | — |
 
 #### 外键约束
 
@@ -1836,14 +2003,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `message_logs_plugin_fk` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.37 `migrations`
+### 2.41 `migrations`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`229`
 - 数据大小：`48 KB`
 - 索引大小：`0 B`
-- 自增值：`249`
+- 自增值：`251`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -1865,7 +2032,7 @@
 
 无数据库级外键约束。
 
-### 2.38 `notice_reads`
+### 2.42 `notice_reads`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1901,7 +2068,7 @@
 | `fk_stage2_notice_reads_article_id` | `article_id` | `content_articles` | `id` | `RESTRICT` | `CASCADE` |
 | `fk_stage2_notice_reads_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.39 `notification_templates`
+### 2.43 `notification_templates`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1945,7 +2112,7 @@
 
 无数据库级外键约束。
 
-### 2.40 `oauth_providers`
+### 2.44 `oauth_providers`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -1991,14 +2158,14 @@
 
 无数据库级外键约束。
 
-### 2.41 `open_api_batches`
+### 2.45 `open_api_batches`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`99`
+- 自增值：`152`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2031,14 +2198,14 @@
 
 无数据库级外键约束。
 
-### 2.42 `open_api_deliveries`
+### 2.46 `open_api_deliveries`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`64 KB`
-- 自增值：`181`
+- 自增值：`289`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2073,14 +2240,14 @@
 
 无数据库级外键约束。
 
-### 2.43 `open_api_webhooks`
+### 2.47 `open_api_webhooks`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`32 KB`
-- 自增值：`106`
+- 自增值：`177`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2113,14 +2280,14 @@
 
 无数据库级外键约束。
 
-### 2.44 `operation_logs`
+### 2.48 `operation_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`945`
-- 数据大小：`448 KB`
-- 索引大小：`256 KB`
-- 自增值：`182253`
+- 估算行数：`1,239`
+- 数据大小：`1.52 MB`
+- 索引大小：`304 KB`
+- 自增值：`199871`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2142,25 +2309,25 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `operation_logs_created_at_idx` | 否 | `BTREE` | `created_at` | 246 | — |
-| `operation_logs_module_created_at_index` | 否 | `BTREE` | `module`, `created_at` | 328 | — |
-| `operation_logs_module_subject_created_idx` | 否 | `BTREE` | `module`, `subject_id`, `created_at`, `id` | 945 | — |
-| `operation_logs_user_created_at_idx` | 否 | `BTREE` | `user_id`, `created_at` | 466 | — |
-| `operation_logs_user_type_created_at_idx` | 否 | `BTREE` | `user_id`, `user_type`, `created_at` | 472 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 913 | — |
+| `operation_logs_created_at_idx` | 否 | `BTREE` | `created_at` | 330 | — |
+| `operation_logs_module_created_at_index` | 否 | `BTREE` | `module`, `created_at` | 426 | — |
+| `operation_logs_module_subject_created_idx` | 否 | `BTREE` | `module`, `subject_id`, `created_at`, `id` | 1,198 | — |
+| `operation_logs_user_created_at_idx` | 否 | `BTREE` | `user_id`, `created_at` | 569 | — |
+| `operation_logs_user_type_created_at_idx` | 否 | `BTREE` | `user_id`, `user_type`, `created_at` | 577 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,186 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.45 `orders`
+### 2.49 `orders`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1,175`
-- 数据大小：`304 KB`
-- 索引大小：`592 KB`
-- 自增值：`5873`
+- 估算行数：`1,970`
+- 数据大小：`432 KB`
+- 索引大小：`816 KB`
+- 自增值：`8038`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2203,18 +2370,18 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `orders_coupon_id_idx` | 否 | `BTREE` | `coupon_id` | 9 | — |
-| `orders_created_at_idx` | 否 | `BTREE` | `created_at` | 406 | — |
-| `orders_order_no_unique` | 是 | `BTREE` | `order_no` | 1,152 | — |
-| `orders_product_id_idx` | 否 | `BTREE` | `product_id` | 738 | — |
+| `orders_coupon_id_idx` | 否 | `BTREE` | `coupon_id` | 21 | — |
+| `orders_created_at_idx` | 否 | `BTREE` | `created_at` | 639 | — |
+| `orders_order_no_unique` | 是 | `BTREE` | `order_no` | 1,896 | — |
+| `orders_product_id_idx` | 否 | `BTREE` | `product_id` | 1,388 | — |
 | `orders_projection_type_idx` | 否 | `BTREE` | `projection_type` | 1 | — |
-| `orders_service_status_id_idx` | 否 | `BTREE` | `service_id`, `status`, `id` | 1,152 | — |
-| `orders_status_type_created_at_idx` | 否 | `BTREE` | `status`, `type`, `created_at`, `id` | 1,152 | — |
-| `orders_trace_id_idx` | 否 | `BTREE` | `trace_id` | 63 | — |
-| `orders_user_coupon_id_idx` | 否 | `BTREE` | `user_coupon_id` | 9 | — |
-| `orders_user_id_index` | 否 | `BTREE` | `user_id` | 1,135 | — |
-| `orders_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 1,152 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1,152 | — |
+| `orders_service_status_id_idx` | 否 | `BTREE` | `service_id`, `status`, `id` | 1,896 | — |
+| `orders_status_type_created_at_idx` | 否 | `BTREE` | `status`, `type`, `created_at`, `id` | 1,896 | — |
+| `orders_trace_id_idx` | 否 | `BTREE` | `trace_id` | 81 | — |
+| `orders_user_coupon_id_idx` | 否 | `BTREE` | `user_coupon_id` | 21 | — |
+| `orders_user_id_index` | 否 | `BTREE` | `user_id` | 1,875 | — |
+| `orders_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 1,896 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,912 | — |
 
 #### 外键约束
 
@@ -2226,7 +2393,7 @@
 | `fk_stage2_orders_user_coupon_id` | `user_coupon_id` | `user_coupons` | `id` | `RESTRICT` | `SET NULL` |
 | `fk_stage2_orders_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.46 `password_reset_tokens`
+### 2.50 `password_reset_tokens`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2255,14 +2422,14 @@
 
 无数据库级外键约束。
 
-### 2.47 `payments`
+### 2.51 `payments`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`714`
-- 数据大小：`352 KB`
-- 索引大小：`464 KB`
-- 自增值：`1420`
+- 估算行数：`1,367`
+- 数据大小：`1.52 MB`
+- 索引大小：`736 KB`
+- 自增值：`2247`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：第三方支付记录表，仅记录真实外部资金流入和退款状态，不记录余额/免费/手工开服
 
@@ -2296,17 +2463,17 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `payments_invoice_gateway_status_id_idx` | 否 | `BTREE` | `invoice_id`, `status`, `id` | 714 | — |
-| `payments_invoice_status_created_at_idx` | 否 | `BTREE` | `invoice_id`, `status`, `created_at`, `id` | 714 | — |
-| `payments_order_status_idx` | 否 | `BTREE` | `order_id`, `status` | 710 | — |
-| `payments_payment_no_unique` | 是 | `BTREE` | `payment_no` | 714 | — |
-| `payments_plugin_status_paid_idx` | 否 | `BTREE` | `plugin_id`, `status`, `paid_at` | 231 | — |
-| `payments_plugin_trade_unique` | 是 | `BTREE` | `plugin_id`, `gateway_key`, `trade_no` | 625 | — |
-| `payments_status_paid_at_idx` | 否 | `BTREE` | `status`, `paid_at` | 231 | — |
-| `payments_trace_id_idx` | 否 | `BTREE` | `trace_id` | 580 | — |
-| `payments_trade_no_index` | 否 | `BTREE` | `trade_no` | 624 | — |
-| `payments_user_status_created_idx` | 否 | `BTREE` | `user_id`, `status`, `created_at` | 714 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 714 | — |
+| `payments_invoice_gateway_status_id_idx` | 否 | `BTREE` | `invoice_id`, `status`, `id` | 1,336 | — |
+| `payments_invoice_status_created_at_idx` | 否 | `BTREE` | `invoice_id`, `status`, `created_at`, `id` | 1,336 | — |
+| `payments_order_status_idx` | 否 | `BTREE` | `order_id`, `status` | 1,300 | — |
+| `payments_payment_no_unique` | 是 | `BTREE` | `payment_no` | 1,336 | — |
+| `payments_plugin_status_paid_idx` | 否 | `BTREE` | `plugin_id`, `status`, `paid_at` | 429 | — |
+| `payments_plugin_trade_unique` | 是 | `BTREE` | `plugin_id`, `gateway_key`, `trade_no` | 1,207 | — |
+| `payments_status_paid_at_idx` | 否 | `BTREE` | `status`, `paid_at` | 429 | — |
+| `payments_trace_id_idx` | 否 | `BTREE` | `trace_id` | 1,160 | — |
+| `payments_trade_no_index` | 否 | `BTREE` | `trade_no` | 1,206 | — |
+| `payments_user_status_created_idx` | 否 | `BTREE` | `user_id`, `status`, `created_at` | 1,309 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,307 | — |
 
 #### 外键约束
 
@@ -2317,14 +2484,14 @@
 | `fk_stage2_payments_order_id` | `order_id` | `orders` | `id` | `RESTRICT` | `SET NULL` |
 | `payments_plugin_fk` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.48 `payment_callbacks`
+### 2.52 `payment_callbacks`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`446`
-- 数据大小：`304 KB`
-- 索引大小：`128 KB`
-- 自增值：`1099`
+- 估算行数：`758`
+- 数据大小：`512 KB`
+- 索引大小：`240 KB`
+- 自增值：`1462`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：支付回调审计表，保存第三方通知、查询、退款等回调验签结果
 
@@ -2351,13 +2518,13 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `payment_callbacks_gateway_key_idx` | 否 | `BTREE` | `gateway_key`, `received_at` | 108 | — |
-| `payment_callbacks_gateway_trade_no_idx` | 否 | `BTREE` | `gateway_trade_no` | 188 | — |
-| `payment_callbacks_payment_type_unique` | 是 | `BTREE` | `payment_id`, `callback_type` | 446 | — |
-| `payment_callbacks_plugin_received_idx` | 否 | `BTREE` | `plugin_id`, `received_at` | 104 | — |
-| `payment_callbacks_trace_id_idx` | 否 | `BTREE` | `trace_id` | 188 | — |
-| `payment_callbacks_verified_received_idx` | 否 | `BTREE` | `is_verified`, `received_at` | 182 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 446 | — |
+| `payment_callbacks_gateway_key_idx` | 否 | `BTREE` | `gateway_key`, `received_at` | 176 | — |
+| `payment_callbacks_gateway_trade_no_idx` | 否 | `BTREE` | `gateway_trade_no` | 319 | — |
+| `payment_callbacks_payment_type_unique` | 是 | `BTREE` | `payment_id`, `callback_type` | 724 | — |
+| `payment_callbacks_plugin_received_idx` | 否 | `BTREE` | `plugin_id`, `received_at` | 171 | — |
+| `payment_callbacks_trace_id_idx` | 否 | `BTREE` | `trace_id` | 406 | — |
+| `payment_callbacks_verified_received_idx` | 否 | `BTREE` | `is_verified`, `received_at` | 307 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 736 | — |
 
 #### 外键约束
 
@@ -2366,7 +2533,7 @@
 | `fk_payment_callbacks_payment_id` | `payment_id` | `payments` | `id` | `RESTRICT` | `CASCADE` |
 | `payment_callbacks_plugin_fk` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.49 `payment_methods`
+### 2.53 `payment_methods`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2403,7 +2570,7 @@
 
 无数据库级外键约束。
 
-### 2.50 `payment_reconciliations`
+### 2.54 `payment_reconciliations`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2454,7 +2621,7 @@
 
 无数据库级外键约束。
 
-### 2.51 `payment_reconciliation_items`
+### 2.55 `payment_reconciliation_items`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2500,14 +2667,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `payment_reconciliation_items_reconciliation_id_foreign` | `reconciliation_id` | `payment_reconciliations` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.52 `personal_access_tokens`
+### 2.56 `personal_access_tokens`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1`
+- 估算行数：`7`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`175`
+- 自增值：`189`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2531,22 +2698,22 @@
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
 | `personal_access_tokens_expires_at_index` | 否 | `BTREE` | `expires_at` | 1 | — |
-| `personal_access_tokens_tokenable_type_tokenable_id_index` | 否 | `BTREE` | `tokenable_type`, `tokenable_id` | 1 | — |
-| `personal_access_tokens_token_unique` | 是 | `BTREE` | `token` | 1 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1 | — |
+| `personal_access_tokens_tokenable_type_tokenable_id_index` | 否 | `BTREE` | `tokenable_type`, `tokenable_id` | 7 | — |
+| `personal_access_tokens_token_unique` | 是 | `BTREE` | `token` | 7 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 7 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.53 `products`
+### 2.57 `products`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1,251`
-- 数据大小：`256 KB`
-- 索引大小：`192 KB`
-- 自增值：`7763`
+- 估算行数：`1,952`
+- 数据大小：`384 KB`
+- 索引大小：`256 KB`
+- 自增值：`10974`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：商品表，记录可售卖产品的分类、定价、库存、上游绑定和开通策略
 
@@ -2596,9 +2763,9 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1,169 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,952 | — |
 | `products_description_sync_enabled_index` | 否 | `BTREE` | `description_sync_enabled` | 1 | — |
-| `products_group_status_sort_id_idx` | 否 | `BTREE` | `product_group_id`, `status`, `sort_order`, `id` | 1,169 | — |
+| `products_group_status_sort_id_idx` | 否 | `BTREE` | `product_group_id`, `status`, `sort_order`, `id` | 1,952 | — |
 | `products_stock_synced_at_index` | 否 | `BTREE` | `stock_synced_at` | 2 | — |
 | `products_type_status_index` | 否 | `BTREE` | `product_type`, `status` | 9 | — |
 
@@ -2608,7 +2775,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `products_product_group_fk` | `product_group_id` | `third_product_groups` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.54 `product_discount_groups`
+### 2.58 `product_discount_groups`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2645,14 +2812,14 @@
 
 无数据库级外键约束。
 
-### 2.55 `product_upstream_bindings`
+### 2.59 `product_upstream_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`126`
-- 数据大小：`16 KB`
+- 估算行数：`323`
+- 数据大小：`48 KB`
 - 索引大小：`96 KB`
-- 自增值：`1551`
+- 自增值：`2812`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2681,13 +2848,13 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 126 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 306 | — |
 | `product_upstream_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `product_upstream_bindings_supplier_plugin_binding_id_foreign` | 否 | `BTREE` | `supplier_plugin_binding_id` | 126 | — |
-| `product_upstream_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `status` | 4 | — |
-| `product_upstream_product_status_idx` | 否 | `BTREE` | `product_id`, `status` | 126 | — |
-| `product_upstream_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status` | 2 | — |
-| `product_upstream_unique` | 是 | `BTREE` | `product_id`, `supplier_plugin_binding_id`, `upstream_product_id` | 126 | — |
+| `product_upstream_bindings_supplier_plugin_binding_id_foreign` | 否 | `BTREE` | `supplier_plugin_binding_id` | 306 | — |
+| `product_upstream_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `status` | 5 | — |
+| `product_upstream_product_status_idx` | 否 | `BTREE` | `product_id`, `status` | 306 | — |
+| `product_upstream_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status` | 3 | — |
+| `product_upstream_unique` | 是 | `BTREE` | `product_id`, `supplier_plugin_binding_id`, `upstream_product_id` | 306 | — |
 
 #### 外键约束
 
@@ -2697,14 +2864,14 @@
 | `product_upstream_bindings_product_id_foreign` | `product_id` | `products` | `id` | `RESTRICT` | `RESTRICT` |
 | `product_upstream_bindings_supplier_plugin_binding_id_foreign` | `supplier_plugin_binding_id` | `supplier_plugin_bindings` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.56 `recharge_records`
+### 2.60 `recharge_records`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`83`
-- 数据大小：`48 KB`
+- 估算行数：`118`
+- 数据大小：`64 KB`
 - 索引大小：`144 KB`
-- 自增值：`89`
+- 自增值：`121`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2738,16 +2905,16 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 83 | — |
-| `recharge_records_account_transaction_id_unique` | 是 | `BTREE` | `account_transaction_id` | 17 | — |
-| `recharge_records_invoice_id_id_index` | 否 | `BTREE` | `invoice_id`, `id` | 83 | — |
-| `recharge_records_order_id_id_index` | 否 | `BTREE` | `order_id`, `id` | 83 | — |
-| `recharge_records_origin_recharge_record_id_id_index` | 否 | `BTREE` | `origin_recharge_record_id`, `id` | 83 | — |
-| `recharge_records_payment_id_unique` | 是 | `BTREE` | `payment_id` | 72 | — |
-| `recharge_records_record_no_unique` | 是 | `BTREE` | `record_no` | 83 | — |
-| `recharge_records_refund_id_foreign` | 否 | `BTREE` | `refund_id` | 9 | — |
-| `recharge_records_trace_id_index` | 否 | `BTREE` | `trace_id` | 37 | — |
-| `recharge_records_user_id_created_at_index` | 否 | `BTREE` | `user_id`, `created_at` | 75 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 118 | — |
+| `recharge_records_account_transaction_id_unique` | 是 | `BTREE` | `account_transaction_id` | 25 | — |
+| `recharge_records_invoice_id_id_index` | 否 | `BTREE` | `invoice_id`, `id` | 118 | — |
+| `recharge_records_order_id_id_index` | 否 | `BTREE` | `order_id`, `id` | 118 | — |
+| `recharge_records_origin_recharge_record_id_id_index` | 否 | `BTREE` | `origin_recharge_record_id`, `id` | 118 | — |
+| `recharge_records_payment_id_unique` | 是 | `BTREE` | `payment_id` | 101 | — |
+| `recharge_records_record_no_unique` | 是 | `BTREE` | `record_no` | 118 | — |
+| `recharge_records_refund_id_foreign` | 否 | `BTREE` | `refund_id` | 13 | — |
+| `recharge_records_trace_id_index` | 否 | `BTREE` | `trace_id` | 53 | — |
+| `recharge_records_user_id_created_at_index` | 否 | `BTREE` | `user_id`, `created_at` | 107 | — |
 
 #### 外键约束
 
@@ -2761,7 +2928,7 @@
 | `recharge_records_refund_id_foreign` | `refund_id` | `refunds` | `id` | `RESTRICT` | `SET NULL` |
 | `recharge_records_user_id_foreign` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.57 `referral_account_logs`
+### 2.61 `referral_account_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -2807,14 +2974,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_referral_account_logs_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.58 `referral_rewards`
+### 2.62 `referral_rewards`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`6`
+- 估算行数：`8`
 - 数据大小：`16 KB`
 - 索引大小：`96 KB`
-- 自增值：`7`
+- 自增值：`9`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2845,13 +3012,13 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `idx_referral_reward_referred_status` | 否 | `BTREE` | `referred_user_id`, `status` | 6 | — |
-| `idx_referral_reward_referrer_status` | 否 | `BTREE` | `referrer_user_id`, `status` | 6 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 6 | — |
+| `idx_referral_reward_referred_status` | 否 | `BTREE` | `referred_user_id`, `status` | 8 | — |
+| `idx_referral_reward_referrer_status` | 否 | `BTREE` | `referrer_user_id`, `status` | 8 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 8 | — |
 | `referral_rewards_invoice_id_idx` | 否 | `BTREE` | `invoice_id` | 1 | — |
-| `referral_rewards_order_id_unique` | 是 | `BTREE` | `order_id` | 6 | — |
+| `referral_rewards_order_id_unique` | 是 | `BTREE` | `order_id` | 8 | — |
 | `referral_rewards_product_id_index` | 否 | `BTREE` | `product_id` | 1 | — |
-| `referral_rewards_rewarded_at_index` | 否 | `BTREE` | `rewarded_at` | 4 | — |
+| `referral_rewards_rewarded_at_index` | 否 | `BTREE` | `rewarded_at` | 5 | — |
 
 #### 外键约束
 
@@ -2863,14 +3030,14 @@
 | `fk_stage2_referral_rewards_referred_user_id` | `referred_user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 | `fk_stage2_referral_rewards_referrer_user_id` | `referrer_user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.59 `referral_withdrawals`
+### 2.63 `referral_withdrawals`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`3`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`15`
+- 自增值：`17`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2909,14 +3076,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_referral_withdrawals_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.60 `refunds`
+### 2.64 `refunds`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`84`
-- 数据大小：`32 KB`
+- 估算行数：`154`
+- 数据大小：`48 KB`
 - 索引大小：`96 KB`
-- 自增值：`106`
+- 自增值：`207`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2948,13 +3115,13 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 84 | — |
-| `refunds_invoice_id_status_id_index` | 否 | `BTREE` | `invoice_id`, `status`, `id` | 84 | — |
-| `refunds_payment_id_foreign` | 否 | `BTREE` | `payment_id` | 71 | — |
-| `refunds_refund_invoice_id_foreign` | 否 | `BTREE` | `refund_invoice_id` | 84 | — |
-| `refunds_refund_no_unique` | 是 | `BTREE` | `refund_no` | 84 | — |
-| `refunds_trace_id_index` | 否 | `BTREE` | `trace_id` | 81 | — |
-| `refunds_user_id_created_at_index` | 否 | `BTREE` | `user_id`, `created_at` | 79 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 147 | — |
+| `refunds_invoice_id_status_id_index` | 否 | `BTREE` | `invoice_id`, `status`, `id` | 147 | — |
+| `refunds_payment_id_foreign` | 否 | `BTREE` | `payment_id` | 130 | — |
+| `refunds_refund_invoice_id_foreign` | 否 | `BTREE` | `refund_invoice_id` | 147 | — |
+| `refunds_refund_no_unique` | 是 | `BTREE` | `refund_no` | 147 | — |
+| `refunds_trace_id_index` | 否 | `BTREE` | `trace_id` | 142 | — |
+| `refunds_user_id_created_at_index` | 否 | `BTREE` | `user_id`, `created_at` | 134 | — |
 
 #### 外键约束
 
@@ -2965,14 +3132,14 @@
 | `refunds_refund_invoice_id_foreign` | `refund_invoice_id` | `invoices` | `id` | `RESTRICT` | `SET NULL` |
 | `refunds_user_id_foreign` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.61 `roles`
+### 2.65 `roles`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`386`
+- 估算行数：`389`
 - 数据大小：`80 KB`
 - 索引大小：`16 KB`
-- 自增值：`1791`
+- 自增值：`2102`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -2998,7 +3165,7 @@
 
 无数据库级外键约束。
 
-### 2.62 `schedule_run_logs`
+### 2.66 `schedule_run_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3041,7 +3208,7 @@
 
 无数据库级外键约束。
 
-### 2.63 `schedule_task_runs`
+### 2.67 `schedule_task_runs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3095,7 +3262,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `schedule_task_runs_schedule_tick_id_foreign` | `schedule_tick_id` | `schedule_ticks` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.64 `schedule_ticks`
+### 2.68 `schedule_ticks`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3132,14 +3299,14 @@
 
 无数据库级外键约束。
 
-### 2.65 `second_product_groups`
+### 2.69 `second_product_groups`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`189`
+- 估算行数：`190`
 - 数据大小：`48 KB`
 - 索引大小：`32 KB`
-- 自增值：`1960`
+- 自增值：`3235`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3162,9 +3329,9 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `idx_second_first_visible_sort` | 否 | `BTREE` | `first_product_group_id`, `is_visible`, `sort_order` | 183 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 189 | — |
-| `uq_second_first_slug` | 是 | `BTREE` | `first_product_group_id`, `slug` | 189 | — |
+| `idx_second_first_visible_sort` | 否 | `BTREE` | `first_product_group_id`, `is_visible`, `sort_order` | 184 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 190 | — |
+| `uq_second_first_slug` | 是 | `BTREE` | `first_product_group_id`, `slug` | 190 | — |
 
 #### 外键约束
 
@@ -3172,14 +3339,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_second_first_group` | `first_product_group_id` | `first_product_groups` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.66 `services`
+### 2.70 `services`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`855`
-- 数据大小：`384 KB`
-- 索引大小：`352 KB`
-- 自增值：`5546`
+- 估算行数：`1,586`
+- 数据大小：`1.52 MB`
+- 索引大小：`560 KB`
+- 自增值：`8170`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：服务实例表，记录用户已购买产品的生命周期、计费、上游和续费状态
 
@@ -3213,15 +3380,15 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 855 | — |
-| `services_expires_at_index` | 否 | `BTREE` | `expires_at` | 310 | — |
-| `services_invoice_id_idx` | 否 | `BTREE` | `invoice_id` | 342 | — |
-| `services_order_id_idx` | 否 | `BTREE` | `order_id` | 311 | — |
-| `services_product_id_idx` | 否 | `BTREE` | `product_id` | 855 | — |
-| `services_status_expires_at_id_idx` | 否 | `BTREE` | `status`, `expires_at`, `id` | 855 | — |
-| `services_trace_id_idx` | 否 | `BTREE` | `trace_id` | 855 | — |
-| `services_user_id_index` | 否 | `BTREE` | `user_id` | 855 | — |
-| `services_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 855 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 1,586 | — |
+| `services_expires_at_index` | 否 | `BTREE` | `expires_at` | 524 | — |
+| `services_invoice_id_idx` | 否 | `BTREE` | `invoice_id` | 767 | — |
+| `services_order_id_idx` | 否 | `BTREE` | `order_id` | 714 | — |
+| `services_product_id_idx` | 否 | `BTREE` | `product_id` | 1,575 | — |
+| `services_status_expires_at_id_idx` | 否 | `BTREE` | `status`, `expires_at`, `id` | 1,586 | — |
+| `services_trace_id_idx` | 否 | `BTREE` | `trace_id` | 1,586 | — |
+| `services_user_id_index` | 否 | `BTREE` | `user_id` | 1,575 | — |
+| `services_user_status_id_idx` | 否 | `BTREE` | `user_id`, `status`, `id` | 1,586 | — |
 
 #### 外键约束
 
@@ -3232,14 +3399,14 @@
 | `fk_services_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 | `fk_stage2_services_order_id` | `order_id` | `orders` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.67 `service_connection_snapshots`
+### 2.71 `service_connection_snapshots`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`121`
-- 数据大小：`144 KB`
+- 估算行数：`284`
+- 数据大小：`384 KB`
 - 索引大小：`80 KB`
-- 自增值：`939`
+- 自增值：`1922`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3268,12 +3435,12 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 111 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 284 | — |
 | `service_connection_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `service_connection_plugin_checked_idx` | 否 | `BTREE` | `plugin_id`, `checked_at` | 57 | — |
-| `service_connection_provider_type_idx` | 否 | `BTREE` | `provider_key`, `connection_type` | 2 | — |
-| `service_connection_service_type_unique` | 是 | `BTREE` | `service_id`, `connection_type` | 111 | — |
-| `service_connection_snapshots_service_upstream_binding_id_foreign` | 否 | `BTREE` | `service_upstream_binding_id` | 106 | — |
+| `service_connection_plugin_checked_idx` | 否 | `BTREE` | `plugin_id`, `checked_at` | 142 | — |
+| `service_connection_provider_type_idx` | 否 | `BTREE` | `provider_key`, `connection_type` | 3 | — |
+| `service_connection_service_type_unique` | 是 | `BTREE` | `service_id`, `connection_type` | 284 | — |
+| `service_connection_snapshots_service_upstream_binding_id_foreign` | 否 | `BTREE` | `service_upstream_binding_id` | 284 | — |
 
 #### 外键约束
 
@@ -3283,14 +3450,14 @@
 | `service_connection_snapshots_service_id_foreign` | `service_id` | `services` | `id` | `RESTRICT` | `CASCADE` |
 | `service_connection_snapshots_service_upstream_binding_id_foreign` | `service_upstream_binding_id` | `service_upstream_bindings` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.68 `service_provision_attempts`
+### 2.72 `service_provision_attempts`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`110`
+- 估算行数：`134`
 - 数据大小：`96 KB`
 - 索引大小：`80 KB`
-- 自增值：`1326`
+- 自增值：`2360`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3319,11 +3486,11 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 110 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 134 | — |
 | `service_attempt_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `service_attempt_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `attempt_status`, `attempted_at` | 76 | — |
-| `service_attempt_service_action_idx` | 否 | `BTREE` | `service_id`, `action`, `attempted_at` | 110 | — |
-| `service_attempt_trace_idx` | 否 | `BTREE` | `trace_id` | 97 | — |
+| `service_attempt_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `attempt_status`, `attempted_at` | 91 | — |
+| `service_attempt_service_action_idx` | 否 | `BTREE` | `service_id`, `action`, `attempted_at` | 134 | — |
+| `service_attempt_trace_idx` | 否 | `BTREE` | `trace_id` | 121 | — |
 | `service_provision_attempts_service_upstream_binding_id_foreign` | 否 | `BTREE` | `service_upstream_binding_id` | 15 | — |
 
 #### 外键约束
@@ -3334,14 +3501,14 @@
 | `service_provision_attempts_service_id_foreign` | `service_id` | `services` | `id` | `RESTRICT` | `SET NULL` |
 | `service_provision_attempts_service_upstream_binding_id_foreign` | `service_upstream_binding_id` | `service_upstream_bindings` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.69 `service_runtime_snapshots`
+### 2.73 `service_runtime_snapshots`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`111`
-- 数据大小：`64 KB`
+- 估算行数：`305`
+- 数据大小：`128 KB`
 - 索引大小：`80 KB`
-- 自增值：`937`
+- 自增值：`1920`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3368,12 +3535,12 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 109 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 305 | — |
 | `service_runtime_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `service_runtime_plugin_synced_idx` | 否 | `BTREE` | `plugin_id`, `synced_at` | 56 | — |
-| `service_runtime_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status_key` | 6 | — |
-| `service_runtime_service_unique` | 是 | `BTREE` | `service_id` | 109 | — |
-| `service_runtime_snapshots_service_upstream_binding_id_foreign` | 否 | `BTREE` | `service_upstream_binding_id` | 106 | — |
+| `service_runtime_plugin_synced_idx` | 否 | `BTREE` | `plugin_id`, `synced_at` | 141 | — |
+| `service_runtime_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status_key` | 8 | — |
+| `service_runtime_service_unique` | 是 | `BTREE` | `service_id` | 305 | — |
+| `service_runtime_snapshots_service_upstream_binding_id_foreign` | 否 | `BTREE` | `service_upstream_binding_id` | 300 | — |
 
 #### 外键约束
 
@@ -3383,14 +3550,14 @@
 | `service_runtime_snapshots_service_id_foreign` | `service_id` | `services` | `id` | `RESTRICT` | `CASCADE` |
 | `service_runtime_snapshots_service_upstream_binding_id_foreign` | `service_upstream_binding_id` | `service_upstream_bindings` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.70 `service_upstream_bindings`
+### 2.74 `service_upstream_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`108`
-- 数据大小：`64 KB`
+- 估算行数：`319`
+- 数据大小：`160 KB`
 - 索引大小：`112 KB`
-- 自增值：`1387`
+- 自增值：`2543`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3419,14 +3586,14 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 108 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 294 | — |
 | `service_upstream_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `service_upstream_bindings_product_upstream_binding_id_foreign` | 否 | `BTREE` | `product_upstream_binding_id` | 104 | — |
-| `service_upstream_bindings_supplier_plugin_binding_id_foreign` | 否 | `BTREE` | `supplier_plugin_binding_id` | 108 | — |
-| `service_upstream_plugin_sync_idx` | 否 | `BTREE` | `plugin_id`, `last_synced_at` | 47 | — |
-| `service_upstream_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status_snapshot` | 6 | — |
-| `service_upstream_service_idx` | 否 | `BTREE` | `service_id` | 108 | — |
-| `service_upstream_unique` | 是 | `BTREE` | `service_id`, `plugin_id`, `upstream_service_id` | 108 | — |
+| `service_upstream_bindings_product_upstream_binding_id_foreign` | 否 | `BTREE` | `product_upstream_binding_id` | 279 | — |
+| `service_upstream_bindings_supplier_plugin_binding_id_foreign` | 否 | `BTREE` | `supplier_plugin_binding_id` | 285 | — |
+| `service_upstream_plugin_sync_idx` | 否 | `BTREE` | `plugin_id`, `last_synced_at` | 126 | — |
+| `service_upstream_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status_snapshot` | 8 | — |
+| `service_upstream_service_idx` | 否 | `BTREE` | `service_id` | 285 | — |
+| `service_upstream_unique` | 是 | `BTREE` | `service_id`, `plugin_id`, `upstream_service_id` | 294 | — |
 
 #### 外键约束
 
@@ -3437,7 +3604,49 @@
 | `service_upstream_bindings_service_id_foreign` | `service_id` | `services` | `id` | `RESTRICT` | `RESTRICT` |
 | `service_upstream_bindings_supplier_plugin_binding_id_foreign` | `supplier_plugin_binding_id` | `supplier_plugin_bindings` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.71 `sessions`
+### 2.75 `service_upstream_deletion_evidence`
+
+- 类型：`BASE TABLE`
+- 引擎：`InnoDB`
+- 估算行数：`132`
+- 数据大小：`48 KB`
+- 索引大小：`32 KB`
+- 自增值：`133`
+- 排序规则：`utf8mb4_unicode_ci`
+- 表注释：—
+
+#### 字段
+
+| 序号 | 字段 | 类型 | 可空 | 默认值 | 键 | 额外 | 字符集 | 排序规则 | 注释 |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `bigint(20) unsigned` | 否 | — | PRI | auto_increment | — | — | — |
+| 2 | `service_id` | `bigint(20) unsigned` | 否 | — | MUL | — | — | — | — |
+| 3 | `service_upstream_binding_id` | `bigint(20) unsigned` | 否 | — | MUL | — | — | — | — |
+| 4 | `provider_key` | `varchar(120)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 5 | `supplier_id` | `bigint(20) unsigned` | 否 | — | — | — | — | — | — |
+| 6 | `upstream_host_id` | `varchar(120)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 7 | `upstream_status` | `varchar(40)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 8 | `source` | `varchar(40)` | 否 | — | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 9 | `confirmed_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 10 | `invalidated_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 11 | `invalidated_reason` | `varchar(120)` | 是 | `NULL` | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 12 | `trace_id` | `varchar(64)` | 是 | `NULL` | — | — | utf8mb4 | utf8mb4_unicode_ci | — |
+| 13 | `created_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+| 14 | `updated_at` | `timestamp` | 是 | `NULL` | — | — | — | — | — |
+
+#### 索引
+
+| 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
+| --- | --- | --- | --- | ---: | --- |
+| `PRIMARY` | 是 | `BTREE` | `id` | 132 | — |
+| `sud_evidence_binding_host_uniq` | 是 | `BTREE` | `service_upstream_binding_id`, `upstream_host_id` | 132 | — |
+| `sud_evidence_service_invalid_idx` | 否 | `BTREE` | `service_id`, `invalidated_at` | 132 | — |
+
+#### 外键约束
+
+无数据库级外键约束。
+
+### 2.76 `sessions`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3473,14 +3682,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_sessions_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.72 `settings`
+### 2.77 `settings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`93`
+- 估算行数：`97`
 - 数据大小：`16 KB`
 - 索引大小：`16 KB`
-- 自增值：`2613`
+- 自增值：`3892`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3497,21 +3706,21 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 93 | — |
-| `settings_group_key_unique` | 是 | `BTREE` | `group_key`, `item_key` | 93 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 95 | — |
+| `settings_group_key_unique` | 是 | `BTREE` | `group_key`, `item_key` | 95 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.73 `suppliers`
+### 2.78 `suppliers`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`155`
-- 数据大小：`16 KB`
+- 估算行数：`352`
+- 数据大小：`64 KB`
 - 索引大小：`32 KB`
-- 自增值：`1516`
+- 自增值：`2798`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3536,22 +3745,22 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 139 | — |
-| `suppliers_code_unique` | 是 | `BTREE` | `code` | 139 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 322 | — |
+| `suppliers_code_unique` | 是 | `BTREE` | `code` | 322 | — |
 | `suppliers_status_sort_order_index` | 否 | `BTREE` | `status`, `sort_order` | 3 | — |
 
 #### 外键约束
 
 无数据库级外键约束。
 
-### 2.74 `supplier_balances`
+### 2.79 `supplier_balances`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`17`
 - 数据大小：`16 KB`
 - 索引大小：`32 KB`
-- 自增值：`54`
+- 自增值：`60`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3586,7 +3795,7 @@
 
 无数据库级外键约束。
 
-### 2.75 `supplier_balance_logs`
+### 2.80 `supplier_balance_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3625,14 +3834,14 @@
 
 无数据库级外键约束。
 
-### 2.76 `supplier_plugin_bindings`
+### 2.81 `supplier_plugin_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`139`
-- 数据大小：`48 KB`
+- 估算行数：`353`
+- 数据大小：`96 KB`
 - 索引大小：`80 KB`
-- 自增值：`1418`
+- 自增值：`2693`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3666,12 +3875,12 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 136 | — |
-| `supplier_binding_ticket_delivery_idx` | 否 | `BTREE` | `provider_key`, `ticket_delivery_enabled` | 2 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 319 | — |
+| `supplier_binding_ticket_delivery_idx` | 否 | `BTREE` | `provider_key`, `ticket_delivery_enabled` | 3 | — |
 | `supplier_plugin_backfill_batch_idx` | 否 | `BTREE` | `backfill_batch_id` | 1 | — |
-| `supplier_plugin_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `status` | 7 | — |
-| `supplier_plugin_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status` | 2 | — |
-| `supplier_plugin_unique` | 是 | `BTREE` | `supplier_id`, `plugin_id`, `environment` | 136 | — |
+| `supplier_plugin_plugin_status_idx` | 否 | `BTREE` | `plugin_id`, `status` | 8 | — |
+| `supplier_plugin_provider_status_idx` | 否 | `BTREE` | `provider_key`, `status` | 3 | — |
+| `supplier_plugin_unique` | 是 | `BTREE` | `supplier_id`, `plugin_id`, `environment` | 319 | — |
 
 #### 外键约束
 
@@ -3680,14 +3889,14 @@
 | `supplier_plugin_bindings_plugin_id_foreign` | `plugin_id` | `integration_plugins` | `id` | `RESTRICT` | `RESTRICT` |
 | `supplier_plugin_bindings_supplier_id_foreign` | `supplier_id` | `suppliers` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.77 `third_product_groups`
+### 2.82 `third_product_groups`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`228`
+- 估算行数：`204`
 - 数据大小：`48 KB`
 - 索引大小：`32 KB`
-- 自增值：`2059`
+- 自增值：`3334`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3709,9 +3918,9 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `idx_third_second_visible_sort` | 否 | `BTREE` | `second_product_group_id`, `is_visible`, `sort_order` | 204 | — |
-| `PRIMARY` | 是 | `BTREE` | `id` | 205 | — |
-| `uq_third_second_slug` | 是 | `BTREE` | `second_product_group_id`, `slug` | 205 | — |
+| `idx_third_second_visible_sort` | 否 | `BTREE` | `second_product_group_id`, `is_visible`, `sort_order` | 203 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 204 | — |
+| `uq_third_second_slug` | 是 | `BTREE` | `second_product_group_id`, `slug` | 204 | — |
 
 #### 外键约束
 
@@ -3719,14 +3928,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_third_second_group` | `second_product_group_id` | `second_product_groups` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.78 `tickets`
+### 2.83 `tickets`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`108`
 - 数据大小：`16 KB`
 - 索引大小：`80 KB`
-- 自增值：`380`
+- 自增值：`419`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3765,14 +3974,14 @@
 | `fk_stage2_tickets_service_id` | `service_id` | `services` | `id` | `RESTRICT` | `SET NULL` |
 | `fk_tickets_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.79 `ticket_delivery_rules`
+### 2.84 `ticket_delivery_rules`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`8`
+- 自增值：`9`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3811,7 +4020,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `ticket_delivery_rules_supplier_id_foreign` | `supplier_id` | `suppliers` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.80 `ticket_delivery_rule_products`
+### 2.85 `ticket_delivery_rule_products`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3845,14 +4054,14 @@
 | `ticket_delivery_rule_products_product_id_foreign` | `product_id` | `products` | `id` | `RESTRICT` | `CASCADE` |
 | `ticket_delivery_rule_products_rule_id_foreign` | `rule_id` | `ticket_delivery_rules` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.81 `ticket_replies`
+### 2.86 `ticket_replies`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`230`
 - 数据大小：`48 KB`
 - 索引大小：`32 KB`
-- 自增值：`488`
+- 自增值：`513`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3888,7 +4097,7 @@
 | `fk_stage2_ticket_replies_quote_reply_id` | `quote_reply_id` | `ticket_replies` | `id` | `RESTRICT` | `SET NULL` |
 | `fk_ticket_replies_ticket_id` | `ticket_id` | `tickets` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.82 `ticket_reply_deliveries`
+### 2.87 `ticket_reply_deliveries`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -3932,14 +4141,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `ticket_reply_deliveries_ticket_reply_id_foreign` | `ticket_reply_id` | `ticket_replies` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.83 `ticket_upstream_bindings`
+### 2.88 `ticket_upstream_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`7`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`12`
+- 自增值：`13`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -3977,14 +4186,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `ticket_upstream_bindings_ticket_id_foreign` | `ticket_id` | `tickets` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.84 `ticket_upstream_delivery_logs`
+### 2.89 `ticket_upstream_delivery_logs`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`10`
 - 数据大小：`16 KB`
 - 索引大小：`80 KB`
-- 自增值：`36`
+- 自增值：`49`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -4032,14 +4241,14 @@
 | `ticket_upstream_delivery_logs_ticket_id_foreign` | `ticket_id` | `tickets` | `id` | `RESTRICT` | `CASCADE` |
 | `ticket_upstream_delivery_logs_ticket_reply_id_foreign` | `ticket_reply_id` | `ticket_replies` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.85 `users`
+### 2.90 `users`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`1,752`
-- 数据大小：`352 KB`
-- 索引大小：`688 KB`
-- 自增值：`996268`
+- 估算行数：`2,603`
+- 数据大小：`512 KB`
+- 索引大小：`912 KB`
+- 自增值：`1000143`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -4095,18 +4304,18 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 1,699 | — |
-| `users_api_username_unique` | 是 | `BTREE` | `api_username` | 2 | — |
-| `users_created_at_idx` | 否 | `BTREE` | `created_at` | 546 | — |
-| `users_email_unique` | 是 | `BTREE` | `email` | 1,649 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 2,504 | — |
+| `users_api_username_unique` | 是 | `BTREE` | `api_username` | 1 | — |
+| `users_created_at_idx` | 否 | `BTREE` | `created_at` | 806 | — |
+| `users_email_unique` | 是 | `BTREE` | `email` | 2,501 | — |
 | `users_member_level_id_index` | 否 | `BTREE` | `member_level_id` | 1 | — |
-| `users_phone_unique` | 是 | `BTREE` | `phone` | 1,649 | — |
-| `users_referral_code_unique` | 是 | `BTREE` | `referral_code` | 233 | — |
-| `users_referrer_user_id_index` | 否 | `BTREE` | `referrer_user_id` | 7 | — |
-| `users_status_id_idx` | 否 | `BTREE` | `status`, `id` | 1,649 | — |
+| `users_phone_unique` | 是 | `BTREE` | `phone` | 2,501 | — |
+| `users_referral_code_unique` | 是 | `BTREE` | `referral_code` | 311 | — |
+| `users_referrer_user_id_index` | 否 | `BTREE` | `referrer_user_id` | 9 | — |
+| `users_status_id_idx` | 否 | `BTREE` | `status`, `id` | 2,501 | — |
 | `users_verification_certify_id_idx` | 否 | `BTREE` | `verification_certify_id` | 10 | — |
-| `users_verification_mix_idx` | 否 | `BTREE` | `is_verified`, `verification_status`, `id` | 1,649 | — |
-| `users_verification_status_id_idx` | 否 | `BTREE` | `verification_status`, `id` | 1,649 | — |
+| `users_verification_mix_idx` | 否 | `BTREE` | `is_verified`, `verification_status`, `id` | 2,501 | — |
+| `users_verification_status_id_idx` | 否 | `BTREE` | `verification_status`, `id` | 2,501 | — |
 
 #### 外键约束
 
@@ -4115,12 +4324,12 @@
 | `fk_stage2_users_member_level_id` | `member_level_id` | `member_levels` | `id` | `RESTRICT` | `SET NULL` |
 | `fk_stage2_users_referrer_user_id` | `referrer_user_id` | `users` | `id` | `RESTRICT` | `SET NULL` |
 
-### 2.86 `user_accounts`
+### 2.91 `user_accounts`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`461`
-- 数据大小：`64 KB`
+- 估算行数：`568`
+- 数据大小：`80 KB`
 - 索引大小：`0 B`
 - 自增值：—
 - 排序规则：`utf8mb4_unicode_ci`
@@ -4145,7 +4354,7 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `user_id` | 439 | — |
+| `PRIMARY` | 是 | `BTREE` | `user_id` | 562 | — |
 
 #### 外键约束
 
@@ -4153,14 +4362,14 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_user_accounts_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.87 `user_coupons`
+### 2.92 `user_coupons`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`18`
+- 估算行数：`42`
 - 数据大小：`16 KB`
 - 索引大小：`64 KB`
-- 自增值：`122`
+- 自增值：`150`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -4190,11 +4399,11 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 18 | — |
-| `user_coupons_coupon_code_unique` | 是 | `BTREE` | `coupon_code` | 18 | — |
-| `user_coupons_coupon_status_idx` | 否 | `BTREE` | `coupon_id`, `status` | 18 | — |
-| `user_coupons_coupon_user_unique` | 是 | `BTREE` | `coupon_id`, `user_id` | 18 | — |
-| `user_coupons_user_status_idx` | 否 | `BTREE` | `user_id`, `status` | 18 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 42 | — |
+| `user_coupons_coupon_code_unique` | 是 | `BTREE` | `coupon_code` | 42 | — |
+| `user_coupons_coupon_status_idx` | 否 | `BTREE` | `coupon_id`, `status` | 42 | — |
+| `user_coupons_coupon_user_unique` | 是 | `BTREE` | `coupon_id`, `user_id` | 42 | — |
+| `user_coupons_user_status_idx` | 否 | `BTREE` | `user_id`, `status` | 42 | — |
 
 #### 外键约束
 
@@ -4203,14 +4412,14 @@
 | `fk_stage2_user_coupons_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 | `fk_user_coupons_coupon_id` | `coupon_id` | `coupons` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.88 `user_notifications`
+### 2.93 `user_notifications`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`30`
+- 估算行数：`29`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`516`
+- 自增值：`1419`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -4244,7 +4453,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_user_notifications_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `CASCADE` |
 
-### 2.89 `user_social_bindings`
+### 2.94 `user_social_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -4284,7 +4493,7 @@
 
 无数据库级外键约束。
 
-### 2.90 `user_two_factors`
+### 2.95 `user_two_factors`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -4321,7 +4530,7 @@
 
 无数据库级外键约束。
 
-### 2.91 `user_two_factor_recovery_codes`
+### 2.96 `user_two_factor_recovery_codes`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -4354,11 +4563,11 @@
 
 无数据库级外键约束。
 
-### 2.92 `verification_histories`
+### 2.97 `verification_histories`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`14`
+- 估算行数：`10`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
 - 自增值：`121`
@@ -4387,10 +4596,10 @@
 
 | 索引名 | 唯一 | 类型 | 字段 | 基数 | 注释 |
 | --- | --- | --- | --- | ---: | --- |
-| `PRIMARY` | 是 | `BTREE` | `id` | 11 | — |
-| `verification_histories_user_id_id_idx` | 否 | `BTREE` | `user_id`, `id` | 11 | — |
-| `verification_histories_user_id_submitted_at_index` | 否 | `BTREE` | `user_id`, `submitted_at` | 9 | — |
-| `verification_histories_verification_certify_id_index` | 否 | `BTREE` | `verification_certify_id` | 9 | — |
+| `PRIMARY` | 是 | `BTREE` | `id` | 10 | — |
+| `verification_histories_user_id_id_idx` | 否 | `BTREE` | `user_id`, `id` | 10 | — |
+| `verification_histories_user_id_submitted_at_index` | 否 | `BTREE` | `user_id`, `submitted_at` | 8 | — |
+| `verification_histories_verification_certify_id_index` | 否 | `BTREE` | `verification_certify_id` | 8 | — |
 
 #### 外键约束
 
@@ -4398,7 +4607,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `fk_stage2_verification_histories_user_id` | `user_id` | `users` | `id` | `RESTRICT` | `RESTRICT` |
 
-### 2.93 `webauthn_credentials`
+### 2.98 `webauthn_credentials`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -4439,14 +4648,14 @@
 
 无数据库级外键约束。
 
-### 2.94 `zjmf_local_control_requests`
+### 2.99 `zjmf_local_control_requests`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
 - 估算行数：`0`
 - 数据大小：`16 KB`
 - 索引大小：`32 KB`
-- 自增值：`1`
+- 自增值：`294`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 
@@ -4474,7 +4683,7 @@
 
 无数据库级外键约束。
 
-### 2.95 `zjmf_local_vpc_networks`
+### 2.100 `zjmf_local_vpc_networks`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
@@ -4510,14 +4719,14 @@
 
 无数据库级外键约束。
 
-### 2.96 `zjmf_upstream_bindings`
+### 2.101 `zjmf_upstream_bindings`
 
 - 类型：`BASE TABLE`
 - 引擎：`InnoDB`
-- 估算行数：`2`
+- 估算行数：`1`
 - 数据大小：`16 KB`
 - 索引大小：`48 KB`
-- 自增值：`649`
+- 自增值：`1490`
 - 排序规则：`utf8mb4_unicode_ci`
 - 表注释：—
 

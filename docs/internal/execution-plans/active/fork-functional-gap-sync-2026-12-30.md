@@ -31,7 +31,8 @@ owner: backend-platform
 - [x] 批次 E4：`/local` 只读目录/报价切片与协议基础；退款资源守卫第一阶段；安全版免费加时后端与本地续费并发/锁价契约修正。
 - [x] 批次 E5：`/local` Phase2A 真实新购/余额支付/预约补偿/只读主机；OpenAPI 批处理任务与签名 Webhook；魔方迁移器增强与实名迁移命令。
 - [x] 批次 E6a：`/local` Phase2B 续费、暂停/恢复/退订申请、电源控制与防重、磁盘/real_data 只读；OpenAPI 调用报告/洞察/CSV 导出与开发者控制台自动化代理。
-- [ ] 批次 E6b：`/local` 改密/重装/救援/VNC/NAT/VPC 写与 chart/flow 监控、退款删除证据第二阶段与开通中 hold、快快 `kuaikuai_ecs` 插件、OpenAPI 文档工作台/SDK/在线调试/权限 UI 等剩余项。
+- [x] 批次 E6b：`/local` VNC/改密/保守单镜像重装/救援退出；退款独立上游删除证据与精准放行；OpenAPI 路由草稿/发布/回滚/SDK/只读 Debug 票据。
+- [ ] 批次 E7：`/local` NAT 写/固定 NAT、VPC 写、chart/flow/flow_data 与多镜像重装映射；退款开通中 hold；快快 `kuaikuai_ecs` 插件；OpenAPI 文档富编辑/公开页面/权限 UI/自动化表清理等。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -68,6 +69,11 @@ owner: backend-platform
   - 本地代理 Phase2B `e47b058ed`：`/local` 共 27 条路由；新增带键/无键安全幂等续费、`zjmf-lr` 原单恢复与余额事务复核、before_due/到期窗口防双续费、网关拒绝；暂停/恢复/退订登记，suspend/unsuspend 出站前复核原单/当前主控绑定；五类电源命令+持久 claim/明确拒绝释放键/未知409不重放+90s过渡轮询/动作代次；disk 稳定 ID/real_data 只读不泄密。local 全套 92 项 / 4915 assertions 通过；旧回归 268+310 项通过。chart/flow 与敏感控制仍待后续。
   - 开发者报告/控制台 `5627cc3b5`：7 天报告、筛选分页、1000 行 CSV 防公式注入、安全字段投影；24h 有界样本 insights/P95/告警/缺失权限；新增 15 条登录态 console 自动化代理路由，activeOwnedKey + scope/IP/账号/审计与跨 key 隔离，signing_key 仅创建一次明文。新增 6 项/138 assertions、OpenAPI 全回归 114 项通过。
   - Round5 最终新功能测试 98 项 / 5053 assertions 全通过；Pint 35 文件、PHPStan 全量改动 app 26 文件无错误，架构通过。
+- Round6 已完成：
+  - 本地敏感控制 `06d904b19`：VNC relay-only/短 token/动态 origin/密码不回退；改密严格字段、持久 claim、202 延迟只读回查 HMAC 后才加密写连接；重装保守单镜像同版本、port 校验、120s 防重、Dcims 用受理请求密码、Legacy 无密码作废旧密码并只读回查恢复；救援/退出类型与临时密码不回显、固定回放/未知409、有限只读回查；未知敏感操作同意图窗口 120s、明确拒绝释放键。local 全套 103 项 / 5669 assertions；Mofang/V10/Refund 等回归 663 项通过。
+  - 退款证据 `252aa7e30`：独立 `service_upstream_deletion_evidence` 表/模型/服务；只有真实财务详情/状态同步明确 deleted 且 provider/supplier/host/绑定身份一致才记录，非deleted/手工改绑/手工改非CANCELLED失效，不信任旧时间戳；守卫精准放行有证据 CANCELLED 账单，其余继续拦截；31 项守卫测试通过。开通中 hold 仍未落地。
+  - 开发者文档平台 `aa36c695d`：4 张文档表；扫描 main 真实开放路由生成草稿、编辑标题/说明/可见性、乐观 revision、发布/回滚/版本快照；公开 OpenAPI/四语目录只读已发布快照、隐藏/missing 过滤、ETag/304；5 语言 SDK；DebugTicket 默认关闭/45s单次/只读GET/用户key路径IP版本scope绑定。新增文档/调试 6+2 项，OpenAPI 回归 122 项通过。
+  - Round6 最终新功能测试 153 项 / 6247 assertions 全通过；Pint 48 文件、PHPStan 全量改动 app 37 文件无错误，架构检查通过。
 
 ## 决策日志
 
