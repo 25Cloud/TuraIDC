@@ -542,7 +542,7 @@ final class ApiMonitorTest extends TestCase
                 string $channel = ApiKeyUsageLog::CHANNEL_OPEN_API,
                 ?string $requestId = null,
                 ?int $businessCode = null,
-            ): void {
+            ): ApiKeyUsageLog {
                 throw new RuntimeException('database unavailable');
             }
         });

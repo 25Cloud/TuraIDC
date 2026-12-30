@@ -44,6 +44,9 @@ final class ApiMonitor
     /** 热门密钥 / 用户 / 路由条数上限 */
     private const RANK_LIMIT = 10;
 
+    /** 最近告警事件条数上限 */
+    private const ALERTS_LIMIT = 10;
+
     /** 允许的时间窗（自然日） */
     public const ALLOWED_DAYS = [1, 7, 30];
 
@@ -132,6 +135,30 @@ final class ApiMonitor
         $keys = $this->ranking((clone $query), 'api_key_id');
         $keys = $this->attachKeyNames($keys, $userId);
 
+        // 告警事件独立于状态筛选：与既有调用统计一样限定渠道/时间窗/归属范围，
+        // 避免客户端筛选某个状态码时把异常事件隐藏掉，也确保不回传其它账号的事件。
+        $alerts = ApiKeyUsageLog::query()
+            ->where('channel', ApiKeyUsageLog::CHANNEL_OPEN_API)
+            ->whereBetween('created_at', [$start, $now])
+            ->when($userId !== null, fn (Builder $builder) => $builder->where('user_id', $userId))
+            ->when($keyId > 0, fn (Builder $builder) => $builder->where('api_key_id', $keyId))
+            ->whereNotNull('alert_event')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::ALERTS_LIMIT)
+            ->get(['id', 'api_key_id', 'alert_event', 'created_at'])
+            ->map(fn (ApiKeyUsageLog $row) => [
+                'id' => (int) $row->id,
+                'key_id' => (int) $row->api_key_id,
+                'event' => (string) $row->alert_event,
+                'time' => $row->created_at->format('Y-m-d H:i:s'),
+            ])->all();
+
+        // 平台级鉴权前 429 只对管理端全站视图展示（不按用户/密钥筛选）。
+        $limit = $admin && $userId === null && $keyId === 0
+            ? $this->platformLimit($start, $now)
+            : null;
+
         return [
             'trend' => $trend,
             'summary' => $summary,
@@ -147,6 +174,44 @@ final class ApiMonitor
             'as_of' => $now->format('Y-m-d H:i:s'),
             'timezone' => $now->getTimezone()->getName(),
             'sample_limit' => self::SAMPLE_LIMIT,
+            'alerts' => $alerts,
+            'limit' => $limit,
+        ];
+    }
+
+    /**
+     * 平台级鉴权前限流状态：最近一次未归属 429 的时间，以及在此之后是否已出现成功调用
+     * 且静默超过 5 分钟。只对全站管理视图计算，用两条索引范围聚合，避免全量遍历。
+     *
+     * @return array{time: string, quiet: bool}|null
+     */
+    private function platformLimit(Carbon $start, Carbon $now): ?array
+    {
+        $base = fn () => ApiKeyUsageLog::query()
+            ->where('channel', ApiKeyUsageLog::CHANNEL_OPEN_API)
+            ->whereBetween('created_at', [$start, $now]);
+
+        $lastLimitedAt = $base()
+            ->where('api_key_id', 0)
+            ->where('status_code', 429)
+            ->max('created_at');
+
+        if ($lastLimitedAt === null) {
+            return null;
+        }
+
+        $lastSuccessAt = $base()
+            ->whereBetween('status_code', [200, 299])
+            ->max('created_at');
+
+        $limitedAt = Carbon::parse((string) $lastLimitedAt);
+        $lastSuccess = $lastSuccessAt !== null ? Carbon::parse((string) $lastSuccessAt) : null;
+
+        return [
+            'time' => $limitedAt->format('Y-m-d H:i:s'),
+            'quiet' => $lastSuccess !== null
+                && $lastSuccess->gt($limitedAt)
+                && $limitedAt->copy()->addMinutes(5)->lte($now),
         ];
     }
 

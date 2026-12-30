@@ -2,6 +2,7 @@
 
 use App\Exceptions\BusinessException;
 use App\Http\Middleware\AppendSecurityHeaders;
+use App\Http\Middleware\AuditOpenApi;
 use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsureAdminAuthenticated;
@@ -98,10 +99,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 // 计时放在最外层，才能覆盖 WAF、会话与业务逻辑的完整耗时；
                 // 它只做两次 microtime()，不查库不解析 body。
                 RecordRequestTiming::class,
-                // WAF 放在次前：可疑请求应在触及会话、认证与业务逻辑之前就被拒绝，
-                // 既减少无谓开销，也避免攻击载荷进入更深的调用栈。
                 SetLocale::class,
+                // WAF 放在靠前位置：可疑请求应在触及会话、认证与业务逻辑之前就被拒绝，
+                // 既减少无谓开销，也避免攻击载荷进入更深的调用栈。
                 WebApplicationFirewall::class,
+                // 只补记认证中间件尚未记录就被提前返回的开放接口调用（典型是路由级
+                // throttle:open-api 产生的 429）。必须位于 WAF 之后，WAF 拦截不落审计，
+                // 避免攻击流量放大数据库写入；又必须早于路由中间件里的 throttle，
+                // 才能在 429 响应返回时补上记录与请求编号。这里不解析 Bearer、不读请求体。
+                AuditOpenApi::class,
                 SetJsonEncodingOptions::class,
                 EnsureFrontendRequestsAreStateful::class,
             ],
@@ -223,7 +229,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // 限流触发统一返回中文 429 消息，避免 Symfony 默认英文文案。
         $exceptions->render(function (ThrottleRequestsException $exception, Request $request) {
             if ($request->is('api/*')) {
-                return ApiResponseBuilder::error(42900, '请求过于频繁，请稍后再试', null, 429);
+                $response = ApiResponseBuilder::error(42900, '请求过于频繁，请稍后再试', null, 429);
+                // 开放接口调用方依赖 Retry-After / X-RateLimit-* 决定退避节奏；
+                // 通用中文 429 渲染不能把这些限流头吞掉。
+                if ($request->is('api/v2/open/*')) {
+                    $response->headers->add($exception->getHeaders());
+                }
+
+                return $response;
             }
 
             return null;

@@ -8,6 +8,7 @@ use App\Exceptions\BusinessException;
 use App\Models\ApiKey;
 use App\Models\ApiKeyUsageLog;
 use App\Models\User;
+use App\Services\OpenApi\ApiAlerts;
 use App\Services\OpenApi\ApiKeyService;
 use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\OpenApi\OpenApiConfig;
@@ -222,11 +223,15 @@ class AuthenticateApiKey
         string $requestId,
         ?int $businessCode,
     ): void {
+        // 只要进入认证中间件处理，无论成功、业务拒绝还是异常路径，都由这里负责审计；
+        // 标记后外层 AuditOpenApi 不再重复补记。
+        $request->attributes->set('open_api_audited', true);
+
         try {
             // 认证失败的请求没有可用密钥，用 0 哨兵落库：审计可见「谁在哪个 IP 打了哪个路径」，
             // 这是识别无效密钥爆破的唯一依据；正常请求带真实 key 归属。
             // 只记录审计元数据（含请求编号与业务码），不记录请求体、查询串或密钥明文。
-            $this->logs->record(
+            $entry = $this->logs->record(
                 $key ? (int) $key->id : 0,
                 $key ? (int) $key->user_id : 0,
                 (string) $request->method(),
@@ -240,6 +245,17 @@ class AuthenticateApiKey
             );
         } catch (Throwable $exception) {
             Log::warning('[open-api] 审计写入失败', ['error' => $exception->getMessage()]);
+
+            return;
+        }
+
+        if ($key !== null && (int) $key->id > 0 && (int) $key->user_id > 0) {
+            try {
+                // 告警评估失败只记日志，不能影响已经完成的 API 响应。
+                app(ApiAlerts::class)->observe($key, $statusCode, $entry);
+            } catch (Throwable $exception) {
+                Log::warning('[open-api] 告警评估失败', ['error' => $exception::class]);
+            }
         }
     }
 }

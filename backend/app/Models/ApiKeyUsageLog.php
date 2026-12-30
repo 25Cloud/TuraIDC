@@ -6,6 +6,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property int|null $quote_items
+ * @property int|null $quote_failed
+ * @property string|null $quote_reason
+ * @property string|null $alert_event
+ */
 class ApiKeyUsageLog extends Model
 {
     public const UPDATED_AT = null;
@@ -18,6 +24,7 @@ class ApiKeyUsageLog extends Model
 
     protected $fillable = [
         'api_key_id', 'user_id', 'channel', 'method', 'path', 'status_code', 'ip', 'duration_ms', 'created_at',
+        'request_id', 'business_code', 'quote_items', 'quote_failed', 'quote_reason', 'alert_event',
     ];
 
     protected $casts = [

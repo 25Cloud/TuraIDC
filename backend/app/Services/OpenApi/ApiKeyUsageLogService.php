@@ -25,13 +25,13 @@ class ApiKeyUsageLogService
         string $channel = ApiKeyUsageLog::CHANNEL_OPEN_API,
         ?string $requestId = null,
         ?int $businessCode = null,
-    ): void {
+    ): ApiKeyUsageLog {
         $requestId = $requestId === null ? null : trim($requestId);
         $requestId = $requestId === null || $requestId === '' ? null : mb_substr($requestId, 0, 64);
 
-        // 用 forceCreate 而不是 create：模型 $fillable 不在本次可观测性改动范围内，
-        // 强制写入新增的可空列，同时保持旧调用方不需要感知新参数。
-        ApiKeyUsageLog::query()->forceCreate([
+        // 继续用 forceCreate 写入审计元数据，保持旧调用方无需感知新增的可空列；
+        // 返回日志模型供认证链路在同一行上补充告警事件（alert_event）。
+        return ApiKeyUsageLog::query()->forceCreate([
             'api_key_id' => $apiKeyId,
             'user_id' => $userId,
             'channel' => $channel,
