@@ -1,6 +1,6 @@
 ---
 source: guide/migrate/zjmf-finance.md
-sourceHash: 18c0998187a3d660430507b125cdcce2e4ca36b558c4a692fcd615607e964ce3
+sourceHash: 237451b32c05f586aea671be96c2710b846baeef4b75865a305165854e79143d
 generated: zh-hk
 ---
 
@@ -212,8 +212,12 @@ php artisan app:sync-upstreams --api-keys-file /tmp/keys.json   # 推荐提供�
 老站實名在 `shd_certifi_person`（約 584 條）與 `shd_certifi_company`（約 15 條）；`shd_certification` 空表忽略。
 
 ```bash
-php artisan app:migrate-real-name --dry-run
-php artisan app:migrate-real-name
+# 必须指定隔离的魔方源库（--source-db 与目标库不同）；建议先 dry-run + JSON 核对数量
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --dry-run --json
+# 正式写入：默认只补齐目标空实名资料；已有实名资料/历史冲突会跳过并计数
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source
+# 仅在明确确认要以源库覆盖目标已有实名资料时显式加 --overwrite-existing（不会覆盖既有认证历史）
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --overwrite-existing
 ```
 
 狀態映射（老 → 新）：
@@ -229,6 +233,8 @@ php artisan app:migrate-real-name
 - `auth_user_id` 與新系統 `users.id` 一致（老站客戶端 id）。
 - 同一 uid 在 person/company 重疊（約 6 個）：**取 `update_time` 最新**寫 `users`，其餘寫 `verification_histories`。
 - `id_card` 經 `LegacyEncrypted` cast 自動加密存儲。
+- 源庫連接只執行 `SELECT`；`--source-db` 不允許與目標庫相同。默認安全模式不覆蓋目標已有實名資料，衝突只計數跳過；可用 `--overwrite-existing` 顯式覆蓋目標用戶實名資料，認證歷史始終保留既有記錄不覆蓋。
+- 推薦先執行 `--dry-run --json`，輸出只含數量統計與衝突計數，不輸出姓名、身份證號等明文 PII。
 
 ---
 

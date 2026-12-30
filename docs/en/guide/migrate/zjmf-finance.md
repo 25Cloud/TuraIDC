@@ -1,6 +1,6 @@
 ---
 source: guide/migrate/zjmf-finance.md
-sourceHash: 18c0998187a3d660430507b125cdcce2e4ca36b558c4a692fcd615607e964ce3
+sourceHash: 237451b32c05f586aea671be96c2710b846baeef4b75865a305165854e79143d
 translatedAt: 2026-10-26
 ---
 
@@ -211,8 +211,12 @@ php artisan app:sync-upstreams --api-keys-file /tmp/keys.json   # 推荐提供�
 Legacy real-name records live in `shd_certifi_person` (about 584 rows) and `shd_certifi_company` (about 15 rows); the empty `shd_certification` table is ignored.
 
 ```bash
-php artisan app:migrate-real-name --dry-run
-php artisan app:migrate-real-name
+# An isolated legacy ZJMF source database is required (--source-db must differ from the target); check counts with dry-run + JSON first
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --dry-run --json
+# Write: by default only empty target real-name profiles are filled; existing profiles and history conflicts are skipped and counted
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source
+# Add --overwrite-existing only when you explicitly confirm replacing existing target real-name data from the source (existing verification history is never overwritten)
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --overwrite-existing
 ```
 
 Status mapping (legacy → new):
@@ -228,6 +232,8 @@ Processing rules:
 - `auth_user_id` matches the new system's `users.id` (the legacy client id).
 - For the same uid present in both person and company (about 6 cases): **take the one with the latest `update_time`** for `users` and write the rest to `verification_histories`.
 - `id_card` is encrypted automatically on write through the `LegacyEncrypted` cast.
+- The source connection only executes `SELECT`; `--source-db` may not be the same as the target database. The safe default never overwrites existing target real-name data: conflicts are counted and skipped. `--overwrite-existing` explicitly replaces target user real-name fields, while existing verification history rows are always preserved.
+- Run `--dry-run --json` first: the output contains only count statistics and conflict counts, never plaintext PII such as names or ID-card numbers.
 
 ---
 

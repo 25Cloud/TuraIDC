@@ -205,8 +205,12 @@ php artisan app:sync-upstreams --api-keys-file /tmp/keys.json   # 推荐提供�
 老站实名在 `shd_certifi_person`（约 584 条）与 `shd_certifi_company`（约 15 条）；`shd_certification` 空表忽略。
 
 ```bash
-php artisan app:migrate-real-name --dry-run
-php artisan app:migrate-real-name
+# 必须指定隔离的魔方源库（--source-db 与目标库不同）；建议先 dry-run + JSON 核对数量
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --dry-run --json
+# 正式写入：默认只补齐目标空实名资料；已有实名资料/历史冲突会跳过并计数
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source
+# 仅在明确确认要以源库覆盖目标已有实名资料时显式加 --overwrite-existing（不会覆盖既有认证历史）
+php artisan app:migrate-real-name --source-connection=mysql --source-db=mofang_source --overwrite-existing
 ```
 
 状态映射（老 → 新）：
@@ -222,6 +226,8 @@ php artisan app:migrate-real-name
 - `auth_user_id` 与新系统 `users.id` 一致（老站客户端 id）。
 - 同一 uid 在 person/company 重叠（约 6 个）：**取 `update_time` 最新**写 `users`，其余写 `verification_histories`。
 - `id_card` 经 `LegacyEncrypted` cast 自动加密存储。
+- 源库连接只执行 `SELECT`；`--source-db` 不允许与目标库相同。默认安全模式不覆盖目标已有实名资料，冲突只计数跳过；可用 `--overwrite-existing` 显式覆盖目标用户实名资料，认证历史始终保留既有记录不覆盖。
+- 推荐先执行 `--dry-run --json`，输出只含数量统计与冲突计数，不输出姓名、身份证号等明文 PII。
 
 ---
 

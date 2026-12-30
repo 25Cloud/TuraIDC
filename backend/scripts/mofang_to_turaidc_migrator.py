@@ -323,12 +323,20 @@ class DumpScanner:
         self._create_table_columns = cols_map
         return cols_map
 
-    def scan(self) -> Iterable[tuple[str, list[str], list[tuple[Any, ...]]]]:
+    def scan(
+        self,
+        include_tables: set[str] | None = None,
+    ) -> Iterable[tuple[str, list[str], list[tuple[Any, ...]]]]:
         """yield (table_name, columns, rows)"""
         current_buf: InsertBuffer | None = None
+        skipping_unselected_insert = False
         with self.dump_path.open("r", encoding="utf-8", errors="replace") as f:
             for raw in f:
                 line = raw.rstrip("\r\n")
+                if skipping_unselected_insert:
+                    if line.rstrip().endswith(";"):
+                        skipping_unselected_insert = False
+                    continue
                 if current_buf is not None:
                     current_buf.append(line)
                     if current_buf.is_complete():
@@ -339,6 +347,10 @@ class DumpScanner:
                 m = INSERT_RE.search(line)
                 if m:
                     table = m.group(1)
+                    if include_tables is not None and table not in include_tables:
+                        if not line.rstrip().endswith(";"):
+                            skipping_unselected_insert = True
+                        continue
                     cols = _parse_column_list(m.group(2) or "")
                     # 如果 INSERT 没带列名，从 CREATE TABLE 预扫描中获取
                     if not cols and table in self._create_table_columns:
@@ -417,6 +429,79 @@ def to_str(v: Any, default: str = "") -> str:
     return str(v)
 
 
+def _mofang_payment_gateway(value: Any) -> str | None:
+    gateway = to_str(value).strip().lower()
+    if gateway == "alipay":
+        return "alipay"
+    if gateway in {"epayalipay", "epaywxpay", "newepayalipay", "newepaywxpay"}:
+        return "epay"
+    return None
+
+
+def _mofang_invoice_is_settled(value: Any) -> bool:
+    return to_str(value).strip().lower() in {"paid", "refunded"}
+
+
+REFUND_AMOUNT_FIELDS = ("refund_amount", "refunded_amount", "refund_total", "refund_money", "refundamount")
+REFUND_TIME_FIELDS = ("refund_time", "refunded_at", "refund_at", "refund_date", "refundtime")
+REFUND_REASON_FIELDS = ("refund_reason", "refund_remark", "refund_note", "refund_description")
+REFUND_METHOD_FIELDS = ("refund_method", "refund_type", "refund_way")
+REFUND_TRACE_FIELDS = ("refund_trace_id", "refund_trade_no", "refund_trans_id", "refund_no")
+
+
+def _first_source_value(source: dict[str, Any], fields: tuple[str, ...]) -> Any:
+    """按候选列名取源记录里第一个非空值；源表没有/为空时不编造。"""
+    for field in fields:
+        if field in source:
+            value = source.get(field)
+            if value is not None and str(value).strip() != "":
+                return value
+    return None
+
+
+def _refund_time_value(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if text == "":
+        return None
+    try:
+        timestamp = int(float(text))
+    except (TypeError, ValueError):
+        return None
+    return _ts(timestamp) if timestamp > 0 else None
+
+
+def extract_mofang_refund_info(source: dict[str, Any]) -> dict[str, Any]:
+    """从旧账单/流水可用列提取退款元数据；只返回确实存在且有效的字段。"""
+    info: dict[str, Any] = {}
+
+    amount_raw = _first_source_value(source, REFUND_AMOUNT_FIELDS)
+    if amount_raw is not None:
+        amount = to_float(amount_raw)
+        if amount > 0:
+            info["amount"] = round(amount, 2)
+
+    time_raw = _first_source_value(source, REFUND_TIME_FIELDS)
+    refund_time = _refund_time_value(time_raw)
+    if refund_time is not None:
+        info["time"] = refund_time
+
+    reason = _first_source_value(source, REFUND_REASON_FIELDS)
+    if reason is not None:
+        info["reason"] = str(reason).strip()
+
+    method = _first_source_value(source, REFUND_METHOD_FIELDS)
+    if method is not None:
+        info["method"] = str(method).strip()[:32]
+
+    trace = _first_source_value(source, REFUND_TRACE_FIELDS)
+    if trace is not None:
+        info["trace_id"] = str(trace).strip()[:64]
+
+    return info
+
+
 def nullable_str(v: Any) -> str | None:
     """空字符串 → None，其他保留"""
     if v is None:
@@ -437,6 +522,14 @@ def invert_bool(v: Any) -> int:
     return 0 if to_int(v) else 1
 
 
+def product_status_from_row(row: dict[str, Any]) -> int:
+    """商品上架状态：旧站 retired（停售）或 hidden（隐藏）任一为 1 即不上架。
+
+    新系统 products 只有一个 status，前台列表与下单都按 status=1 判断，没有「隐藏但可购买」。
+    """
+    return 0 if to_int(row.get("retired")) or to_int(row.get("hidden")) else 1
+
+
 @dataclass
 class FieldMap:
     """字段映射规则"""
@@ -444,6 +537,8 @@ class FieldMap:
     tgt: str
     fn: Callable[[Any], Any] | None = None
     static: Any = None  # 当 src=None 时使用
+    # 目标值依赖多个源列时使用：接收整行源数据，优先于 fn；src 仍须填写一个相关源列。
+    row_fn: Callable[[dict[str, Any]], Any] | None = None
 
 
 @dataclass
@@ -461,9 +556,12 @@ class TableMapper:
                 if fm.static is not None or fm.tgt not in result:
                     result[fm.tgt] = fm.static
                 continue
-            v = source_row.get(fm.src)
-            if fm.fn:
-                v = fm.fn(v)
+            if fm.row_fn is not None:
+                v = fm.row_fn(source_row)
+            else:
+                v = source_row.get(fm.src)
+                if fm.fn:
+                    v = fm.fn(v)
             if v is not None:
                 result[fm.tgt] = v
         return result
@@ -492,41 +590,37 @@ MAPPERS: list[TableMapper] = [
         ],
     ),
 
-    # ---------- first_product_groups (shd_product_first_groups) ----------
+    # ---------- second_product_groups (shd_product_first_groups) ----------
     TableMapper(
         source_table="shd_product_first_groups",
-        target_table="first_product_groups",
+        target_table="second_product_groups",
         order=20,
         fields=[
-            FieldMap(src="id", tgt="id"),
+            FieldMap(src="id", tgt="id", fn=lambda v: to_int(v) + 100),
+            FieldMap(src=None, tgt="first_product_group_id", static=None),
             FieldMap(src="name", tgt="name", fn=to_str),
-            FieldMap(src=None, tgt="code", static=None),
-            FieldMap(src=None, tgt="product_type", static=None),
             FieldMap(src="name", tgt="slug"),  # 用 name 当 slug 简易处理
             FieldMap(src=None, tgt="description", static=None),
-            FieldMap(src=None, tgt="icon", static=None),
             FieldMap(src=None, tgt="banner_image", static=None),
             FieldMap(src="order", tgt="sort_order", fn=lambda v: to_int(v)),
             FieldMap(src="hidden", tgt="is_visible", fn=invert_bool),
-            FieldMap(src=None, tgt="is_system", static=0),
             FieldMap(src="create_time", tgt="created_at", fn=_ts),
             FieldMap(src="update_time", tgt="updated_at", fn=_ts),
         ],
     ),
 
-    # ---------- second_product_groups (shd_product_groups, gid=0 即二级) ----------
-    # 注：源库 shd_product_groups.gid 指向 first_groups.id，因此均为二级组
+    # ---------- third_product_groups (shd_product_groups) ----------
+    # 源 gid 指向 shd_product_first_groups.id，与二级组的 +100 偏移一致。
     TableMapper(
         source_table="shd_product_groups",
-        target_table="second_product_groups",
+        target_table="third_product_groups",
         order=30,
         fields=[
-            FieldMap(src="id", tgt="id"),
-            FieldMap(src="gid", tgt="first_product_group_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src="id", tgt="id", fn=lambda v: to_int(v) + 1000),
+            FieldMap(src="gid", tgt="second_product_group_id", fn=lambda v: to_int(v) + 100),
             FieldMap(src="name", tgt="name", fn=to_str),
             FieldMap(src="name", tgt="slug"),
             FieldMap(src="headline", tgt="description", fn=nullable_str),
-            FieldMap(src=None, tgt="banner_image", static=None),
             FieldMap(src="order", tgt="sort_order", fn=lambda v: to_int(v)),
             FieldMap(src="hidden", tgt="is_visible", fn=invert_bool),
             FieldMap(src="create_time", tgt="created_at", fn=_ts),
@@ -626,7 +720,7 @@ MAPPERS: list[TableMapper] = [
         order=60,
         fields=[
             FieldMap(src="id", tgt="id"),
-            FieldMap(src="gid", tgt="product_group_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src="gid", tgt="product_group_id", fn=lambda v: to_int(v) + 1000 if to_int(v) > 0 else None),
             FieldMap(src="server_type", tgt="service_type_code", fn=nullable_str),
             FieldMap(src="type", tgt="product_type", fn=lambda v: to_str(v) or "other"),
             FieldMap(src=None, tgt="console_template", static="compute"),
@@ -638,7 +732,7 @@ MAPPERS: list[TableMapper] = [
             FieldMap(src=None, tgt="config_options", static=None),
             FieldMap(src=None, tgt="purchase_requires", static=None),
             FieldMap(src="qty", tgt="stock", fn=lambda v: to_int(v, -1) if to_int(v) != 0 else -1),
-            FieldMap(src="retired", tgt="status", fn=invert_bool),
+            FieldMap(src="retired", tgt="status", row_fn=product_status_from_row),
             FieldMap(src="order", tgt="sort_order", fn=lambda v: to_int(v)),
             FieldMap(src="auto_setup", tgt="auto_setup", fn=lambda v: 1 if to_str(v) in ("on", "payment", "order") else 0),
             FieldMap(src="create_time", tgt="created_at", fn=_ts),
@@ -668,7 +762,7 @@ MAPPERS: list[TableMapper] = [
             FieldMap(src="amount", tgt="amount", fn=to_float),
             FieldMap(src=None, tgt="currency", static="CNY"),
             FieldMap(src="promo_value", tgt="discount", fn=to_float),
-            FieldMap(src="amount", tgt="paid_amount", fn=to_float),  # 简化：订单总额作为已付
+            FieldMap(src=None, tgt="paid_amount", static=0),
             FieldMap(src=None, tgt="billing_cycle", static=None),
             FieldMap(src=None, tgt="quantity", static=1),
             FieldMap(src=None, tgt="config_snapshot", static=None),
@@ -718,7 +812,7 @@ MAPPERS: list[TableMapper] = [
             FieldMap(src=None, tgt="config_snapshot", static=None),
             FieldMap(src=None, tgt="config_pricing_snapshot", static=None),
             FieldMap(src=None, tgt="coupon_snapshot", static=None),
-            FieldMap(src="subtotal", tgt="paid_amount", fn=to_float),
+            FieldMap(src=None, tgt="paid_amount", static=0),
             FieldMap(
                 src="status",
                 tgt="status",
@@ -736,6 +830,97 @@ MAPPERS: list[TableMapper] = [
             FieldMap(src="notes", tgt="remark", fn=lambda v: to_str(v)[:255] if v else None),
             FieldMap(src=None, tgt="operator", static=None),
             FieldMap(src=None, tgt="trace_id", static=None),
+        ],
+    ),
+
+    # ---------- invoice_items (shd_invoice_items) ----------
+    TableMapper(
+        source_table="shd_invoice_items",
+        target_table="invoice_items",
+        order=85,
+        fields=[
+            FieldMap(src="id", tgt="id"),
+            FieldMap(src="invoice_id", tgt="invoice_id", fn=lambda v: to_int(v)),
+            FieldMap(src="description", tgt="item_name", fn=lambda v: to_str(v)[:200] if v else ""),
+            FieldMap(src="type", tgt="item_type", fn=lambda v: to_str(v) or "normal"),
+            FieldMap(src=None, tgt="quantity", static=1),
+            FieldMap(src="amount", tgt="unit_price", fn=to_float),
+            FieldMap(src=None, tgt="discount_amount", static=0),
+            FieldMap(src="amount", tgt="line_amount", fn=to_float),
+            FieldMap(src=None, tgt="meta_json", static=None),
+            FieldMap(src="due_time", tgt="created_at", fn=_ts),
+            FieldMap(src="due_time", tgt="updated_at", fn=_ts),
+        ],
+    ),
+
+    # ---------- account_transactions (shd_accounts / shd_credit) ----------
+    # 余额流水分别保留旧表来源，余额快照由后处理按旧记录顺序重建。
+    TableMapper(
+        source_table="shd_accounts",
+        target_table="account_transactions",
+        order=56,
+        fields=[
+            FieldMap(src="uid", tgt="user_id", fn=lambda v: to_int(v)),
+            FieldMap(src=None, tgt="account_type", static="cash"),
+            FieldMap(src=None, tgt="event_type", static="adjust"),
+            FieldMap(src=None, tgt="change_amount", static=0),
+            FieldMap(src="currency", tgt="currency", fn=lambda v: to_str(v).strip().upper() or "CNY"),
+            FieldMap(src=None, tgt="balance_after", static=0),
+            FieldMap(src="invoice_id", tgt="source_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src=None, tgt="source_type", static="invoice"),
+            FieldMap(src=None, tgt="origin_type", static="legacy_accounts"),
+            FieldMap(src="id", tgt="origin_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src="description", tgt="remark", fn=lambda v: to_str(v)[:255] if v else None),
+            FieldMap(src="trans_id", tgt="trace_id", fn=lambda v: to_str(v)[:64] if v else None),
+            FieldMap(src="create_time", tgt="created_at", fn=_ts),
+            FieldMap(src="update_time", tgt="updated_at", fn=_ts),
+        ],
+    ),
+    # ---------- payments (successful third-party shd_accounts rows) ----------
+    TableMapper(
+        source_table="shd_accounts",
+        target_table="payments",
+        order=90,
+        fields=[
+            FieldMap(src="id", tgt="payment_no", fn=lambda v: f"MFACC-{to_int(v)}"),
+            FieldMap(src="uid", tgt="user_id", fn=to_int),
+            FieldMap(src=None, tgt="order_id", static=None),
+            FieldMap(src="invoice_id", tgt="invoice_id", fn=to_int),
+            FieldMap(src=None, tgt="plugin_id", static=None),
+            FieldMap(src="gateway", tgt="gateway_key", fn=_mofang_payment_gateway),
+            FieldMap(src="trans_id", tgt="trade_no", fn=nullable_str),
+            FieldMap(src="amount_in", tgt="amount", fn=to_float),
+            FieldMap(src="currency", tgt="currency", fn=lambda v: to_str(v).strip().upper() or "CNY"),
+            FieldMap(src=None, tgt="status", static=1),
+            FieldMap(src=None, tgt="callback_raw", static=None),
+            FieldMap(src="pay_time", tgt="paid_at", fn=_ts),
+            FieldMap(src=None, tgt="deleted_at", static=None),
+            FieldMap(src="create_time", tgt="created_at", fn=_ts),
+            FieldMap(src="update_time", tgt="updated_at", fn=_ts),
+            FieldMap(src=None, tgt="remark", static=None),
+            FieldMap(src=None, tgt="operator", static=None),
+            FieldMap(src=None, tgt="trace_id", static=None),
+        ],
+    ),
+    TableMapper(
+        source_table="shd_credit",
+        target_table="account_transactions",
+        order=57,
+        fields=[
+            FieldMap(src="uid", tgt="user_id", fn=lambda v: to_int(v)),
+            FieldMap(src=None, tgt="account_type", static="cash"),
+            FieldMap(src=None, tgt="event_type", static="adjust"),
+            FieldMap(src="amount", tgt="change_amount", fn=to_float),
+            FieldMap(src=None, tgt="currency", static="CNY"),
+            FieldMap(src="balance", tgt="balance_after", fn=to_float),
+            FieldMap(src="relid", tgt="source_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src=None, tgt="source_type", static="invoice"),
+            FieldMap(src=None, tgt="origin_type", static="legacy_credit"),
+            FieldMap(src="id", tgt="origin_id", fn=lambda v: to_int(v) or None),
+            FieldMap(src="description", tgt="remark", fn=lambda v: to_str(v)[:255] if v else None),
+            FieldMap(src=None, tgt="trace_id", static=None),
+            FieldMap(src="create_time", tgt="created_at", fn=_ts),
+            FieldMap(src="create_time", tgt="updated_at", fn=_ts),
         ],
     ),
 
@@ -1072,6 +1257,7 @@ class Migrator:
         batch_size: int = 500,
         dry_run: bool = False,
         truncate_first: bool = False,
+        payments_only: bool = False,
     ):
         self.dump_path = dump_path
         self.cfg = db_config
@@ -1080,6 +1266,7 @@ class Migrator:
         self.batch_size = batch_size
         self.dry_run = dry_run
         self.truncate_first = truncate_first
+        self.payments_only = payments_only
         self.conn: pymysql.Connection | None = None
 
         # 按源表分组映射器（同一源表可能映射到多个目标表，如 shd_email_log+shd_message_log→message_logs）
@@ -1088,10 +1275,28 @@ class Migrator:
             self._source_to_mappers.setdefault(m.source_table, []).append(m)
 
         # 按迁移顺序排序
-        self._ordered_mappers = sorted(self.mappers, key=lambda m: m.order)
+        self._ordered_mappers = sorted(
+            (m for m in self.mappers if not payments_only or m.target_table == "payments"),
+            key=lambda m: m.order,
+        )
 
         self.stats: list[MigrationStats] = []
         self._stats_by_key: dict[tuple[str, str], MigrationStats] = {}
+        self._credit_last_balance: dict[int, float] = {}
+        self._seen_settings: set[tuple[str, str]] = set()
+        self._seen_user_emails: set[str] = set()
+        self._seen_user_phones: set[str] = set()
+        self._seen_order_numbers: set[str] = set()
+        self._seen_group_slugs: set[tuple[str, str]] = set()
+        self._first_product_group_ids: dict[str, int] = {}
+        self._source_invoice_statuses: dict[int, str] = {}
+        self._source_invoice_refunds: dict[int, dict[str, Any]] = {}
+        self._target_user_ids: set[int] | None = None
+        self._target_invoices: dict[int, dict[str, Any]] | None = None
+        self._existing_migration_payments: dict[str, dict[str, Any]] = {}
+        self._seen_payment_transactions: set[tuple[int, int, str, str, float, str]] = set()
+        self._duplicate_payment_numbers: set[str] = set()
+        self._payment_skip_reasons: dict[str, int] = {}
 
         # 辅助表：用于后处理（不直接迁移，但需扫描保留数据）
         # 例如 shd_pricing 用于 products.pricing JSON 转换
@@ -1131,15 +1336,22 @@ class Migrator:
             logger.error("dump 文件不存在: %s", self.dump_path)
             return 2
 
-        if not self.dry_run:
+        if not self.dry_run or self.payments_only:
             self.conn = self._connect()
             logger.info("已连接目标库")
-            # 禁用外键检查：源库与目标库分组结构不同，外键约束会阻止部分 INSERT
-            # 迁移完成后在 finally 中重新启用
-            with self.conn.cursor() as cur:
-                cur.execute("SET FOREIGN_KEY_CHECKS=0")
-            self.conn.commit()
-            logger.info("已禁用外键检查 (SET FOREIGN_KEY_CHECKS=0)")
+            if self.payments_only:
+                logger.info(
+                    "payments-only 模式%s，保持外键检查开启",
+                    "只读校验" if self.dry_run else "写入",
+                )
+            else:
+                self._load_first_product_group_ids()
+                # 禁用外键检查：源库与目标库分组结构不同，外键约束会阻止部分 INSERT
+                # 迁移完成后重新启用
+                with self.conn.cursor() as cur:
+                    cur.execute("SET FOREIGN_KEY_CHECKS=0")
+                self.conn.commit()
+                logger.info("已禁用外键检查 (SET FOREIGN_KEY_CHECKS=0)")
             if self.truncate_first:
                 self._truncate_targets()
 
@@ -1160,7 +1372,7 @@ class Migrator:
 
         # 第 2 遍：流式扫描 INSERT 语句
         logger.info("第 2 遍：扫描 INSERT 语句 ...")
-        for table, columns, rows in scanner.scan():
+        for table, columns, rows in scanner.scan(include_tables=self.only_tables):
             if self.only_tables and table not in self.only_tables:
                 continue
             # 收集映射表或辅助表（如 shd_pricing 用于后处理）
@@ -1173,28 +1385,52 @@ class Migrator:
             total = sum(len(r) for _, r in batches)
             logger.info("  %s: %d 行（%d 批次）", t, total, len(batches))
 
-        # 按迁移顺序处理
+        self._source_invoice_statuses = {
+            to_int(source.get("id")): to_str(source.get("status"))
+            for columns, rows in source_rows.get("shd_invoices", [])
+            for row in rows
+            for source in [dict(zip(columns, row))]
+            if to_int(source.get("id")) > 0
+        }
+        self._source_invoice_refunds = {
+            to_int(source.get("id")): extract_mofang_refund_info(source)
+            for columns, rows in source_rows.get("shd_invoices", [])
+            for row in rows
+            for source in [dict(zip(columns, row))]
+            if to_int(source.get("id")) > 0
+            and to_str(source.get("status")).strip().lower() == "refunded"
+        }
+
+        # 按迁移顺序处理：payments 必须等关系后处理补齐 invoices.order_id/product_id/service_id 后再迁移。
+        pending_payment_mappers: list[TableMapper] = []
         for mapper in self._ordered_mappers:
+            if mapper.target_table == "payments":
+                pending_payment_mappers.append(mapper)
+                continue
             if mapper.source_table not in source_rows:
                 continue
             self._migrate_table(mapper, source_rows[mapper.source_table])
 
         # 后处理：products.pricing JSON 转换
-        if not self.dry_run and self.conn is not None:
+        if not self.dry_run and self.conn is not None and not self.payments_only:
+            self._post_process_relations(source_rows)
             self._post_process_pricing(source_rows.get("shd_pricing", []))
-            # 将 third_product_groups 补齐为 second_product_groups 的副本
-            # （源库只有两级组，目标库 products.product_group_id 外键指向 third_product_groups）
-            self._sync_third_product_groups(source_rows.get("shd_product_groups", []))
+
+        for mapper in pending_payment_mappers:
+            if mapper.source_table not in source_rows:
+                continue
+            self._migrate_table(mapper, source_rows[mapper.source_table])
 
         # 打印汇总
         self._print_summary()
 
-        if self.conn is not None and not self.dry_run:
-            # 重新启用外键检查
-            with self.conn.cursor() as cur:
-                cur.execute("SET FOREIGN_KEY_CHECKS=1")
-            self.conn.commit()
-            logger.info("已重新启用外键检查")
+        if self.conn is not None:
+            if not self.dry_run and not self.payments_only:
+                # 重新启用外键检查
+                with self.conn.cursor() as cur:
+                    cur.execute("SET FOREIGN_KEY_CHECKS=1")
+                self.conn.commit()
+                logger.info("已重新启用外键检查")
             self.conn.close()
             logger.info("已关闭数据库连接")
         return 0
@@ -1202,11 +1438,16 @@ class Migrator:
     def _truncate_targets(self) -> None:
         """迁移前清空目标表
 
-        使用 TRUNCATE（DDL，快；实测 19 张表 4 秒完成）。
+        仅清空当前白名单对应的目标表；默认全表迁移时清空全部目标表。
         连接断开时自动重连并继续。
         """
         assert self.conn is not None
-        targets = sorted({m.target_table for m in self._ordered_mappers})
+        selected_sources = self.only_tables
+        targets = sorted({
+            m.target_table
+            for m in self._ordered_mappers
+            if selected_sources is None or m.source_table in selected_sources
+        })
         logger.info("清空目标表（%d 张，TRUNCATE）...", len(targets))
         # 外键检查已在 run() 中禁用，保持禁用直到迁移结束
         for t in targets:
@@ -1219,8 +1460,7 @@ class Migrator:
                     break
                 except Exception as e:
                     if attempt == 2:
-                        logger.warning("  TRUNCATE %s 失败（3 次重试）: %s", t, e)
-                        break
+                        raise RuntimeError(f"TRUNCATE {t} 失败，已中止迁移: {e}") from e
                     logger.warning("  TRUNCATE %s 失败，重连重试: %s", t, e)
                     self._ensure_conn()
         self.conn.commit()
@@ -1235,15 +1475,235 @@ class Migrator:
         except Exception:
             try:
                 self.conn = self._connect()
-                with self.conn.cursor() as cur:
-                    cur.execute("SET FOREIGN_KEY_CHECKS=0")
-                self.conn.commit()
+                if not self.payments_only:
+                    with self.conn.cursor() as cur:
+                        cur.execute("SET FOREIGN_KEY_CHECKS=0")
+                    self.conn.commit()
             except Exception as err:
                 logger.warning("重建连接失败: %s", err)
 
-    def _post_map_fix(self, mapper: "TableMapper", mapped: dict) -> None:
+    def _post_map_fix(self, mapper: "TableMapper", mapped: dict, source: dict[str, Any]) -> None:
         """行级后处理：修复特定表的数据兼容性问题"""
         tgt = mapper.target_table
+
+        if tgt == "account_transactions":
+            user_id = to_int(mapped.get("user_id"))
+            if user_id <= 0:
+                mapped.clear()
+                return
+
+            if mapper.source_table == "shd_accounts":
+                amount_in = to_float(source.get("amount_in"))
+                amount_out = to_float(source.get("amount_out"))
+                change = amount_in - amount_out
+                mapped["account_type"] = "legacy"
+                mapped["event_type"] = (
+                    "manual_recharge" if change > 0
+                    else "manual_deduction" if change < 0
+                    else "adjust"
+                )
+                mapped["change_amount"] = change
+                mapped["balance_after"] = 0
+                mapped["source_type"] = "legacy_account"
+            else:
+                current_balance = to_float(source.get("balance"))
+                previous_balance = self._credit_last_balance.get(user_id, 0.0)
+                change = current_balance - previous_balance
+                description = to_str(source.get("description")).lower()
+                mapped["event_type"] = (
+                    "manual_recharge" if "add funds" in description or change > 0
+                    else "consume" if "applied" in description or change < 0
+                    else "refund" if "refund" in description
+                    else "adjust"
+                )
+                mapped["change_amount"] = change
+                mapped["balance_after"] = current_balance
+                mapped["source_type"] = "invoice" if to_int(source.get("relid")) > 0 else "legacy_credit"
+                self._credit_last_balance[user_id] = current_balance
+
+        elif tgt == "invoice_items":
+            invoice_id = to_int(mapped.get("invoice_id"))
+            if invoice_id <= 0:
+                mapped.clear()
+                return
+            item_name = to_str(source.get("description")) or to_str(source.get("description2")) or "历史账单项目"
+            mapped["item_name"] = item_name[:200]
+
+        elif tgt == "orders":
+            status = to_str(source.get("status")).lower()
+            paid = to_int(source.get("pay_time")) > 0 and status not in {"pending", "cancelled", "fraud", "terminated"}
+            mapped["paid_amount"] = to_float(source.get("amount")) if paid else 0
+
+        elif tgt == "invoices":
+            status = to_str(source.get("status")).lower()
+            if status in {"paid", "refunded"}:
+                paid_total = to_float(source.get("total"))
+                if paid_total <= 0:
+                    paid_total = to_float(source.get("subtotal"))
+                # 已退款账单仍保留实际支付总额，退款金额单列；不能把 paid_amount 清零。
+                mapped["paid_amount"] = paid_total
+            else:
+                mapped["paid_amount"] = 0
+            if status == "refunded":
+                refund_info = extract_mofang_refund_info(source)
+                if "amount" in refund_info:
+                    mapped["refund_amount"] = refund_info["amount"]
+                if "time" in refund_info:
+                    mapped["refunded_at"] = refund_info["time"]
+                if "method" in refund_info:
+                    mapped["refund_method"] = refund_info["method"]
+                if "trace_id" in refund_info:
+                    mapped["refund_trace_id"] = refund_info["trace_id"]
+                if "reason" in refund_info:
+                    remark = to_str(mapped.get("remark")).strip()
+                    reason_text = "退款原因：" + str(refund_info["reason"])
+                    if reason_text not in remark:
+                        mapped["remark"] = (remark + "；" + reason_text if remark else reason_text)[:255]
+
+        elif tgt == "payments":
+            source_id = to_int(source.get("id"))
+            invoice_id = to_int(mapped.get("invoice_id"))
+            user_id = to_int(mapped.get("user_id"))
+            gateway = to_str(mapped.get("gateway_key"))
+            trade_no = to_str(mapped.get("trade_no")).strip()
+            amount = to_float(mapped.get("amount"))
+            pay_time = to_int(source.get("pay_time"))
+            currency = to_str(mapped.get("currency"))
+            source_status = self._source_invoice_statuses.get(invoice_id, "")
+
+            skip_reason = None
+            if source_id <= 0:
+                skip_reason = "无效源流水编号"
+            elif to_int(source.get("delete_time")) > 0:
+                skip_reason = "源流水已删除"
+            elif gateway not in {"alipay", "epay"}:
+                skip_reason = "非支持的第三方网关"
+            elif not trade_no:
+                skip_reason = "缺少第三方交易号"
+            elif len(trade_no) > 100:
+                skip_reason = "交易号超出目标字段长度"
+            elif amount <= 0:
+                skip_reason = "非正支付金额"
+            elif pay_time <= 0:
+                skip_reason = "缺少支付时间"
+            elif len(currency) != 3:
+                skip_reason = "币种格式无效"
+            elif not _mofang_invoice_is_settled(source_status):
+                skip_reason = "源账单未结清或不存在"
+            if skip_reason:
+                self._skip_payment(mapped, skip_reason)
+                return
+
+            mapped["payment_no"] = f"MFACC-{source_id}"
+            if self._target_invoices is None or self._target_user_ids is None:
+                if self.dry_run:
+                    self._skip_payment(mapped, "dry-run 未校验目标关联")
+                    return
+                raise RuntimeError("支付迁移缺少目标用户和账单校验结果")
+
+            invoice = self._target_invoices.get(invoice_id)
+            normalized_source_status = source_status.strip().lower()
+            expected_invoice_status = 1 if normalized_source_status == "paid" else 5
+            if (
+                invoice is None
+                or user_id not in self._target_user_ids
+                or to_int(invoice.get("user_id")) != user_id
+                or to_int(invoice.get("status")) != expected_invoice_status
+            ):
+                self._skip_payment(mapped, "目标用户或账单关联不匹配")
+                return
+
+            is_refunded_source = normalized_source_status == "refunded"
+            mapped["status"] = 3 if is_refunded_source else 1
+            if is_refunded_source:
+                refund_info = dict(self._source_invoice_refunds.get(invoice_id, {}))
+                for key, value in extract_mofang_refund_info(source).items():
+                    refund_info.setdefault(key, value)
+                callback_raw: dict[str, Any] = {
+                    "source": "mofang_migration",
+                    "source_invoice_status": "Refunded",
+                }
+                refund_payload: dict[str, Any] = {}
+                if "method" in refund_info:
+                    refund_payload["refund_method"] = refund_info["method"]
+                    refund_payload["refund_method_label"] = refund_info["method"]
+                if "reason" in refund_info:
+                    refund_payload["refund_reason"] = refund_info["reason"]
+                if "time" in refund_info:
+                    refund_payload["refunded_at"] = refund_info["time"]
+                if "amount" in refund_info:
+                    refund_payload["refund_amount"] = refund_info["amount"]
+                if "trace_id" in refund_info:
+                    refund_payload["refund_trace_id"] = refund_info["trace_id"]
+                if refund_payload:
+                    callback_raw["refund"] = refund_payload
+                mapped["callback_raw"] = callback_raw
+
+            mapped["order_id"] = to_int(invoice.get("order_id")) or None
+            existing = self._existing_migration_payments.get(mapped["payment_no"])
+            transaction_key = (user_id, invoice_id, gateway, trade_no, round(amount, 2), currency)
+            if transaction_key in self._seen_payment_transactions:
+                if existing is not None and not self._same_migration_payment(mapped, existing):
+                    self._skip_payment(mapped, "幂等支付编号与目标既有记录冲突")
+                    return
+                self._duplicate_payment_numbers.add(mapped["payment_no"])
+                self._skip_payment(mapped, "同账单完全相同的重复第三方交易")
+                return
+            self._seen_payment_transactions.add(transaction_key)
+
+            if existing is not None:
+                if not self._same_migration_payment(mapped, existing):
+                    self._skip_payment(mapped, "幂等支付编号与目标既有记录冲突")
+                    return
+                self._skip_payment(mapped, "已存在相同幂等支付记录")
+
+        elif tgt == "settings":
+            key = (to_str(mapped.get("group_key")), to_str(mapped.get("item_key")))
+            if key in self._seen_settings:
+                mapped.clear()
+                return
+            self._seen_settings.add(key)
+
+        elif tgt == "users":
+            email = to_str(mapped.get("email")).lower()
+            if email:
+                if email in self._seen_user_emails:
+                    mapped["email"] = None
+                else:
+                    self._seen_user_emails.add(email)
+            phone = to_str(mapped.get("phone"))
+            if phone:
+                if phone in self._seen_user_phones:
+                    mapped["phone"] = None
+                else:
+                    self._seen_user_phones.add(phone)
+
+        elif tgt in {"second_product_groups", "third_product_groups"}:
+            if tgt == "second_product_groups":
+                code = self._first_product_group_code(to_str(source.get("name")))
+                parent_id = self._first_product_group_ids.get(code)
+                if parent_id is None and self.dry_run:
+                    parent_id = 0
+                if parent_id is None:
+                    raise ValueError(f"缺少内置一级商品类型: {code}")
+                mapped["first_product_group_id"] = parent_id
+            parent_id = to_str(
+                mapped.get("first_product_group_id")
+                if tgt == "second_product_groups"
+                else mapped.get("second_product_group_id")
+            )
+            slug = to_str(mapped.get("slug"))
+            key = (parent_id, slug)
+            if key in self._seen_group_slugs:
+                mapped["slug"] = f"legacy-{to_int(mapped.get('id'))}"
+            self._seen_group_slugs.add((parent_id, to_str(mapped.get("slug"))))
+
+        elif tgt == "tickets":
+            mapped["subject"] = to_str(mapped.get("subject"))[:200]
+
+        elif tgt == "message_logs" and mapper.source_table == "shd_message_log":
+            # 邮件和短信旧表的 id 空间重叠，短信日志使用目标自增键。
+            mapped.pop("id", None)
 
         if tgt == "invoices":
             # invoice_no 为无效值时（空/None/字符串"NULL"/INV-0/纯0），用 id 生成唯一值
@@ -1260,16 +1720,113 @@ class Migrator:
             if not ono or ono.upper() in ("NULL", "0", ""):
                 oid = to_int(mapped.get("id")) or 0
                 mapped["order_no"] = f"ORD-{oid:08d}"
+            if mapped["order_no"] in self._seen_order_numbers:
+                mapped["order_no"] = f"{mapped['order_no'][:23]}-{to_int(mapped.get('id'))}"
+            self._seen_order_numbers.add(mapped["order_no"])
 
-        elif tgt == "operation_logs":
+        if tgt == "operation_logs":
             # 不迁移源 id，避免与应用运行期间写入的日志主键冲突
             mapped.pop("id", None)
+
+    def _load_payment_target_references(self) -> None:
+        assert self.conn is not None
+        with self.conn.cursor(DictCursor) as cursor:
+            cursor.execute("SELECT id FROM users")
+            self._target_user_ids = {to_int(row.get("id")) for row in cursor.fetchall()}
+
+            cursor.execute("SELECT id, user_id, order_id, status FROM invoices")
+            self._target_invoices = {
+                to_int(row.get("id")): row
+                for row in cursor.fetchall()
+                if to_int(row.get("id")) > 0
+            }
+
+            cursor.execute(
+                "SELECT payment_no, user_id, order_id, invoice_id, gateway_key, trade_no, amount, currency, status "
+                "FROM payments WHERE payment_no LIKE 'MFACC-%'"
+            )
+            self._existing_migration_payments = {
+                to_str(row.get("payment_no")): row
+                for row in cursor.fetchall()
+            }
+
+    def _skip_payment(self, mapped: dict[str, Any], reason: str) -> None:
+        self._payment_skip_reasons[reason] = self._payment_skip_reasons.get(reason, 0) + 1
+        mapped.clear()
+
+    @staticmethod
+    def _same_migration_payment(mapped: dict[str, Any], existing: dict[str, Any]) -> bool:
+        return (
+            to_int(existing.get("user_id")) == to_int(mapped.get("user_id"))
+            and to_int(existing.get("invoice_id")) == to_int(mapped.get("invoice_id"))
+            and to_int(existing.get("order_id")) == to_int(mapped.get("order_id"))
+            and to_str(existing.get("gateway_key")) == to_str(mapped.get("gateway_key"))
+            and to_str(existing.get("trade_no")) == to_str(mapped.get("trade_no"))
+            and round(to_float(existing.get("amount")), 2) == round(to_float(mapped.get("amount")), 2)
+            and to_str(existing.get("currency")) == to_str(mapped.get("currency"))
+            and to_int(existing.get("status")) == to_int(mapped.get("status"))
+        )
+
+    def _soft_delete_duplicate_payments(self, stats: MigrationStats) -> None:
+        if self.conn is None or self.dry_run or not self._duplicate_payment_numbers:
+            return
+
+        self._ensure_conn()
+        updated = new_rows = 0
+        with self.conn.cursor() as cursor:
+            for payment_no in sorted(self._duplicate_payment_numbers):
+                cursor.execute(
+                    "UPDATE payments SET deleted_at = CURRENT_TIMESTAMP "
+                    "WHERE payment_no = %s AND LEFT(payment_no, 6) = 'MFACC-' AND deleted_at IS NULL",
+                    (payment_no,),
+                )
+                changed = max(int(cursor.rowcount), 0)
+                updated += changed
+                if payment_no not in self._existing_migration_payments:
+                    new_rows += changed
+        self.conn.commit()
+        stats.inserted = max(stats.inserted - new_rows, 0)
+        logger.info("[payments] 同账单重复流水软删除 %d 条", updated)
+
+    def _load_first_product_group_ids(self) -> None:
+        assert self.conn is not None
+        with self.conn.cursor(DictCursor) as cursor:
+            cursor.execute("SELECT id, code FROM first_product_groups WHERE code IS NOT NULL")
+            self._first_product_group_ids = {
+                to_str(row["code"]): to_int(row["id"])
+                for row in cursor.fetchall()
+                if to_str(row.get("code")) and to_int(row.get("id")) > 0
+            }
+
+        required = {"vps", "dedicated", "hosting", "domain", "other"}
+        missing = required - self._first_product_group_ids.keys()
+        if missing:
+            raise RuntimeError(
+                "目标库缺少内置一级商品类型，迁移前未清理目标表："
+                + ", ".join(sorted(missing))
+            )
+
+    @staticmethod
+    def _first_product_group_code(name: str) -> str:
+        lowered = name.lower()
+        rules = {
+            "vps": ("vps", "云服务器", "云主机", "vps服务器", "住宅云", "轻量小鸡"),
+            "dedicated": ("dedicated", "游戏云", "高防", "游戏", "独立"),
+            "hosting": ("hosting", "虚拟主机", "虚拟空间", "空间"),
+            "domain": ("domain", "域名", "云电脑", "电脑"),
+        }
+        for code, keywords in rules.items():
+            if any(keyword.lower() in lowered for keyword in keywords):
+                return code
+        return "other"
 
     def _migrate_table(
         self,
         mapper: TableMapper,
         batches: list[tuple[list[str], list[tuple]]],
     ) -> None:
+        if mapper.target_table == "payments" and self.conn is not None:
+            self._load_payment_target_references()
         stats = self._stats_for(mapper.source_table, mapper.target_table)
         logger.info("[%s → %s] 开始迁移", mapper.source_table, mapper.target_table)
 
@@ -1294,7 +1851,10 @@ class Migrator:
                     continue
 
                 # 行级后处理：修复特定表的数据兼容性
-                self._post_map_fix(mapper, mapped)
+                self._post_map_fix(mapper, mapped, source_dict)
+                if not mapped:
+                    stats.skipped += 1
+                    continue
 
                 if self.dry_run:
                     stats.inserted += 1
@@ -1306,6 +1866,8 @@ class Migrator:
         # flush 剩余
         if not self.dry_run:
             self._flush_buffer(mapper, stats)
+            if mapper.target_table == "payments":
+                self._soft_delete_duplicate_payments(stats)
 
         logger.info("[%s → %s] 完成", mapper.source_table, mapper.target_table)
 
@@ -1386,52 +1948,89 @@ class Migrator:
         if affected != len(rows) and affected != -1:
             logger.warning("[%s] executemany 影响 %d 行，但预期 %d 行", table, affected, len(rows))
 
-    def _sync_third_product_groups(self, product_groups_batches: list[tuple[list[str], list[tuple]]]) -> None:
-        """把 shd_product_groups 的数据复制到 third_product_groups
-
-        源库只有两级组（first_groups + product_groups）。
-        目标库 products.product_group_id 外键指向 third_product_groups.id。
-        为使外键约束满足，把二级组数据也写入 third_product_groups。
-        """
-        if not product_groups_batches:
-            logger.info("[third_groups] 源 shd_product_groups 无数据，跳过")
-            return
+    def _post_process_relations(
+        self,
+        source_rows: dict[str, list[tuple[list[str], list[tuple]]]],
+    ) -> None:
+        """用旧库交叉引用补齐订单、账单和服务之间的关系。"""
         assert self.conn is not None
-        logger.info("[third_groups] 同步二级组数据到 third_product_groups")
 
-        # 清空 third_product_groups（外键检查已禁用）
-        with self.conn.cursor() as cur:
-            cur.execute("TRUNCATE TABLE third_product_groups")
+        def iter_source(table: str) -> Iterable[dict[str, Any]]:
+            for columns, rows in source_rows.get(table, []):
+                for row in rows:
+                    yield dict(zip(columns, row))
 
-        # 从已迁移的 second_product_groups 表读取数据
-        with self.conn.cursor() as cur:
-            cur.execute("""
-                SELECT id, first_product_group_id, name, slug, description,
-                       sort_order, is_visible, created_at, updated_at
-                FROM second_product_groups
-            """)
-            rows = cur.fetchall()
+        host_by_order: dict[int, dict[str, int]] = {}
+        for host in iter_source("shd_host"):
+            host_id = to_int(host.get("id"))
+            order_id = to_int(host.get("orderid"))
+            if host_id <= 0 or order_id <= 0:
+                continue
+            host_by_order.setdefault(order_id, {
+                "service_id": host_id,
+                "product_id": to_int(host.get("productid")) or 0,
+            })
 
-        if not rows:
-            logger.info("[third_groups] second_product_groups 表为空，跳过")
-            return
+        order_invoice_pairs: list[tuple[int, int]] = []
+        order_service_pairs: list[tuple[int, int, int]] = []
+        invoice_links: list[tuple[int, int, int, int]] = []
+        for order in iter_source("shd_orders"):
+            order_id = to_int(order.get("id"))
+            invoice_id = to_int(order.get("invoiceid"))
+            relation = host_by_order.get(order_id, {})
+            order_product_id = int(relation.get("product_id") or 0)
+            if order_product_id <= 0:
+                order_product_id = to_int(order.get("productid"))
+            if order_product_id <= 0:
+                order_product_id = to_int(order.get("product_id"))
+            service_id = int(relation.get("service_id") or 0)
+            if order_id > 0 and invoice_id > 0:
+                order_invoice_pairs.append((invoice_id, order_id))
+                invoice_links.append((invoice_id, order_id, order_product_id, service_id))
+            if order_id > 0 and service_id > 0:
+                order_service_pairs.append((
+                    order_id,
+                    service_id,
+                    order_product_id,
+                ))
 
-        # 写入 third_product_groups
-        cols = ["id", "second_product_group_id", "name", "slug", "description",
-                "sort_order", "is_visible", "created_at", "updated_at"]
-        placeholders = ",".join(["%s"] * len(cols))
-        col_names = ",".join(f"`{c}`" for c in cols)
-        sql = f"INSERT INTO `third_product_groups` ({col_names}) VALUES ({placeholders})"
-        values = [
-            (r["id"], r["first_product_group_id"], r["name"], r["slug"],
-             r["description"], r["sort_order"], r["is_visible"],
-             r["created_at"], r["updated_at"])
-            for r in rows
-        ]
-        with self.conn.cursor() as cur:
-            cur.executemany(sql, values)
+        with self.conn.cursor() as cursor:
+            for invoice_id, order_id, product_id, service_id in invoice_links:
+                set_clauses = ["`order_id` = %s"]
+                params: list[Any] = [order_id]
+                if product_id > 0:
+                    set_clauses.append("`product_id` = %s")
+                    params.append(product_id)
+                if service_id > 0:
+                    set_clauses.append("`service_id` = %s")
+                    params.append(service_id)
+                params.append(invoice_id)
+                cursor.execute(
+                    "UPDATE `invoices` SET " + ", ".join(set_clauses) + " WHERE `id` = %s",
+                    tuple(params),
+                )
+            for order_id, service_id, product_id in order_service_pairs:
+                cursor.execute(
+                    "UPDATE `orders` SET `service_id` = %s, `product_id` = NULLIF(%s, 0) WHERE `id` = %s",
+                    (service_id, product_id, order_id),
+                )
+            invoice_by_order = {source_order_id: source_invoice_id for source_invoice_id, source_order_id in order_invoice_pairs}
+            for host in iter_source("shd_host"):
+                host_id = to_int(host.get("id"))
+                order_id = to_int(host.get("orderid"))
+                invoice_id = invoice_by_order.get(order_id, 0)
+                if host_id > 0 and invoice_id > 0:
+                    cursor.execute(
+                        "UPDATE `services` SET `invoice_id` = %s WHERE `id` = %s",
+                        (invoice_id, host_id),
+                    )
         self.conn.commit()
-        logger.info("[third_groups] 完成，写入 %d 行", len(values))
+
+        logger.info(
+            "[relations] 补齐订单-账单 %d 条（含账单产品/服务关联）、订单-服务 %d 条",
+            len(order_invoice_pairs),
+            len(order_service_pairs),
+        )
 
     @staticmethod
     def _serialize_value(v: Any) -> Any:
@@ -1554,6 +2153,11 @@ class Migrator:
             for e in all_errors[:10]:
                 print(f"  - {e}")
 
+        if self._payment_skip_reasons:
+            print("\n支付记录跳过原因（数量）:")
+            for reason, count in sorted(self._payment_skip_reasons.items()):
+                print(f"  {reason}: {count}")
+
 
 # =============================================================================
 # 五、入口
@@ -1655,7 +2259,11 @@ def main() -> int:
     p.add_argument("--batch-size", type=int, default=500)
     p.add_argument("--dry-run", action="store_true", help="仅预演，不写库")
     p.add_argument("--truncate", action="store_true", help="迁移前清空目标表（危险！仅干净库使用）")
+    p.add_argument("--payments-only", action="store_true", help="仅补迁成功的魔方第三方支付记录，不改账单、余额或流水")
     args = p.parse_args()
+
+    if args.payments_only and (args.tables or args.truncate):
+        p.error("--payments-only 不能与 --tables 或 --truncate 同时使用")
 
     # 合并配置：命令行 > 环境变量 > 配置文件
     file_cfg = _load_config_file(Path(args.config))
@@ -1723,7 +2331,9 @@ def main() -> int:
         return 2
 
     only_tables: set[str] | None = None
-    if args.tables:
+    if args.payments_only:
+        only_tables = {"shd_accounts", "shd_invoices"}
+    elif args.tables:
         only_tables = {t.strip() for t in args.tables.split(",") if t.strip()}
 
     cfg = DbConfig(
@@ -1741,6 +2351,7 @@ def main() -> int:
         batch_size=args.batch_size,
         dry_run=args.dry_run,
         truncate_first=args.truncate,
+        payments_only=args.payments_only,
     )
     return migrator.run()
 
