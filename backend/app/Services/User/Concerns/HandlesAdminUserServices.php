@@ -183,6 +183,24 @@ trait HandlesAdminUserServices
             is_array($service->product?->pricing ?? null) ? $service->product->pricing : []
         );
         $currentRenewPricing = $service->resolveRenewPricingConfig($productPricing);
+        $amountChangedForPricing = $newAmount !== null
+            && $newAmount > 0
+            && abs($newAmount - $previousAmount) > 0.0001;
+        $nextRenewPricing = $amountChangedForPricing
+            ? Service::buildDefaultRenewPricing(
+                $productPricing,
+                (string) $service->billing_cycle,
+                $newAmount,
+            )
+            : [];
+        $storedLockedPricing = is_array($service->locked_pricing ?? null) ? $service->locked_pricing : [];
+        $hasStructuredLockedPricing = false;
+        foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+            if (is_array($storedLockedPricing[$cycle] ?? null)) {
+                $hasStructuredLockedPricing = true;
+                break;
+            }
+        }
 
         // 处理续费配置：clear_locked_pricing=true 恢复默认快照，否则按传入值更新，未传则跳过
         $clearLocked = ! empty($data['clear_locked_pricing']);
@@ -219,6 +237,60 @@ trait HandlesAdminUserServices
                     'base_amount' => $baseAmount !== null && $baseAmount > 0 ? number_format($baseAmount, 2, '.', '') : null,
                     'manual_amount' => $manualAmount !== null && $manualAmount > 0 ? number_format($manualAmount, 2, '.', '') : null,
                 ];
+            }
+        }
+
+        // 实例金额与手动续费价原本相同，说明两者仍是同一份报价；
+        // 管理员只改实例金额时同步这类续费价，避免下次续费继续沿用旧金额。
+        // 已经不同的手动续费价属于明确的人工覆盖，不能被实例金额改动带走。
+        // 未配置 locked_pricing 时保持原样，不凭空生成快照。
+        if ($amountChangedForPricing && ! $clearLocked) {
+            $pricingToUpdate = is_array($newLockedPricing)
+                ? $newLockedPricing
+                : ($hasStructuredLockedPricing ? $currentRenewPricing : null);
+            $pricingChangedByAmount = false;
+
+            if (is_array($pricingToUpdate)) {
+                foreach (Service::SUPPORTED_RENEW_BILLING_CYCLES as $cycle => $label) {
+                    $currentCycleConfig = is_array($currentRenewPricing[$cycle] ?? null)
+                        ? $currentRenewPricing[$cycle]
+                        : [];
+                    $nextCycleConfig = is_array($nextRenewPricing[$cycle] ?? null)
+                        ? $nextRenewPricing[$cycle]
+                        : [];
+                    $entry = is_array($pricingToUpdate[$cycle] ?? null) ? $pricingToUpdate[$cycle] : [];
+                    $currentBaseAmount = $this->normalizePositiveAmount($currentCycleConfig['base_amount'] ?? null);
+                    $currentManualAmount = $this->normalizePositiveAmount($currentCycleConfig['manual_amount'] ?? null);
+                    $targetManualAmount = $this->normalizePositiveAmount($entry['manual_amount'] ?? null);
+                    $nextBaseAmount = $this->normalizePositiveAmount($nextCycleConfig['base_amount'] ?? null);
+
+                    if (
+                        $currentManualAmount !== null
+                        && $this->sameRenewPricingAmount($currentManualAmount, $currentBaseAmount)
+                        && $this->sameRenewPricingAmount($targetManualAmount, $currentManualAmount)
+                        && $nextBaseAmount !== null
+                        && ! $this->sameRenewPricingAmount($nextBaseAmount, $currentManualAmount)
+                    ) {
+                        $entry['manual_amount'] = number_format($nextBaseAmount, 2, '.', '');
+                        // 价格沿用原来的手动计价方式；这里只替换仍与实例金额绑定的数值。
+                        $pricingChangedByAmount = true;
+                    }
+
+                    if ($nextBaseAmount !== null && array_key_exists('base_amount', $entry)) {
+                        $nextBaseText = number_format($nextBaseAmount, 2, '.', '');
+                        $entryBaseAmount = $this->normalizePositiveAmount($entry['base_amount'] ?? null);
+                        if (! $this->sameRenewPricingAmount($entryBaseAmount, $nextBaseAmount)) {
+                            $entry['base_amount'] = $nextBaseText;
+                            $pricingChangedByAmount = true;
+                        }
+                    }
+
+                    $pricingToUpdate[$cycle] = $entry;
+                }
+            }
+
+            if ($pricingChangedByAmount) {
+                $newLockedPricing = $pricingToUpdate;
             }
         }
 
@@ -1208,6 +1280,11 @@ trait HandlesAdminUserServices
         $amount = round((float) $value, 2);
 
         return $amount > 0 ? $amount : null;
+    }
+
+    private function sameRenewPricingAmount(?float $left, ?float $right): bool
+    {
+        return $left !== null && $right !== null && abs($left - $right) <= 0.0001;
     }
 
     /**

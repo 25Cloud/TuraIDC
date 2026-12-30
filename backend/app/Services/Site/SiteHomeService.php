@@ -50,7 +50,8 @@ class SiteHomeService
         );
     }
 
-    public function overview(int $groupLimit = 0, int $noticeLimit = 50, int $helpLimit = 4): array
+    // 首页预热和服务端渲染也按公开首页的 8 组上限加载商品预览，避免批量上架后读入全站套餐配置。
+    public function overview(int $groupLimit = 8, int $noticeLimit = 50, int $helpLimit = 4): array
     {
         $groupLimit = max(0, $groupLimit);
 
