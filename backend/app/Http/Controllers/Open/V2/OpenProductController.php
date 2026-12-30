@@ -6,8 +6,11 @@ namespace App\Http\Controllers\Open\V2;
 
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Open\V2\OpenProductOptionsRequest;
 use App\Http\Requests\Open\V2\OpenQuoteRequest;
 use App\Models\Product;
+use App\Services\OpenApi\OpenCatalogService;
+use App\Services\OpenApi\QuoteDiagnosis;
 use App\Services\Site\SiteProductQuoteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +24,8 @@ class OpenProductController extends Controller
 
     public function __construct(
         private readonly SiteProductQuoteService $quoteService,
+        private readonly OpenCatalogService $catalog,
+        private readonly QuoteDiagnosis $diagnosis,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -43,27 +48,46 @@ class OpenProductController extends Controller
         ]);
     }
 
-    public function show(Product $product): JsonResponse
+    public function show(int $product): JsonResponse
     {
-        $this->assertOnSaleProduct($product);
+        $visible = $this->visibleProductOrFail($product);
 
-        return $this->success($this->present($product));
+        return $this->success($this->present($visible));
     }
 
-    public function quotes(OpenQuoteRequest $request, Product $product): JsonResponse
+    public function purchaseOptions(OpenProductOptionsRequest $request, int $product): JsonResponse
     {
-        $this->assertOnSaleProduct($product);
+        return $this->success($this->catalog->purchaseOptions($product))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function quotes(OpenQuoteRequest $request, int $product): JsonResponse
+    {
+        $visible = $this->visibleProductOrFail($product);
 
         $data = $request->validated();
         $user = $request->attributes->get('api_key_user');
 
-        $quote = $this->quoteService->quoteForUser($product, $data, $user, [
-            'request_id' => 'open:'.$request->attributes->get('api_key')->key_prefix,
-            'ip_address' => (string) $request->ip(),
-        ]);
+        try {
+            $quote = $this->quoteService->quoteForUser($visible, $data, $user, [
+                'request_id' => 'open:'.$request->attributes->get('api_key')->key_prefix,
+                'ip_address' => (string) $request->ip(),
+            ]);
+        } catch (BusinessException $failure) {
+            if ($failure->getErrorCode() !== 42200) {
+                throw $failure;
+            }
+
+            throw new BusinessException(
+                $failure->getMessage(),
+                42200,
+                422,
+                $this->diagnosis->explain($visible, (string) $data['billing_cycle'], (array) ($data['config'] ?? []))
+            );
+        }
 
         return $this->success([
-            'product_id' => (int) $product->id,
+            'product_id' => (int) $visible->id,
             'billing_cycle' => (string) $data['billing_cycle'],
             'original_total_amount' => (string) ($quote['original_total_amount'] ?? $quote['total_amount'] ?? '0.00'),
             'agent_amount' => (string) ($quote['agent_amount'] ?? $quote['total_amount'] ?? '0.00'),
@@ -73,11 +97,14 @@ class OpenProductController extends Controller
         ]);
     }
 
-    private function assertOnSaleProduct(Product $product): void
+    private function visibleProductOrFail(int $productId): Product
     {
-        if ((int) $product->status !== 1 || $product->product_group_id === null) {
+        $product = $this->quoteService->findVisibleSaleProduct($productId);
+        if (! $product instanceof Product) {
             throw new BusinessException('商品不存在或已下架', 40400, 404);
         }
+
+        return $product;
     }
 
     private function present(Product $product): array

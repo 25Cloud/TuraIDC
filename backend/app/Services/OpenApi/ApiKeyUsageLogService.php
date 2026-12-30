@@ -45,4 +45,31 @@ class ApiKeyUsageLogService
             'created_at' => now(),
         ]);
     }
+
+    /**
+     * 在同一行审计记录上补充报价结果统计（不保存请求/响应原文、配置值或上游消息）。
+     *
+     * 独立方法而非扩展 record() 参数，保持既有调用方及测试替身签名兼容。
+     *
+     * @param  array{quote_items?: int|null, quote_failed?: int|null, quote_reason?: string|null}  $outcome
+     */
+    public function attachQuoteOutcome(ApiKeyUsageLog $entry, array $outcome): void
+    {
+        if ($outcome === []) {
+            return;
+        }
+
+        $values = $outcome;
+        // 部分 MySQL 5.7 环境首个时间戳列隐式带 ON UPDATE，显式保留原请求时间。
+        $createdAt = $entry->getRawOriginal('created_at');
+        if ($createdAt !== null) {
+            $values['created_at'] = $createdAt;
+        }
+
+        ApiKeyUsageLog::query()->whereKey($entry->getKey())->update($values);
+
+        foreach ($outcome as $column => $value) {
+            $entry->setAttribute($column, $value);
+        }
+    }
 }

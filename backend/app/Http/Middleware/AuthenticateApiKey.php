@@ -80,6 +80,7 @@ class AuthenticateApiKey
                 $startedAt,
                 $requestId,
                 $this->safeBusinessCode($response),
+                $response,
             );
 
             return $response;
@@ -93,6 +94,7 @@ class AuthenticateApiKey
                 $startedAt,
                 $requestId,
                 $exception->getErrorCode(),
+                $response,
             );
 
             return $response;
@@ -222,6 +224,7 @@ class AuthenticateApiKey
         float $startedAt,
         string $requestId,
         ?int $businessCode,
+        ?Response $response = null,
     ): void {
         // 只要进入认证中间件处理，无论成功、业务拒绝还是异常路径，都由这里负责审计；
         // 标记后外层 AuditOpenApi 不再重复补记。
@@ -231,6 +234,7 @@ class AuthenticateApiKey
             // 认证失败的请求没有可用密钥，用 0 哨兵落库：审计可见「谁在哪个 IP 打了哪个路径」，
             // 这是识别无效密钥爆破的唯一依据；正常请求带真实 key 归属。
             // 只记录审计元数据（含请求编号与业务码），不记录请求体、查询串或密钥明文。
+            $outcome = $this->quoteOutcome($request, $statusCode, $response);
             $entry = $this->logs->record(
                 $key ? (int) $key->id : 0,
                 $key ? (int) $key->user_id : 0,
@@ -243,6 +247,9 @@ class AuthenticateApiKey
                 $requestId,
                 $businessCode,
             );
+            if ($outcome !== []) {
+                $this->logs->attachQuoteOutcome($entry, $outcome);
+            }
         } catch (Throwable $exception) {
             Log::warning('[open-api] 审计写入失败', ['error' => $exception->getMessage()]);
 
@@ -257,5 +264,73 @@ class AuthenticateApiKey
                 Log::warning('[open-api] 告警评估失败', ['error' => $exception::class]);
             }
         }
+    }
+
+    /**
+     * 只对报价端点提取有界的逐件统计/固定原因枚举，绝不落库请求配置或响应原文。
+     *
+     * - 批量 200：quote_items / quote_failed / quote_reason（多原因记 mixed）；
+     * - 单件 422：仅 quote_reason（来自结构化诊断 data.reason）；
+     * 其它请求返回空数组，审计字段保持 NULL。
+     *
+     * @return array{quote_items?: int|null, quote_failed?: int|null, quote_reason?: string|null}
+     */
+    private function quoteOutcome(Request $request, int $statusCode, ?Response $response): array
+    {
+        if (! $response instanceof JsonResponse) {
+            return [];
+        }
+
+        $path = (string) $request->path();
+        if ($path === 'api/v2/open/products/batch-quotes' && $statusCode === 200) {
+            try {
+                $payload = $response->getData(true);
+            } catch (Throwable) {
+                return [];
+            }
+            $items = is_array($payload) ? ($payload['data']['list'] ?? null) : null;
+            if (! is_array($items)) {
+                return [];
+            }
+
+            $failed = 0;
+            $reasons = [];
+            foreach ($items as $row) {
+                if (! is_array($row) || ($row['available'] ?? false) !== true) {
+                    $failed++;
+                    $reason = is_array($row) ? ($row['reason'] ?? 'unavailable') : 'unavailable';
+                    if (! is_string($reason) || ! in_array($reason, [
+                        'invalid_cycle', 'missing_config', 'invalid_config', 'image_unavailable', 'unavailable',
+                    ], true)) {
+                        $reason = 'unavailable';
+                    }
+                    $reasons[$reason] = true;
+                }
+            }
+            $reason = count($reasons) > 1 ? 'mixed' : (array_key_first($reasons) ?: null);
+            $count = count($items);
+
+            return [
+                'quote_items' => $count > 0 ? $count : null,
+                'quote_failed' => $count > 0 ? $failed : null,
+                'quote_reason' => $reason,
+            ];
+        }
+
+        if ($statusCode === 422 && preg_match('~^api/v2/open/products/[0-9]+/quotes$~', $path) === 1) {
+            try {
+                $payload = $response->getData(true);
+            } catch (Throwable) {
+                return [];
+            }
+            $reason = is_array($payload) ? ($payload['data']['reason'] ?? null) : null;
+            if (is_string($reason) && in_array($reason, [
+                'invalid_cycle', 'missing_config', 'invalid_config', 'image_unavailable', 'unavailable',
+            ], true)) {
+                return ['quote_reason' => $reason];
+            }
+        }
+
+        return [];
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Open\V2\OpenCatalogController;
 use App\Http\Controllers\Open\V2\OpenFinanceController;
 use App\Http\Controllers\Open\V2\OpenOrderController;
 use App\Http\Controllers\Open\V2\OpenProductController;
@@ -9,8 +10,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['api.key:products,read'])->group(function (): void {
     Route::get('/products', [OpenProductController::class, 'index']);
-    Route::get('/products/{product}', [OpenProductController::class, 'show']);
-    Route::get('/products/{product}/quotes', [OpenProductController::class, 'quotes']);
+    // 静态路径必须先于 /products/{product}，否则 batch-quotes 会被当成商品编号。
+    Route::get('/products/batch-quotes', [OpenCatalogController::class, 'batchQuotes'])
+        ->middleware('throttle:10,1,open-batch-quotes');
+    Route::get('/products/batch-purchase-options', [OpenCatalogController::class, 'batchPurchaseOptions']);
+    Route::get('/products/reference-prices', [OpenCatalogController::class, 'referencePrices']);
+    Route::get('/products/{product}', [OpenProductController::class, 'show'])->whereNumber('product');
+    Route::get('/products/{product}/purchase-options', [OpenProductController::class, 'purchaseOptions'])->whereNumber('product');
+    Route::get('/products/{product}/quotes', [OpenProductController::class, 'quotes'])->whereNumber('product');
 });
 
 Route::middleware(['api.key:orders,read'])->group(function (): void {

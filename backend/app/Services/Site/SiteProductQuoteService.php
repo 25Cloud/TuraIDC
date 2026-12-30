@@ -10,6 +10,7 @@ use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\CouponService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 class SiteProductQuoteService
 {
@@ -159,6 +160,39 @@ class SiteProductQuoteService
                 'ip_address' => (string) ($requestContext['ip_address'] ?? ''),
             ]
         ));
+    }
+
+    /**
+     * 开放接口等只读场景复用官网报价的同一可见商品边界：
+     * 上架 + 已挂分组 + 三层分组全部可见 + 商品类型未被后台隐藏。
+     */
+    public function findVisibleSaleProduct(int $productId): ?Product
+    {
+        $product = $this->saleProductQuery()->whereKey($productId)->first();
+
+        return $product instanceof Product ? $product : null;
+    }
+
+    /**
+     * 按商品编号批量读取可见在售商品，返回以整数 id 为键的集合。
+     *
+     * @param  array<int, int|string>  $productIds
+     * @return EloquentCollection<int, Product>
+     */
+    public function findVisibleSaleProducts(array $productIds): EloquentCollection
+    {
+        $ids = array_values(array_filter(
+            array_map('intval', $productIds),
+            static fn (int $id): bool => $id > 0
+        ));
+        if ($ids === []) {
+            return new EloquentCollection;
+        }
+
+        /** @var EloquentCollection<int, Product> $products */
+        $products = $this->saleProductQuery()->whereKey($ids)->get();
+
+        return $products->keyBy(static fn (Product $product): int => (int) $product->id);
     }
 
     private function saleProductQuery(): Builder
