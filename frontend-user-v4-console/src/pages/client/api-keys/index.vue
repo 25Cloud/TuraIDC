@@ -179,6 +179,16 @@
           </div>
         </t-tab-panel>
 
+        <t-tab-panel value="monitor" :label="monitorTitle">
+          <api-monitor
+            v-if="activeTab === 'monitor'"
+            :locale="monitorLocale"
+            :fetch-report="fetchMonitor"
+            :keys="list"
+            @logs="openMonitoredKey"
+          />
+        </t-tab-panel>
+
         <t-tab-panel value="upstream" :label="$t('apiKeys.upstreamTabLabel')">
           <upstream-api-panel v-if="upstreamReady" />
         </t-tab-panel>
@@ -263,12 +273,15 @@
   </section>
 </template>
 <script setup lang="ts">
+import type { MonitorFilters, MonitorReport } from '@shared/apiMonitor';
+import { monitorText } from '@shared/locale/apiMonitor';
 import DataState from '@shared/user-v3/components/DataState.vue';
 import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
-import { ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import clientApi from '@/api/client';
 import {
   resolveScopeLevelLabel,
   resolveScopeTheme,
@@ -277,12 +290,14 @@ import {
   useApiKeys,
 } from '@/domains/developer/useApiKeys';
 import { useApiSkill } from '@/domains/developer/useApiSkill';
-import { t } from '@/locales';
+import { i18n, t } from '@/locales';
 import type { ApiKeyRecord } from '@/types/client';
 
 import UpstreamApiPanel from './components/UpstreamApiPanel.vue';
 
-type CredentialTab = 'keys' | 'upstream';
+type CredentialTab = 'keys' | 'monitor' | 'upstream';
+
+const ApiMonitor = defineAsyncComponent(() => import('@shared/components/ApiMonitor.vue'));
 
 const { info: skillInfo } = useApiSkill();
 
@@ -300,17 +315,25 @@ const route = useRoute();
 const router = useRouter();
 
 /**
- * 两套凭据合并到同一页，用页内标签区分。
+ * 开放接口密钥、调用监控与魔方财务对接分区共用一页，用页内标签区分。
  *
  * 支持 ?tab=upstream 直达魔方财务对接分区：旧的 /client/upstream-api 路由
- * 跳转过来时靠它落到正确分区。
+ * 跳转过来时靠它落到正确分区；?tab=monitor 直达仅本人数据的调用监控。
  */
-const activeTab = ref<CredentialTab>(route.query.tab === 'upstream' ? 'upstream' : 'keys');
+function resolveTab(): CredentialTab {
+  const tab = route.query.tab;
+  return tab === 'upstream' || tab === 'monitor' ? tab : 'keys';
+}
+
+const activeTab = ref<CredentialTab>(resolveTab());
 
 watch(activeTab, (tab) => {
-  const query = tab === 'upstream' ? { tab } : {};
+  const query = tab === 'keys' ? {} : { tab };
   void router.replace({ path: '/client/api-keys', query });
 });
+
+const monitorLocale = computed(() => i18n.global.locale.value);
+const monitorTitle = computed(() => monitorText(monitorLocale.value, 'title'));
 
 // 魔方财务对接分区挂载即自行加载状态；首次切到该标签才渲染，避免多余的接口请求
 const upstreamReady = ref(activeTab.value === 'upstream');
@@ -344,6 +367,17 @@ const {
   closeSecret,
   loadList,
 } = useApiKeys();
+
+/** 监控面板只展示当前登录用户的数据：包装器不会带 user_id 参数。 */
+async function fetchMonitor(filters: MonitorFilters): Promise<MonitorReport> {
+  const response = await clientApi.apiKeyMonitor(filters);
+  return response.data;
+}
+
+function openMonitoredKey(id: number): void {
+  const key = list.value.find((item) => item.id === id);
+  if (key) openUsageLogs(key);
+}
 
 function confirmRemove(row: ApiKeyRecord) {
   const dialog = DialogPlugin.confirm({

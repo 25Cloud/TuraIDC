@@ -238,6 +238,15 @@
             </template>
           </t-table>
         </t-tab-panel>
+
+        <t-tab-panel v-if="canViewMonitor" value="monitor" :label="monitorTitle">
+          <api-monitor
+            v-if="activeTab === 'monitor'"
+            admin
+            :locale="monitorLocale"
+            :fetch-report="adminApi.openApi.monitor"
+          />
+        </t-tab-panel>
       </t-tabs>
     </t-card>
 
@@ -252,16 +261,17 @@
   </div>
 </template>
 <script setup lang="ts">
+import { monitorText } from '@shared/locale/apiMonitor';
 import { CheckIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { adminApi } from '@/api/admin';
 import type { OpenApiConfigPayload, OpenApiKeyRecord, OpenApiUsageLogRecord } from '@/api/admin/openApi';
 import { AdminPermissions } from '@/constants/permissions';
-import { t } from '@/locales';
+import { i18n, t } from '@/locales';
 import { hasAdminPermission } from '@/utils/permission';
 import { goUser, isEntityId } from '@/utils/route/adminEntityLink';
 import { errorMessage } from '@/utils/userMessage';
@@ -277,8 +287,12 @@ const SCOPE_DOMAINS = [
 ] as const;
 
 const router = useRouter();
+const ApiMonitor = defineAsyncComponent(() => import('@shared/components/ApiMonitor.vue'));
 const activeTab = ref('config');
 const canManage = computed(() => hasAdminPermission(AdminPermissions.OPEN_API_MANAGE));
+const canViewMonitor = computed(() => hasAdminPermission(AdminPermissions.OPEN_API_VIEW));
+const monitorLocale = computed(() => i18n.global.locale.value);
+const monitorTitle = computed(() => monitorText(monitorLocale.value, 'title'));
 
 const config = reactive<OpenApiConfigPayload>({
   enabled: 0,

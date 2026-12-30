@@ -1,3 +1,6 @@
+import type { MonitorFilters, MonitorReport } from '@shared/apiMonitor';
+import { buildMonitorParams } from '@shared/apiMonitor';
+
 import { request } from '@/utils/request';
 
 export interface OpenApiConfigPayload {
@@ -60,6 +63,24 @@ export interface OpenApiUsageLogListResponse {
 export const openApiApi = {
   getConfig: async () => {
     const response = await request.get<OpenApiConfigPayload>({ url: '/v2/admin/open-api/config' });
+    return response;
+  },
+  /**
+   * 全站开放接口调用监控。
+   *
+   * - days / status / key_id / user_id 均按主分支后端校验范围传参；
+   * - 关闭通用重试（监控失败由页面内联提示重试，避免 5xx 时叠发多次请求）；
+   * - 关闭 GET 自动时间戳，改用 Cache-Control/Pragma 请求头配合后端 private, no-store。
+   */
+  monitor: async (filters: MonitorFilters) => {
+    const response = await request.get<MonitorReport>(
+      {
+        url: '/v2/admin/open-api/monitor',
+        params: buildMonitorParams(filters, { admin: true }),
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      },
+      { retry: { count: 0, delay: 0 }, joinTime: false },
+    );
     return response;
   },
   saveConfig: (data: OpenApiConfigPayload) =>

@@ -1,3 +1,5 @@
+import type { MonitorFilters, MonitorReport } from '@shared/apiMonitor';
+import { buildMonitorParams } from '@shared/apiMonitor';
 import type { AxiosRequestConfig } from 'axios';
 
 import type {
@@ -515,6 +517,19 @@ const clientApi = {
   deleteApiKey: (id: number | string) => request.delete(`/v2/client/api-keys/${id}`),
   apiKeyUsageLogs: (id: number | string) =>
     getEnvelope<{ list: ApiKeyUsageLogRecord[] }>(`/v2/client/api-keys/${id}/usage-logs`),
+  /**
+   * 当前登录用户本人的开放接口调用监控（只读）。
+   *
+   * buildMonitorParams 不传 admin 选项，user_id 永远不会出现在查询串里
+   * （后端 `/api-keys/monitor` 对 user_id 的校验是 missing）。
+   * silentError 由监控面板自行展示加载失败态，避免再弹一次全局 toast。
+   */
+  apiKeyMonitor: (filters: MonitorFilters) =>
+    getEnvelope<MonitorReport>('/v2/client/api-keys/monitor', {
+      params: buildMonitorParams(filters),
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      silentError: true,
+    }),
 
   // 魔方财务上游 API 凭据（与开放接口密钥独立）
   upstreamApiStatus: () => getEnvelope<UpstreamApiStatus>('/v2/client/upstream-api'),
