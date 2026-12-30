@@ -1,12 +1,109 @@
 <?php
 
+use App\Http\Controllers\Open\V2\OpenBatchController;
 use App\Http\Controllers\Open\V2\OpenCatalogController;
 use App\Http\Controllers\Open\V2\OpenFinanceController;
 use App\Http\Controllers\Open\V2\OpenOrderController;
 use App\Http\Controllers\Open\V2\OpenProductController;
 use App\Http\Controllers\Open\V2\OpenServiceController;
 use App\Http\Controllers\Open\V2\OpenTicketController;
+use App\Http\Controllers\Open\V2\OpenWebhookController;
 use Illuminate\Support\Facades\Route;
+
+// 静态批量状态必须先于 /services/{service}。
+Route::get('/services/batch-status', [OpenBatchController::class, 'statuses'])
+    ->middleware(['api.key:batch_status,read']);
+
+Route::post('/batches/power', [OpenBatchController::class, 'power'])
+    ->middleware([
+        'api.key:batch_power,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-power',
+    ]);
+Route::post('/batches/auto-renew', [OpenBatchController::class, 'autoRenew'])
+    ->middleware([
+        'api.key:batch_auto_renew,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-auto-renew',
+    ]);
+Route::post('/batches/renewals', [OpenBatchController::class, 'renew'])
+    ->middleware([
+        'api.key:batch_renew_order,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-renew',
+    ]);
+Route::get('/batches', [OpenBatchController::class, 'batches'])
+    ->middleware('api.key:batches,read');
+Route::get('/batches/{batch}', [OpenBatchController::class, 'batch'])
+    ->where('batch', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:batches,read');
+Route::get('/batches/{batch}/items', [OpenBatchController::class, 'items'])
+    ->where('batch', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:batches,read');
+Route::post('/batches/{batch}/cancel', [OpenBatchController::class, 'cancel'])
+    ->where('batch', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:batch_cancel,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-cancel',
+    ]);
+
+Route::get('/webhooks/events', [OpenWebhookController::class, 'events'])
+    ->middleware('api.key:webhooks,read');
+Route::get('/webhooks', [OpenWebhookController::class, 'hooks'])
+    ->middleware('api.key:webhooks,read');
+Route::post('/webhooks/create', [OpenWebhookController::class, 'create'])
+    ->middleware([
+        'api.key:webhook_manage,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-create',
+    ]);
+Route::get('/webhooks/{webhook}', [OpenWebhookController::class, 'hook'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:webhooks,read');
+Route::post('/webhooks/{webhook}/verify', [OpenWebhookController::class, 'verify'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:webhook_manage,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-verify',
+    ]);
+Route::post('/webhooks/{webhook}/test', [OpenWebhookController::class, 'ping'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:webhook_manage,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-test',
+    ]);
+Route::post('/webhooks/{webhook}/pause', [OpenWebhookController::class, 'pause'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:webhook_manage,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-pause',
+    ]);
+Route::post('/webhooks/{webhook}/revoke', [OpenWebhookController::class, 'revoke'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:webhook_manage,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-revoke',
+    ]);
+Route::get('/webhooks/{webhook}/deliveries', [OpenWebhookController::class, 'deliveries'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:deliveries,read');
+Route::get('/webhooks/{webhook}/deliveries/{delivery}', [OpenWebhookController::class, 'delivery'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->where('delivery', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:deliveries,read');
+Route::post('/webhooks/{webhook}/deliveries/{delivery}/retry', [OpenWebhookController::class, 'retry'])
+    ->where('webhook', '[1-9][0-9]{0,17}')
+    ->where('delivery', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:webhook_retry,write',
+        'throttle:open-api-write',
+        'throttle:5,1,open-automation-webhook-retry',
+    ]);
 
 Route::middleware(['api.key:products,read'])->group(function (): void {
     Route::get('/products', [OpenProductController::class, 'index']);

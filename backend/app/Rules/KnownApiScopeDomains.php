@@ -28,5 +28,17 @@ class KnownApiScopeDomains implements ValidationRule
         if ($unknown !== []) {
             $fail('包含未知的权限域：'.implode('、', $unknown));
         }
+
+        foreach ($value as $domain => $level) {
+            if (! is_string($domain) || ! is_string($level)) {
+                continue;
+            }
+            if (in_array($domain, ApiKeyService::AUTOMATION_READ_SCOPES, true) && $level !== 'read') {
+                $fail("{$domain} 仅支持只读权限。");
+            }
+            if (in_array($domain, ApiKeyService::AUTOMATION_WRITE_SCOPES, true) && $level !== 'write') {
+                $fail("{$domain} 仅支持写权限。");
+            }
+        }
     }
 }

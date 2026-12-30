@@ -12,8 +12,38 @@ use Illuminate\Support\Str;
 
 class ApiKeyService
 {
-    /** 业务域 => 支持级别（write 蕴含 read） */
-    public const SCOPE_DOMAINS = ['products', 'orders', 'services', 'finance', 'tickets'];
+    /** 自动化读权限：只读域，不继承旧业务域的 write 语义。 */
+    public const AUTOMATION_READ_SCOPES = [
+        'batch_status',
+        'batches',
+        'webhooks',
+        'deliveries',
+        'notifications',
+    ];
+
+    /** 自动化写权限：每个危险动作独立授予 write，旧 services:write 不自动扩权。 */
+    public const AUTOMATION_WRITE_SCOPES = [
+        'batch_power',
+        'batch_auto_renew',
+        'batch_renew_order',
+        'batch_cancel',
+        'webhook_manage',
+        'webhook_retry',
+    ];
+
+    /**
+     * 业务域 => 支持级别（旧域 write 蕴含 read；自动化域固定只读或只写）。
+     * 旧 5 域保持原样，尤其 tickets:write 不被收窄。
+     */
+    public const SCOPE_DOMAINS = [
+        'products',
+        'orders',
+        'services',
+        'finance',
+        'tickets',
+        ...self::AUTOMATION_READ_SCOPES,
+        ...self::AUTOMATION_WRITE_SCOPES,
+    ];
 
     /** last_used_at 回写节流窗口（分钟）：该字段仅用于控制台展示，无需逐请求精度 */
     public const LAST_USED_THROTTLE_MINUTES = 5;
@@ -111,7 +141,9 @@ class ApiKeyService
         $scopes = is_array($key->scopes) ? $key->scopes : [];
         $granted = (string) ($scopes[$domain] ?? '');
 
-        if ($granted === $level || ($level === 'read' && $granted === 'write')) {
+        if (self::supportsScopeLevel($domain, $level)
+            && self::supportsScopeLevel($domain, $granted)
+            && ($granted === $level || ($level === 'read' && $granted === 'write'))) {
             return;
         }
         throw new BusinessException("当前密钥缺少 {$domain}:{$level} 权限", 40300, 403);
@@ -150,12 +182,30 @@ class ApiKeyService
         $normalized = [];
         foreach (self::SCOPE_DOMAINS as $domain) {
             $value = (string) ($scopes[$domain] ?? '');
-            if (in_array($value, ['read', 'write'], true)) {
+            if (self::supportsScopeLevel($domain, $value)) {
                 $normalized[$domain] = $value;
             }
         }
 
         return $normalized;
+    }
+
+    /**
+     * 自动化读域只支持 read、自动化写域只支持 write；旧 5 域保持 read/write 兼容。
+     */
+    public static function supportsScopeLevel(string $domain, string $level): bool
+    {
+        if (! in_array($domain, self::SCOPE_DOMAINS, true)) {
+            return false;
+        }
+        if (in_array($domain, self::AUTOMATION_READ_SCOPES, true)) {
+            return $level === 'read';
+        }
+        if (in_array($domain, self::AUTOMATION_WRITE_SCOPES, true)) {
+            return $level === 'write';
+        }
+
+        return in_array($level, ['read', 'write'], true);
     }
 
     public function hashSecret(string $secret): string

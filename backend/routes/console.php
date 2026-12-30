@@ -43,6 +43,12 @@ Schedule::command('queue:drain')
     ->name('queue-drain')
     ->runInBackground();
 
+// 开放接口批处理与 Webhook 使用独立进程，避免阻塞心跳和常规队列。
+$openApiAutomation = Schedule::command('open-api:automation')
+    ->everyMinute()
+    ->name('open-api-automation')
+    ->runInBackground();
+
 // 存活探针与心跳解耦：即使心跳命令抛异常，探针仍能发现并告警。
 Schedule::command('scheduler:liveness')
     ->everyMinute()
@@ -85,6 +91,8 @@ $retryZjmfDownstreamPush = Schedule::command('zjmf:retry-push')
 if ($shouldUseScheduleMutex) {
     // 每分钟跑的秒级任务，2 分钟锁足够。
     $cleanupUpstreamUploads->withoutOverlapping(2);
+    // 批处理/投递每次最多运行约数十秒，10 分钟锁防重叠 worker。
+    $openApiAutomation->withoutOverlapping(10);
     // 批量清理可能跑几分钟：锁 TTL 短于实际耗时时，下一轮会拿到已过期锁再起一个实例，
     // 两个进程同时 DELETE 同一批数据只会叠加锁等待。按「最长容忍耗时」而不是「预期耗时」设。
     $pruneOpenApiUsageLogs->withoutOverlapping(30);
