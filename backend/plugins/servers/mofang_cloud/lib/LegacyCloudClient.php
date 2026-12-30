@@ -346,7 +346,9 @@ final class LegacyCloudClient implements CloudApiClient
         $error = $decoded['error'] ?? null;
         if (is_string($error) && $error !== '') {
             $this->recordReceipt($receipt, 'command', 'error_body', $httpStatus);
-            throw new CloudApiException($error, $httpStatus, CloudApiMode::Legacy, explicitRejection: $response->successful());
+            $explicitRejection = $response->successful()
+                || ($httpStatus >= 400 && $httpStatus < 500 && ! in_array($httpStatus, [408, 425, 429], true));
+            throw new CloudApiException($error, $httpStatus, CloudApiMode::Legacy, explicitRejection: $explicitRejection);
         }
 
         if ($httpStatus < 200 || $httpStatus >= 300) {

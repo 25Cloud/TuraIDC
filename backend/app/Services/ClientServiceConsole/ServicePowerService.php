@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\ClientServiceConsole;
 
+use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Jobs\ServiceConsoleSyncJob;
 use App\Models\Service;
@@ -784,5 +785,59 @@ class ServicePowerService
             'second_verify' => $this->detailService->extractSecondVerify($response),
             'detail' => $this->transformService->transformDetail($service),
         ];
+    }
+
+    /** 财务本地代理独立救援协议：固定系统类型/临时密码出站，未知结果不重放。 */
+    public function submitDownstreamRescue(
+        User $user,
+        int $serviceId,
+        ?int $system = null,
+        #[\SensitiveParameter] ?string $temporaryPassword = null,
+        ?callable $beforeWrite = null,
+    ): void {
+        $exit = $system === null;
+        $this->withConsoleActionLock($serviceId, function () use ($user, $serviceId, $system, $temporaryPassword, $exit, $beforeWrite): void {
+            $service = $this->detailService->findUserService($user, $serviceId);
+            throw_if(
+                (int) $service->status !== ServiceStatus::ACTIVE || ! $this->transformService->canExecuteConsoleActions($service),
+                new BusinessException('当前实例状态不支持该操作', 42200)
+            );
+            [$supplier, $hostId] = $this->detailService->resolveManagedSupplierAndHost($service);
+            $runtime = $this->detailService->resolveRuntimeCapabilityForSupplier($supplier);
+            $method = $exit ? 'exitRescue' : 'rescueWithTemporaryPassword';
+            $this->bindingResolver()->forgetService($serviceId);
+            $identity = $this->bindingResolver()->serviceUpstreamIdentity($service);
+            throw_if(
+                ($identity['supplier_id'] ?? null) !== (int) $supplier->id
+                    || ($identity['upstream_host_id'] ?? null) !== (string) $hostId,
+                new BusinessException('实例绑定已变化，请刷新后重试', 42200)
+            );
+            throw_unless(
+                is_int($hostId) && is_callable([$runtime, $method]),
+                new BusinessException('当前上游不支持该救援操作', 42200)
+            );
+
+            if ($beforeWrite !== null) {
+                $beforeWrite($supplier, $hostId);
+            }
+            $response = $exit
+                ? $runtime->exitRescue($supplier, $hostId)
+                : $runtime->rescueWithTemporaryPassword($supplier, $hostId, $system, $temporaryPassword ?? '');
+            throw_unless(
+                ($response['status'] ?? null) === 200 && $this->detailService->extractSecondVerify($response) === [],
+                new BusinessException($exit ? '退出救援系统失败' : '发起救援系统失败', 42200)
+            );
+
+            $this->operationLogService->writeServiceConsoleLog(
+                $service,
+                $exit ? 'service.console.rescue.exit' : 'service.console.rescue.submit',
+                [
+                    'category' => 'reinstall',
+                    'summary' => $exit ? '提交退出救援模式请求' : '提交进入救援模式请求',
+                    'host_id' => $hostId,
+                    'rescue_system' => $system,
+                ],
+            );
+        });
     }
 }

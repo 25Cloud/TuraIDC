@@ -150,7 +150,7 @@ final class ZjmfLocalProxyLifecycleTest extends ZjmfLocalProxyTestCase
         };
         $result = $this->post($path.'/suspend', ['reason' => '维护'], $auth)->assertOk()->json();
         $this->assertSame(400, $result['status']);
-        $this->assertSame('实例绑定已变化，未提交操作', $result['msg']);
+        $this->assertSame('实例的主控账号绑定不一致', $result['msg']);
         $this->assertSame([], $runtime->calls);
         $this->assertArrayNotHasKey('zjmf_pending_lifecycle', $service->refresh()->provision_data);
         $this->assertSame(ServiceStatus::ACTIVE, (int) $service->status);
@@ -165,7 +165,7 @@ final class ZjmfLocalProxyLifecycleTest extends ZjmfLocalProxyTestCase
         $binding->update(['upstream_service_id' => '89']);
         $result = $this->post($path.'/unsuspend', [], $auth)->assertOk()->json();
         $this->assertSame(400, $result['status']);
-        $this->assertSame('实例绑定已变化，未提交操作', $result['msg']);
+        $this->assertSame('实例的主控账号绑定不一致', $result['msg']);
         $this->assertSame([['suspend', $runtime->boundId]], $runtime->calls);
         $this->assertSame(ServiceStatus::SUSPENDED, (int) $service->refresh()->status);
 
@@ -182,7 +182,7 @@ final class ZjmfLocalProxyLifecycleTest extends ZjmfLocalProxyTestCase
         };
         $result = $this->post($path.'/unsuspend', [], $auth)->assertOk()->json();
         $this->assertSame(400, $result['status']);
-        $this->assertSame('实例绑定已变化，未提交操作', $result['msg']);
+        $this->assertSame('实例的主控账号绑定不一致', $result['msg']);
         $this->assertSame([['suspend', $runtime->boundId]], $runtime->calls);
         $binding->update(['upstream_service_id' => $originalHost]);
         $this->assertArrayNotHasKey('zjmf_pending_lifecycle', $service->refresh()->provision_data);

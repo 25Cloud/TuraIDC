@@ -246,7 +246,7 @@ final class LegacyCloudOperations implements CloudOperations
         throw new CloudApiException($this->failureMessage($body, '获取 VNC 连接失败'), null, CloudApiMode::Legacy);
     }
 
-    public function resetPassword(int $hostId, #[\SensitiveParameter] string $password, string $username = ''): array
+    public function resetPassword(int $hostId, #[\SensitiveParameter] string $password, string $username = '', bool $allowPending = false): array
     {
         // 老接口改密只收 password，没有 username 参数（传了也不认），故忽略 $username
         $response = $this->requestWithStatus('PUT', '/clouds/'.$hostId.'/password', [
@@ -256,15 +256,17 @@ final class LegacyCloudOperations implements CloudOperations
 
         if ($response['http_status'] === 202) {
             $this->assertControlReceipt($body, '主控未确认改密受理');
+            $pending = ! $this->matchesRecordedPassword($hostId, $password);
             // 202 只是受理：未看到本实例已记录目标密码前，不能让上层缓存新密码。
-            if (! $this->matchesRecordedPassword($hostId, $password)) {
+            if ($pending && ! $allowPending) {
                 throw new CloudApiException('重置密码指令已提交，请稍后刷新实例详情，勿重复提交', 202, CloudApiMode::Legacy);
             }
 
             return [
                 'ok' => true,
-                'message' => '主控已记录新密码，请稍后登录验证',
+                'message' => $pending ? '重置密码指令已提交' : '主控已记录新密码，请稍后登录验证',
                 'raw' => $body,
+                'password_pending' => $pending,
             ];
         }
 
@@ -280,7 +282,10 @@ final class LegacyCloudOperations implements CloudOperations
             || ! in_array($status, ['', self::STATUS_SUCCESS, self::STATUS_OK, '200'], true)
             || ! in_array($code, ['', self::STATUS_OK, '200'], true)
             || ($needsCheck && $message !== '')) {
-            throw new CloudApiException($message ?: $this->failureMessage($body, '重置密码失败'), null, CloudApiMode::Legacy);
+            $rejected = ! empty($body['error']) || ! empty($body['second_verify']) || ! empty($body['data']['error']) || ! empty($body['data']['second_verify'])
+                || in_array($status, ['error', 'failed', 'fail', 400, '400'], true)
+                || in_array($code, [400, '400', 403, '403', 422, '422'], true);
+            throw new CloudApiException($message ?: $this->failureMessage($body, '重置密码失败'), null, CloudApiMode::Legacy, explicitRejection: $rejected);
         }
 
         $this->assertControlReceipt($body, '主控未确认改密受理', $response['http_status']);
@@ -369,8 +374,13 @@ final class LegacyCloudOperations implements CloudOperations
             // 非 202 的明确业务拒绝、二次验证或冲突标志必须保留失败，不能用任务查询洗成成功。
             try {
                 $this->assertControlReceipt($body, '重装失败', $response['http_status']);
-            } catch (CloudApiException) {
-                throw new CloudApiException($this->failureMessage($body, '重装失败'), null, CloudApiMode::Legacy);
+            } catch (CloudApiException $exception) {
+                throw new CloudApiException(
+                    $this->failureMessage($body, '重装失败'),
+                    null,
+                    CloudApiMode::Legacy,
+                    explicitRejection: $exception->explicitRejection,
+                );
             }
 
             $status = $body['status'] ?? '';
@@ -384,7 +394,12 @@ final class LegacyCloudOperations implements CloudOperations
                 || $codeText === (string) self::STATUS_OK) {
                 $message = '重装发起成功';
             } elseif ($statusText !== '' || $codeText !== '' || $messageText !== '') {
-                throw new CloudApiException($this->failureMessage($body, '重装失败'), null, CloudApiMode::Legacy);
+                throw new CloudApiException(
+                    $this->failureMessage($body, '重装失败'),
+                    null,
+                    CloudApiMode::Legacy,
+                    explicitRejection: $statusText !== '' || $codeText !== '' || $messageText !== '',
+                );
             } else {
                 // 回执没有明确结果时只查任务，不重发重装，也不把已有任务归因于本次请求。
                 $message = '重装请求已发送，主控尚未确认，请稍后在实例页面查看状态';
@@ -442,7 +457,13 @@ final class LegacyCloudOperations implements CloudOperations
             $response = $this->requestWithStatus($exit ? 'DELETE' : 'POST', '/clouds/'.$hostId.'/rescue', $payload);
         } catch (CloudApiException $exception) {
             // 主控的错误文案可能回显临时密码，不把原异常或响应交给上层。
-            throw new CloudApiException($failure, $exception->httpCode(), CloudApiMode::Legacy);
+            throw new CloudApiException(
+                $failure,
+                $exception->httpCode(),
+                CloudApiMode::Legacy,
+                connectionFailed: $exception->connectionFailed,
+                explicitRejection: $exception->explicitRejection,
+            );
         }
         $body = $response['body'];
         $this->assertControlReceipt($body, $failure, $response['http_status']);

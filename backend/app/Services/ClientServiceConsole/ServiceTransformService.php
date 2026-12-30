@@ -712,6 +712,20 @@ class ServiceTransformService
 
     public function cacheSubmittedPasswordForService(Service $service, string $password, string $username = '', ?int $port = null): void
     {
+        $this->cacheSubmittedConnectionForService($service, $password, $username, $port);
+    }
+
+    /**
+     * 重装/改密后的连接缓存：有可信新密码才覆盖；Provider 已重置但拿不到密码时，
+     * 只更新用户名/端口并让旧密码失效，等待同实例只读回查恢复。NAT 公网映射字段不触碰。
+     */
+    public function cacheSubmittedConnectionForService(
+        Service $service,
+        #[\SensitiveParameter] ?string $password = null,
+        string $username = '',
+        ?int $port = null,
+        bool $invalidatePassword = false,
+    ): void {
         $provisionData = $this->serviceProvisionData($service, includeSecrets: true);
         // 重装回执可同时更换登录名和内网端口，不改动 NAT 的公网映射。
         if ($username !== '') {
@@ -721,10 +735,16 @@ class ServiceTransformService
             $provisionData['port'] = $port;
         }
         $cachedConnection = $this->readCachedConnection($provisionData);
+        $effectivePassword = $password;
+        if ($effectivePassword === null && $invalidatePassword) {
+            $effectivePassword = '';
+        } elseif ($effectivePassword === null) {
+            $effectivePassword = (string) ($cachedConnection['password'] ?? '');
+        }
         $connection = [
             'hostname' => ServiceHostname::resolveConnectionHostname($service, $provisionData, $cachedConnection),
-            'username' => trim((string) ($cachedConnection['username'] ?? '')),
-            'password' => $password,
+            'username' => trim((string) ($cachedConnection['username'] ?? $provisionData['username'] ?? '')),
+            'password' => $effectivePassword,
             'port' => (int) (($cachedConnection['port'] ?? 0) ?: 0),
             'internal_ip' => trim((string) ($cachedConnection['internal_ip'] ?? '')),
         ];
@@ -732,6 +752,12 @@ class ServiceTransformService
         $provisionData['connection_secret'] = $this->writeCachedConnection($connection);
         $provisionData['connection_cached_at'] = now()->format('Y-m-d H:i:s');
         $provisionData['last_password_reset_requested_at'] = now()->format('Y-m-d H:i:s');
+        if ($password !== null) {
+            unset($provisionData['connection_password_pending'], $provisionData['connection_password_invalid_at']);
+        } elseif ($invalidatePassword) {
+            $provisionData['connection_password_pending'] = true;
+            $provisionData['connection_password_invalid_at'] = now()->format('Y-m-d H:i:s');
+        }
 
         // $provisionData 是 legacy provision_data 与快照投影（includeSecrets 已解密）的合并结果，
         // 直接回写会把明文密码落进 services.provision_data JSON 列。密码只保留在 connection_secret

@@ -166,6 +166,62 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         return $this->ok($this->operations($supplier)->resetPassword($hostId, $password));
     }
 
+    public function requiresReinstallPassword(Supplier $supplier): bool
+    {
+        return $this->operations($supplier)->mode() === CloudApiMode::Dcims;
+    }
+
+    /** 本地代理重装：旧主控只收 os/port/format_data_disk=0，由主控生成新密码，避免把请求密码当回执。 */
+    public function submitDownstreamReinstall(Supplier $supplier, int $hostId, int $osId, int $port, #[\SensitiveParameter] ?string $password): array
+    {
+        $operations = $this->operations($supplier);
+        $legacy = $operations->mode() === CloudApiMode::Legacy;
+        throw_if($osId < 1 || $port < 1 || $port > 65535
+            || ($legacy && $password !== null)
+            || (! $legacy && trim((string) $password) === ''),
+            new BusinessException('重装参数与主控不匹配', 42200));
+        $receipt = $operations->reinstall($hostId, $legacy
+            ? ['os_id' => $osId, 'port' => $port, 'format_data_disk' => 0]
+            : ['os_id' => $osId, 'port' => $port, 'password' => $password, 'format_type' => 'first_partition']);
+        $accepted = $legacy && ($receipt['async_accepted'] ?? null) === true;
+        throw_unless($accepted || $this->confirmedSystemReceipt($receipt, $legacy, true),
+            new CloudApiException('主控未确认重装受理', null, $legacy ? CloudApiMode::Legacy : CloudApiMode::Dcims));
+
+        return $this->ok(array_intersect_key($receipt, ['password' => true, 'username' => true]));
+    }
+
+    public function submitDownstreamPasswordReset(Supplier $supplier, int $hostId, #[\SensitiveParameter] string $password): array
+    {
+        $operations = $this->operations($supplier);
+        $receipt = $operations instanceof LegacyCloudOperations
+            ? $operations->resetPassword($hostId, $password, allowPending: true)
+            : $operations->resetPassword($hostId, $password);
+        if ($operations instanceof LegacyCloudOperations && ($receipt['ok'] ?? null) === true && isset($receipt['password_pending'])) {
+            return $this->ok(['password_pending' => (bool) $receipt['password_pending']]);
+        }
+        throw_unless($this->confirmedSystemReceipt($receipt, $operations->mode() === CloudApiMode::Legacy, false),
+            new CloudApiException('主控未确认改密受理', null, $operations->mode()));
+
+        return $this->ok([]);
+    }
+
+    private function confirmedSystemReceipt(#[\SensitiveParameter] array $receipt, bool $legacy, bool $reinstall): bool
+    {
+        $raw = $receipt['raw'] ?? [];
+        if (($receipt['ok'] ?? null) !== true || ! is_array($raw)
+            || ! empty($raw['error']) || ! empty($raw['data']['error'])
+            || ! empty($raw['second_verify']) || ! empty($raw['data']['second_verify'])) {
+            return false;
+        }
+        $status = $raw['status'] ?? '';
+        $code = $raw['code'] ?? '';
+        if (! in_array($status, ['', 'success', 200, '200'], true) || ! in_array($code, ['', 200, '200'], true)) {
+            return false;
+        }
+
+        return $status !== '' || $code !== '' || ($legacy && ! $reinstall);
+    }
+
     /**
      * 主架自动生成临时密码的救援入口；生成的密码只放 data，不进入日志/消息。
      *

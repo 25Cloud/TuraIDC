@@ -173,6 +173,11 @@ final class LocalProxyAccess
             || (int) $bound->supplier_plugin_binding_id !== $account['id']) {
             throw new BusinessException('实例的主控账号绑定不一致');
         }
+        $state = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        if ((string) ($state['upstream_host_id'] ?? '') !== (string) $identity['upstream_host_id']
+            || (int) ($state['supplier_id'] ?? 0) !== (int) $identity['supplier_id']) {
+            throw new BusinessException('实例的主控账号绑定不一致');
+        }
 
         return [
             'supplier_id' => $identity['supplier_id'],

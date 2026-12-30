@@ -73,6 +73,12 @@ final class LocalProxyHostService
             ? array_replace((array) $service->provision_data, $this->bindings->serviceProvisionProjection($service))
             : [];
         [$primary, $additional] = $this->addresses($state);
+        if ($action === 'remote_info' && $status === 'Active' && config('services.zjmf_upstream.local_control_enabled') === true) {
+            $snapshot = $this->runtime->snapshot($service, remoteInfo: true);
+            if (array_key_exists('rescue', $snapshot) && $snapshot['rescue'] !== null) {
+                $state['rescue'] = $snapshot['rescue'];
+            }
+        }
 
         return $this->success(match ($action) {
             'detail' => $this->detail($service, $state, $status, $primary),

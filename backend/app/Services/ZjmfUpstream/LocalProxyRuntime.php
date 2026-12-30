@@ -18,6 +18,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
@@ -30,6 +31,10 @@ final class LocalProxyRuntime
     private const SNAPSHOT_SECONDS = 5;
 
     private const POLL_SECONDS = 90;
+
+    private const RESCUE_RECHECK_WINDOW = 10;
+
+    private const RESCUE_RECHECK_DELAYS = [1, 2, 3];
 
     public function __construct(
         private readonly LocalProxyAccess $access,
@@ -45,6 +50,24 @@ final class LocalProxyRuntime
     public static function invalidate(int $serviceId): void
     {
         self::recordAction($serviceId, []);
+    }
+
+    public static function trackPasswordReset(Service $service, array $target, ?string $requestId = null): void
+    {
+        self::recordAction((int) $service->id, [
+            'scope' => self::scope($service, $target),
+            'reset' => true,
+            'check' => $requestId,
+            'was_on' => ($service->provision_data['runtime_status'] ?? null) === 'on',
+        ]);
+    }
+
+    public static function trackRescue(Service $service, array $target, bool $exit): void
+    {
+        self::recordAction((int) $service->id, [
+            'scope' => self::scope($service, $target),
+            'rescue' => $exit ? 0 : 1,
+        ]);
     }
 
     private static function recordAction(int $serviceId, array $action): void
@@ -150,9 +173,9 @@ final class LocalProxyRuntime
         }
     }
 
-    public function snapshot(Service $service): array
+    public function snapshot(Service $service, bool $remoteInfo = false): array
     {
-        return $this->readSnapshot($service);
+        return $this->readSnapshot($service, remoteInfo: $remoteInfo);
     }
 
     public function powerStatus(Service $service): array
@@ -162,31 +185,95 @@ final class LocalProxyRuntime
         return $snapshot['power'] ?? self::power(null);
     }
 
-    private function readSnapshot(Service $service, ?array $pending = null, bool $polling = false): array
+    public function reconcilePendingPower(Service $service): void
     {
-        return $this->read($service, $pending === null ? 'host' : 'power', self::SNAPSHOT_SECONDS, function (
+        $pending = $this->pendingPower($service);
+        if ($pending !== null) {
+            $this->readSnapshot($service, $pending, fresh: true);
+        }
+    }
+
+    private function readSnapshot(
+        Service $service,
+        ?array $pending = null,
+        bool $fresh = false,
+        bool $polling = false,
+        bool $remoteInfo = false,
+    ): array {
+        $key = $remoteInfo ? 'remote_info' : ($pending === null ? 'host' : 'power');
+
+        return $this->read($service, $key, self::SNAPSHOT_SECONDS, function (
             object $runtime, $supplier, $hostId, $jwt, array $target, mixed $revision
-        ) use ($service, $pending): array {
+        ) use ($service, $pending, $remoteInfo): array {
             // 刚提交重启时，首轮 on 可能仍是指令执行前的状态。至少等一个 Snapshot 周期后再采信。
             $earlyReboot = ($pending['status'] ?? null) === 'rebooting'
                 && $pending['requestedAt'] > now()->subSeconds(self::SNAPSHOT_SECONDS)->toDateTimeString();
+            $action = is_array($revision) && ($revision['scope'] ?? null) === self::scope($service, $target) ? $revision : [];
+            $age = now()->timestamp - ($action['at'] ?? 0);
+            $reset = isset($action['reset']) && $age < self::POLL_SECONDS;
             $recentPower = $pending !== null
                 && $pending['requestedAt'] > now()->subSeconds(self::POLL_SECONDS)->toDateTimeString();
-            $raw = $this->verifiedHost($runtime->getHostDetail($supplier, (int) $hostId, $jwt), (int) $hostId);
+            $read = fn () => $this->verifiedHost($runtime->getHostDetail($supplier, (int) $hostId, $jwt), (int) $hostId);
+            $raw = $read();
+            $rescue = self::rescueFlag($raw);
+            if ($remoteInfo && isset($action['rescue']) && $rescue !== null && $rescue !== $action['rescue']) {
+                $rescue = $this->recheckRescue((int) $service->id, $action, $rescue, $read);
+            }
             $power = self::power($raw['status'] ?? '');
-            if ($pending !== null && in_array($power['status'], ['on', 'off'], true)
-                && ($earlyReboot || $power['status'] !== $pending['expected']
-                    || ! $this->persistStablePower($service, $pending, $target, $revision, $power))) {
-                // 指令可能还没开始，或查询途中绑定/动作已变。不要让原版停止轮询。
-                $power = self::power($recentPower ? 'operating' : null);
+            if ($pending !== null && in_array($power['status'], ['on', 'off'], true)) {
+                $stable = false;
+                if (! $earlyReboot && $power['status'] === $pending['expected']) {
+                    try {
+                        $stable = $this->persistStablePower($service, $pending, $target, $revision, $power);
+                    } catch (Throwable) {
+                        // 查询期间改绑或权限变化时不能核销待确认动作，也不能把旧稳定态返回给原版。
+                        $stable = false;
+                    }
+                }
+                if ($earlyReboot || $power['status'] !== $pending['expected'] || ! $stable) {
+                    // 指令可能还没开始，或查询途中绑定/动作已变。不要让原版停止轮询。
+                    $power = self::power($recentPower ? 'operating' : null);
+                }
+            } elseif ($reset && $pending === null && in_array($power['status'], ['on', 'off'], true)
+                && ($age < self::SNAPSHOT_SECONDS || ($age < 30 && ($action['was_on'] ?? false) && $power['status'] === 'off')
+                    || (isset($action['check']) && LocalProxySystemService::awaitingPassword((int) $service->id, (string) $action['check'])))) {
+                $power = self::power('operating');
             }
 
             return [
                 'power' => $power,
                 'private_ip' => $this->privateIp($raw),
-                'rescue' => self::rescueFlag($raw) ?? 0,
+                'rescue' => $rescue,
             ];
-        }, polling: $polling);
+        }, fresh: $fresh, polling: $polling);
+    }
+
+    private function recheckRescue(int $id, array $action, int $confirmed, callable $read): int
+    {
+        $deadline = ($action['at'] ?? 0) + self::RESCUE_RECHECK_WINDOW;
+        foreach (self::RESCUE_RECHECK_DELAYS as $delay) {
+            if (now()->timestamp + $delay >= $deadline || Cache::get(self::revisionKey($id)) !== $action) {
+                break;
+            }
+            Sleep::for($delay)->seconds();
+            if (now()->timestamp >= $deadline || Cache::get(self::revisionKey($id)) !== $action) {
+                break;
+            }
+            try {
+                $flag = self::rescueFlag($read());
+            } catch (Throwable $error) {
+                Log::info('财务本地代理救援复查未确认', ['service_id' => $id, 'exception' => $error::class]);
+                break;
+            }
+            if ($flag === null) {
+                break;
+            }
+            if ($flag === $action['rescue'] && Cache::get(self::revisionKey($id)) === $action) {
+                return $flag;
+            }
+        }
+
+        return $confirmed;
     }
 
     /** 保持 5 秒快照缓存；电源过渡态由调用方传入 pending 并轮询核销。 */

@@ -157,6 +157,135 @@ class ServiceVncService
         return $result;
     }
 
+    /** 财务本地代理只能拿本站中转票据；页面直连地址或带内嵌凭据的目标一律不返回。 */
+    public function getDownstreamVncForUser(User $user, int $serviceId, string $site, bool $relayOnly = false): array
+    {
+        $parts = parse_url($site);
+        $scheme = strtolower($parts['scheme'] ?? '');
+        $port = $parts['port'] ?? null;
+        if (empty($parts['host']) || $port === 0 || ! in_array($scheme, ['http', 'https'], true)
+            || array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($parts))
+            || filter_var($site, FILTER_VALIDATE_URL) === false) {
+            throw new BusinessException('下游控制台站点地址无效', 42200);
+        }
+        $origin = $scheme.'://'.strtolower($parts['host']);
+        if ($port !== null && $port !== ($scheme === 'https' ? 443 : 80)) {
+            $origin .= ':'.$port;
+        }
+
+        $service = $this->detailService->findUserService($user, $serviceId, [
+            'product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires',
+            'product.productGroup.secondProductGroup.firstProductGroup',
+            'product.supplier',
+            'order:id,order_no,status,paid_at,created_at',
+        ]);
+        throw_if(! $this->transformService->canExecuteConsoleActions($service), new BusinessException('当前实例状态不支持该操作', 42200));
+
+        try {
+            [$runtime, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
+        } catch (BusinessException $exception) {
+            throw $this->normalizeVncBusinessException($exception);
+        }
+
+        $response = $this->requestUpstreamVncUrl($runtime, $supplier, $hostId, $jwt);
+        if ($this->shouldRetryWithFreshJwt($response)) {
+            $freshJwt = $this->refreshVncJwt($runtime, $supplier, $serviceId, $hostId);
+            if ($freshJwt !== '') {
+                $response = $this->requestUpstreamVncUrl($runtime, $supplier, $hostId, $freshJwt);
+            }
+        }
+        $this->assertVncSuccess($response);
+
+        $payload = $this->detailService->extractPayload($response);
+        $upstreamVncUrl = trim((string) ($payload['url'] ?? $payload['vnc'] ?? $payload['link'] ?? ''));
+        if ($upstreamVncUrl === '') {
+            throw new BusinessException('上游未返回VNC链接', 50000);
+        }
+        if ($relayOnly) {
+            $upstreamVncUrl = $this->relaySocket($payload, $upstreamVncUrl);
+        }
+
+        $vncParams = $this->extractVncParams($upstreamVncUrl);
+        if ($vncParams === []) {
+            throw new BusinessException('VNC 中转参数解析失败，请联系管理员检查上游 VNC 地址格式', 50000);
+        }
+        if (! isset($vncParams['password']) && is_string($payload['pass'] ?? null)) {
+            $password = trim($payload['pass']);
+            if ($password !== '') {
+                $vncParams['password'] = $password;
+            }
+        }
+        $handshakePassword = (string) ($vncParams['password'] ?? '');
+        $vncUrl = $this->downstreamRelayUrl($serviceId, $origin, $vncParams);
+        $this->operationLogService->writeServiceConsoleLog($service, 'service.console.vnc.get', [
+            'category' => 'vnc',
+            'summary' => '获取VNC链接',
+            'host_id' => $hostId,
+            'message' => trim((string) ($response['msg'] ?? '')) ?: '获取VNC链接成功',
+        ]);
+
+        return [
+            'url' => $vncUrl,
+            'vnc_credentials' => ['password' => $handshakePassword],
+        ];
+    }
+
+    private function downstreamRelayUrl(int $serviceId, string $origin, array $params): string
+    {
+        $api = parse_url($this->resolvePublicApiBase());
+        $secure = strtolower($api['scheme'] ?? '') === 'https';
+        if (! $secure && str_starts_with($origin, 'https://')) {
+            throw new BusinessException('下游控制台需要 HTTPS 中转地址', 42200);
+        }
+        if (empty($api['host']) || ! in_array(strtolower($api['scheme'] ?? ''), ['http', 'https'], true)
+            || isset($api['user']) || isset($api['pass'])) {
+            throw new BusinessException('本站 VNC 中转地址不可用', 42200);
+        }
+        $endpoint = ($secure ? 'wss' : 'ws').'://'.$api['host'].':'.($api['port'] ?? ($secure ? 443 : 80));
+        $token = $this->issueRelayToken(array_merge($params, [
+            'service_id' => $serviceId,
+            'allowed_origin' => $origin,
+        ]));
+
+        return $endpoint.$this->resolveVncRelayPath().'?token='.$token;
+    }
+
+    private function issueRelayToken(array $relayPayload): string
+    {
+        $relayToken = bin2hex(random_bytes(24));
+        unset($relayPayload['password']);
+        Cache::store('redis_volatile')->put(CacheKey::vncToken($relayToken), array_merge($relayPayload, [
+            'token_scope' => 'relay',
+        ]), now()->addSeconds(self::VNC_RELAY_TOKEN_TTL_SECONDS));
+
+        return $relayToken;
+    }
+
+    private function relaySocket(array $payload, string $url): string
+    {
+        $socket = $payload['raw']['vnc_url'] ?? null;
+        if (is_string($socket) && preg_match('#^wss?://#i', $socket)) {
+            $url = $socket;
+        } elseif (preg_match('#^https?://#i', $url)) {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            if (array_intersect(['username', 'user', 'password', 'pass', 'vnc_pass', 'target'], array_keys(array_change_key_case($query)))) {
+                throw new BusinessException('主控查看器需要额外凭据', 42200);
+            }
+            $url = is_string($query['url'] ?? null) ? (string) base64_decode($query['url'], true) : '';
+        }
+
+        $parts = parse_url($url);
+        parse_str((string) ($parts['query'] ?? ''), $params);
+        if (! is_array($parts) || ! in_array(strtolower($parts['scheme'] ?? ''), ['ws', 'wss'], true)
+            || empty($parts['host']) || trim($parts['path'] ?? '', '/') === ''
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || filter_var($url, FILTER_VALIDATE_URL) === false
+            || array_intersect(['username', 'user', 'password', 'pass', 'vnc_pass', 'target', 'url'], array_keys(array_change_key_case($params)))) {
+            throw new BusinessException('主控未提供可中转的 VNC 地址', 42200);
+        }
+
+        return $url;
+    }
+
     public function previewVncToken(string $token): array
     {
         return $this->loadVncTokenParams($token);

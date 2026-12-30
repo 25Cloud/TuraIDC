@@ -63,6 +63,10 @@ Route::prefix('local')->group(function (): void {
                 Route::post('/console/v1/mf_cloud/{id}/'.$action, 'lifecycle')->defaults('action', $action)->whereNumber('id')
                     ->middleware('throttle:zjmf-upstream-write');
             }
+            foreach (['vnc', 'reset_password', 'reinstall', 'rescue', 'rescue_exit'] as $action) {
+                Route::post('/console/v1/mf_cloud/{id}/'.$action, 'control')->defaults('action', $action)->whereNumber('id')
+                    ->middleware('throttle:zjmf-upstream-write');
+            }
         });
 });
 

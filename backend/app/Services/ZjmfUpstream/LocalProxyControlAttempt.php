@@ -23,6 +23,8 @@ final class LocalProxyControlAttempt
 
     private const REPEAT_SECONDS = 5;
 
+    private const SENSITIVE_UNKNOWN_SECONDS = 120;
+
     private readonly string $requestHash;
 
     private readonly string $intentHash;
@@ -79,7 +81,10 @@ final class LocalProxyControlAttempt
         if ($last->action === 'reinstall' && $last->created_at > now()->subSeconds(self::REINSTALL_SECONDS)->toDateTimeString()) {
             return '刚提交过重装，请先核对实例状态，未重复提交';
         }
-        if ($last->created_at > now()->subSeconds(self::REPEAT_SECONDS)->toDateTimeString()
+        $repeatSeconds = in_array($last->action, ['reset_password', 'rescue', 'rescue_exit'], true)
+            ? self::SENSITIVE_UNKNOWN_SECONDS
+            : self::REPEAT_SECONDS;
+        if ($last->created_at > now()->subSeconds($repeatSeconds)->toDateTimeString()
             && hash_equals((string) $last->intent_hash, $this->intentHash)) {
             return '短时间内已提交同一操作，请先核对实例状态';
         }

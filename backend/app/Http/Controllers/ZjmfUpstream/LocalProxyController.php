@@ -19,6 +19,9 @@ use App\Services\ZjmfUpstream\LocalProxyLifecycleService;
 use App\Services\ZjmfUpstream\LocalProxyPowerService;
 use App\Services\ZjmfUpstream\LocalProxyPurchaseService;
 use App\Services\ZjmfUpstream\LocalProxyRenewalService;
+use App\Services\ZjmfUpstream\LocalProxyRescueService;
+use App\Services\ZjmfUpstream\LocalProxySystemService;
+use App\Services\ZjmfUpstream\LocalProxyVncService;
 use App\Services\ZjmfUpstream\LocalProxyVpcService;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
 use App\Support\Money;
@@ -144,6 +147,21 @@ final class LocalProxyController extends Controller
             (string) $request->route('action'),
             $request->post('_idempotency_key'),
         ));
+    }
+
+    public function control(Request $request): JsonResponse
+    {
+        $id = $this->hostId($request->route('id'));
+        $action = (string) $request->route('action');
+        $service = match ($action) {
+            'vnc' => app(LocalProxyVncService::class),
+            'reinstall', 'reset_password' => app(LocalProxySystemService::class),
+            'rescue', 'rescue_exit' => app(LocalProxyRescueService::class),
+            default => throw new BusinessException('不支持的主机操作'),
+        };
+
+        // 凭据和操作参数只接受原生 POST 请求体，地址栏中的值不能补齐表单。
+        return $this->respond($service->execute($this->upstreamUser($request), $id, $action, $request->post()));
     }
 
     public function resource(Request $request, LocalProxyAccess $access, LocalProxyDiskService $disk): JsonResponse
