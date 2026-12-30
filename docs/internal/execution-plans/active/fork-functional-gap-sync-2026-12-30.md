@@ -32,7 +32,8 @@ owner: backend-platform
 - [x] 批次 E5：`/local` Phase2A 真实新购/余额支付/预约补偿/只读主机；OpenAPI 批处理任务与签名 Webhook；魔方迁移器增强与实名迁移命令。
 - [x] 批次 E6a：`/local` Phase2B 续费、暂停/恢复/退订申请、电源控制与防重、磁盘/real_data 只读；OpenAPI 调用报告/洞察/CSV 导出与开发者控制台自动化代理。
 - [x] 批次 E6b：`/local` VNC/改密/保守单镜像重装/救援退出；退款独立上游删除证据与精准放行；OpenAPI 路由草稿/发布/回滚/SDK/只读 Debug 票据。
-- [ ] 批次 E7：`/local` NAT 写/固定 NAT、VPC 写、chart/flow/flow_data 与多镜像重装映射；退款开通中 hold；快快 `kuaikuai_ecs` 插件；OpenAPI 文档富编辑/公开页面/权限 UI/自动化表清理等。
+- [x] 批次 E7a：`/local` NAT ACL、VPC 逻辑网络/自动规划约束与保守拒绝、chart/flow/flow_data 只读；OpenAPI 动态 Debug 白名单、草稿清理与分类排序编辑。
+- [ ] 批次 E7b：`/local` 多镜像重装来源映射、主控独立客户隔离后开放 VPC/固定 NAT；退款开通中 hold；快快 `kuaikuai_ecs` 完整插件及契约；OpenAPI 公开 HTML 门户/权限 UI/自动化表保留清理等。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -74,6 +75,10 @@ owner: backend-platform
   - 退款证据 `252aa7e30`：独立 `service_upstream_deletion_evidence` 表/模型/服务；只有真实财务详情/状态同步明确 deleted 且 provider/supplier/host/绑定身份一致才记录，非deleted/手工改绑/手工改非CANCELLED失效，不信任旧时间戳；守卫精准放行有证据 CANCELLED 账单，其余继续拦截；31 项守卫测试通过。开通中 hold 仍未落地。
   - 开发者文档平台 `aa36c695d`：4 张文档表；扫描 main 真实开放路由生成草稿、编辑标题/说明/可见性、乐观 revision、发布/回滚/版本快照；公开 OpenAPI/四语目录只读已发布快照、隐藏/missing 过滤、ETag/304；5 语言 SDK；DebugTicket 默认关闭/45s单次/只读GET/用户key路径IP版本scope绑定。新增文档/调试 6+2 项，OpenAPI 回归 122 项通过。
   - Round6 最终新功能测试 153 项 / 6247 assertions 全通过；Pint 48 文件、PHPStan 全量改动 app 37 文件无错误，架构检查通过。
+- Round7 已完成：
+  - 本地代理 Phase2D `61b4e2abb`：local 路由 39 条；NAT ACL GET/POST/DELETE 原生/legacy 适配、配额/默认/不可删 fail-closed、绑定漂移复核、写 claim；未知同意图 120s 阻断换新键重放、明确拒绝释放键、固定回执；VPC search 空列表、逻辑网络创建/claim/版本身份复核、固定 NAT 不传 vpc_name、固定客户/网络拒绝，实际 VPC/固定 NAT 开通因缺主控独立隔离显式拒绝并事务回滚；chart/flow/flow_data 只读、设备绑定、8 天限制、单位/时间兼容、脱敏不伪造。local 118 项 / 6530 assertions、旧回归 663 项通过。多镜像来源映射仍保守后置。
+  - 文档安全增强 `e133122ef`：DebugTicket 从已发布 release 动态派生只读 GET 白名单；草稿 prune 仅清理超期 missing、不删发布历史并写结构化审计；分类多语 labels/enabled/sort 与 operation sort 编辑、乐观 revision/审计。文档/Debug 11 项、全 OpenAPI 125 项回归通过。
+  - Round7 最终新功能测试 129 项 / 6892 assertions 全通过；Pint 27 文件、PHPStan 全量改动 app 18 文件无错误，架构通过。
 
 ## 决策日志
 
