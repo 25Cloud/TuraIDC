@@ -18,6 +18,7 @@ use App\Services\Upstream\Contracts\ProvidesBatchStatusSync;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Drivers\HostingPanelApi\HostingPanelApiTransport;
 use App\Services\Upstream\ProviderResolver;
+use App\Support\ManualServiceStatusOverride;
 use App\Support\SensitiveDataSanitizer;
 use App\Support\ServiceHostname;
 use Carbon\Carbon;
@@ -713,11 +714,14 @@ class ServiceStatusSyncService
     private function syncServiceSnapshot(Service $service, array $host, array $runtime = [], ?string $runtimeError = null): void
     {
         $now = now()->format('Y-m-d H:i:s');
+        $override = ManualServiceStatusOverride::forService($service);
         $currentProvisionData = $this->serviceProvisionData($service, includeSecrets: true);
+        $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $service);
         $cachedConnection = $this->readCachedConnection($currentProvisionData);
         $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
         $resolvedUpstreamStatus = $this->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''));
         $resolvedServiceStatus = $this->resolveSyncedServiceStatus($service, $resolvedUpstreamStatus);
+        $resolvedServiceStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedServiceStatus);
 
         if ($resolvedServiceStatus === ServiceStatus::ACTIVE
             && (int) $service->status === ServiceStatus::ACTIVE
@@ -763,6 +767,11 @@ class ServiceStatusSyncService
             'last_status_sync_attempt_at' => $now,
             'status_sync_error' => $this->resolveStatusSyncError($runtimeError),
         ]);
+        $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $service);
+        $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
+            $override,
+            $this->resolveSyncedSuspendedReason($service, $resolvedServiceStatus, $resolvedUpstreamStatus)
+        );
 
         // includeSecrets 投影同样可能带着历史脏 hostname；保存前再兜一次，
         // 确保状态同步会清理并落库，而不只在非机密读取路径生效。
@@ -773,7 +782,7 @@ class ServiceStatusSyncService
             'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $service->domain),
             'status' => $resolvedServiceStatus,
             'expires_at' => $this->resolveExpiry($host, $service),
-            'suspended_reason' => $this->resolveSyncedSuspendedReason($service, $resolvedServiceStatus, $resolvedUpstreamStatus),
+            'suspended_reason' => $resolvedSuspendedReason,
             'provision_data' => $persistedProvisionData,
         ])->save();
 

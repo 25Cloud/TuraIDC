@@ -14,6 +14,7 @@ use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\ProviderResolver;
+use App\Support\ManualServiceStatusOverride;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -160,6 +161,11 @@ class ServiceConsoleSyncJob implements ShouldQueue
     {
         if ($this->pendingProvision === null) {
             return true;
+        }
+
+        // 管理员已手工订正状态的实例不再由后台 pending 复查改写状态或自动完成订单。
+        if (ManualServiceStatusOverride::forService($service) !== null) {
+            return false;
         }
 
         if ((int) $service->status !== ServiceStatus::PENDING

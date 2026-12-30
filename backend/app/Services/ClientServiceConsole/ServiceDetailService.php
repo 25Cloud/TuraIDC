@@ -20,6 +20,7 @@ use App\Services\System\OperationLogService;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\Upstream\Support\WebSessionCookieParser;
+use App\Support\ManualServiceStatusOverride;
 use App\Support\SensitiveDataSanitizer;
 use App\Support\ServiceHostname;
 use App\Support\SqlLike;
@@ -441,7 +442,9 @@ class ServiceDetailService
             return;
         }
 
+        $override = ManualServiceStatusOverride::forService($service);
         $currentProvisionData = $this->serviceProvisionData($service, includeSecrets: true);
+        $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $service);
         $cachedConnection = $this->transformService->readCachedConnection($currentProvisionData);
         $natRemote = $this->transformService->resolveNatRemoteSnapshot($currentProvisionData, $nat);
         $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
@@ -493,10 +496,16 @@ class ServiceDetailService
             'connection_cached_at' => now()->format('Y-m-d H:i:s'),
             'last_synced_at' => now()->format('Y-m-d H:i:s'),
         ]);
+        $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $service);
 
         $resolvedStatus = $host !== []
             ? $this->transformService->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''))
             : (int) $service->status;
+        $resolvedStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedStatus);
+        $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
+            $override,
+            $this->resolveConsoleSyncedSuspendedReason($service, $resolvedStatus)
+        );
 
         $persistedProvisionData = $this->bindingResolver->sanitizeServiceProvisionData($provisionData);
         $service->forceFill([
@@ -506,7 +515,7 @@ class ServiceDetailService
             'expires_at' => $host !== []
                 ? $this->transformService->resolveExpiry($host, $service)
                 : $service->expires_at,
-            'suspended_reason' => $this->resolveConsoleSyncedSuspendedReason($service, $resolvedStatus),
+            'suspended_reason' => $resolvedSuspendedReason,
             'provision_data' => $persistedProvisionData,
         ])->save();
         $this->serviceBindingWriter()->syncServiceState($service, null, $provisionData);

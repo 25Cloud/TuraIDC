@@ -204,6 +204,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         Route::post('/users/{user}/services/refresh-statuses', [UserServiceController::class, 'refreshStatuses']);
         Route::put('/users/{user}/services/{service}/meta', [UserServiceController::class, 'updateMeta']);
         Route::post('/users/{user}/services/{service}/upstream-provision', [UserServiceController::class, 'provisionUpstream'])->middleware('throttle:6,1,admin-service-upstream-provision');
+        Route::post('/users/{user}/services/{service}/termination', [UserServiceController::class, 'terminate'])->middleware('throttle:6,1,admin-service-termination');
         Route::delete('/users/{user}/services/{service}', [UserServiceController::class, 'destroy']);
         Route::post('/users/{user}/services/{service}/power-actions', [UserController::class, 'servicePower']);
         Route::post('/users/{user}/services/{service}/password-resets', [UserController::class, 'resetServicePassword']);

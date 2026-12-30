@@ -34,6 +34,7 @@ use App\Http\Requests\Admin\V2\UserService\ShowUserServiceConnectionRequest;
 use App\Http\Requests\Admin\V2\UserService\ShowUserServiceRemoteStatusRequest;
 use App\Http\Requests\Admin\V2\UserService\ShowUserServiceRequest;
 use App\Http\Requests\Admin\V2\UserService\StoreUserServiceRequest;
+use App\Http\Requests\Admin\V2\UserService\TerminateUserServiceRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateServiceAutoRenewRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateServiceNameRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateServiceRemarkRequest;
@@ -151,6 +152,14 @@ class UserServiceController extends Controller
         $this->users->deleteService($user, $service, $this->adminContext($request));
 
         return $this->success(null, '服务记录已删除');
+    }
+
+    public function terminate(TerminateUserServiceRequest $request, User $user, int $service): JsonResponse
+    {
+        $data = $request->validated();
+        $this->users->terminateMofangInstance($user, $service, (int) $data['upstream_host_id'], $this->adminContext($request));
+
+        return $this->success(null, '魔方云实例已删除');
     }
 
     public function config(ShowUserServiceRequest $request, User $user, int $service): JsonResponse

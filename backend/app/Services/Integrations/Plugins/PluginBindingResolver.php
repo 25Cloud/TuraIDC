@@ -11,6 +11,7 @@ use App\Models\Supplier;
 use App\Models\SupplierPluginBinding;
 use App\Services\Upstream\ProviderRegistry;
 use App\Support\DatabaseSchema;
+use App\Support\ManualServiceStatusOverride;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -358,6 +359,15 @@ class PluginBindingResolver
         // 通用 hostname 只应由 legacy provision_data 提供；投影不提供它，
         // 调用方 array_replace($legacy, $projection) 时就不会覆盖已有正确主机名。
         unset($projection['hostname']);
+        // 管理端人工状态覆盖只认 services.provision_data 的原始标记，绑定快照不得回灌旧值。
+        $rawManualStatus = is_array($service->provision_data ?? null)
+            ? ($service->provision_data[ManualServiceStatusOverride::KEY] ?? null)
+            : null;
+        if ($rawManualStatus !== null) {
+            $projection[ManualServiceStatusOverride::KEY] = $rawManualStatus;
+        } else {
+            unset($projection[ManualServiceStatusOverride::KEY]);
+        }
 
         return array_filter($projection, static fn (mixed $value): bool => $value !== null && $value !== '');
     }

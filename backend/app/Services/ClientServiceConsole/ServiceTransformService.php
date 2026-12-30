@@ -89,6 +89,7 @@ class ServiceTransformService
         'service.console.security_rule.delete' => '删除安全组规则',
         'service.console.vnc.get' => '获取VNC链接',
         'order.service.manual_create' => '管理员创建服务',
+        'service.console.terminate' => '回收魔方云实例',
     ];
 
     public function __construct(
@@ -1761,7 +1762,9 @@ class ServiceTransformService
             'service.console.hostname.update' => trim((string) ($detail['hostname'] ?? '')) !== ''
                 ? '自定义主机名已设置为'.(string) $detail['hostname']
                 : '已清空自定义主机名',
-            'service.console.meta.update' => '管理员已更新实例业务信息',
+            'service.console.meta.update' => ($detail['previous_status_label'] ?? '') !== '' && ($detail['status_label'] ?? '') !== ''
+                ? '实例状态由'.(string) $detail['previous_status_label'].'更新为'.(string) $detail['status_label']
+                : '管理员已更新实例业务信息',
             'service.console.renew.auto_update' => trim((string) ($detail['auto_renew_label'] ?? '')) !== ''
                 ? '自动续费已切换为'.(string) $detail['auto_renew_label']
                 : $actionLabel,
@@ -1804,6 +1807,8 @@ class ServiceTransformService
         $this->pushDetailItem($items, '账单号', $detail['invoice_no'] ?? null);
         $this->pushDetailItem($items, '主机名', $detail['hostname'] ?? null);
         $this->pushDetailItem($items, '原主机名', $detail['previous_hostname'] ?? null);
+        $this->pushDetailItem($items, '原状态', $detail['previous_status_label'] ?? null);
+        $this->pushDetailItem($items, '当前状态', $detail['status_label'] ?? null);
         $this->pushDetailItem($items, '续费周期', isset($detail['billing_cycle']) ? $this->resolveBillingCycleLabel((string) $detail['billing_cycle']) : ($detail['billing_cycle_label'] ?? null));
         $this->pushDetailItem($items, '金额', isset($detail['amount']) ? ('￥'.number_format((float) $detail['amount'], 2, '.', '')) : null);
         $this->pushDetailItem($items, '自动续费', array_key_exists('auto_renew', $detail) ? ((int) $detail['auto_renew'] === 1 ? '已开启' : '已关闭') : ($detail['auto_renew_label'] ?? null));
