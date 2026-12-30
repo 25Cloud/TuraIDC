@@ -769,4 +769,13 @@ return [
     'VNC 兑换来源未获授权' => 'The VNC redemption source is not authorized',
     'VNC 链接已过期或无效，请重新获取' => 'The VNC link has expired or is invalid, please request a new one',
     'VNC 中转参数解析失败，请联系管理员检查上游 VNC 地址格式' => 'Failed to parse the VNC relay parameters, please contact the administrator to check the upstream VNC address format',
+    '仅已开通且未到期的实例可以免费加时' => 'Only active, unexpired instances can be extended for free',
+    '到期时间已变化，请刷新后重新确认加时天数' => 'The expiry time has changed; refresh and confirm the extension days again',
+    '单次可加时 1 至 3650 天' => 'You can extend an instance by 1 to 3650 days at a time',
+    '实例有处理中的续费或升级，请稍后再试' => 'A renewal or upgrade is being processed for this instance; try again later',
+    '当前实例没有到期时间，不支持免费加时' => 'This instance has no expiry time; free extensions are not supported',
+    '当前实例的到期时间由上游管理，不支持免费加时' => 'The expiry time of this instance is managed by the upstream; free extensions are not supported',
+    '新到期时间超出系统支持范围，请减少加时天数' => 'The new expiry time exceeds the supported range; reduce the number of days',
+    '试用实例不支持免费加时' => 'Trial instances cannot be extended for free',
+    '请先关闭自动续费后再加时' => 'Disable auto-renew before extending the expiry time',
 ];

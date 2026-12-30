@@ -38,6 +38,7 @@ use App\Services\Upstream\Contracts\ProvidesRenewalQuote;
 use App\Services\Upstream\Contracts\ProvidesRenewalRecovery;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
+use App\Support\ManualServiceStatusOverride;
 use App\Support\Money;
 use App\Support\OrderInvoiceNoGenerator;
 use App\Support\SensitiveDataSanitizer;
@@ -62,6 +63,23 @@ class ServiceRenewService
     private const RENEW_FULFILLMENT_FAILED = 'failed';
 
     private const RENEW_ATTEMPT_ACTION = 'renew';
+
+    /** 续费完成时允许覆盖到锁内最新 provision_data 的字段白名单。 */
+    private const RENEW_PROVISION_DATA_KEYS = [
+        'last_renewed_at',
+        'last_renew_billing_cycle',
+        'last_renew_invoice_id',
+        'last_renew_invoice_no',
+        'last_renew_order_id',
+        'last_renew_order_no',
+        'last_renew_source',
+        'renew_error',
+        self::RENEW_FULFILLMENT_STATUS_KEY,
+        'renew_invoice_id',
+        'renew_invoice_no',
+        'upstream_invoice_id',
+        'upstream_status',
+    ];
 
     private ?ServiceUpstreamBindingWriter $serviceBindingWriter = null;
 
@@ -1179,7 +1197,6 @@ class ServiceRenewService
 
     private function completeLocalRenewByInvoice(Service $service, Invoice $invoice, string $billingCycle): Service
     {
-        $nextExpiresAt = $this->resolveRenewedExpiry($service, $billingCycle);
         $provisionData = $this->serviceProvisionData($service);
         $provisionData['last_renewed_at'] = now()->format('Y-m-d H:i:s');
         $provisionData['last_renew_billing_cycle'] = $billingCycle;
@@ -1190,19 +1207,11 @@ class ServiceRenewService
         $provisionData[self::RENEW_FULFILLMENT_STATUS_KEY] = self::RENEW_FULFILLMENT_SUCCEEDED;
         $provisionData['renew_invoice_id'] = (int) $invoice->id;
 
-        return $this->finalizeRenewInvoiceSuccess($service, $invoice, $provisionData, $nextExpiresAt);
+        return $this->finalizeRenewInvoiceSuccess($service, $invoice, $provisionData, null);
     }
 
     private function finalizeRenewInvoiceSuccess(Service $service, Invoice $invoice, array $provisionData, ?Carbon $nextExpiresAt): Service
     {
-        $previousStatus = (int) $service->status;
-        $resolvedStatus = $this->resolveRenewedStatus($previousStatus);
-        $provisionData[self::RENEW_FULFILLMENT_STATUS_KEY] = self::RENEW_FULFILLMENT_SUCCEEDED;
-        $provisionData['renew_invoice_id'] = (int) $invoice->id;
-        $provisionData['renew_invoice_no'] = (string) $invoice->invoice_no;
-        unset($provisionData[self::EXPIRED_SUSPENDED_AT_KEY]);
-        unset($provisionData['renew_inflight']);
-
         // 写回服务金额的是本次续费基准原价，不是折后应付额：把折后价当原价，
         // 下一轮续费会在折后价上再打一次代理折扣（优惠仅作用于本次账单）。
         $renewBaseAmount = Service::resolveRenewBaseAmount(
@@ -1212,17 +1221,69 @@ class ServiceRenewService
             is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : []
         );
 
-        DB::transaction(function () use ($service, $invoice, $provisionData, $nextExpiresAt, $resolvedStatus, $previousStatus, $renewBaseAmount) {
-            $service->forceFill([
-                'product_id' => (int) ($invoice->product_id ?: $service->product_id),
+        [$nextExpiresAt, $previousStatus, $persistedProvisionData, $shouldRestoreAccess] = DB::transaction(function () use ($service, $invoice, $provisionData, $nextExpiresAt, $renewBaseAmount): array {
+            // 锁内 fresh 行是唯一保存模型：保留并发写入的连接凭据、人工状态标记、
+            // 自动续费开关和其它续费标记，只合并本次续费允许覆盖的字段。
+            $current = Service::query()->lockForUpdate()->findOrFail($service->id);
+            $previousStatus = (int) $current->status;
+            $manualOverride = ManualServiceStatusOverride::forService($current);
+            $resolvedStatus = ManualServiceStatusOverride::resolveStatus(
+                $manualOverride,
+                $this->resolveRenewedStatus($previousStatus)
+            );
+
+            // 本地续费按锁内最新到期时间顺延；上游续费仍以上游确认的到期结果为准。
+            if (($provisionData['last_renew_source'] ?? null) === 'local_invoice') {
+                $nextExpiresAt = $this->resolveRenewedExpiry(
+                    $current,
+                    (string) ($provisionData['last_renew_billing_cycle'] ?? $invoice->billing_cycle)
+                );
+            }
+
+            $mergedProvisionData = $current->provision_data;
+            $renewSource = (string) ($provisionData['last_renew_source'] ?? '');
+            $allowedKeys = self::RENEW_PROVISION_DATA_KEYS;
+            if ($renewSource !== 'upstream') {
+                $allowedKeys = array_values(array_diff($allowedKeys, ['upstream_invoice_id', 'upstream_status']));
+            }
+            if ($renewSource !== 'local') {
+                $allowedKeys = array_values(array_diff($allowedKeys, ['last_renew_order_id', 'last_renew_order_no']));
+            }
+            foreach ($allowedKeys as $key) {
+                if (array_key_exists($key, $provisionData)) {
+                    $mergedProvisionData[$key] = $provisionData[$key];
+                }
+            }
+            if ($renewSource === 'upstream' || array_key_exists('initiative_renew', $mergedProvisionData)) {
+                $mergedProvisionData['initiative_renew'] = (int) $current->auto_renew;
+            }
+            $mergedProvisionData[self::RENEW_FULFILLMENT_STATUS_KEY] = self::RENEW_FULFILLMENT_SUCCEEDED;
+            $mergedProvisionData['renew_invoice_id'] = (int) $invoice->id;
+            $mergedProvisionData['renew_invoice_no'] = (string) $invoice->invoice_no;
+            unset(
+                $mergedProvisionData[self::EXPIRED_SUSPENDED_AT_KEY],
+                $mergedProvisionData['expiry_suspend_requested'],
+                $mergedProvisionData['expiry_suspend_confirmed_at']
+            );
+            $inflightInvoiceId = (int) data_get($mergedProvisionData, 'renew_inflight.invoice_id', 0);
+            if ($inflightInvoiceId === 0 || $inflightInvoiceId === (int) $invoice->id) {
+                unset($mergedProvisionData['renew_inflight']);
+            }
+
+            $resolvedSuspendedReason = $manualOverride !== null
+                ? ($manualOverride['suspended_reason'] ?? null)
+                : (in_array($previousStatus, [ServiceStatus::EXPIRED, ServiceStatus::SUSPENDED], true) ? null : $current->suspended_reason);
+
+            $current->forceFill([
+                'product_id' => (int) ($invoice->product_id ?: $current->product_id),
                 'invoice_id' => (int) $invoice->id,
-                'billing_cycle' => (string) ($invoice->billing_cycle ?? $service->billing_cycle),
+                'billing_cycle' => (string) ($invoice->billing_cycle ?? $current->billing_cycle),
                 // 服务金额记录续费原价，优惠仅作用于本次账单，不能改变后续续费定价。
                 'amount' => $renewBaseAmount,
                 'expires_at' => $nextExpiresAt,
                 'status' => $resolvedStatus,
-                'provision_data' => $provisionData,
-                'suspended_reason' => in_array($previousStatus, [ServiceStatus::EXPIRED, ServiceStatus::SUSPENDED], true) ? null : $service->suspended_reason,
+                'provision_data' => $mergedProvisionData,
+                'suspended_reason' => $resolvedSuspendedReason,
             ])->save();
 
             $this->syncInvoiceRenewFulfillmentSnapshot($invoice, self::RENEW_FULFILLMENT_SUCCEEDED, [
@@ -1236,19 +1297,25 @@ class ServiceRenewService
             $renewOrder = $invoice->order;
             if ($renewOrder instanceof Order && (int) $renewOrder->status === OrderStatus::PAID) {
                 $renewOrder->forceFill([
-                    'service_id' => (int) $service->id,
+                    'service_id' => (int) $current->id,
                     'status' => OrderStatus::COMPLETED,
                 ])->save();
             }
+
+            return [
+                $nextExpiresAt,
+                $previousStatus,
+                $mergedProvisionData,
+                $manualOverride === null && in_array($previousStatus, [ServiceStatus::EXPIRED, ServiceStatus::SUSPENDED], true),
+            ];
         });
 
         $updatedService = $service->fresh(['product.supplier']) ?? $service;
-        $this->serviceBindingWriter()->syncServiceState($updatedService, $updatedService->product, $provisionData);
-        $this->recordRenewInvoiceAttempt($updatedService, $updatedService->product, $invoice, $provisionData, 'success', null, [
+        $this->serviceBindingWriter()->syncServiceState($updatedService, $updatedService->product, $persistedProvisionData);
+        $this->recordRenewInvoiceAttempt($updatedService, $updatedService->product, $invoice, $persistedProvisionData, 'success', null, [
             'expires_at' => $nextExpiresAt?->format('Y-m-d H:i:s'),
             'service_status' => (int) $updatedService->status,
         ]);
-        $this->sendUnsuspendNotificationIfNeeded($updatedService, $previousStatus);
 
         // 旁路通知魔方财务下游续费结果（未登记回推目标时自动跳过）
         PushServiceToZjmfDownstreamJob::dispatch(
@@ -1256,8 +1323,9 @@ class ServiceRenewService
             ZjmfDownstreamPushService::TYPE_RENEW
         );
 
-        // 续费后自动解除上游暂停：本地状态已恢复 ACTIVE，上游若仍暂停则主动 unsuspend
-        if (in_array($previousStatus, [ServiceStatus::EXPIRED, ServiceStatus::SUSPENDED], true)) {
+        // 仅在没有人工状态覆盖时才自动恢复访问；人工暂停/取消必须由管理员显式解除。
+        if ($shouldRestoreAccess) {
+            $this->sendUnsuspendNotificationIfNeeded($updatedService, $previousStatus);
             $this->suspensionService()->tryUnsuspendUpstream($updatedService, true);
         }
 

@@ -62,6 +62,58 @@ class OperationLogService
         array $detail = [],
         array $context = [],
     ): void {
+        [$actorType, $actorUserId, $payload, $ipAddress] = $this->serviceConsolePayload($service, $detail, $context);
+
+        $this->write(
+            userId: $actorUserId > 0 ? $actorUserId : null,
+            userType: $actorType,
+            action: $action,
+            module: 'service',
+            targetId: (int) $service->id,
+            detail: $payload,
+            ipAddress: $ipAddress !== '' ? $ipAddress : null,
+        );
+    }
+
+    /**
+     * 与 writeServiceConsoleLog 同一审计格式，但主日志写入失败时向上抛出。
+     * 仅用于必须与业务变更同事务提交、否则必须回滚的财务敏感操作（如免费加时）。
+     */
+    public function writeServiceConsoleLogOrFail(
+        Service $service,
+        string $action,
+        array $detail = [],
+        array $context = [],
+    ): void {
+        [$actorType, $actorUserId, $payload, $ipAddress] = $this->serviceConsolePayload($service, $detail, $context);
+
+        OperationLog::query()->create([
+            'user_id' => $actorUserId > 0 ? $actorUserId : null,
+            'user_type' => $actorType,
+            'action' => $action,
+            'module' => 'service',
+            'subject_id' => (int) $service->id,
+            'context' => $payload,
+            'ip_address' => $ipAddress !== '' ? $ipAddress : null,
+        ]);
+
+        $this->writeActivityLog(
+            userId: $actorUserId > 0 ? $actorUserId : null,
+            userType: $actorType,
+            action: $action,
+            module: 'service',
+            targetId: (int) $service->id,
+            detail: $payload,
+            ipAddress: $ipAddress !== '' ? $ipAddress : null,
+            throwOnFailure: true,
+        );
+    }
+
+    /**
+     * @return array{0: string, 1: int, 2: array<string, mixed>, 3: string}
+     */
+    private function serviceConsolePayload(Service $service, array $detail, array $context): array
+    {
         $service->loadMissing([
             'product:id,product_type,service_type_code,product_group_id,config_options,purchase_requires',
             'order:id,order_no',
@@ -86,15 +138,7 @@ class OperationLogService
 
         $ipAddress = trim((string) ($context['ip_address'] ?? ''));
 
-        $this->write(
-            userId: $actorUserId > 0 ? $actorUserId : null,
-            userType: $actorType,
-            action: $action,
-            module: 'service',
-            targetId: (int) $service->id,
-            detail: $payload,
-            ipAddress: $ipAddress !== '' ? $ipAddress : null,
-        );
+        return [$actorType, $actorUserId, $payload, $ipAddress];
     }
 
     /**
@@ -110,6 +154,7 @@ class OperationLogService
         ?int $targetId,
         array $detail,
         ?string $ipAddress,
+        bool $throwOnFailure = false,
     ): void {
         try {
             $actorName = trim((string) ($detail['actor_name'] ?? ''));
@@ -142,6 +187,10 @@ class OperationLogService
                 'ip_address' => $ipAddress,
             ]);
         } catch (\Throwable $e) {
+            if ($throwOnFailure) {
+                throw $e;
+            }
+
             // 双写失败不阻断主流程；待 activity_logs 稳定后改为强制抛出
             Log::warning(
                 'activity_log double-write failed',

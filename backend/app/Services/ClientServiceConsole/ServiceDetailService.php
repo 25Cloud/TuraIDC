@@ -28,6 +28,7 @@ use App\Support\TextSanitizer;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -442,82 +443,96 @@ class ServiceDetailService
             return;
         }
 
-        $override = ManualServiceStatusOverride::forService($service);
-        $currentProvisionData = $this->serviceProvisionData($service, includeSecrets: true);
-        $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $service);
-        $cachedConnection = $this->transformService->readCachedConnection($currentProvisionData);
-        $natRemote = $this->transformService->resolveNatRemoteSnapshot($currentProvisionData, $nat);
-        $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
-        $shouldResetRuntimeSnapshot = $host !== []
-            && $normalizedHostStatus !== ''
-            && $normalizedHostStatus !== 'active';
+        [$saved, $provisionData] = DB::transaction(function () use ($service, $host, $runtime, $nat): array {
+            // 上游快照可能是在并发加时、续费、人工状态订正或连接刷新之前读取的。
+            // 整个合并必须以锁内最新行作为基底，只覆盖本次允许上游提供的快照字段。
+            $current = Service::query()->lockForUpdate()->find($service->id);
+            if (! $current instanceof Service) {
+                return [null, []];
+            }
 
-        // 上游空值不覆盖本地快照（重装/迁移期间上游只回一部分字段）。
-        $mergedConnection = ServiceHostname::mergeConnection(
-            $host,
-            $cachedConnection,
-            $service,
-            $currentProvisionData
-        );
-        if ($mergedConnection['port'] <= 0) {
-            // 机器类产品上游不下发 SSH 端口：沿用原口径兜底 22，面板类保持 0。
-            $mergedConnection['port'] = $this->resolveConnectionPort($service, $host, $cachedConnection);
+            $override = ManualServiceStatusOverride::forService($current);
+            $currentProvisionData = $this->serviceProvisionData($current, includeSecrets: true);
+            $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $current);
+            $cachedConnection = $this->transformService->readCachedConnection($currentProvisionData);
+            $natRemote = $this->transformService->resolveNatRemoteSnapshot($currentProvisionData, $nat);
+            $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
+            $shouldResetRuntimeSnapshot = $host !== []
+                && $normalizedHostStatus !== ''
+                && $normalizedHostStatus !== 'active';
+
+            // 上游空值不覆盖本地快照（重装/迁移期间上游只回一部分字段）。
+            $mergedConnection = ServiceHostname::mergeConnection(
+                $host,
+                $cachedConnection,
+                $current,
+                $currentProvisionData
+            );
+            if ($mergedConnection['port'] <= 0) {
+                // 机器类产品上游不下发 SSH 端口：沿用原口径兜底 22，面板类保持 0。
+                $mergedConnection['port'] = $this->resolveConnectionPort($current, $host, $cachedConnection);
+            }
+
+            $provisionData = array_merge($currentProvisionData, [
+                'provision_error' => null,
+                'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
+                'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
+                'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
+                'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
+                'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
+                    ? $host['assignedips']
+                    : (array) ($currentProvisionData['assigned_ips'] ?? []),
+                'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
+                'bw_usage' => is_numeric($host['bwusage'] ?? null)
+                    ? number_format((float) $host['bwusage'], 2, '.', '')
+                    : (string) ($currentProvisionData['bw_usage'] ?? ''),
+                'bw_limit' => is_numeric($host['bwlimit'] ?? null)
+                    ? (int) $host['bwlimit']
+                    : (int) ($currentProvisionData['bw_limit'] ?? 0),
+                'os' => (string) ($host['os'] ?? ($currentProvisionData['os'] ?? '')),
+                'runtime_status' => array_key_exists('status', $runtime)
+                    ? (string) ($runtime['status'] ?? '')
+                    : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_status'] ?? '')),
+                'runtime_description' => array_key_exists('des', $runtime)
+                    ? (string) ($runtime['des'] ?? '')
+                    : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_description'] ?? '')),
+                'nat_remote_address' => $natRemote['remote_address'],
+                'nat_remote_host' => $natRemote['host'],
+                'nat_remote_port' => $natRemote['port'],
+                'nat_remote_checked_at' => $natRemote['checked_at'],
+                'connection_cached_hostname' => $mergedConnection['hostname'],
+                'connection_secret' => $this->transformService->writeCachedConnection($mergedConnection),
+                'connection_cached_at' => now()->format('Y-m-d H:i:s'),
+                'last_synced_at' => now()->format('Y-m-d H:i:s'),
+            ]);
+            $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $current);
+
+            $resolvedStatus = $host !== []
+                ? $this->transformService->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''))
+                : (int) $current->status;
+            $resolvedStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedStatus);
+            $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
+                $override,
+                $this->resolveConsoleSyncedSuspendedReason($current, $resolvedStatus)
+            );
+
+            $current->forceFill([
+                'name' => ServiceHostname::resolveInstanceName($current, $provisionData, $host),
+                'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $current->domain),
+                'status' => $resolvedStatus,
+                'expires_at' => $host !== []
+                    ? $this->transformService->resolveExpiry($host, $current)
+                    : $current->expires_at,
+                'suspended_reason' => $resolvedSuspendedReason,
+                'provision_data' => $this->bindingResolver->sanitizeServiceProvisionData($provisionData),
+            ])->save();
+
+            return [$current, $provisionData];
+        }, 3);
+        if (! $saved instanceof Service) {
+            return;
         }
-
-        $provisionData = array_merge($currentProvisionData, [
-            'provision_error' => null,
-            'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
-            'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
-            'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
-            'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
-            'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
-                ? $host['assignedips']
-                : (array) ($currentProvisionData['assigned_ips'] ?? []),
-            'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
-            'bw_usage' => is_numeric($host['bwusage'] ?? null)
-                ? number_format((float) $host['bwusage'], 2, '.', '')
-                : (string) ($currentProvisionData['bw_usage'] ?? ''),
-            'bw_limit' => is_numeric($host['bwlimit'] ?? null)
-                ? (int) $host['bwlimit']
-                : (int) ($currentProvisionData['bw_limit'] ?? 0),
-            'os' => (string) ($host['os'] ?? ($currentProvisionData['os'] ?? '')),
-            'runtime_status' => array_key_exists('status', $runtime)
-                ? (string) ($runtime['status'] ?? '')
-                : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_status'] ?? '')),
-            'runtime_description' => array_key_exists('des', $runtime)
-                ? (string) ($runtime['des'] ?? '')
-                : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_description'] ?? '')),
-            'nat_remote_address' => $natRemote['remote_address'],
-            'nat_remote_host' => $natRemote['host'],
-            'nat_remote_port' => $natRemote['port'],
-            'nat_remote_checked_at' => $natRemote['checked_at'],
-            'connection_cached_hostname' => $mergedConnection['hostname'],
-            'connection_secret' => $this->transformService->writeCachedConnection($mergedConnection),
-            'connection_cached_at' => now()->format('Y-m-d H:i:s'),
-            'last_synced_at' => now()->format('Y-m-d H:i:s'),
-        ]);
-        $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $service);
-
-        $resolvedStatus = $host !== []
-            ? $this->transformService->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''))
-            : (int) $service->status;
-        $resolvedStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedStatus);
-        $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
-            $override,
-            $this->resolveConsoleSyncedSuspendedReason($service, $resolvedStatus)
-        );
-
-        $persistedProvisionData = $this->bindingResolver->sanitizeServiceProvisionData($provisionData);
-        $service->forceFill([
-            'name' => ServiceHostname::resolveInstanceName($service, $provisionData, $host),
-            'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $service->domain),
-            'status' => $resolvedStatus,
-            'expires_at' => $host !== []
-                ? $this->transformService->resolveExpiry($host, $service)
-                : $service->expires_at,
-            'suspended_reason' => $resolvedSuspendedReason,
-            'provision_data' => $persistedProvisionData,
-        ])->save();
+        $service->refresh();
         $this->serviceBindingWriter()->syncServiceState($service, null, $provisionData);
     }
 

@@ -13,6 +13,7 @@ use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\Contracts\ProvidesConsoleSecurity;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
+use App\Services\Upstream\Contracts\UsesLocalRenewalBilling;
 use App\Services\Upstream\ProviderRegistry;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -71,6 +72,9 @@ class MofangCloudProviderWiringTest extends TestCase
         // 订单付了钱却不进自动开通，只能人工补开。
         $this->assertTrue($driver->supports(ProvidesProvisioning::class));
         $this->assertTrue($driver->supports(ProvidesOrderProvisioning::class));
+        // 自营实例续费与到期时间由本站维护，加时资格依赖此显式能力声明。
+        $this->assertTrue($driver->supports(UsesLocalRenewalBilling::class));
+        $this->assertInstanceOf(UsesLocalRenewalBilling::class, $driver->resolve(UsesLocalRenewalBilling::class));
 
         $resolved = $driver->resolve(ProvidesConsoleRuntime::class);
         $this->assertInstanceOf(MofangCloudAdapter::class, $resolved);

@@ -8,8 +8,20 @@ use Illuminate\Validation\Rule;
 
 class UpdateUserServiceMetaRequest extends AdminFormRequest
 {
+    private const EXTENSION_TRIGGER_FIELDS = ['extend_days', 'expected_expires_at'];
+
+    private const EXTENSION_ALLOWED_FIELDS = ['extend_days', 'expected_expires_at', 'reason'];
+
     public function rules(): array
     {
+        if ($this->hasAny(self::EXTENSION_TRIGGER_FIELDS)) {
+            return [
+                'extend_days' => ['bail', 'required', 'integer:strict', 'between:1,3650'],
+                'expected_expires_at' => ['bail', 'required', 'date_format:Y-m-d H:i:s'],
+                'reason' => ['nullable', 'string', 'max:200'],
+            ];
+        }
+
         return [
             'status' => ['sometimes', 'required', 'integer', Rule::in(array_keys(ServiceStatus::$labels))],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
@@ -44,6 +56,13 @@ class UpdateUserServiceMetaRequest extends AdminFormRequest
     public function messages(): array
     {
         return [
+            'extend_days.required' => '请输入加时天数',
+            'extend_days.integer' => '加时天数必须是整数',
+            'extend_days.between' => '单次可加时 1 至 3650 天',
+            'expected_expires_at.required' => '缺少原到期时间，请刷新后重试',
+            'expected_expires_at.date_format' => '原到期时间格式不正确，请刷新后重试',
+            'reason.string' => '加时原因格式不正确',
+            'reason.max' => '加时原因不能超过 200 个字符',
             'status.required' => '请选择实例状态',
             'status.integer' => '实例状态格式不正确',
             'status.in' => '请选择有效的实例状态',
@@ -54,6 +73,9 @@ class UpdateUserServiceMetaRequest extends AdminFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
+            if ($this->hasAny(self::EXTENSION_TRIGGER_FIELDS) && $this->except(self::EXTENSION_ALLOWED_FIELDS) !== []) {
+                $validator->errors()->add('extend_days', '加时请单独提交，不能同时修改其他信息');
+            }
             if ($this->boolean('clear_manual_status') && $this->has('status')) {
                 $validator->errors()->add('clear_manual_status', '清除人工状态覆盖与设置状态请分开操作');
             }
@@ -63,6 +85,15 @@ class UpdateUserServiceMetaRequest extends AdminFormRequest
     public function payload(): array
     {
         $validated = $this->validated();
+        if (isset($validated['extend_days'])) {
+            $reason = trim((string) ($validated['reason'] ?? ''));
+
+            return [
+                'extend_days' => (int) $validated['extend_days'],
+                'expected_expires_at' => (string) $validated['expected_expires_at'],
+                'reason' => $reason !== '' ? $reason : null,
+            ];
+        }
 
         $lockedPricing = null;
         if (! empty($validated['clear_locked_pricing'])) {

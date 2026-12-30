@@ -24,6 +24,7 @@ use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
+use App\Services\Provisioning\ServiceExpiryService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\Contracts\ProvidesHostTermination;
@@ -103,6 +104,10 @@ trait HandlesAdminUserServices
      */
     public function updateServiceMeta(User $user, int $serviceId, array $data, array $context = []): array
     {
+        if (isset($data['extend_days'])) {
+            return $this->extendServiceExpiry($user, $serviceId, $data, $context);
+        }
+
         $service = Service::query()
             ->with(['product.supplier', 'user'])
             ->where('user_id', $user->id)
@@ -340,6 +345,8 @@ trait HandlesAdminUserServices
             $previousUpstreamProductId,
             $previousUpstreamHostId
         ) {
+            // 与免费加时、本地续费共用同一服务行锁，明确串行化状态订正/元数据更新的提交顺序。
+            Service::query()->lockForUpdate()->findOrFail($service->id);
             $provisionData = $currentProvisionData;
             $fillData = [];
 
@@ -605,6 +612,29 @@ trait HandlesAdminUserServices
         }
 
         return $this->clientServiceConsoleService->getDetailForUser($user, $serviceId, false);
+    }
+
+    /**
+     * 自营实例免费加时：只改到期时间，不修改状态、暂停原因或计费信息。
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     */
+    private function extendServiceExpiry(User $user, int $serviceId, array $data, array $context): array
+    {
+        $service = app(ServiceExpiryService::class)->extend(
+            $user,
+            $serviceId,
+            (int) $data['extend_days'],
+            (string) $data['expected_expires_at'],
+            isset($data['reason']) ? (string) $data['reason'] : null,
+            $context,
+        );
+
+        app(ServiceDetailService::class)->forgetDetailCaches($service);
+
+        // 手工加时是本地业务日期变更，直接返回本地详情，不触发远端同步。
+        return $this->clientServiceConsoleService->getBaseDetailForUser($user, $serviceId);
     }
 
     /**

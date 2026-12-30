@@ -57,7 +57,7 @@ class ServiceDetailResource extends JsonResource
                 'has_locked_pricing' => (bool) ($detail['has_locked_pricing'] ?? false),
                 'cycles' => $this->renewalCycles((array) ($detail['renew_pricing_cycles'] ?? [])),
             ],
-            'actions' => $this->actions((array) ($detail['actions'] ?? [])),
+            'actions' => $this->actions((array) ($detail['actions'] ?? []), $request),
             '_sync' => $this->syncMarker((array) ($detail['_sync'] ?? [])),
         ];
     }
@@ -215,13 +215,14 @@ class ServiceDetailResource extends JsonResource
      * @param  array<string, mixed>  $actions
      * @return array<string, mixed>
      */
-    private function actions(array $actions): array
+    private function actions(array $actions, Request $request): array
     {
         return [
             'refresh' => (bool) ($actions['refresh'] ?? false),
             'power' => (bool) ($actions['power'] ?? false),
             'module_status' => (bool) ($actions['module_status'] ?? false),
             'manual_provision' => (bool) ($actions['manual_provision'] ?? false),
+            ...($request->is('api/v2/admin/*') ? ['extend_expiry' => (bool) ($actions['extend_expiry'] ?? false)] : []),
             'upstream_provision' => (bool) ($actions['upstream_provision'] ?? false),
             'password_reset' => (bool) ($actions['password_reset'] ?? false),
             'reinstall' => (bool) ($actions['reinstall'] ?? false),

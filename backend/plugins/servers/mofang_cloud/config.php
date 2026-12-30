@@ -11,6 +11,7 @@ use App\Services\Upstream\Contracts\ProvidesHostTermination;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
+use App\Services\Upstream\Contracts\UsesLocalRenewalBilling;
 use TuraIDC\Plugins\Servers\MofangCloud\Logic\MofangCloud;
 
 /**
@@ -40,6 +41,7 @@ return [
             ProvidesProvisioning::class,
             ProvidesOrderProvisioning::class,
             ProvidesStatusSync::class,
+            UsesLocalRenewalBilling::class,
         ],
         'extra' => [],
     ],

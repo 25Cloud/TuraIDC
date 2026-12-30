@@ -20,6 +20,7 @@ use App\Services\Upstream\Contracts\ProvidesHostSuspension;
 use App\Services\Upstream\Contracts\ProvidesHostTermination;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
+use App\Services\Upstream\Contracts\UsesLocalRenewalBilling;
 use Throwable;
 
 /**
@@ -29,7 +30,7 @@ use Throwable;
  * 一切代际差异（老版 `/v1` 与新版的字段、状态串、错误语义）都收敛在
  * `CloudOperations` 的两套实现里，本类不出现任何分支判断路径/字段。
  */
-final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConsoleAccess, ProvidesConsoleNetwork, ProvidesConsoleRuntime, ProvidesConsoleSecurity, ProvidesHostSuspension, ProvidesHostTermination, ProvidesOrderProvisioning, ProvidesStatusSync
+final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConsoleAccess, ProvidesConsoleNetwork, ProvidesConsoleRuntime, ProvidesConsoleSecurity, ProvidesHostSuspension, ProvidesHostTermination, ProvidesOrderProvisioning, ProvidesStatusSync, UsesLocalRenewalBilling
 {
     /** 控制台协议串 → 老接口的协议码（契约 §5.4：1=tcp、2=udp、3=tcp+udp） */
     private const NAT_PROTOCOLS = [

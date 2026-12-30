@@ -18,6 +18,7 @@ use App\Services\Upstream\Contracts\ProvidesBatchStatusSync;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Drivers\HostingPanelApi\HostingPanelApiTransport;
 use App\Services\Upstream\ProviderResolver;
+use App\Support\LocalRenewalBillingPolicy;
 use App\Support\ManualServiceStatusOverride;
 use App\Support\SensitiveDataSanitizer;
 use App\Support\ServiceHostname;
@@ -25,6 +26,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -713,78 +715,91 @@ class ServiceStatusSyncService
 
     private function syncServiceSnapshot(Service $service, array $host, array $runtime = [], ?string $runtimeError = null): void
     {
-        $now = now()->format('Y-m-d H:i:s');
-        $override = ManualServiceStatusOverride::forService($service);
-        $currentProvisionData = $this->serviceProvisionData($service, includeSecrets: true);
-        $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $service);
-        $cachedConnection = $this->readCachedConnection($currentProvisionData);
-        $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
-        $resolvedUpstreamStatus = $this->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''));
-        $resolvedServiceStatus = $this->resolveSyncedServiceStatus($service, $resolvedUpstreamStatus);
-        $resolvedServiceStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedServiceStatus);
+        [$saved, $provisionData, $resolvedServiceStatus] = DB::transaction(function () use ($service, $host, $runtime, $runtimeError): array {
+            // 上游快照可能早于并发加时、续费、人工状态订正或连接刷新读取。
+            // 所有合并都以锁内 fresh 行为基底，只覆盖本次允许上游提供的字段。
+            $current = Service::query()->lockForUpdate()->find($service->id);
+            if (! $current instanceof Service) {
+                return [null, [], (int) $service->status];
+            }
 
-        if ($resolvedServiceStatus === ServiceStatus::ACTIVE
-            && (int) $service->status === ServiceStatus::ACTIVE
-            && $resolvedUpstreamStatus === ServiceStatus::SUSPENDED) {
-            Log::warning('[状态同步] 续费保护生效：上游仍暂停但本地已开通且未到期，保留本地状态', [
-                'service_id' => $service->id,
-                'expires_at' => $service->expires_at?->toDateTimeString(),
+            $now = now()->format('Y-m-d H:i:s');
+            $override = ManualServiceStatusOverride::forService($current);
+            $currentProvisionData = $this->serviceProvisionData($current, includeSecrets: true);
+            $currentProvisionData = ManualServiceStatusOverride::keepLegacyMarker($currentProvisionData, $current);
+            $cachedConnection = $this->readCachedConnection($currentProvisionData);
+            $normalizedHostStatus = strtolower(trim((string) ($host['domainstatus'] ?? '')));
+            $resolvedUpstreamStatus = $this->resolveServiceStatusFromUpstream((string) ($host['domainstatus'] ?? ''));
+            $resolvedServiceStatus = $this->resolveSyncedServiceStatus($current, $resolvedUpstreamStatus);
+            $resolvedServiceStatus = ManualServiceStatusOverride::resolveStatus($override, $resolvedServiceStatus);
+
+            if ($resolvedServiceStatus === ServiceStatus::ACTIVE
+                && (int) $current->status === ServiceStatus::ACTIVE
+                && $resolvedUpstreamStatus === ServiceStatus::SUSPENDED) {
+                Log::warning('[状态同步] 续费保护生效：上游仍暂停但本地已开通且未到期，保留本地状态', [
+                    'service_id' => $current->id,
+                    'expires_at' => $current->expires_at?->toDateTimeString(),
+                ]);
+            }
+            $shouldResetRuntimeSnapshot = $normalizedHostStatus !== '' && $normalizedHostStatus !== 'active';
+            // 上游状态同步的 host 是定长结构（缺失字段被补成 ''/0/[]），
+            // 不能拿这些空默认值覆盖本地快照：重装期间会因此把密码、端口、连接地址
+            // 一起清成 `-`，等下一次完整详情同步才恢复。
+            $mergedConnection = ServiceHostname::mergeConnection(
+                $host,
+                $cachedConnection,
+                $current,
+                $currentProvisionData
+            );
+
+            $provisionData = array_merge($currentProvisionData, [
+                'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
+                'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
+                'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
+                'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
+                // 附加 IP 是数组：空数组同样视为「本次没读到」，保留原列表
+                'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
+                    ? $host['assignedips']
+                    : (array) ($currentProvisionData['assigned_ips'] ?? []),
+                'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
+                'os' => ServiceHostname::preferNonEmpty($host['os'] ?? null, $currentProvisionData['os'] ?? ''),
+                'runtime_status' => array_key_exists('status', $runtime)
+                    ? (string) ($runtime['status'] ?? '')
+                    : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_status'] ?? '')),
+                'runtime_description' => array_key_exists('des', $runtime)
+                    ? (string) ($runtime['des'] ?? '')
+                    : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_description'] ?? '')),
+                'connection_cached_hostname' => $mergedConnection['hostname'],
+                'connection_secret' => $this->writeCachedConnection($mergedConnection),
+                'connection_cached_at' => $now,
+                'last_synced_at' => $now,
+                'last_status_sync_at' => $now,
+                'last_status_sync_attempt_at' => $now,
+                'status_sync_error' => $this->resolveStatusSyncError($runtimeError),
             ]);
+            $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $current);
+            $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
+                $override,
+                $this->resolveSyncedSuspendedReason($current, $resolvedServiceStatus, $resolvedUpstreamStatus)
+            );
+
+            // includeSecrets 投影同样可能带着历史脏 hostname；保存前再兜一次，
+            // 确保状态同步会清理并落库，而不只在非机密读取路径生效。
+            $provisionData = $this->bindingResolver()->removePollutedProvisionHostname($provisionData);
+            $current->forceFill([
+                'name' => ServiceHostname::resolveInstanceName($current, $provisionData, $host),
+                'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $current->domain),
+                'status' => $resolvedServiceStatus,
+                'expires_at' => $this->resolveExpiry($host, $current),
+                'suspended_reason' => $resolvedSuspendedReason,
+                'provision_data' => $this->bindingResolver()->sanitizeServiceProvisionData($provisionData),
+            ])->save();
+
+            return [$current, $provisionData, $resolvedServiceStatus];
+        }, 3);
+        if (! $saved instanceof Service) {
+            return;
         }
-        $shouldResetRuntimeSnapshot = $normalizedHostStatus !== '' && $normalizedHostStatus !== 'active';
-        // 上游状态同步的 host 是定长结构（缺失字段被补成 ''/0/[]），
-        // 不能拿这些空默认值覆盖本地快照：重装期间会因此把密码、端口、连接地址
-        // 一起清成 `-`，等下一次完整详情同步才恢复。
-        $mergedConnection = ServiceHostname::mergeConnection(
-            $host,
-            $cachedConnection,
-            $service,
-            $currentProvisionData
-        );
-
-        $provisionData = array_merge($currentProvisionData, [
-            'upstream_status' => (string) ($host['domainstatus'] ?? ($currentProvisionData['upstream_status'] ?? '')),
-            'upstream_product_id' => (int) (($host['product_id'] ?? ($currentProvisionData['upstream_product_id'] ?? 0)) ?: 0),
-            'upstream_product_name' => trim((string) ($host['product_name'] ?? ($currentProvisionData['upstream_product_name'] ?? ''))),
-            'dedicated_ip' => ServiceHostname::preferNonEmpty($host['dedicatedip'] ?? null, $currentProvisionData['dedicated_ip'] ?? ''),
-            // 附加 IP 是数组：空数组同样视为「本次没读到」，保留原列表
-            'assigned_ips' => is_array($host['assignedips'] ?? null) && $host['assignedips'] !== []
-                ? $host['assignedips']
-                : (array) ($currentProvisionData['assigned_ips'] ?? []),
-            'host_config_option' => is_array($host['config_option'] ?? null) ? $host['config_option'] : (array) ($currentProvisionData['host_config_option'] ?? []),
-            'os' => ServiceHostname::preferNonEmpty($host['os'] ?? null, $currentProvisionData['os'] ?? ''),
-            'runtime_status' => array_key_exists('status', $runtime)
-                ? (string) ($runtime['status'] ?? '')
-                : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_status'] ?? '')),
-            'runtime_description' => array_key_exists('des', $runtime)
-                ? (string) ($runtime['des'] ?? '')
-                : ($shouldResetRuntimeSnapshot ? '' : (string) ($currentProvisionData['runtime_description'] ?? '')),
-            'connection_cached_hostname' => $mergedConnection['hostname'],
-            'connection_secret' => $this->writeCachedConnection($mergedConnection),
-            'connection_cached_at' => $now,
-            'last_synced_at' => $now,
-            'last_status_sync_at' => $now,
-            'last_status_sync_attempt_at' => $now,
-            'status_sync_error' => $this->resolveStatusSyncError($runtimeError),
-        ]);
-        $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $service);
-        $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason(
-            $override,
-            $this->resolveSyncedSuspendedReason($service, $resolvedServiceStatus, $resolvedUpstreamStatus)
-        );
-
-        // includeSecrets 投影同样可能带着历史脏 hostname；保存前再兜一次，
-        // 确保状态同步会清理并落库，而不只在非机密读取路径生效。
-        $provisionData = $this->bindingResolver()->removePollutedProvisionHostname($provisionData);
-        $persistedProvisionData = $this->bindingResolver()->sanitizeServiceProvisionData($provisionData);
-        $service->forceFill([
-            'name' => ServiceHostname::resolveInstanceName($service, $provisionData, $host),
-            'domain' => ServiceHostname::preferNonEmpty($host['domain'] ?? null, $service->domain),
-            'status' => $resolvedServiceStatus,
-            'expires_at' => $this->resolveExpiry($host, $service),
-            'suspended_reason' => $resolvedSuspendedReason,
-            'provision_data' => $persistedProvisionData,
-        ])->save();
 
         $service->refresh()->loadMissing('product.supplier');
         $this->bindingWriter()->syncServiceState($service, $service->product, $provisionData);
@@ -1096,12 +1111,15 @@ class ServiceStatusSyncService
             }
         }
 
-        // 续费保护：本地到期时间晚于上游解析值时保留本地（上游可能尚未同步续费结果），
-        // 防止续费后的延期被旧到期时间回退而触发到期暂停误杀。
-        if ($resolved instanceof Carbon && $service->expires_at instanceof Carbon && $service->expires_at->greaterThan($resolved)) {
-            return $service->expires_at;
+        // 仅本地自营计费实例保留较晚的本地到期时间；普通上游计费实例接受上游更早的
+        // 纠错/退款/降配结果，不能无条件取 max。
+        $currentExpiry = $service->expires_at === null ? null : Carbon::parse($service->expires_at);
+        if ($resolved instanceof Carbon && $currentExpiry instanceof Carbon && $currentExpiry->greaterThan($resolved)) {
+            $policy = new LocalRenewalBillingPolicy($this->providerResolver, $this->bindingResolver());
+
+            return $policy->shouldPreserveLaterLocalExpiry($service) ? $currentExpiry : $resolved;
         }
 
-        return $resolved ?? $service->expires_at;
+        return $resolved ?? $currentExpiry;
     }
 }

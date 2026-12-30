@@ -2373,7 +2373,7 @@ parameters:
 		-
 			message: '#^Instanceof between string\|null and Carbon\\Carbon will always evaluate to false\.$#'
 			identifier: instanceof.alwaysFalse
-			count: 2
+			count: 1
 			path: app/Services/Automation/ServiceStatusSyncService.php
 
 		-
@@ -2409,7 +2409,7 @@ parameters:
 		-
 			message: '#^Result of && is always false\.$#'
 			identifier: booleanAnd.alwaysFalse
-			count: 5
+			count: 3
 			path: app/Services/Automation/ServiceStatusSyncService.php
 
 		-

@@ -14,10 +14,12 @@ use App\Models\Supplier;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
+use App\Services\Provisioning\ServiceExpiryService;
 use App\Services\System\SettingService;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
+use App\Support\LocalRenewalBillingPolicy;
 use App\Support\PanelAccessExtractor;
 use App\Support\ServiceHostname;
 use Carbon\Carbon;
@@ -73,6 +75,7 @@ class ServiceTransformService
         'service.console.name.update' => '设置实例名称',
         'service.console.hostname.update' => '设置主机名',
         'service.console.meta.update' => '更新业务信息',
+        'service.console.expiry.extend' => '实例加时',
         'service.console.password.reset' => '重置密码',
         'service.console.reinstall.submit' => '重装系统',
         'service.console.rescue.submit' => '进入救援模式',
@@ -385,6 +388,7 @@ class ServiceTransformService
             'power' => $canExecuteConsoleActions,
             'module_status' => $canManageService,
             'manual_provision' => $this->canManualProvisionService($service),
+            'extend_expiry' => app(ServiceExpiryService::class)->canExtend($service),
             'upstream_provision' => $this->canAutoProvisionUpstream($service),
             'password_reset' => $this->canResetPassword($service, $serviceStatus),
             'reinstall' => $canExecuteConsoleActions,
@@ -1095,11 +1099,21 @@ class ServiceTransformService
     public function resolveExpiry(array $host, Service $service): ?Carbon
     {
         $nextDueDate = $host['nextduedate'] ?? null;
+        $resolved = null;
         if (is_numeric($nextDueDate) && (int) $nextDueDate > 0) {
-            return Carbon::createFromTimestamp((int) $nextDueDate, config('app.timezone'));
+            $resolved = Carbon::createFromTimestamp((int) $nextDueDate, config('app.timezone'));
         }
 
-        return $service->expires_at;
+        // 仅本地自营计费实例保留较晚的本地到期时间；普通上游计费实例必须接受上游
+        // 更早的纠错/退款/降配结果，不能一律取 max。
+        $currentExpiry = $service->expires_at === null ? null : Carbon::parse($service->expires_at);
+        if ($resolved instanceof Carbon && $currentExpiry instanceof Carbon && $currentExpiry->greaterThan($resolved)) {
+            return app(LocalRenewalBillingPolicy::class)->shouldPreserveLaterLocalExpiry($service)
+                ? $currentExpiry
+                : $resolved;
+        }
+
+        return $resolved ?? $currentExpiry;
     }
 
     public function resolveMachineCategory(Service $service, string $catalogProductType, string $consoleMode): array
