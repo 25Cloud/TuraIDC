@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\OpenApi\ApiKeyUsageLogService;
 use App\Services\ZjmfUpstream\UpstreamCredentialPolicy;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
+use App\Support\IpAllowlistMatcher;
 use App\Support\UpstreamJwt;
 use Closure;
 use Illuminate\Http\Request;
@@ -74,12 +75,14 @@ class EnsureZjmfUpstreamAuthenticated
         $request->attributes->set('zjmf_upstream_user', $user);
 
         if ($protocol === 'v10') {
-            // 为后续自动新购保留会话标记：必须是 32 位 hex jti 且出口在凭据白名单明确列出。
-            // 本轮不存在加购/结算/支付路由，也不会读写该会话对应的购物车或订单。
+            // V10 采购会话：必须是 32 位 hex jti，且当前出口 IP 命中凭据里**显式配置**的白名单
+            // （精确 IP 或 CIDR，复用准入同一匹配器）。空白名单/仅账号准入不授予交易会话。
             $session = (string) ($claims['jti'] ?? '');
-            if (preg_match('/^[a-f0-9]{32}$/D', $session)
-                && in_array(strtolower((string) $request->ip()), array_map('strtolower', $this->policy->ipAllowlist($user)), true)) {
-                $request->attributes->set('zjmf_v10_purchase_session', $session);
+            if (preg_match('/^[a-f0-9]{32}$/D', $session)) {
+                $allowlist = $this->policy->ipAllowlist($user);
+                if ($allowlist !== [] && IpAllowlistMatcher::matchesAny((string) $request->ip(), $allowlist)) {
+                    $request->attributes->set('zjmf_v10_purchase_session', $session);
+                }
             }
         }
 

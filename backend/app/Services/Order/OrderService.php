@@ -17,9 +17,11 @@ use App\Models\Product;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CouponService;
 use App\Services\Finance\PaymentService;
+use App\Services\Finance\ZjmfV10Reservation;
 use App\Services\Order\Concerns\HandlesOrderCalculation;
 use App\Services\System\NotificationService;
 use App\Services\System\OperationLogService;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Support\PaymentChannelProjection;
 use App\Support\StockReservation;
 use Carbon\Carbon;
@@ -57,12 +59,20 @@ class OrderService
                 ->lockForUpdate()
                 ->findOrFail($order->id);
 
+            if ((int) $lockedOrder->status === OrderStatus::CANCELLED
+                && $invoice instanceof Invoice && DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
+                return null;
+            }
+
             throw_if(
                 (int) $lockedOrder->status !== OrderStatus::PENDING,
                 new BusinessException('仅待付款订单可取消')
             );
 
             $lockedOrder->setRelation('invoice', $invoice);
+            ZjmfV10Reservation::assertOrderHasItsInvoice($lockedOrder, $invoice);
+            $releasedV10Stock = false;
+
             if ($invoice instanceof Invoice) {
                 throw_if(
                     ! in_array((int) $invoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE, InvoiceStatus::CANCELLED], true),
@@ -96,6 +106,7 @@ class OrderService
                     $this->paymentService->syncProjection($pendingPayment);
                 }
 
+                $releasedV10Stock = ZjmfV10Reservation::release($invoice);
                 if ((int) $invoice->status !== InvoiceStatus::CANCELLED) {
                     $invoice->forceFill([
                         'status' => InvoiceStatus::CANCELLED,
@@ -112,7 +123,7 @@ class OrderService
             }
 
             // 仅新购订单在创建时预扣库存，取消时按创建时实际预扣量对称恢复。
-            if ((string) $lockedOrder->type === OrderType::NEW && $lockedOrder->product_id) {
+            if (! $releasedV10Stock && (string) $lockedOrder->type === OrderType::NEW && $lockedOrder->product_id) {
                 $product = Product::query()
                     ->lockForUpdate()
                     ->find($lockedOrder->product_id);
@@ -123,7 +134,11 @@ class OrderService
             }
 
             return $lockedOrder->fresh(['user:id,email,nickname', 'product', 'invoice', 'service']) ?? $lockedOrder;
-        });
+        }, 3);
+
+        if ($updatedOrder === null) {
+            return $order->fresh(['user:id,email,nickname', 'product', 'invoice', 'service']) ?? $order;
+        }
 
         $actorType = trim((string) ($context['actor_type'] ?? 'system')) ?: 'system';
         $actorUserId = isset($context['actor_user_id']) ? (int) ($context['actor_user_id'] ?? 0) : 0;

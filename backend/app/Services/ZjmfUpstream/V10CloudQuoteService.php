@@ -6,7 +6,9 @@ namespace App\Services\ZjmfUpstream;
 
 use App\Constants\BillingCycle;
 use App\Exceptions\BusinessException;
+use App\Models\Product;
 use App\Models\User;
+use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
 use App\Support\Money;
 
@@ -15,6 +17,7 @@ final class V10CloudQuoteService
     public function __construct(
         private readonly V10ProductOptions $options,
         private readonly CheckoutService $checkout,
+        private readonly CheckoutSecurityService $security,
     ) {}
 
     /** 原版周期按单台试算。财务会给 price 加回 discount，已经折后的代理价不能再次还原。 */
@@ -97,6 +100,53 @@ final class V10CloudQuoteService
             'quote' => $quote,
             'pricing' => $pricing,
         ];
+    }
+
+    /**
+     * 真实加购只缓存映射后的站内规格与报价凭证；财务表单中的密码、回显字段不进入购物车。
+     * 上游绑定商品的报价凭证还携带采购指纹，结算时必须与当前绑定一致。
+     *
+     * @return array{product_id:int, billing_cycle:string, quantity:int, config:array<string,mixed>, selection:array<int,int>, quote_token:string}
+     */
+    public function cartItem(V10CloudOptions $cloud, User $user, array $data): array
+    {
+        [$config, , $selection] = $this->resolve($cloud, $data);
+        $product = $cloud->product;
+        $cycle = V10CatalogService::cycles($product)[(int) $data['config_options']['duration_id']] ?? throw new BusinessException('计费周期不可用');
+        $calculated = $this->calculate($cloud, $user, $data, $config, $cycle);
+        $price = $calculated['price'];
+        $quote = $calculated['quote'];
+        $pricing = $calculated['pricing']['pricing'];
+        $security = $this->security->issueQuoteToken(
+            (int) $product->id,
+            $cycle,
+            $config,
+            [
+                'subtotal_amount' => $price, 'total_amount' => $price, 'agent_amount' => $price,
+                'agent_discount_rate' => $pricing['discount_rate'], 'cost_rate' => $pricing['cost_rate'],
+                'agent_group_id' => $pricing['agent_group_id'], 'product_discount_group_id' => $pricing['product_discount_group_id'],
+            ] + $quote,
+            [
+                'user_id' => $user->id,
+                'upstream_purchase_fingerprint' => $this->checkout->managedUpstreamPurchaseFingerprint($product),
+            ]
+        );
+
+        return [
+            'product_id' => (int) $product->id, 'billing_cycle' => $cycle, 'quantity' => 1,
+            'config' => $config, 'selection' => $selection, 'quote_token' => $security['quote_token'],
+        ];
+    }
+
+    /** 结算前复核加购时的选项映射与周期，只接受仍可售的规格。 */
+    public function checkCartItem(Product $product, array $item): void
+    {
+        [$config] = $this->options->selection($product, ['configoption' => $item['selection']], nativeCloud: true);
+        ksort($config);
+        ksort($item['config']);
+        if ($config !== $item['config'] || ! in_array($item['billing_cycle'], V10CatalogService::cycles($product), true)) {
+            throw new BusinessException('商品配置已变更，请重新加购');
+        }
     }
 
     /**

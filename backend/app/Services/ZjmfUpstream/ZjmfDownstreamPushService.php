@@ -144,9 +144,16 @@ class ZjmfDownstreamPushService
         $url = rtrim(trim((string) $binding->downstream_url), '/');
         $token = trim((string) $binding->downstream_token);
         $downstreamId = (int) $binding->downstream_id;
+        $financeV10 = $binding->isFinanceUsingV10();
 
         if ($url === '' || $downstreamId <= 0) {
             return ['ok' => false, 'http_status' => 0, 'body' => [], 'retryable' => false];
+        }
+        if ($financeV10) {
+            $url = DownstreamOrderIdentity::normalizeSite($url) ?? '';
+            if ($url === '') {
+                return ['ok' => false, 'http_status' => 0, 'body' => ['msg' => '财务 V10 回推地址格式无效'], 'retryable' => false];
+            }
         }
 
         $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
@@ -171,7 +178,11 @@ class ZjmfDownstreamPushService
         ];
 
         if ($service->expires_at !== null) {
-            $payload['nextduedate'] = $service->expires_at->format('Y-m-d');
+            // 财务选择 V10 的回推时间使用 Unix 秒；旧协议保持日期字符串。
+            $expiresAt = $service->getAttribute('expires_at');
+            $payload['nextduedate'] = $financeV10
+                ? ($expiresAt instanceof \DateTimeInterface ? $expiresAt->getTimestamp() : (int) strtotime((string) $expiresAt))
+                : ($expiresAt instanceof \DateTimeInterface ? $expiresAt->format('Y-m-d') : (string) $expiresAt);
         }
 
         if ($type !== '') {
@@ -208,9 +219,12 @@ class ZjmfDownstreamPushService
             ]);
 
             $legacy = ZjmfSyncSignature::signLegacy($payload, $token);
+            $legacyPayload = $financeV10
+                ? array_merge($payload, $legacy)
+                : array_merge($payload, $legacy, ['token' => $token]);
             $result = $this->send(
                 $url.'/api/host/sync',
-                array_merge($payload, $legacy, ['token' => $token]),
+                $legacyPayload,
                 $token
             );
         }

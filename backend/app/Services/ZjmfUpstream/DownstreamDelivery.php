@@ -151,7 +151,7 @@ final class DownstreamDelivery
             if (
                 (string) ($state['target'] ?? '') !== $identity
                 || ($state['snapshot'] ?? null) !== $snapshot
-                || ! $this->matches($type, (int) $current->status)
+                || ! $this->matches($binding, $type, (int) $current->status)
                 || ! $this->targetComplete($binding)
             ) {
                 $record = [
@@ -163,6 +163,7 @@ final class DownstreamDelivery
                     'reason' => '主机状态、到期时间或绑定已变化，或目标不完整',
                     'target' => $identity,
                     'snapshot' => $snapshot,
+                    'v10_create_recheck' => false,
                 ];
                 $this->save($binding, $record);
 
@@ -179,6 +180,7 @@ final class DownstreamDelivery
                 'reason' => '',
                 'target' => $identity,
                 'snapshot' => $snapshot,
+                'v10_create_recheck' => (string) ($state['event'] ?? '') === $event && ! empty($state['v10_create_recheck']),
             ];
             $record = $this->failure($record, '未收到下游确认', true);
             if (! $this->save($binding, $record)) {
@@ -195,12 +197,21 @@ final class DownstreamDelivery
                     $http = (int) $sent['http_status'];
                     $body = $sent['body'];
                     $code = (int) ($body['status'] ?? 0);
-                    $message = is_string($body['msg'] ?? null) ? $body['msg'] : '下游未受理';
+                    $rawMessage = is_string($body['msg'] ?? null) ? $body['msg'] : '下游未受理';
+                    $message = $rawMessage;
                     $message = $this->maskToken($message, (string) $binding->downstream_token);
                     $reason = sprintf('HTTP %d，业务码 %d，%s', $http, $code, $message);
                     $temporary = array_key_exists('retryable', $sent)
                         ? (bool) $sent['retryable']
                         : $this->isTemporary($http, $code);
+                    // 财务选择 V10 的接收端可能已把主机置为 Active、再因旧状态返回业务码 400「更新失败」。
+                    // 只允许同一条创建通知在退避内再确认一次，仍必须收到明确成功才算送达。
+                    if (! $record['v10_create_recheck'] && $http === 200 && $code === 400
+                        && $type === ZjmfDownstreamPushService::TYPE_CREATE
+                        && $binding->isFinanceUsingV10() && $rawMessage === '更新失败') {
+                        $record['v10_create_recheck'] = true;
+                        $temporary = true;
+                    }
                     $record = $this->failure($record, $reason, $temporary);
                 }
             } catch (Throwable $exception) {
@@ -320,14 +331,20 @@ final class DownstreamDelivery
 
     private function identity(ZjmfUpstreamBinding $binding): string
     {
-        return hash('sha256', json_encode([
+        $identity = [
             (int) $binding->id,
             (int) $binding->user_id,
             (int) ($binding->service_id ?? 0),
             (string) $binding->downstream_url,
             (int) $binding->downstream_id,
             (string) $binding->downstream_token,
-        ], JSON_THROW_ON_ERROR));
+        ];
+        if ($binding->isFinanceUsingV10()) {
+            $identity[] = 'v10';
+            $identity[] = $binding->payload['downstream_client_id'] ?? null;
+        }
+
+        return hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -350,8 +367,23 @@ final class DownstreamDelivery
             && (int) $binding->downstream_id > 0;
     }
 
-    private function matches(string $type, int $status): bool
+    private function matches(ZjmfUpstreamBinding $binding, string $type, int $status): bool
     {
+        if ($binding->isFinanceUsingV10()) {
+            // 财务选择 V10：开通必须等主控确认 Active（create + Pending 会被记作开通失败）；
+            // 管理员回收成功后的终止通知允许 CANCELLED。其他状态事件仍不向该方向发送。
+            $clientId = $binding->payload['downstream_client_id'] ?? null;
+            if (! is_int($clientId) || $clientId <= 0) {
+                return false;
+            }
+
+            return match ($type) {
+                ZjmfDownstreamPushService::TYPE_CREATE => $status === ServiceStatus::ACTIVE,
+                ZjmfDownstreamPushService::TYPE_TERMINATE => $status === ServiceStatus::CANCELLED,
+                default => false,
+            };
+        }
+
         return match ($type) {
             ZjmfDownstreamPushService::TYPE_CREATE => $status !== ServiceStatus::CANCELLED,
             ZjmfDownstreamPushService::TYPE_SUSPEND => in_array($status, [ServiceStatus::SUSPENDED, ServiceStatus::EXPIRED], true),
@@ -458,6 +490,7 @@ final class DownstreamDelivery
             'reason' => (string) ($record['reason'] ?? ''),
             'target' => (string) ($record['target'] ?? ''),
             'snapshot' => is_array($snapshot) ? array_values($snapshot) : [],
+            'v10_create_recheck' => (bool) ($record['v10_create_recheck'] ?? false),
             'delivered_event' => $deliveredEvent,
             'delivered_type' => $deliveredType,
             'delivered_at' => $deliveredAt,

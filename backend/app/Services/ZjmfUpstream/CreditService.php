@@ -97,6 +97,12 @@ class CreditService
             return ['status' => 400, 'msg' => '账单不存在'];
         }
 
+        // 原生 /v10 新购账单只能由 /v10/console/v1/pay 按原绑定支付；
+        // 旧财务协议（另一套 JWT/绑定语义）不得跨协议扣款或查询开通回执。
+        if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
+            return ['status' => 400, 'msg' => '请使用 V10 协议原订单支付'];
+        }
+
         // 撤销余额使用（协议兼容：恢复账单原价）
         if (! $useCredit) {
             return ['status' => 200, 'msg' => '操作成功', 'data' => ['invoiceid' => $invoiceId]];
@@ -136,10 +142,10 @@ class CreditService
     }
 
     /**
-     * 扣余额；并发导致的已付或「扣款已提交、同步履约才抛错」按数据库已付状态继续，
-     * 不能把真实已付账单误报成支付失败（否则下游会重复发起支付）。
+     * 扣余额并在异常后按数据库状态恢复；返回本次调用是否实际完成了直接支付。
+     * 供 V10 原生余额支付与旧 /apply_credit 共用，避免两份不同的错误恢复逻辑。
      */
-    private function payByBalanceOrRecover(Invoice $invoice, User $user): void
+    public function payOrRecover(Invoice $invoice, User $user): bool
     {
         try {
             retry(3, fn () => $this->payment->payByBalance($invoice, $user, [
@@ -156,9 +162,20 @@ class CreditService
                 'error' => $exception->getMessage(),
             ]);
 
-            return;
+            return false;
         }
         $invoice->refresh();
+
+        return true;
+    }
+
+    /**
+     * 扣余额；并发导致的已付或「扣款已提交、同步履约才抛错」按数据库已付状态继续，
+     * 不能把真实已付账单误报成支付失败（否则下游会重复发起支付）。
+     */
+    private function payByBalanceOrRecover(Invoice $invoice, User $user): void
+    {
+        $this->payOrRecover($invoice, $user);
     }
 
     /**
@@ -223,6 +240,10 @@ class CreditService
 
         if (! $invoice instanceof Invoice) {
             return ['status' => 400, 'msg' => '账单不存在'];
+        }
+
+        if (DownstreamOrderIdentity::isPurchaseInvoice($invoice)) {
+            return ['status' => 400, 'msg' => '请使用 V10 协议原订单支付'];
         }
 
         return ['status' => 400, 'msg' => '上游账户余额不足，且暂不支持信用额支付，请为对接账户充值后重试'];

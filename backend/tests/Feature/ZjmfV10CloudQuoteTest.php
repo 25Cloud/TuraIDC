@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Constants\InvoiceStatus;
+use App\Constants\OrderStatus;
 use App\Constants\ProductType;
+use App\Jobs\ProcessPaidOrderFulfillmentJob;
+use App\Jobs\PushServiceToZjmfDownstreamJob;
+use App\Jobs\SyncSupplierBalanceJob;
 use App\Models\AgentGroup;
 use App\Models\CustomerGroup;
 use App\Models\FirstProductGroup;
@@ -12,15 +17,27 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\SecondProductGroup;
+use App\Models\Service;
+use App\Models\Supplier;
 use App\Models\ThirdProductGroup;
 use App\Models\User;
+use App\Models\ZjmfUpstreamBinding;
 use App\Services\Finance\CheckoutSecurityService;
 use App\Services\Finance\CheckoutService;
+use App\Services\Finance\PaymentService;
+use App\Services\Finance\ZjmfV10Reservation;
+use App\Services\Integrations\Plugins\UpstreamBindingWriter;
+use App\Services\Order\PaidOrderBusinessFlowDispatcher;
+use App\Services\Upstream\ProviderKey;
+use App\Services\Upstream\ProviderRegistry;
+use App\Services\Upstream\ProviderResolver;
+use App\Services\User\AccountService;
 use App\Services\ZjmfUpstream\UpstreamApiCredentialService;
 use App\Services\ZjmfUpstream\V10CatalogService;
 use App\Services\ZjmfUpstream\V10ProductOptions;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -172,7 +189,7 @@ class ZjmfV10CloudQuoteTest extends TestCase
             ->assertJsonPath('status', 200)->assertJsonPath('msg', '商品校验成功')->assertJsonMissingPath('data.order_id');
         $this->delete(self::CONSOLE.'/cart', [], $this->auth)->assertJsonPath('status', 200)->assertJsonMissingPath('data');
         $this->delete(self::CONSOLE.'/cart', ['downstream_host_id' => 1, 'downstream_system_type' => 'finance'], $this->auth)
-            ->assertJsonPath('status', 400)->assertJsonPath('msg', '自动新购暂未开放');
+            ->assertJsonPath('status', 400);
         $this->assertSame(2, $this->product->refresh()->stock);
         $this->assertSame(0, Invoice::query()->where('user_id', $this->buyer->id)->count());
         $this->assertSame(0, Order::query()->where('user_id', $this->buyer->id)->count());
@@ -284,11 +301,10 @@ class ZjmfV10CloudQuoteTest extends TestCase
             ->assertJsonPath('status', 400);
     }
 
-    public function test_purchase_and_bound_cart_are_disabled_in_read_only_phase(): void
+    public function test_purchase_is_disabled_by_default_without_purchase_flag_and_has_no_side_effects(): void
     {
-        // 即便运维误把预留的购买开关打开、并在白名单列出出口 IP，本轮也不存在真实加购/结算/支付。
-        config(['services.zjmf_upstream.v10_purchase_enabled' => true]);
-        $this->buyer->forceFill(['api_ip_allowlist' => ['127.0.0.0/8']])->save();
+        // 默认 v10_purchase_enabled=false：带绑定的查单/加购/结算/支付都必须拒绝且不产生任何资金、库存、订单副作用。
+        $this->assertFalse((bool) config('services.zjmf_upstream.v10_purchase_enabled'));
         $site = [
             'downstream_url' => 'https://finance.example.test/path',
             'downstream_system_type' => 'finance',
@@ -297,7 +313,7 @@ class ZjmfV10CloudQuoteTest extends TestCase
             'downstream_token' => bin2hex(random_bytes(16)),
         ];
         $this->delete(self::CONSOLE.'/cart', $site, $this->auth)
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '自动新购暂未开放');
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '暂未开放自动开通');
         $this->form(self::CONSOLE.'/cart', [
             'product_id' => $this->product->id, 'qty' => 1, 'config_options' => $this->configuration(),
         ])->assertJsonPath('status', 200)->assertJsonMissingPath('data.order_id');
@@ -307,7 +323,7 @@ class ZjmfV10CloudQuoteTest extends TestCase
             self::CONSOLE.'/pay' => ['id' => 1, 'gateway' => 'credit'],
         ] as $url => $body) {
             $this->form($url, $body)
-                ->assertJsonPath('status', 400)->assertJsonPath('msg', '接口不存在');
+                ->assertJsonPath('status', 400)->assertJsonMissingPath('data.order_id');
         }
 
         $this->assertSame(2, (int) $this->product->refresh()->stock);
@@ -398,6 +414,8 @@ class ZjmfV10CloudQuoteTest extends TestCase
 
         $invoice = $this->createCheckoutInvoiceForQuote($product, $resolved, $quote, $expected);
         $this->assertSame('102.00', (string) $invoice->amount);
+        // 普通下单未传 exclude_setup_fee_from_renewal：不能写入 renew_base_amount，后续续费沿用旧快照口径。
+        $this->assertArrayNotHasKey('renew_base_amount', (array) $invoice->config_pricing_snapshot);
 
         // Duration 与 config_option 同价；标准价不因登录用户而变，代理价按同一拆分计算。
         $this->form($this->path.'/mf_cloud/duration', ['price_basis' => 'standard'] + $config)
@@ -415,6 +433,309 @@ class ZjmfV10CloudQuoteTest extends TestCase
             ->assertJsonPath('data.product.price', '125.00');
         $this->getJson(self::BASE.'/api/v1/product/'.$product->id.'?price_basis=agent', $this->auth)
             ->assertJsonPath('data.product.price', '102.00');
+    }
+
+    public function test_checkout_requires_a_trusted_session_bound_lookup_and_the_original_position(): void
+    {
+        $site = $this->site();
+        $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertJsonPath('status', 400);
+        config(['services.zjmf_upstream.v10_purchase_enabled' => true]);
+        $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertJsonPath('status', 400);
+        // 空白名单：准入允许普通读取，但不能获得交易 session（必须显式配置出口白名单）。
+        $this->buyer->forceFill(['api_ip_allowlist' => []])->save();
+        $this->delete(self::CONSOLE.'/cart', $site, $this->auth)
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '请在上游 API 白名单中填写财务服务器的独立出口 IP 后重新登录');
+        $this->allowPurchase();
+        $this->addCloud();
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        foreach (['downstream_host_id' => 0, 'downstream_url' => 'https://user@site.test/',
+            'downstream_token' => ' ', 'downstream_client_id' => true, 'downstream_system_type' => 'v10'] as $key => $value) {
+            $this->delete(self::CONSOLE.'/cart', [$key => $value] + $site, $this->auth)->assertJsonPath('status', 400);
+        }
+        $this->lookup($site);
+        $this->addCloud();
+        foreach ([[], [1], [0, 1], ['invalid' => 0], ['00']] as $positions) {
+            $this->form(self::CONSOLE.'/cart/settle', $site + compact('positions'))->assertJsonPath('status', 400);
+        }
+        $this->settleCloud($site + ['amount' => '0.01'])->assertJsonPath('status', 400);
+        $this->settleCloud(['downstream_client_id' => 5] + $site)->assertJsonPath('status', 400);
+        $this->travel(121)->seconds();
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->lookup($site);
+        $this->addCloud(['customfield' => ['scene' => 'new']]);
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->assertSame(0, Invoice::where('user_id', $this->buyer->id)->count());
+    }
+
+    public function test_separate_logins_isolate_interleaved_quotes_and_same_host_id_at_two_sites(): void
+    {
+        $this->allowPurchase();
+        $first = $this->site();
+        $second = ['downstream_url' => 'https://another.example.test'] + $this->site();
+        $a = $this->auth;
+        $b = $this->login();
+        $this->assertFalse($a === $b);
+        $this->lookup($first);
+        $this->delete(self::CONSOLE.'/cart', $second, $a)->assertJsonPath('status', 400);
+        $this->addCloud([], 20);
+        $this->delete(self::CONSOLE.'/cart', $first, $a)->assertJsonPath('status', 400);
+        $this->addCloud(['customfield' => ['scene' => 'new']]);
+        $this->delete(self::CONSOLE.'/cart', [], $a)->assertJsonPath('status', 200);
+        $this->delete(self::CONSOLE.'/cart', $second, $a)->assertJsonPath('status', 400);
+        $this->auth = $b;
+        $this->lookup($second);
+        $this->addCloud();
+        $this->settleCloud($first)->assertJsonPath('status', 400);
+        $secondOrder = $this->settleCloud($second)->assertJsonPath('status', 200)->assertJsonPath('data.amount', '28.00')->json('data');
+        $this->auth = $a;
+        $firstOrder = $this->settleCloud($first)->assertJsonPath('status', 200)->assertJsonPath('data.amount', '36.00')->json('data');
+        $this->assertNotSame($firstOrder['order_id'], $secondOrder['order_id']);
+        $this->assertNotSame($firstOrder['host_ids'], $secondOrder['host_ids']);
+        $this->assertSame(0, (int) $this->product->refresh()->stock);
+        $this->assertSame('40.00', Invoice::where('order_id', $firstOrder['order_id'])->sole()->config_pricing_snapshot['renew_base_amount']);
+        $this->payCloud($secondOrder)->assertJsonPath('status', 400);
+        $this->assertSame(2, ZjmfUpstreamBinding::where('user_id', $this->buyer->id)->count());
+    }
+
+    public function test_original_order_survives_lost_response_balance_failure_and_new_login(): void
+    {
+        $this->allowPurchase();
+        $site = $this->site();
+        $this->lookup($site);
+        $this->addCloud();
+        $data = $this->settleCloud($site)->assertJsonPath('status', 200)->json('data');
+        $this->settleCloud($site)->assertJsonPath('data', $data);
+        $invoice = Invoice::where('order_id', $data['order_id'])->sole();
+        $this->assertStringContainsString('余额不足', $this->payCloud($data)->assertJsonPath('status', 400)->json('msg'));
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->refresh()->status);
+        $this->assertTrue($invoice->service->provision_data['zjmf_awaiting_payment']);
+        $this->auth = $this->login();
+        app(AccountService::class)->setCashBalance($this->buyer, '100.00');
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        foreach (['downstream_token' => bin2hex(random_bytes(16)), 'downstream_client_id' => 52] as $key => $value) {
+            $this->delete(self::CONSOLE.'/cart', [$key => $value] + $site, $this->auth)->assertJsonPath('status', 400);
+        }
+        $this->lookup(['downstream_url' => 'https://FINANCE.example.test:443/path/'] + $site)->assertJsonPath('data', $data);
+        $this->payCloud($data, ['gateway' => 'alipay'])->assertJsonPath('status', 400);
+        $this->payCloud($data, ['amount' => '0.01'])->assertJsonPath('status', 400);
+        $legacy = $this->post('/api/v2/zjmf/zjmf_api_login', $this->credentials)->assertJsonPath('status', 200)->json('jwt');
+        $this->post('/api/v2/zjmf/apply_credit', ['invoiceid' => $invoice->id, 'use_credit' => 1],
+            ['Authorization' => 'Bearer '.$legacy])->assertJsonPath('status', 400);
+        $this->assertSame('100.00', $this->buyer->fresh()->balance);
+        $this->payCloud($data)->assertJsonPath('status', 200)->assertJsonPath('code', 'Paid')->assertJsonPath('data.domainstatus', 'Active');
+        $this->payCloud($data)->assertJsonPath('status', 400)->assertJsonPath('code', 'Paid');
+        foreach (['http://finance.example.test/path', 'https://moved.example.test'] as $url) {
+            $this->delete(self::CONSOLE.'/cart', ['downstream_url' => $url] + $site, $this->auth)->assertJsonPath('status', 400);
+        }
+        $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertJsonPath('status', 400);
+        $this->assertSame('72.00', $this->buyer->fresh()->balance);
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->refresh()->status);
+        $this->assertSame(1, (int) $this->product->refresh()->stock);
+        $this->assertSame(1, Invoice::where('user_id', $this->buyer->id)->count());
+
+        // 新购结算写入的 renew_base_amount=30.00（base 30 不含初装费 5、已扣代理折扣）；
+        // 开通创建服务时必须写回 amount=30.00 与锁价 base_amount=30.00，避免续费重复收初装费。
+        $invoice->refresh();
+        $this->assertSame('30.00', (string) ($invoice->config_pricing_snapshot['renew_base_amount'] ?? ''));
+        $service = Service::query()->findOrFail((int) $invoice->service_id);
+        $this->assertSame('30.00', (string) $service->amount);
+        $this->assertSame('30.00', (string) ($service->locked_pricing['monthly']['base_amount'] ?? ''));
+        $this->assertSame('90.00', (string) ($service->locked_pricing['quarterly']['base_amount'] ?? ''));
+    }
+
+    public function test_interleaved_duplicate_add_price_change_and_sold_out_are_rejected_before_reserving(): void
+    {
+        $this->allowPurchase();
+        $site = $this->site();
+        $this->lookup($site);
+        $this->addCloud();
+        $this->form(self::CONSOLE.'/cart', ['product_id' => $this->product->id, 'qty' => 1,
+            'config_options' => ['bw' => 20] + $this->configuration()])->assertJsonPath('status', 400);
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->lookup($site);
+        $this->addCloud();
+        $this->product->update(['setup_fee' => '9.00']);
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->assertSame(2, (int) $this->product->refresh()->stock);
+        $this->lookup($site);
+        $this->addCloud();
+        $this->product->update(['stock' => 0]);
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->assertSame(0, Invoice::where('user_id', $this->buyer->id)->count());
+    }
+
+    public function test_disabling_purchase_changed_amount_or_manual_setup_never_charges_a_reserved_order(): void
+    {
+        $this->allowPurchase();
+        app(AccountService::class)->setCashBalance($this->buyer, '100.00');
+        $site = $this->site();
+        $this->product->update(['auto_setup' => 0]);
+        $this->lookup($site);
+        $this->addCloud();
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->assertSame(2, (int) $this->product->refresh()->stock);
+        $this->product->update(['auto_setup' => 1]);
+        $this->lookup($site);
+        $this->addCloud();
+        $data = $this->settleCloud($site)->assertJsonPath('status', 200)->json('data');
+        $invoice = Invoice::where('order_id', $data['order_id'])->sole();
+        config(['services.zjmf_upstream.v10_purchase_enabled' => false]);
+        $this->lookup($site)->assertJsonPath('data', $data);
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        config(['services.zjmf_upstream.v10_purchase_enabled' => true]);
+        $this->travel(601)->seconds();
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        $this->lookup($site)->assertJsonPath('data', $data);
+        $this->product->update(['auto_setup' => 0]);
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        $this->product->update(['auto_setup' => 1]);
+        foreach (['0.00', '29.00'] as $amount) {
+            $invoice->update(['amount' => $amount]);
+            $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertJsonPath('status', 400);
+            $this->payCloud($data)->assertJsonPath('status', 400);
+        }
+        $this->assertSame('100.00', $this->buyer->fresh()->balance);
+        $this->assertSame(InvoiceStatus::UNPAID, $invoice->refresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_only_unstarted_paid_orders_are_recovered_after_an_interrupted_dispatch(): void
+    {
+        $this->allowPurchase();
+        app(AccountService::class)->setCashBalance($this->buyer, '100.00');
+        $site = $this->site();
+        $this->lookup($site);
+        $this->addCloud();
+        $data = $this->settleCloud($site)->assertJsonPath('status', 200)->json('data');
+        $this->mock(PaidOrderBusinessFlowDispatcher::class)->shouldReceive('dispatchPaidInvoice')
+            ->once()->andThrow(new \RuntimeException('模拟扣款提交后中断'));
+        $this->payCloud($data)->assertJsonPath('status', 400)->assertJsonPath('code', 'Paid')
+            ->assertJsonPath('data.domainstatus', 'Pending');
+        $order = Order::findOrFail($data['order_id']);
+        $this->assertSame(OrderStatus::PAID, $order->status);
+        $this->assertTrue($order->invoice->config_snapshot['fulfillment_pending']);
+        $this->assertSame(0, ZjmfV10Reservation::queueUnstartedPurchases());
+        $this->travel(3)->minutes();
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        Http::assertNothingSent();
+        Bus::fake([ProcessPaidOrderFulfillmentJob::class, PushServiceToZjmfDownstreamJob::class, SyncSupplierBalanceJob::class]);
+        $this->assertSame(1, ZjmfV10Reservation::queueUnstartedPurchases());
+        $job = Bus::dispatched(ProcessPaidOrderFulfillmentJob::class)->sole();
+        $this->assertSame($order->id, $job->orderId);
+        $job->handle(app(PaymentService::class));
+        $job->handle(app(PaymentService::class));
+        $this->assertSame(OrderStatus::COMPLETED, $order->refresh()->status);
+        $this->assertSame(0, ZjmfV10Reservation::queueUnstartedPurchases());
+        $this->assertSame('72.00', $this->buyer->fresh()->balance);
+        $this->assertCount(1, Http::recorded(fn ($request) => $request->url() === 'https://cloud.example.test/v1/clouds'));
+    }
+
+    public function test_cancellation_releases_inventory_once_and_cannot_restart_or_charge_the_order(): void
+    {
+        $this->allowPurchase();
+        $site = $this->site();
+        $this->lookup($site);
+        $this->addCloud();
+        $data = $this->settleCloud($site)->assertJsonPath('status', 200)->json('data');
+        $invoice = Invoice::where('order_id', $data['order_id'])->sole();
+        app(CheckoutService::class)->cancel($invoice);
+        $this->assertSame(2, (int) $this->product->refresh()->stock);
+        $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertJsonPath('status', 400);
+        $this->settleCloud($site)->assertJsonPath('status', 400);
+        $this->payCloud($data)->assertJsonPath('status', 400);
+        $this->assertSame(InvoiceStatus::CANCELLED, $invoice->refresh()->status);
+        $this->assertSame(2, (int) $this->product->refresh()->stock);
+        $this->assertSame(1, Order::where('user_id', $this->buyer->id)->count());
+    }
+
+    public function test_cidr_allowlist_grants_v10_purchase_session_for_login_add_and_settle(): void
+    {
+        $this->allowPurchase();
+        // 显式 CIDR 白名单（不是空白名单/默认放行）应命中 127.0.0.1，与准入策略共用 IpAllowlistMatcher。
+        $this->buyer->forceFill(['api_ip_allowlist' => ['127.0.0.0/8']])->save();
+        $this->auth = $this->login();
+        $site = $this->site();
+
+        $this->lookup($site)->assertJsonPath('status', 200);
+        $this->addCloud();
+        $data = $this->settleCloud($site)->assertJsonPath('status', 200)->json('data');
+        $this->assertNotEmpty($data['host_ids']);
+        $invoice = Invoice::query()->where('order_id', $data['order_id'])->sole();
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->status);
+        $this->assertSame('28.00', (string) $invoice->amount);
+        $this->assertSame(1, (int) $this->product->refresh()->stock);
+
+        // 显式白名单不含当前出口：策略直接拒绝，不能读取/加购/结算。
+        $this->buyer->forceFill(['api_ip_allowlist' => ['192.0.2.20']])->save();
+        $otherSite = ['downstream_url' => 'https://other.example.test'] + $site;
+        $this->delete(self::CONSOLE.'/cart', $otherSite, $this->auth)
+            ->assertJsonPath('status', 405);
+        // 清空白名单后准入通过，但仍非显式白名单出口，拿不到 session，不能开启正式加购。
+        $this->buyer->forceFill(['api_ip_allowlist' => []])->save();
+        $unboundSite = [
+            'downstream_url' => 'https://unbound.example.test',
+            'downstream_host_id' => 10087,
+            'downstream_token' => bin2hex(random_bytes(16)),
+        ] + $site;
+        $this->delete(self::CONSOLE.'/cart', $unboundSite, $this->auth)
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '请在上游 API 白名单中填写财务服务器的独立出口 IP 后重新登录');
+    }
+
+    private function allowPurchase(): void
+    {
+        config(['services.zjmf_upstream.v10_purchase_enabled' => true]);
+        $this->buyer->forceFill(['api_ip_allowlist' => ['127.0.0.1']])->save();
+        $this->activateIntegrationPluginForTest('upstream', 'mofang_cloud');
+        $this->app->forgetInstance(ProviderRegistry::class);
+        $this->app->forgetInstance(ProviderResolver::class);
+        $supplier = Supplier::query()->create(['name' => '测试主控', 'code' => 'v10-'.bin2hex(random_bytes(5)), 'status' => 1]);
+        $this->product->update(['auto_setup' => 1, 'console_template' => Product::CONSOLE_TEMPLATE_COMPUTE]);
+        $writer = app(UpstreamBindingWriter::class);
+        $writer->syncSupplierBinding($supplier, [
+            'provider_key' => ProviderKey::MOFANG_CLOUD_API, 'base_url' => 'https://cloud.example.test',
+            'account_name' => 'fixture', 'api_key' => bin2hex(random_bytes(16)), 'provider_config' => ['api_mode' => 'legacy'],
+        ]);
+        $writer->syncProductBinding($this->product, $supplier, '88', ['name' => '测试云主机', 'source' => 'product_sync']);
+        Bus::fake([PushServiceToZjmfDownstreamJob::class, SyncSupplierBalanceJob::class]);
+        Http::fake([
+            'cloud.example.test/v1/login*' => Http::response('"simulated-session"'),
+            'cloud.example.test/v1/user/check' => Http::response(['id' => 12]),
+            'cloud.example.test/v1/image*' => Http::response(['data' => [['id' => 7, 'name' => 'Debian 12', 'status' => 1]]]),
+            'cloud.example.test/v1/clouds' => Http::response(['id' => 88]),
+            'cloud.example.test/v1/clouds/88*' => Http::response(['id' => 88, 'status' => 'on', 'mainip' => '192.0.2.88']),
+            'cloud.example.test/*' => Http::response([]),
+        ]);
+    }
+
+    private function site(): array
+    {
+        return [
+            'downstream_url' => 'https://finance.example.test/path', 'downstream_system_type' => 'finance',
+            'downstream_host_id' => 10086, 'downstream_client_id' => 51, 'downstream_token' => bin2hex(random_bytes(16)),
+        ];
+    }
+
+    private function lookup(array $site): TestResponse
+    {
+        return $this->delete(self::CONSOLE.'/cart', $site, $this->auth)->assertOk()->assertJsonPath('status', 200);
+    }
+
+    private function addCloud(array $extra = [], int $bw = 10): void
+    {
+        $this->form(self::CONSOLE.'/cart', $extra + ['product_id' => $this->product->id, 'qty' => 1,
+            'config_options' => ['bw' => $bw] + $this->configuration()])->assertJsonPath('status', 200);
+    }
+
+    private function settleCloud(array $site): TestResponse
+    {
+        return $this->form(self::CONSOLE.'/cart/settle', $site + ['positions' => [0]]);
+    }
+
+    private function payCloud(array $data, array $extra = []): TestResponse
+    {
+        return $this->form(self::CONSOLE.'/pay', $extra + ['id' => $data['order_id'], 'gateway' => 'credit']);
     }
 
     private function login(): array

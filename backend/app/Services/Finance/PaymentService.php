@@ -39,6 +39,7 @@ use App\Services\Provisioning\ProvisionService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Referral\ReferralService;
 use App\Services\User\AccountService;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Support\ProductAutoSetup;
 use App\Support\StockReservation;
 use App\Support\VersionedJson;
@@ -185,6 +186,8 @@ class PaymentService
                     ]
                 );
 
+                // V10 原生预留：与余额扣款同一事务确认付款并标记待履约；普通账单与续费账单无副作用。
+                ZjmfV10Reservation::confirmPayment($lockedInvoice);
                 $lockedInvoice->forceFill([
                     'status' => InvoiceStatus::PAID,
                     'paid_amount' => $lockedInvoice->amount,
@@ -359,6 +362,9 @@ class PaymentService
                 }
                 throw_if($amount > 0, new BusinessException('当前账单仍需支付，无法按 0 元收口'));
 
+                // V10 原生预留只允许按原单正金额余额支付；正常 V10 新购不产生零元单，
+                // 此处保证任何意外零元账单也不会绕过预留确认（matchesAmount 会拒绝 0 元）。
+                ZjmfV10Reservation::confirmPayment($lockedInvoice);
                 $lockedInvoice->forceFill([
                     'status' => InvoiceStatus::PAID,
                     'paid_amount' => $lockedInvoice->amount,
@@ -1038,6 +1044,7 @@ class PaymentService
      */
     public function payByAlipay(Invoice $invoice, User $user, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($invoice);
         throw_if(
             ! $this->alipayGateway()->isEnabled(),
             new BusinessException('支付宝支付未启用')
@@ -1121,6 +1128,7 @@ class PaymentService
      */
     public function payByGateway(Invoice $invoice, User $user, string $gateway, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($invoice);
         $resolvedGateway = $this->resolveGateway($gateway);
 
         throw_if(! $resolvedGateway->isEnabled(), new BusinessException(
@@ -1208,6 +1216,7 @@ class PaymentService
      */
     public function payOrderByGateway(Order $order, User $user, string $gateway, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($order->invoice);
         $resolvedGateway = $this->resolveGateway($gateway);
 
         throw_if(! $resolvedGateway->isEnabled(), new BusinessException(
@@ -1297,6 +1306,7 @@ class PaymentService
      */
     public function payByBalanceAndAlipay(Invoice $invoice, User $user, float $balanceAmount, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($invoice);
         throw_if(
             ! $this->alipayGateway()->isEnabled(),
             new BusinessException('支付宝支付未启用')
@@ -1430,6 +1440,7 @@ class PaymentService
      */
     public function payByBalanceAndGateway(Invoice $invoice, User $user, float $balanceAmount, string $gateway, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($invoice);
         $resolvedGateway = $this->resolveGateway($gateway);
 
         throw_if(! $resolvedGateway->isEnabled(), new BusinessException(
@@ -1563,6 +1574,7 @@ class PaymentService
 
     public function payOrderByAlipay(Order $order, User $user, array $context = []): array
     {
+        ZjmfV10Reservation::assertGatewayAllowed($order->invoice);
         throw_if(
             ! $this->alipayGateway()->isEnabled(),
             new BusinessException('支付宝支付未启用')
@@ -3496,22 +3508,38 @@ class PaymentService
             $this->syncProjection($payment);
         }
 
+        // V10 原生预留：过期网关款只转余额，不履约；取消原单并只释放一次预留与库存。
+        $v10 = DownstreamOrderIdentity::isPurchaseInvoice($invoice);
+        if ($v10) {
+            ZjmfV10Reservation::release($invoice);
+        }
         $invoice->forceFill(['status' => InvoiceStatus::CANCELLED])->save();
         $this->cancelLinkedPendingOrderForInvoice($invoice);
         $this->couponService->releaseInvoiceCoupon($invoice);
-        $this->restoreStockForCancelledInvoice($invoice);
+        if (! $v10) {
+            $this->restoreStockForCancelledInvoice($invoice);
+        }
         // 账单作废：兄弟支付预扣的余额没换到任何服务，必须退回用户。
         $this->closeOtherPendingPayments($invoice, (int) $payment->id, 'payment_window_expired', true);
     }
 
     private function cancelExpiredInvoiceAfterCapturedPayment(Invoice $invoice, Payment $payment): void
     {
+        // 账单作废：兄弟支付预扣的余额没换到任何服务，必须退回用户；V10 预留在这里一并释放且只释放一次。
+        $v10 = DownstreamOrderIdentity::isPurchaseInvoice($invoice);
+        if ($v10) {
+            $this->closeOtherPendingPayments($invoice, (int) $payment->id, 'payment_window_expired', true);
+            ZjmfV10Reservation::release($invoice);
+        }
+
         $invoice->forceFill(['status' => InvoiceStatus::CANCELLED])->save();
         $this->cancelLinkedPendingOrderForInvoice($invoice);
         $this->couponService->releaseInvoiceCoupon($invoice);
-        $this->restoreStockForCancelledInvoice($invoice);
-        // 账单作废：兄弟支付预扣的余额没换到任何服务，必须退回用户。
-        $this->closeOtherPendingPayments($invoice, (int) $payment->id, 'payment_window_expired', true);
+        if (! $v10) {
+            $this->restoreStockForCancelledInvoice($invoice);
+            // 账单作废：兄弟支付预扣的余额没换到任何服务，必须退回用户。
+            $this->closeOtherPendingPayments($invoice, (int) $payment->id, 'payment_window_expired', true);
+        }
     }
 
     private function restoreConflictingMixBalancesForCapturedPayment(

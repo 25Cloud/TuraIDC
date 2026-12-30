@@ -8,6 +8,7 @@ use App\Constants\ProductType;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Service;
 use App\Services\Finance\CheckoutService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -72,5 +73,32 @@ class CheckoutReadOnlyPurchaseOptionsTest extends TestCase
         // 只读投影不创建订单/账单。
         $this->assertSame($invoiceCount, Invoice::query()->count());
         $this->assertSame($orderCount, Order::query()->count());
+    }
+
+    public function test_resolve_renew_base_amount_prefers_explicit_and_keeps_legacy_snapshot_behavior(): void
+    {
+        // 明确写入 renew_base_amount（V10 不含初装费）时优先采用，不再回退 total_amount。
+        $this->assertSame(30.0, Service::resolveRenewBaseAmount(28.0, 0.0, [
+            'total_amount' => '35.00',
+            'unit_total_amount' => '35.00',
+            'base_amount' => '30.00',
+            'renew_base_amount' => '30.00',
+        ]));
+        // 旧普通订单/旧快照没有 renew_base_amount：原优先级 total_amount 不变。
+        $this->assertSame(35.0, Service::resolveRenewBaseAmount(28.0, 0.0, [
+            'total_amount' => '35.00',
+            'unit_total_amount' => '35.00',
+            'base_amount' => '30.00',
+        ]));
+        $this->assertSame(30.0, Service::resolveRenewBaseAmount(24.0, 0.0, [
+            'base_amount' => '30.00',
+        ]));
+        // 续费快照的 original_renew_amount 仍最高优先于新购快照里的 renew_base_amount。
+        $this->assertSame(80.0, Service::resolveRenewBaseAmount(50.0, 0.0, [
+            'renew_base_amount' => '70.00',
+            'total_amount' => '100.00',
+        ], ['original_renew_amount' => '80.00']));
+        // 无定价快照的老数据仍按实付 + 券抵扣兜底。
+        $this->assertSame(28.0, Service::resolveRenewBaseAmount(28.0, 0.0, []));
     }
 }

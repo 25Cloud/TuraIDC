@@ -552,6 +552,28 @@ trait HandlesOrderCalculation
     }
 
     /**
+     * 上游绑定商品的采购指纹：绑定行、供应商插件绑定或远端商品变化都会改变指纹。
+     * V10 报价令牌据此锁定，结算时复核，防止用旧报价购买已经换绑/换价的转售商品。
+     * 普通下单不强制该指纹，保持既有令牌兼容。
+     */
+    public function managedUpstreamPurchaseFingerprint(Product $product): ?string
+    {
+        $binding = DB::table('product_upstream_bindings')
+            ->where('product_id', (int) $product->id)
+            ->first();
+        if ($binding === null || (int) ($binding->upstream_product_id ?? 0) <= 0) {
+            return null;
+        }
+
+        return hash('sha256', implode(':', [
+            (int) $binding->product_id,
+            (int) ($binding->supplier_plugin_binding_id ?? 0),
+            (string) ($binding->provider_key ?? ''),
+            (string) $binding->upstream_product_id,
+        ]));
+    }
+
+    /**
      * 读取配置项上的加价配置 markup。
      *
      * 商家可在后台为每个配置项设置加价方式，实现「上游成本 + 商家利润」：

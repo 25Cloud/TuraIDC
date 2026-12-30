@@ -166,11 +166,20 @@ class InvoiceCleanupAutomationService
                         continue;
                     }
 
-                    $updated = $this->orderService->cancelExpiredPendingOrder($order, [
-                        'actor_type' => 'system',
-                        'actor_name' => 'schedule:order-cleanup',
-                        'reason' => 'payment_window_expired',
-                    ]);
+                    try {
+                        $updated = $this->orderService->cancelExpiredPendingOrder($order, [
+                            'actor_type' => 'system',
+                            'actor_name' => 'schedule:order-cleanup',
+                            'reason' => 'payment_window_expired',
+                        ]);
+                    } catch (\Throwable $exception) {
+                        Log::warning('[定时任务] 订单自动关闭失败', [
+                            'order_id' => $order->id,
+                            'message' => $exception->getMessage(),
+                        ]);
+
+                        continue;
+                    }
 
                     if ((int) $updated->status === OrderStatus::CANCELLED) {
                         $count++;

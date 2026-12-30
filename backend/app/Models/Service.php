@@ -165,8 +165,10 @@ class Service extends Model
      *
      * 取值优先级：
      *  1. 续费账单/订单快照里的 original_renew_amount（本次续费的基准原价）；
-     *  2. 新购定价快照的合计金额（下单时的未打折原价）；
-     *  3. 兜底：实付额加回优惠券抵扣额（老数据没有定价快照时维持原有口径）。
+     *  2. 新购定价快照里显式记录的 renew_base_amount（如 V10 新购不含初装费的续费原价，
+     *     普通下单/旧快照没有该字段时自动跳过）；
+     *  3. 新购定价快照的合计金额（下单时的未打折原价）；
+     *  4. 兜底：实付额加回优惠券抵扣额（老数据没有定价快照时维持原有口径）。
      *
      * @param  array<string, mixed>  $pricingSnapshot  新购 config_pricing_snapshot
      * @param  array<string, mixed>  $renewSnapshot  续费 config_snapshot
@@ -180,6 +182,13 @@ class Service extends Model
         $originalRenewAmount = self::normalizeRenewPricingAmount($renewSnapshot['original_renew_amount'] ?? null);
         if ($originalRenewAmount !== null && $originalRenewAmount > 0) {
             return $originalRenewAmount;
+        }
+
+        $explicitRenewBase = self::normalizeRenewPricingAmount(
+            $pricingSnapshot['renew_base_amount'] ?? $renewSnapshot['renew_base_amount'] ?? null
+        );
+        if ($explicitRenewBase !== null && $explicitRenewBase > 0) {
+            return $explicitRenewBase;
         }
 
         foreach (['total_amount', 'unit_total_amount', 'base_amount'] as $key) {

@@ -11,6 +11,7 @@ use App\Models\AutomationLog;
 use App\Models\Invoice;
 use App\Models\Service;
 use App\Services\Finance\PaymentService;
+use App\Services\Finance\ZjmfV10Reservation;
 use App\Services\Notification\UserNotificationService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\System\NotificationService;
@@ -42,6 +43,8 @@ class BillingAutomationService
 
         // 续费履约补偿：检查已支付但 fulfillment_pending 未清除的账单
         $results['fulfillment_recovered'] = $this->recoverStuckFulfillments();
+        // V10 原生新购的已付未开始履约补偿（只拾取尚未进入开通中的原订单，不重复扣款/开通）。
+        $results['zjmf_purchases_queued'] = ZjmfV10Reservation::queueUnstartedPurchases();
 
         return $results;
     }

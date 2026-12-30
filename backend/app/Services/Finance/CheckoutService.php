@@ -24,6 +24,7 @@ use App\Services\ProductCatalog\ProductCatalogService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductFullPathResolver;
 use App\Services\System\OperationLogService;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Support\Money;
 use App\Support\OrderInvoiceNoGenerator;
 use App\Support\ProductConfigOptionPresenter;
@@ -289,7 +290,7 @@ class CheckoutService
     /**
      * 创建新购账单
      */
-    public function create(int $userId, array $data, array $context = []): Invoice
+    public function create(int $userId, array $data, array $context = [], ?\Closure $onCreated = null): Invoice
     {
         $productId = (int) ($data['product_id'] ?? 0);
         $billingCycle = trim((string) ($data['billing_cycle'] ?? ''));
@@ -327,6 +328,7 @@ class CheckoutService
                 $quoteToken,
                 $userCouponId,
                 $idempotencyKey,
+                $onCreated,
                 $context
             ) {
                 $idempotentInvoiceId = $this->checkoutSecurityService->resolveIdempotentInvoiceId($userId, $idempotencyKey);
@@ -350,6 +352,7 @@ class CheckoutService
                     $quoteToken,
                     $userCouponId,
                     $idempotencyKey,
+                    $onCreated,
                     $context
                 ) {
                     $product = Product::query()->lockForUpdate()->findOrFail($productId);
@@ -386,8 +389,15 @@ class CheckoutService
                     $normalizedConfig = $this->normalizeConfig($product, $rawConfig);
                     // 配置项联动：依赖条件不满足的组合直接拒绝
                     $this->assertConfigDependencies($product, $normalizedConfig);
+                    // V10 报价绑定上游采购指纹；普通下单不开启，保持既有报价令牌与缓存指纹兼容。
+                    $upstreamPurchaseFingerprint = ($context['enforce_upstream_purchase_fingerprint'] ?? false) === true
+                        ? $this->managedUpstreamPurchaseFingerprint($product)
+                        : null;
+                    $fingerprintConfig = $upstreamPurchaseFingerprint === null
+                        ? $normalizedConfig
+                        : $normalizedConfig + ['_upstream_purchase_fingerprint' => $upstreamPurchaseFingerprint];
                     $fingerprint = $this->checkoutSecurityService->buildCheckoutFingerprint(
-                        $product->id, $billingCycle, $quantity, $normalizedConfig, $userCouponId
+                        $product->id, $billingCycle, $quantity, $fingerprintConfig, $userCouponId
                     );
                     // 同一对接账号可能代多个下游客户在短时间内购买完全相同的配置；
                     // 只有同一外部订单（相同幂等键）允许按请求指纹复用未付账单。
@@ -444,6 +454,15 @@ class CheckoutService
                     $quote['product_discount_group_id'] = $agentPricing['product_discount_group_id'];
                     $quote['cost_rate'] = $this->formatAmount($agentPricing['cost_rate']);
                     $configPricingSnapshot = $this->buildConfigPricingSnapshot($product, $billingCycle, $normalizedConfig, $quantity);
+                    if (($context['exclude_setup_fee_from_renewal'] ?? false) === true) {
+                        // 新购总额仍含初装费；另存续费原价，供开通锁价与后续续费折扣使用。
+                        $configPricingSnapshot['renew_base_amount'] = Money::format(
+                            Money::add($quote['base_amount'], $quote['config_amount'])
+                        );
+                    }
+                    if ($upstreamPurchaseFingerprint !== null) {
+                        $configPricingSnapshot['upstream_purchase_fingerprint'] = $upstreamPurchaseFingerprint;
+                    }
                     $displayNamePayload = $this->resolveProductDisplayNameResolver()->resolveForProduct($product, $normalizedConfig);
                     $productDisplayName = $this->resolveCheckoutProductDisplayName($displayNamePayload);
                     $invoiceConfigSnapshot = $this->withProductDisplaySnapshot($product, $normalizedConfig, $productDisplayName);
@@ -471,7 +490,8 @@ class CheckoutService
                         $this->formatAmount($amount), $this->formatAmount($payableAmount),
                         $couponPayload['user_coupon_id'] ?? $userCouponId,
                         $agentPricing,
-                        $userId
+                        $userId,
+                        $upstreamPurchaseFingerprint
                     );
 
                     $invoice = Invoice::query()->create([
@@ -514,6 +534,11 @@ class CheckoutService
                         $payableAmount,
                         $couponPayload
                     );
+
+                    // 需与账单原子保存的外部订单关联只在首次建单时写入，失败一起回滚。
+                    if ($onCreated !== null) {
+                        $onCreated($invoice, $product);
+                    }
 
                     // 库存预扣已由 StockReservation::reserve 完成并写入快照（见上方）
                     $this->checkoutSecurityService->rememberCreatedInvoice(
@@ -584,6 +609,11 @@ class CheckoutService
         $updatedInvoice = DB::transaction(function () use ($invoice, $context) {
             $lockedInvoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
 
+            if ((int) $lockedInvoice->status === InvoiceStatus::CANCELLED
+                && DownstreamOrderIdentity::isPurchaseInvoice($lockedInvoice)) {
+                return null;
+            }
+
             throw_if(
                 ! in_array((int) $lockedInvoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true),
                 new BusinessException('当前账单状态不支持取消')
@@ -615,6 +645,7 @@ class CheckoutService
                 $this->paymentService->syncProjection($pending);
             }
 
+            $releasedV10Stock = ZjmfV10Reservation::release($lockedInvoice);
             $lockedInvoice->forceFill(['status' => InvoiceStatus::CANCELLED])->save();
 
             $linkedOrder = $lockedInvoice->order_id
@@ -627,7 +658,7 @@ class CheckoutService
             $this->couponService->releaseInvoiceCoupon($lockedInvoice);
 
             // 新购账单取消时按快照精确回补库存（快照缺失时回退历史行为）
-            if (in_array((string) $lockedInvoice->type, [InvoiceType::NEW_PURCHASE, 'normal'], true) && $lockedInvoice->product_id) {
+            if (! $releasedV10Stock && in_array((string) $lockedInvoice->type, [InvoiceType::NEW_PURCHASE, 'normal'], true) && $lockedInvoice->product_id) {
                 $product = Product::query()->lockForUpdate()->find($lockedInvoice->product_id);
                 if ($product instanceof Product) {
                     StockReservation::restore($product, $lockedInvoice->config_snapshot, (int) ($lockedInvoice->quantity ?? 1));
@@ -635,7 +666,11 @@ class CheckoutService
             }
 
             return $lockedInvoice->fresh(['user:id,email,nickname', 'product', 'service']) ?? $lockedInvoice;
-        });
+        }, 3);
+
+        if ($updatedInvoice === null) {
+            return $invoice->fresh(['user:id,email,nickname', 'product', 'service']) ?? $invoice;
+        }
 
         $actorType = trim((string) ($context['actor_type'] ?? 'system')) ?: 'system';
         $actorUserId = isset($context['actor_user_id']) ? (int) ($context['actor_user_id'] ?? 0) : 0;

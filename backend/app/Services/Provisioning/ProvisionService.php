@@ -3,6 +3,7 @@
 namespace App\Services\Provisioning;
 
 use App\Constants\BillingCycle;
+use App\Constants\InvoiceStatus;
 use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
@@ -28,7 +29,9 @@ use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderResolver;
+use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
 use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
+use App\Support\ManualServiceStatusOverride;
 use App\Support\ProductConfigOptionPresenter;
 use App\Support\ProductProvisionHostname;
 use App\Support\SensitiveDataSanitizer;
@@ -80,7 +83,44 @@ class ProvisionService
             return null;
         }
 
+        $downstream = DownstreamOrderIdentity::isPurchaseOrder($order);
+        $downstreamInvoice = null;
+        if ($downstream) {
+            $downstreamInvoice = Invoice::query()->where('order_id', $order->id)->where('user_id', $order->user_id)
+                ->where('idempotency_key', 'like', 'zjmf10:n%')->first();
+            if (! $downstreamInvoice instanceof Invoice
+                || (int) $downstreamInvoice->status !== InvoiceStatus::PAID
+                || ! in_array((int) $order->status, [OrderStatus::PAID, OrderStatus::PROCESSING, OrderStatus::COMPLETED], true)
+                || ! $order->service_id || (int) $downstreamInvoice->service_id !== (int) $order->service_id) {
+                throw new ProvisionRetryNotAllowedException('原购买账单尚未支付或预留主机与原订单不一致，不能开通');
+            }
+        }
+
         $service = $this->ensureLocalService($order);
+
+        // V10 的支付重放只能沿用原实例。失败留给人工核对，已有主机由状态同步完成订单。
+        if ($downstream) {
+            if ((int) $service->invoice_id !== (int) $downstreamInvoice->id) {
+                throw new ProvisionRetryNotAllowedException('预留主机与原订单不一致，禁止再次开通');
+            }
+            if ((int) $order->status === OrderStatus::COMPLETED
+                || in_array((int) $service->status, [ServiceStatus::CANCELLED, ServiceStatus::SUSPENDED, ServiceStatus::EXPIRED], true)) {
+                return $service;
+            }
+            if ((int) $service->status === ServiceStatus::PENDING) {
+                $state = $service->provision_data;
+                throw_if(! empty($state['provision_error']), new ProvisionRetryNotAllowedException('下游原订单开通失败，请核实主控结果'));
+                if (! empty($state['last_provisioned_at']) && $this->resolveServiceUpstreamServiceId($service) !== null) {
+                    return $service;
+                }
+            }
+        }
+
+        $manualOverride = $this->manualStatusOverrideFor($service);
+        if ($manualOverride !== null && $manualOverride['status'] === ServiceStatus::CANCELLED) {
+            // 管理员已手工取消：不再对该实例自动开通或完成订单，等待人工核对/清除覆盖。
+            return $service;
+        }
 
         // 管理员手动开通的服务在建单时就已就绪，事后付款只需完成订单，
         // 不能因为商品非自动开通就把已激活的服务打回待开通。
@@ -288,6 +328,8 @@ class ProvisionService
             $hostDetail = is_array($result['host_detail'] ?? null) ? $result['host_detail'] : [];
             $requestedHost = (string) ($result['requested_host'] ?? '');
             $serviceStatus = $this->resolveServiceStatusFromUpstream($hostDetail);
+            $markerService = $this->freshServiceOrSelf($service);
+            $override = ManualServiceStatusOverride::forService($markerService);
 
             $provisionData = array_merge($this->latestServiceProvisionData($service), [
                 'provider_key' => $providerKey,
@@ -315,14 +357,17 @@ class ProvisionService
                 'last_provisioned_at' => now()->format('Y-m-d H:i:s'),
                 'provision_error' => null,
             ]);
+            $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $markerService);
             $persistedProvisionData = $this->pluginBindingResolver()->sanitizeServiceProvisionData($provisionData);
+            $resolvedServiceStatus = ManualServiceStatusOverride::resolveStatus($override, $serviceStatus);
+            $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason($override, null);
 
             $service->forceFill([
-                'status' => $serviceStatus,
+                'status' => $resolvedServiceStatus,
                 'name' => (string) ($service->name ?: $order->display_product_name ?: $order->product?->name ?: '未命名服务'),
                 'domain' => (string) ($hostDetail['domain'] ?? $requestedHost),
                 'expires_at' => $this->resolveServiceExpiry($hostDetail, $order),
-                'suspended_reason' => null,
+                'suspended_reason' => $resolvedSuspendedReason,
                 'provision_data' => $persistedProvisionData,
             ])->save();
             $this->serviceBindingWriter()->recordProvisionAttempt(
@@ -347,7 +392,7 @@ class ProvisionService
 
             $order->forceFill([
                 'service_id' => $service->id,
-                'status' => $serviceStatus === ServiceStatus::ACTIVE ? OrderStatus::COMPLETED : OrderStatus::PROCESSING,
+                'status' => $resolvedServiceStatus === ServiceStatus::ACTIVE ? OrderStatus::COMPLETED : OrderStatus::PROCESSING,
                 'service_snapshot' => $this->buildServiceSnapshot($service),
             ])->save();
 
@@ -383,10 +428,15 @@ class ProvisionService
                 'last_provision_attempt_at' => now()->format('Y-m-d H:i:s'),
                 'provision_error' => $message,
             ]);
+            $markerService = $this->freshServiceOrSelf($service);
+            $override = ManualServiceStatusOverride::forService($markerService);
+            $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $markerService);
             $persistedProvisionData = $this->pluginBindingResolver()->sanitizeServiceProvisionData($provisionData);
+            $resolvedServiceStatus = ManualServiceStatusOverride::resolveStatus($override, ServiceStatus::PENDING);
+            $resolvedSuspendedReason = ManualServiceStatusOverride::resolveSuspendedReason($override, mb_substr($message, 0, 200));
             $service->forceFill([
-                'status' => ServiceStatus::PENDING,
-                'suspended_reason' => mb_substr($message, 0, 200),
+                'status' => $resolvedServiceStatus,
+                'suspended_reason' => $resolvedSuspendedReason,
                 'provision_data' => $persistedProvisionData,
             ])->save();
             $this->serviceBindingWriter()->recordProvisionAttempt(
@@ -524,6 +574,32 @@ class ProvisionService
         }
     }
 
+    /**
+     * 仅从 V10 结算事务调用。预留本地编号时不能查询主控、启动计费或提交开通。
+     */
+    public function reserveDownstreamService(Invoice $invoice, Product $product): Service
+    {
+        $order = $invoice->order()->where('user_id', $invoice->user_id)->where('product_id', $product->id)
+            ->where('type', 'new')->where('status', OrderStatus::PENDING)->whereNull('service_id')->lockForUpdate()->first();
+        if (! $order instanceof Order || ! DownstreamOrderIdentity::isPurchaseInvoice($invoice)
+            || (int) $invoice->product_id !== (int) $product->id || $invoice->service_id
+            || ! in_array((int) $invoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true)
+            || $order->paid_at !== null || $invoice->paid_at !== null
+            || (int) $order->quantity !== 1 || (int) $invoice->quantity !== 1
+            || Service::withTrashed()->where(fn ($query) => $query->where('order_id', $order->id)
+                ->orWhere('invoice_id', $invoice->id))->exists()) {
+            throw new BusinessException('无法为原订单预留主机，请核对账单与订单');
+        }
+
+        $order->setRelation('product', $product);
+        $service = $this->createLocalService($order, $invoice, true);
+        // 预留编号是协议的一部分，不能沿用普通开通中允许失败的事后补绑。
+        $invoice->forceFill(['service_id' => $service->id])->saveOrFail();
+        $invoice->setRelation('order', $order);
+
+        return $service;
+    }
+
     private function ensureLocalService(Order $order): Service
     {
         if ($order->service) {
@@ -554,7 +630,7 @@ class ProvisionService
         });
     }
 
-    private function createLocalService(Order $order): Service
+    private function createLocalService(Order $order, ?Invoice $invoice = null, bool $awaitingPayment = false): Service
     {
         $hostname = $this->resolveProvisionHostname($order);
         $instanceName = ServiceHostname::resolveInstanceNameFromProduct(
@@ -574,7 +650,7 @@ class ProvisionService
             is_array($order->config_pricing_snapshot ?? null) ? $order->config_pricing_snapshot : []
         );
 
-        $service = Service::create([
+        $serviceData = [
             'user_id' => $order->user_id,
             'product_id' => (int) ($order->product?->id ?? $order->product_id),
             'order_id' => $order->id,
@@ -604,7 +680,14 @@ class ProvisionService
                 ),
                 'created_from_order' => $order->order_no,
             ],
-        ]);
+        ];
+        if ($invoice instanceof Invoice) {
+            $serviceData['invoice_id'] = (int) $invoice->id;
+        }
+        if ($awaitingPayment) {
+            $serviceData['provision_data']['zjmf_awaiting_payment'] = true;
+        }
+        $service = Service::create($serviceData);
 
         $order->forceFill([
             'service_id' => $service->id,
@@ -623,9 +706,10 @@ class ProvisionService
 
     private function markPending(Order $order, Service $service, ?string $reason = null): void
     {
+        $override = $this->manualStatusOverrideFor($service);
         $service->forceFill([
-            'status' => ServiceStatus::PENDING,
-            'suspended_reason' => $reason,
+            'status' => ManualServiceStatusOverride::resolveStatus($override, ServiceStatus::PENDING),
+            'suspended_reason' => ManualServiceStatusOverride::resolveSuspendedReason($override, $reason),
         ])->save();
 
         $order->forceFill([
@@ -635,7 +719,7 @@ class ProvisionService
         ])->save();
     }
 
-    private function shouldAutoProvision(Product $product): bool
+    public function shouldAutoProvision(Product $product): bool
     {
         $this->ensureProductBinding($product);
 
@@ -1374,10 +1458,13 @@ class ProvisionService
 
         $provisionData = $this->pluginBindingResolver()->sanitizeServiceProvisionData($provisionData);
 
+        $markerService = $this->freshServiceOrSelf($service);
+        $override = ManualServiceStatusOverride::forService($markerService);
+        $provisionData = ManualServiceStatusOverride::keepLegacyMarker($provisionData, $markerService);
         $service->forceFill([
-            'status' => ServiceStatus::PENDING,
+            'status' => ManualServiceStatusOverride::resolveStatus($override, ServiceStatus::PENDING),
             'domain' => $hostname !== '' ? $hostname : $service->domain,
-            'suspended_reason' => null,
+            'suspended_reason' => ManualServiceStatusOverride::resolveSuspendedReason($override, null),
             'provision_data' => $provisionData,
         ])->save();
     }
@@ -2108,8 +2195,13 @@ class ProvisionService
         }
 
         $service->forceFill([
-            'provision_data' => $this->pluginBindingResolver()->sanitizeServiceProvisionData($provisionData),
-            'suspended_reason' => null,
+            'provision_data' => $this->pluginBindingResolver()->sanitizeServiceProvisionData(
+                ManualServiceStatusOverride::keepLegacyMarker($provisionData, $service)
+            ),
+            'suspended_reason' => ManualServiceStatusOverride::resolveSuspendedReason(
+                ManualServiceStatusOverride::forService($service),
+                null
+            ),
         ])->save();
 
         Log::warning('[自动开通] 管理员确认上游未生成订单，已清除未确认标记', [
@@ -2254,6 +2346,25 @@ class ProvisionService
     private function ensureProductBinding(Product $product): void
     {
         app(UpstreamBindingWriter::class)->syncProductBinding($product);
+    }
+
+    private function freshServiceOrSelf(Service $service): Service
+    {
+        if (! $service->exists || (int) $service->getKey() <= 0) {
+            return $service;
+        }
+
+        $fresh = Service::query()->find($service->getKey());
+
+        return $fresh instanceof Service ? $fresh : $service;
+    }
+
+    /**
+     * @return array{status: int, suspended_reason: ?string, raw: array<string, mixed>}|null
+     */
+    private function manualStatusOverrideFor(Service $service): ?array
+    {
+        return ManualServiceStatusOverride::forService($this->freshServiceOrSelf($service));
     }
 
     private function serviceProvisionData(Service $service, bool $includeSecrets = false): array

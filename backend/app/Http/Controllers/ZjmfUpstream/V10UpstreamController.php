@@ -7,8 +7,10 @@ namespace App\Http\Controllers\ZjmfUpstream;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ZjmfUpstream\V10AuthRequest;
 use App\Http\Requests\ZjmfUpstream\V10CloudQuoteRequest;
+use App\Http\Requests\ZjmfUpstream\V10PurchaseRequest;
 use App\Services\ZjmfUpstream\V10CatalogService;
 use App\Services\ZjmfUpstream\V10CloudOptions;
+use App\Services\ZjmfUpstream\V10CloudPurchaseService;
 use App\Services\ZjmfUpstream\V10CloudQuoteService;
 use App\Services\ZjmfUpstream\ZjmfUpstreamService;
 use App\Support\Money;
@@ -121,26 +123,35 @@ class V10UpstreamController extends Controller
         return $this->v10Result($quotes->quote($this->catalog->cloud($id), $request->user(), $request->validated()));
     }
 
-    /** 本轮只提供试算校验：不写购物车会话、不预占库存、不创建订单。 */
-    public function checkCart(V10CloudQuoteRequest $request, V10CloudQuoteService $quotes): JsonResponse
+    public function checkCart(V10CloudQuoteRequest $request, V10CloudPurchaseService $purchases): JsonResponse
     {
-        $cloud = $this->catalog->cloud((int) $request->integer('product_id'));
-        $quotes->quote($cloud, $request->user(), $request->validated());
+        // 原版开通只发这四个字段。页面试算的活动、价格口径等字段不得写入开通购物车。
+        $trial = $request->query->count() > 0
+            || array_diff(array_keys($request->all()), ['product_id', 'qty', 'config_options', 'self_defined_field']) !== [];
 
-        return $this->respond(['status' => 200, 'msg' => '商品校验成功']);
+        return $this->respond($purchases->add(
+            $request->user(), $this->session($request), $request->validated(), $trial
+        ));
     }
 
-    /**
-     * 选配页试算后的空参清理保持原协议 200；任何带绑定或查询参数的请求都可能在查单/续购，
-     * 本轮未实现自动新购与预留，必须明确拒绝而不是伪装成功。
-     */
-    public function clearCart(Request $request): JsonResponse
+    public function clearCart(V10PurchaseRequest $request, V10CloudPurchaseService $purchases): JsonResponse
     {
-        if ($request->all() === [] && $request->query->count() === 0) {
-            return $this->respond(['status' => 200, 'msg' => '请求成功']);
-        }
+        return $this->respond($purchases->clear($request->user(), $this->session($request), $request->validated()));
+    }
 
-        return $this->respond(['status' => 400, 'msg' => '自动新购暂未开放']);
+    public function settle(V10PurchaseRequest $request, V10CloudPurchaseService $purchases): JsonResponse
+    {
+        return $this->respond($purchases->settle($request->user(), $this->session($request), $request->validated(), (string) $request->ip()));
+    }
+
+    public function pay(V10PurchaseRequest $request, V10CloudPurchaseService $purchases): JsonResponse
+    {
+        return $this->respond($purchases->pay($request->user(), $this->session($request), $request->integer('id')));
+    }
+
+    private function session(Request $request): string
+    {
+        return (string) $request->attributes->get('zjmf_v10_purchase_session');
     }
 
     private function v10Result(array $data): JsonResponse

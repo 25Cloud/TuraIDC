@@ -29,8 +29,8 @@ Route::post('/zjmf_api_login', [AuthController::class, 'login'])
     ->middleware('throttle:20,1');
 
 // 魔方财务选择「V10」供应商时的原生协议（相对基址 /api/v2/zjmf/v10）。
-// 本轮仅开放认证、账户、原生目录与云主机选配/报价/试加购；不提供带绑定的
-// 原单查询、真实加购、结算与余额支付，避免在未验收的资金链路前产生扣款或预留。
+// 自动新购与余额支付默认关闭（services.zjmf_upstream.v10_purchase_enabled），
+// 目录默认留空关闭；仅显式配置商品范围、购买开关与出口 IP 白名单后才可交易。
 Route::prefix('v10')->group(function (): void {
     Route::post('/api/v1/auth', [V10UpstreamController::class, 'auth'])->middleware('throttle:20,1');
 
@@ -54,9 +54,10 @@ Route::prefix('v10')->group(function (): void {
                 Route::post('/mf_cloud/duration', 'durations');
                 Route::post('/config_option', 'quote');
             });
-            // 只做试算校验：POST cart 不持久化会话/不占库存，DELETE cart 仅空参成功。
             Route::post('/cart', 'checkCart');
             Route::delete('/cart', 'clearCart');
+            Route::post('/cart/settle', 'settle')->middleware('throttle:zjmf-upstream-write');
+            Route::post('/pay', 'pay')->middleware('throttle:zjmf-upstream-write');
         });
 });
 
