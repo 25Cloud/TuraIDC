@@ -12,10 +12,166 @@ use App\Models\ThirdProductGroup;
 use App\Support\SqlLike;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class CouponProductGroupQueryService
 {
+    public function __construct(
+        private readonly InstanceSpecCatalogService $specs,
+        private readonly ProductDisplayNameResolver $names,
+    ) {}
+
+    /**
+     * 优惠券保存、领用和商品树共用展示名。仅名称需推导的商品分批读取大配置，
+     * 避免数千份镜像、磁盘选项同时驻留内存。
+     *
+     * @param  Collection<int, Product>  $products
+     * @return array<int, array<string, string>>
+     */
+    public function productDisplays(Collection $products, bool $withSpecs = false): array
+    {
+        $specs = $this->specs->resolveProductSpecMap($products->pluck('id')->all());
+        if ($products->isEmpty()) {
+            return [];
+        }
+
+        // 主解析器仍按单商品缓存自定义名与规格；先批量预载，避免缺列/空值时逐行回查。
+        $this->names->preloadProducts($products->all(), $specs);
+        $displays = [];
+        $pending = [];
+        foreach ($products as $product) {
+            $id = (int) $product->id;
+            $spec = $specs[$id]['instance_spec_text'] ?? '';
+            $name = $this->explicitCatalogName((string) $product->custom_display_name, $spec);
+            if ($name === null || ($withSpecs && $this->needsFullOptions($product))) {
+                $pending[] = $id;
+
+                continue;
+            }
+
+            $displays[$id] = $withSpecs
+                ? $this->names->resolveForProduct($product, ['instance_spec_text' => $spec])
+                : ['product_display_name' => $name];
+        }
+
+        foreach (array_chunk($pending, 50) as $ids) {
+            $batch = Product::query()
+                ->with('productGroup.secondProductGroup.firstProductGroup')
+                ->whereKey($ids)
+                ->get(['id', 'product_group_id', 'product_type', 'custom_display_name', 'purchase_requires', 'config_options']);
+            $this->names->preloadProducts($batch->all(), $specs);
+            foreach ($batch as $product) {
+                $displays[$product->id] = $this->names->resolveForProduct($product, [
+                    'instance_spec_text' => $specs[$product->id]['instance_spec_text'] ?? '',
+                ]);
+            }
+        }
+
+        return $displays;
+    }
+
+    /**
+     * 列表只需要展示名时，明确的自定义名无需读取整份配置。
+     * CPU 和内存拼出的默认名以数字开头，可能命中默认名或规格别名时仍走完整解析。
+     */
+    private function explicitCatalogName(string $customName, string $instanceSpecText): ?string
+    {
+        $name = Str::squish($customName);
+        $comparable = $this->normalizeSlugComparable($name);
+        if ($comparable === '' || is_numeric($comparable[0])
+            || $comparable === $this->normalizeSlugComparable($instanceSpecText)) {
+            return null;
+        }
+
+        return $this->normalizeDisplayNameText($name);
+    }
+
+    private function needsFullOptions(Product $product): bool
+    {
+        // 仅 JSON 数组可以走投影；JSON null、对象、标量以及数据库 NULL 都不能当空数组跳过回读。
+        if ($product->getAttribute('config_option_type') !== 'ARRAY') {
+            return true;
+        }
+
+        if (! $product->getAttribute('option_count')) {
+            return false;
+        }
+
+        $fields = json_decode((string) $product->getAttribute('option_fields'), true);
+        $optionTypes = json_decode((string) $product->getAttribute('option_types'), true);
+        if (! is_array($fields) || ! is_array($optionTypes) || count($fields) !== count($optionTypes)) {
+            return true;
+        }
+
+        $cpuPositions = array_keys($fields, 'cpu', true);
+        $memoryPositions = array_keys($fields, 'memory', true);
+        if (count($cpuPositions) !== 1 || count($memoryPositions) !== 1) {
+            return true;
+        }
+
+        // 必须保留原始 cpu 在前、memory 在后的顺序，避免 JSON_SEARCH 重排后掩盖乱序。
+        if ($cpuPositions[0] > $memoryPositions[0]) {
+            return true;
+        }
+
+        // 其它字段可能通过别名/关键字/option_type 被完整解析器识别为规格或带宽，不能只凭 field_count 冒险。
+        $specKeywords = ['cpu', 'core', '处理器', '核', 'memory', 'ram', '内存', 'bw', 'band', 'bandwidth', 'speed'];
+        foreach ($fields as $index => $field) {
+            if (! is_string($field) || trim($field) === '') {
+                return true;
+            }
+
+            if (in_array((int) $optionTypes[$index], [10, 11, 18], true)) {
+                return true;
+            }
+
+            if (in_array($field, ['cpu', 'memory'], true)) {
+                continue;
+            }
+
+            $lowerField = strtolower(trim($field));
+            foreach ($specKeywords as $keyword) {
+                if (str_contains($lowerField, $keyword)) {
+                    return true;
+                }
+            }
+        }
+
+        return array_column($product->config_options, 'field') !== ['cpu', 'memory'];
+    }
+
+    private function normalizeSlugComparable(string $value): string
+    {
+        $normalized = Str::lower(preg_replace('/[\s_-]+/u', '', trim($value)) ?? trim($value));
+        $normalized = preg_replace('/(\d+(?:\.\d+)?)(?:v?cpu|cores?|core|h|c|核)(?![a-z])/u', '$1vcpu', $normalized) ?? $normalized;
+        $normalized = preg_replace('/(\d+(?:\.\d+)?)(?:gb|g)(?![a-z])/u', '$1gib', $normalized) ?? $normalized;
+        $normalized = preg_replace('/(\d+(?:\.\d+)?)(?:mb|m)(?![a-z])/u', '$1mib', $normalized) ?? $normalized;
+
+        return $normalized;
+    }
+
+    private function normalizeDisplayNameText(string $value): string
+    {
+        $decoded = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $clean = trim((string) preg_replace('/\s+/u', ' ', strip_tags($decoded)));
+
+        return mb_strlen($clean) <= 200 ? $clean : mb_substr($clean, 0, 200);
+    }
+
+    /** @param  Collection<int, Product>  $products */
+    private function loadProductDisplays(Collection $products): void
+    {
+        if ($products->isEmpty()) {
+            return;
+        }
+
+        $displays = $this->productDisplays($products, true);
+        foreach ($products as $product) {
+            $product->setAttribute('coupon_display', $displays[$product->id] ?? []);
+        }
+    }
+
     public function paginateFirstGroups(array $filters, int $page, int $pageSize): LengthAwarePaginator
     {
         return FirstProductGroup::query()
@@ -93,11 +249,7 @@ class CouponProductGroupQueryService
         int $page,
         int $pageSize,
     ): LengthAwarePaginator {
-        $query = Product::query()
-            ->select($this->productColumns())
-            ->with([
-                'productGroup.secondProductGroup.firstProductGroup',
-            ]);
+        $query = $this->productQuery();
 
         if ($level === 1) {
             $this->firstGroup($groupId);
@@ -117,7 +269,7 @@ class CouponProductGroupQueryService
             throw new BusinessException('商品分组层级不正确');
         }
 
-        return $query
+        $paginator = $query
             ->when($this->keyword($filters) !== '', function (Builder $query) use ($filters): void {
                 $keyword = $this->keyword($filters);
                 $query->where(function (Builder $builder) use ($keyword): void {
@@ -131,6 +283,9 @@ class CouponProductGroupQueryService
             ->orderBy('sort_order')
             ->orderBy('id')
             ->paginate($pageSize, ['*'], 'page', $page);
+        $this->loadProductDisplays($paginator->getCollection());
+
+        return $paginator;
     }
 
     /**
@@ -153,11 +308,7 @@ class CouponProductGroupQueryService
                 continue;
             }
 
-            $query = Product::query()
-                ->select($this->productColumns())
-                ->with([
-                    'productGroup.secondProductGroup.firstProductGroup',
-                ]);
+            $query = $this->productQuery();
 
             if ($level === 1) {
                 $query->whereIn('product_group_id', ThirdProductGroup::query()
@@ -178,6 +329,7 @@ class CouponProductGroupQueryService
                 ->limit(500)
                 ->get();
 
+            $this->loadProductDisplays($products);
             $result[$level.':'.$groupId] = $products;
         }
 
@@ -192,8 +344,8 @@ class CouponProductGroupQueryService
      * 返回的分组保持 sort_order/id 排序，与分页接口一致。
      *
      * @return array{
-     *     groups: \Illuminate\Support\Collection<int, FirstProductGroup|SecondProductGroup|ThirdProductGroup>,
-     *     products: \Illuminate\Support\Collection<int, Product>
+     *     groups: Collection<int, FirstProductGroup|SecondProductGroup|ThirdProductGroup>,
+     *     products: Collection<int, Product>
      * }
      */
     public function fullTree(): array
@@ -233,13 +385,13 @@ class CouponProductGroupQueryService
 
         $thirdIds = $thirdGroups->pluck('id')->all();
 
-        $products = Product::query()
-            ->select($this->productColumns())
-            ->with(['productGroup.secondProductGroup.firstProductGroup'])
+        $products = $this->productQuery()
             ->whereIn('product_group_id', $thirdIds)
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+
+        $this->loadProductDisplays($products);
 
         return [
             'groups' => $firstGroups->concat($secondGroups)->concat($thirdGroups),
@@ -307,25 +459,28 @@ class CouponProductGroupQueryService
             ->whereColumn('products.product_group_id', $outerColumn);
     }
 
-    /**
-     * @return list<string>
-     */
-    private function productColumns(): array
+    /** @return Builder<Product> */
+    private function productQuery(): Builder
     {
-        return Product::optionalSelectColumns([
-            'id',
-            'product_group_id',
-            'service_type_code',
-            'product_type',
-            'custom_display_name',
-            'pricing',
-            'status',
-            'sort_order',
-            'purchase_requires',
-            'config_options',
-            'updated_at',
-            'deleted_at',
-        ]) ?: ['products.*'];
+        // 只在字段名数组中查找 CPU 和内存的位置，避免传输大批无关镜像、磁盘选项。
+        // 缺少标准字段或索引不匹配时，productDisplays 会分批回读完整配置。
+        return Product::query()
+            ->select([
+                'id', 'product_group_id', 'service_type_code', 'product_type', 'custom_display_name',
+                'pricing', 'status', 'sort_order', 'purchase_requires',
+            ])
+            ->selectRaw(<<<'SQL'
+                JSON_LENGTH(config_options) AS option_count,
+                JSON_TYPE(config_options) AS config_option_type,
+                JSON_EXTRACT(config_options, '$[*].field') AS option_fields,
+                JSON_EXTRACT(config_options, '$[*].option_type') AS option_types,
+                JSON_EXTRACT(
+                    config_options,
+                    JSON_UNQUOTE(JSON_SEARCH(JSON_EXTRACT(config_options, '$[*].field'), 'one', 'cpu')),
+                    JSON_UNQUOTE(JSON_SEARCH(JSON_EXTRACT(config_options, '$[*].field'), 'one', 'memory'))
+                ) AS config_options
+                SQL)
+            ->with('productGroup.secondProductGroup.firstProductGroup');
     }
 
     private function keyword(array $filters): string

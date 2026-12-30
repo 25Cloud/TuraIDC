@@ -15,7 +15,10 @@ class CouponProductResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $displayName = app(ProductDisplayNameResolver::class)->resolveForProduct($this->resource);
+        $displayName = $this->resource->getAttribute('coupon_display');
+        if (! is_array($displayName) || $displayName === []) {
+            $displayName = app(ProductDisplayNameResolver::class)->resolveForProduct($this->resource);
+        }
         $productDisplayName = $this->firstFilled([
             $displayName['custom_display_name'] ?? '',
             $displayName['product_spec_display'] ?? '',

@@ -1183,36 +1183,6 @@ parameters:
 			path: app/Http/Resources/Admin/V2/CouponProductGroupResource.php
 
 		-
-			message: '#^Offset ''combined_display…'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Http/Resources/Admin/V2/CouponProductResource.php
-
-		-
-			message: '#^Offset ''cpu_memory_display'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Http/Resources/Admin/V2/CouponProductResource.php
-
-		-
-			message: '#^Offset ''custom_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Http/Resources/Admin/V2/CouponProductResource.php
-
-		-
-			message: '#^Offset ''product_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Http/Resources/Admin/V2/CouponProductResource.php
-
-		-
-			message: '#^Offset ''product_spec_display'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Http/Resources/Admin/V2/CouponProductResource.php
-
-		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\Admin\\V2\\TicketDeliveryRuleResource\:\:\$created_at\.$#'
 			identifier: property.notFound
 			count: 1
@@ -3910,60 +3880,6 @@ parameters:
 			message: '#^Cannot call method lt\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 5
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Method App\\Services\\Finance\\CouponService\:\:buildClaimablePublicCouponItems\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Method App\\Services\\Finance\\CouponService\:\:buildOwnedCouponItems\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Method App\\Services\\Finance\\CouponService\:\:resolveProductHierarchyList\(\) should return array\<int, array\{id\: int, name\: string, type_label\: string, parent_group_name\: string, group_name\: string\}\> but returns array\<int, array\<''_sort_group''\|''_sort_parent''\|''_sort_type''\|''effective_product…''\|''first_product_group…''\|''id''\|''name''\|''product_type''\|''product_type_label''\|''second_product…''\|''service_type_code''\|''service_type_label''\|''third_product_group…'', mixed\>\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Offset ''combined_display…'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Offset ''cpu_memory_display'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Offset ''custom_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Offset ''product_display_name'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Offset ''product_spec_display'' on array\{product_display_name\: string, product_spec_display\: string, custom_display_name\: string, cpu_memory_display\: string, combined_display_name\: string, instance_spec_text\: string, cpu_display\: string, memory_display\: string\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Finance/CouponService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>agent_group_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
 			path: app/Services/Finance/CouponService.php
 
 		-
