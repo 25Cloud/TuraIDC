@@ -8,6 +8,7 @@ use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Exceptions\InsufficientBalanceException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Models\Invoice;
@@ -423,8 +424,14 @@ class ServiceRenewService
         return $invoice;
     }
 
-    public function createRenewOrderForUser(User $user, int $serviceId, string $billingCycle, int $userCouponId = 0, array $context = []): Order
-    {
+    public function createRenewOrderForUser(
+        User $user,
+        int $serviceId,
+        string $billingCycle,
+        int $userCouponId = 0,
+        array $context = [],
+        bool $requireBalanceForNewOrder = false,
+    ): Order {
         $service = $this->findUserService($user, $serviceId);
         $service = $this->healServiceProductMapping($service);
 
@@ -512,7 +519,7 @@ class ServiceRenewService
 
         $sourceProvisionData = $this->serviceProvisionData($service);
 
-        $order = DB::transaction(function () use ($user, $service, $cycle, $amount, $renewConfig, $cycleOption, $effectiveProduct, $userCouponId, $context, $sourceProvisionData) {
+        $order = DB::transaction(function () use ($user, $service, $cycle, $amount, $renewConfig, $cycleOption, $effectiveProduct, $userCouponId, $context, $sourceProvisionData, $requireBalanceForNewOrder) {
             // 锁服务行串行化并发续费建单：把「复用检查」与「建单」收敛到同一事务/锁内，
             // 杜绝检查-新建窗口内的 TOCTOU 双订单（手动续费/支付回调/履约重试路径无缓存锁保护）。
             Service::query()->lockForUpdate()->findOrFail($service->id);
@@ -535,16 +542,19 @@ class ServiceRenewService
                         'invoice.service',
                     ]);
                 }
+            }
 
-                // 同周期未付订单参数不一致：在服务行锁内取消其账单后重建，避免残留同周期未付订单。
-                if ($concurrentOrder->invoice instanceof Invoice) {
-                    app(CheckoutService::class)->cancel($concurrentOrder->invoice, array_merge($context, [
-                        'actor_type' => 'system',
-                        'actor_user_id' => (int) $user->id,
-                        'actor_name' => (string) ($user->display_name ?? $user->nickname ?? $user->email ?? ''),
-                        'reason' => 'renew_order_replaced',
-                    ]));
-                }
+            // 全额余额检查只用于新建自动续费单；已有账单按扣款事务读到的剩余应付额结算。
+            throw_if($requireBalanceForNewOrder && (float) $user->balance < $amount, new InsufficientBalanceException);
+
+            // 同周期未付订单参数不一致：在服务行锁内取消其账单后重建，避免残留同周期未付订单。
+            if ($concurrentOrder?->invoice instanceof Invoice) {
+                app(CheckoutService::class)->cancel($concurrentOrder->invoice, array_merge($context, [
+                    'actor_type' => 'system',
+                    'actor_user_id' => (int) $user->id,
+                    'actor_name' => (string) ($user->display_name ?? $user->nickname ?? $user->email ?? ''),
+                    'reason' => 'renew_order_replaced',
+                ]));
             }
 
             $displayPayload = (new ProductDisplayNameResolver)->resolveForProduct($effectiveProduct);
@@ -719,6 +729,11 @@ class ServiceRenewService
 
     private function processPaidRenewInvoiceLocked(Invoice $invoice): ?Service
     {
+        $invoice = $invoice->fresh();
+        if (! $invoice instanceof Invoice || (int) $invoice->status !== InvoiceStatus::PAID) {
+            return null;
+        }
+
         $invoice->loadMissing(['service.product.supplier', 'order.service.product.supplier', 'order.product.supplier']);
 
         $serviceId = (int) ($invoice->service_id ?? 0);
@@ -737,6 +752,10 @@ class ServiceRenewService
             return null;
         }
 
+        if ($this->isRenewInvoiceFulfilled($invoice, $service)) {
+            return $service->fresh(['product.supplier']) ?? $service;
+        }
+
         $newerPaidInvoice = $this->findNewerPaidRenewInvoice($invoice, $service);
         if ($newerPaidInvoice instanceof Invoice) {
             Log::warning('[服务续费·账单] 已有较新的已支付续费账单，跳过旧账单处理', [
@@ -752,11 +771,6 @@ class ServiceRenewService
                 $this->autoRefundSupersededRenewInvoice($invoice);
             }
 
-            return $service->fresh(['product.supplier']) ?? $service;
-        }
-
-        $provisionData = $this->serviceProvisionData($service);
-        if ((int) ($provisionData['last_renew_invoice_id'] ?? 0) === (int) $invoice->id) {
             return $service->fresh(['product.supplier']) ?? $service;
         }
 
@@ -1531,6 +1545,12 @@ class ServiceRenewService
 
     public function isRenewInvoiceFulfilled(Invoice $invoice, ?Service $service = null): bool
     {
+        $configSnapshot = is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : [];
+        if (($configSnapshot[self::RENEW_FULFILLMENT_STATUS_KEY] ?? null) === self::RENEW_FULFILLMENT_SUCCEEDED
+            && (int) ($configSnapshot['renew_invoice_id'] ?? 0) === (int) $invoice->id) {
+            return true;
+        }
+
         $service ??= $invoice->service instanceof Service
             ? $invoice->service
             : Service::query()->find((int) ($invoice->service_id ?? 0));
@@ -1540,7 +1560,6 @@ class ServiceRenewService
         }
 
         $provisionData = $this->serviceProvisionData($service);
-        $configSnapshot = is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : [];
         $fulfillmentStatus = (string) ($provisionData[self::RENEW_FULFILLMENT_STATUS_KEY]
             ?? $configSnapshot[self::RENEW_FULFILLMENT_STATUS_KEY]
             ?? '');

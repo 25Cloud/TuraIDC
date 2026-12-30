@@ -14,11 +14,14 @@ use App\Services\Automation\AutoRenewService;
 use App\Services\Finance\PaymentService;
 use App\Services\Provisioning\ServiceRenewService;
 use Carbon\Carbon;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class AutoRenewServiceTest extends TestCase
 {
+    use DatabaseTransactions;
+
     #[Test]
     public function it_creates_a_fresh_renew_order_and_pays_by_balance_when_user_balance_is_enough(): void
     {
@@ -116,18 +119,22 @@ class AutoRenewServiceTest extends TestCase
                 (int) $service->id,
                 'monthly',
                 0,
-                $this->callback(fn (array $context): bool => ($context['auto_renew'] ?? false) === true)
+                $this->callback(fn (array $context): bool => ($context['auto_renew'] ?? false) === true),
+                true,
             )
             ->willReturn($order);
 
         $paymentService = $this->createMock(PaymentService::class);
         $paymentService->expects($this->once())
-            ->method('payOrderByBalance')
+            ->method('payAutoRenewByBalance')
             ->with(
-                $this->callback(fn ($model) => $model instanceof Order && (int) $model->id === 999001),
+                $invoice,
                 $this->callback(fn ($model) => $model instanceof User && (int) $model->id === (int) $user->id),
+                (int) $service->id,
+                $this->callback(fn (Carbon $value): bool => $value->equalTo($service->fresh()->expires_at)),
                 $this->callback(fn (array $context): bool => ($context['auto_renew'] ?? false) === true)
-            );
+            )
+            ->willReturn($invoice);
 
         $summary = (new AutoRenewService($renewService, $paymentService))->handle();
 
@@ -187,32 +194,16 @@ class AutoRenewServiceTest extends TestCase
             'auto_renew' => 1,
         ]);
 
-        $renewService = $this->createMock(ServiceRenewService::class);
-        $renewService->expects($this->once())
-            ->method('previewForUser')
-            ->with(
-                $this->callback(fn ($model) => $model instanceof User && (int) $model->id === (int) $user->id),
-                (int) $service->id,
-                'monthly',
-                0
-            )
-            ->willReturn([
-                'default_cycle' => 'monthly',
-                'renew_price' => '49.00',
-                'cycles' => [
-                    ['billing_cycle' => 'monthly', 'amount' => '49.00'],
-                ],
-            ]);
-        $renewService->expects($this->never())->method('createRenewOrderForUser');
-
         $paymentService = $this->createMock(PaymentService::class);
-        $paymentService->expects($this->never())->method('payOrderByBalance');
+        $paymentService->expects($this->never())->method('payAutoRenewByBalance');
 
-        $summary = (new AutoRenewService($renewService, $paymentService))->handle();
+        $summary = (new AutoRenewService(app(ServiceRenewService::class), $paymentService))->handle();
 
         $this->assertSame(1, $summary['matched']);
         $this->assertSame(0, $summary['paid']);
         $this->assertSame(1, $summary['pending']);
         $this->assertSame(0, $summary['recovered']);
+        $this->assertDatabaseMissing('orders', ['service_id' => $service->id, 'type' => 'renew']);
+        $this->assertDatabaseMissing('invoices', ['service_id' => $service->id, 'type' => 'renew']);
     }
 }

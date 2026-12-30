@@ -14,6 +14,7 @@ use App\Constants\ServiceStatus;
 use App\Constants\UserNotificationType;
 use App\Contracts\Integrations\Payments\PaymentGatewayInterface;
 use App\Exceptions\BusinessException;
+use App\Exceptions\InsufficientBalanceException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Models\AccountTransaction;
 use App\Models\Invoice;
@@ -42,6 +43,7 @@ use App\Support\ProductAutoSetup;
 use App\Support\StockReservation;
 use App\Support\VersionedJson;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -81,21 +83,77 @@ class PaymentService
             return $this->settleZeroAmountInvoice($invoice, $user, $context);
         }
 
+        return $this->settlePositiveInvoiceByBalance($invoice, $user, $context)
+            ?? throw new BusinessException('账单状态异常，无法支付');
+    }
+
+    /**
+     * 使用余额自动续费；扫描时的服务状态、授权或账单已不适用时返回 null 跳过扣款。
+     */
+    public function payAutoRenewByBalance(
+        Invoice $invoice,
+        User $user,
+        int $serviceId,
+        CarbonInterface $expectedExpiresAt,
+        array $context = [],
+    ): ?Invoice {
+        return $this->settlePositiveInvoiceByBalance($invoice, $user, $context, $serviceId, $expectedExpiresAt);
+    }
+
+    private function settlePositiveInvoiceByBalance(
+        Invoice $invoice,
+        User $user,
+        array $context,
+        ?int $autoRenewServiceId = null,
+        ?CarbonInterface $expectedExpiresAt = null,
+    ): ?Invoice {
         $traceId = trim((string) ($context['trace_id'] ?? ''));
         $lockKey = "lock:pay:invoice:{$invoice->id}";
 
-        $paidInvoice = $this->withLock($lockKey, 30, function () use ($invoice, $user, $traceId, $context) {
-            return DB::transaction(function () use ($invoice, $user, $traceId, $context) {
+        $paidInvoice = $this->withLock($lockKey, 30, function () use ($invoice, $user, $traceId, $context, $autoRenewServiceId, $expectedExpiresAt) {
+            return DB::transaction(function () use ($invoice, $user, $traceId, $context, $autoRenewServiceId, $expectedExpiresAt) {
+                $lockedService = null;
+                if ($autoRenewServiceId !== null) {
+                    // 与续费建单保持同一行锁顺序（服务 -> 账单 -> 用户），扣款提交前串行化授权撤销、状态与到期时间变更。
+                    $lockedService = Service::query()
+                        ->where('id', $autoRenewServiceId)
+                        ->where('user_id', (int) $user->id)
+                        ->where('auto_renew', 1)
+                        ->whereIn('status', [ServiceStatus::ACTIVE, ServiceStatus::EXPIRED])
+                        ->where('expires_at', $expectedExpiresAt)
+                        ->where('expires_at', '>=', now()->startOfDay())
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $lockedService instanceof Service) {
+                        return null;
+                    }
+                }
+
                 $lockedInvoice = Invoice::query()
                     ->lockForUpdate()
                     ->with('order')
                     ->findOrFail($invoice->id);
-                $lockedUser = User::query()
-                    ->lockForUpdate()
-                    ->findOrFail($user->id);
+
+                $isPayable = in_array((int) $lockedInvoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true);
+                if ($lockedService !== null) {
+                    $lockedOrder = $lockedInvoice->order;
+                    if (
+                        ! $isPayable
+                        || $lockedInvoice->type !== InvoiceType::RENEW
+                        || (int) $lockedInvoice->service_id !== (int) $lockedService->id
+                        || trim((string) $lockedInvoice->billing_cycle) !== trim((string) $lockedService->billing_cycle)
+                        || ! $lockedOrder instanceof Order
+                        || (int) $lockedOrder->user_id !== (int) $user->id
+                        || (int) $lockedOrder->status !== OrderStatus::PENDING
+                    ) {
+                        return null;
+                    }
+                }
+
+                throw_if((int) $lockedInvoice->user_id !== (int) $user->id, new ModelNotFoundException('账单不存在'));
 
                 throw_if(
-                    ! in_array((int) $lockedInvoice->status, [InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE], true),
+                    ! $isPayable,
                     new BusinessException('账单状态异常，无法支付')
                 );
                 if (isset($context['expected_invoice_amount']) && $context['expected_invoice_amount'] !== (string) $lockedInvoice->amount) {
@@ -103,9 +161,15 @@ class PaymentService
                 }
 
                 $amount = round((float) $lockedInvoice->amount - (float) ($lockedInvoice->paid_amount ?? 0), 2);
+                throw_if($amount <= 0, new BusinessException(
+                    $lockedService !== null ? '自动续费金额异常，已拦截本次续费' : '当前账单无需支付'
+                ));
+
+                $lockedUser = User::query()
+                    ->lockForUpdate()
+                    ->findOrFail($user->id);
                 $currentBalance = $this->getUserBalance($lockedUser);
-                throw_if($amount <= 0, new BusinessException('当前账单无需支付'));
-                throw_if($currentBalance < $amount, new BusinessException('余额不足'));
+                throw_if($currentBalance < $amount, new InsufficientBalanceException);
 
                 $balanceAfter = $this->setUserBalance($lockedUser, $currentBalance - $amount);
                 $this->createBalanceLog(
@@ -126,7 +190,16 @@ class PaymentService
                     'paid_amount' => $lockedInvoice->amount,
                     'paid_at' => now(),
                     'trace_id' => $traceId !== '' ? $traceId : $lockedInvoice->trace_id,
-                ])->save();
+                ]);
+                if ($lockedService !== null) {
+                    // 自动扣款与待履约标记一起提交，避免提交后进程中断丢失履约记录。
+                    $snapshot = $lockedInvoice->config_snapshot;
+                    $lockedInvoice->config_snapshot = array_merge(is_array($snapshot) ? $snapshot : [], [
+                        'fulfillment_pending' => true,
+                        'fulfillment_type' => InvoiceType::RENEW,
+                    ]);
+                }
+                $lockedInvoice->save();
 
                 $lockedInvoice->order?->forceFill([
                     'status' => OrderStatus::PAID,
@@ -143,7 +216,11 @@ class PaymentService
             });
         }, '支付请求处理中，请勿重复提交');
 
-        $this->handlePaidInvoice($invoice, $traceId !== '' ? 'balance:'.$traceId : 'balance:'.$invoice->id);
+        if ($paidInvoice === null) {
+            return null;
+        }
+
+        $this->handlePaidInvoice($paidInvoice, $traceId !== '' ? 'balance:'.$traceId : 'balance:'.$paidInvoice->id);
 
         return $paidInvoice->fresh() ?? $paidInvoice;
     }
@@ -3250,25 +3327,29 @@ class PaymentService
         return $invoice->fresh(['order.product']) ?? $invoice;
     }
 
-    private function clearFulfillmentPending(Invoice $invoice): void
+    public function clearFulfillmentPending(Invoice $invoice): bool
     {
-        $freshInvoice = $invoice->fresh();
-        if (! $freshInvoice instanceof Invoice) {
-            return;
-        }
+        return DB::transaction(function () use ($invoice): bool {
+            $current = Invoice::query()->lockForUpdate()->find($invoice->id);
+            if (! $current instanceof Invoice || (int) $current->status !== InvoiceStatus::PAID) {
+                return false;
+            }
 
-        $configSnapshot = is_array($freshInvoice->config_snapshot ?? null)
-            ? $freshInvoice->config_snapshot
-            : [];
+            $snapshot = is_array($current->config_snapshot) ? $current->config_snapshot : [];
+            if (! in_array($snapshot['fulfillment_pending'] ?? null, [true, 1, 'true', '1'], true)) {
+                return false;
+            }
 
-        if (empty($configSnapshot['fulfillment_pending'])) {
-            return;
-        }
+            $snapshot['fulfillment_pending'] = false;
+            $snapshot['fulfillment_cleared_at'] = now()->toDateTimeString();
+            if (! empty($snapshot['renewal_review'])) {
+                unset($snapshot['renewal_review']);
+            }
 
-        $configSnapshot['fulfillment_pending'] = false;
-        $configSnapshot['fulfillment_cleared_at'] = now()->toDateTimeString();
+            $current->forceFill(['config_snapshot' => $snapshot])->saveQuietly();
 
-        $freshInvoice->forceFill(['config_snapshot' => $configSnapshot])->saveQuietly();
+            return true;
+        });
     }
 
     /**

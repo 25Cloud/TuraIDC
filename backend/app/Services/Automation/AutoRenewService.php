@@ -3,9 +3,12 @@
 namespace App\Services\Automation;
 
 use App\Constants\ServiceStatus;
+use App\Exceptions\InsufficientBalanceException;
 use App\Models\AutomationLog;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Service;
+use App\Models\User;
 use App\Services\Finance\PaymentService;
 use App\Services\Provisioning\ServiceRenewService;
 use Carbon\Carbon;
@@ -71,7 +74,8 @@ class AutoRenewService
                     $lock = Cache::lock("lock:auto-renew:service:{$service->id}", 30);
 
                     $processed = $lock->get(function () use ($service, &$summary, $ruleKey, $expiresAt) {
-                        if (! $service->user) {
+                        $user = $service->user;
+                        if (! $user instanceof User) {
                             $summary['skipped']++;
 
                             return true;
@@ -94,7 +98,7 @@ class AutoRenewService
                                 'trace_id' => $traceId,
                             ];
                             $preview = $this->serviceRenewService->previewForUser(
-                                $service->user,
+                                $user,
                                 (int) $service->id,
                                 (string) $service->billing_cycle,
                                 0
@@ -102,11 +106,11 @@ class AutoRenewService
                             $resolvedCycle = (string) ($preview['default_cycle'] ?? $service->billing_cycle);
                             $selectedCycle = collect($preview['cycles'] ?? [])->firstWhere('billing_cycle', $resolvedCycle);
                             $payableAmount = max((float) ($selectedCycle['amount'] ?? $preview['renew_price'] ?? 0), 0);
-                            $service->user->refresh();
+                            $user->refresh();
 
                             // 已有用户支付过且未履约完成的续费账单：等待既有账单履约，跳过本次扣款避免重复建单
                             $reusedPaidOrder = $this->serviceRenewService->findPaidUnfulfilledRenewOrder(
-                                $service->user,
+                                $user,
                                 $service,
                                 $resolvedCycle
                             );
@@ -128,33 +132,38 @@ class AutoRenewService
                                 return true;
                             }
 
-                            if ((float) $service->user->balance < $payableAmount || $payableAmount <= 0) {
+                            if ($payableAmount <= 0) {
                                 $summary['pending']++;
-                                // 余额不足不标记 executed，下次调度可以重试
                                 AutomationLog::forgetRecord('auto_renew', 'charge', 'service', (int) $service->id, $ruleKey);
 
                                 return true;
                             }
 
                             $order = $this->serviceRenewService->createRenewOrderForUser(
-                                $service->user,
+                                $user,
                                 (int) $service->id,
                                 $resolvedCycle,
                                 0,
-                                $autoRenewContext
+                                $autoRenewContext,
+                                requireBalanceForNewOrder: true,
                             );
 
-                            if (! $order instanceof Order || ! $order->invoice) {
+                            $invoice = $order->invoice;
+                            $paidInvoice = $invoice instanceof Invoice
+                                ? $this->paymentService->payAutoRenewByBalance(
+                                    $invoice,
+                                    $user,
+                                    (int) $service->id,
+                                    $expiresAt,
+                                    $autoRenewContext,
+                                )
+                                : null;
+                            if ($paidInvoice === null) {
                                 $summary['skipped']++;
+                                AutomationLog::forgetRecord('auto_renew', 'charge', 'service', (int) $service->id, $ruleKey);
 
                                 return true;
                             }
-
-                            $this->paymentService->payOrderByBalance(
-                                $order->fresh(['invoice.product.supplier', 'invoice.service']) ?? $order,
-                                $service->user,
-                                $autoRenewContext
-                            );
 
                             AutomationLog::markExecuted(
                                 'auto_renew',
@@ -163,11 +172,16 @@ class AutoRenewService
                                 (int) $service->id,
                                 $ruleKey,
                                 [
-                                    'amount' => $payableAmount,
+                                    'amount' => (float) $paidInvoice->amount,
                                     'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
                                 ]
                             );
                             $summary['paid']++;
+
+                            return true;
+                        } catch (InsufficientBalanceException) {
+                            $summary['pending']++;
+                            AutomationLog::forgetRecord('auto_renew', 'charge', 'service', (int) $service->id, $ruleKey);
 
                             return true;
                         } catch (\Throwable $exception) {

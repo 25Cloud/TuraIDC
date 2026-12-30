@@ -2185,44 +2185,8 @@ parameters:
 			path: app/Services/Auth/VerificationService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$balance\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
-			message: '#^Instanceof between App\\Models\\Order and App\\Models\\Order will always evaluate to true\.$#'
-			identifier: instanceof.alwaysTrue
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
 			message: '#^Instanceof between string\|null and Carbon\\Carbon will always evaluate to false\.$#'
 			identifier: instanceof.alwaysFalse
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
-			message: '#^Parameter \#1 \$user of method App\\Services\\Provisioning\\ServiceRenewService\:\:createRenewOrderForUser\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
-			message: '#^Parameter \#1 \$user of method App\\Services\\Provisioning\\ServiceRenewService\:\:findPaidUnfulfilledRenewOrder\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
-			message: '#^Parameter \#1 \$user of method App\\Services\\Provisioning\\ServiceRenewService\:\:previewForUser\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Automation/AutoRenewService.php
-
-		-
-			message: '#^Parameter \#2 \$user of method App\\Services\\Finance\\PaymentService\:\:payOrderByBalance\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Services/Automation/AutoRenewService.php
 

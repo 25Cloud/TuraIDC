@@ -513,6 +513,7 @@ class ServiceRenewInvoiceOnlyIdempotencyTest extends TestCase
                 'service_id' => (int) $service->id,
                 'type' => 'renew',
                 'amount' => '45.00',
+                'discount' => '0.00',
                 'paid_amount' => '45.00',
                 'status' => InvoiceStatus::PAID,
                 'billing_cycle' => 'monthly',

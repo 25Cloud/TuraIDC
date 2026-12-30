@@ -10,6 +10,7 @@ use App\Constants\UserNotificationType;
 use App\Models\AutomationLog;
 use App\Models\Invoice;
 use App\Models\Service;
+use App\Services\Finance\PaymentService;
 use App\Services\Notification\UserNotificationService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\System\NotificationService;
@@ -607,64 +608,33 @@ class BillingAutomationService
      */
     private function recoverStuckFulfillments(): int
     {
-        // 原实现把"全部已支付续费账单"取出（含 service.product.supplier 三级预载），
-        // 再在 PHP 里解 config_snapshot 筛出 fulfillment_pending 的极少数。
-        // 已付续费账单随业务单调增长，这是本类里最危险的一处。改为 JSON 路径条件下推。
-        // 注意：写入侧可能是布尔 true 也可能是字符串/数字真值，因此这里用"存在且不为假值"的宽松判断，
-        // 由后面的 PHP 侧 !empty($config['fulfillment_pending']) 做最终裁定，语义与原实现一致。
+        // JSON 文本只与字符串比较，避免 MySQL 5.7 把布尔 true 解出的文本按数字 0 比较。
         $stuckInvoices = Invoice::query()
-            ->with(['service.product.supplier'])
+            ->with('service')
             ->where('status', InvoiceStatus::PAID)
             ->where('type', OrderType::RENEW)
-            ->whereNotNull('config_snapshot')
-            ->whereNotNull('config_snapshot->fulfillment_pending')
-            ->whereNotIn('config_snapshot->fulfillment_pending', [false, 0, '', '0'])
-            ->get()
-            ->filter(function (Invoice $invoice): bool {
-                $config = is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : [];
-
-                return ! empty($config['fulfillment_pending']);
-            });
+            ->whereIn('config_snapshot->fulfillment_pending', ['true', '1'])
+            ->lazyById(100);
 
         $count = 0;
 
         foreach ($stuckInvoices as $invoice) {
             try {
-                // 检查是否已被其他进程处理
-                $config = is_array($invoice->config_snapshot ?? null) ? $invoice->config_snapshot : [];
-                if (empty($config['fulfillment_pending'])) {
-                    continue;
-                }
-
-                // 检查服务是否已续费
-                $service = $invoice->service;
-                if ($service) {
-                    $renewProvisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
-                    if ((int) ($renewProvisionData['last_renew_invoice_id'] ?? 0) === (int) $invoice->id) {
-                        // 实际已履约完成，仅需清除标记
-                        $config['fulfillment_pending'] = false;
-                        $config['fulfillment_cleared_at'] = now()->toDateTimeString();
-                        $invoice->forceFill(['config_snapshot' => $config])->saveQuietly();
-                        $count++;
+                if (! $this->serviceRenewService->isRenewInvoiceFulfilled($invoice)) {
+                    $service = $this->serviceRenewService->processPaidRenewInvoice($invoice);
+                    if (! $this->serviceRenewService->isRenewInvoiceFulfilled($invoice->fresh() ?? $invoice, $service)) {
+                        Log::warning('[定时任务] 续费履约补偿尚未完成，保留 pending 等待后续重试', [
+                            'invoice_id' => $invoice->id,
+                            'invoice_no' => $invoice->invoice_no ?? '',
+                        ]);
 
                         continue;
                     }
                 }
 
-                // 重新触发续费履约；只有已实际完成时才能清除 pending。
-                $service = $this->serviceRenewService->processPaidRenewInvoice($invoice);
-                if (! $this->serviceRenewService->isRenewInvoiceFulfilled($invoice, $service)) {
-                    Log::warning('[定时任务] 续费履约补偿尚未完成，保留 pending 等待后续重试', [
-                        'invoice_id' => $invoice->id,
-                        'invoice_no' => $invoice->invoice_no ?? '',
-                    ]);
-
+                if (! app(PaymentService::class)->clearFulfillmentPending($invoice)) {
                     continue;
                 }
-
-                $config['fulfillment_pending'] = false;
-                $config['fulfillment_cleared_at'] = now()->toDateTimeString();
-                $invoice->forceFill(['config_snapshot' => $config])->saveQuietly();
 
                 Log::info('[定时任务] 续费履约补偿恢复成功', [
                     'invoice_id' => $invoice->id,
