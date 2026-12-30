@@ -1,15 +1,24 @@
 // 登录、注册、找回密码与路由守卫共用的回跳校验。
 // 返回值始终是站内绝对路径；只解码到能判断路径安全为止，原始查询参数的编码保持不动，
 // 避免把支付回跳里的嵌套查询（如 next=%2F...%26...）重复解码后拆坏。
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
 const MAX_DECODE_DEPTH = 8;
+
+function hasControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // 整串只用于检查编码后的控制字符（路径/查询/hash 都拒绝）；不拿解码结果去跳转，
 // 因此查询里的 https%3A%2F%2F、%26 等合法参数不会被拆开或误判成路径。
 function hasEncodedControlChars(value: string): boolean {
   let probe = value;
   for (let depth = 0; depth < MAX_DECODE_DEPTH; depth += 1) {
-    if (CONTROL_CHAR_PATTERN.test(probe)) {
+    if (hasControlChar(probe)) {
       return true;
     }
     if (!probe.includes('%')) {
@@ -28,7 +37,7 @@ function hasEncodedControlChars(value: string): boolean {
     probe = decoded;
   }
 
-  return CONTROL_CHAR_PATTERN.test(probe);
+  return hasControlChar(probe);
 }
 
 function isUnsafePath(path: string): boolean {
@@ -37,7 +46,7 @@ function isUnsafePath(path: string): boolean {
     // 拒绝协议相对地址及其编码/反斜杠变体；浏览器会把 \ 当成 / 处理。
     path.includes('//') ||
     path.includes('\\') ||
-    CONTROL_CHAR_PATTERN.test(path)
+    hasControlChar(path)
   );
 }
 
