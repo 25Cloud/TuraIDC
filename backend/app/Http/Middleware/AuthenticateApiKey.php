@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\OpenApi\ApiAlerts;
 use App\Services\OpenApi\ApiKeyService;
 use App\Services\OpenApi\ApiKeyUsageLogService;
+use App\Services\OpenApi\DebugTicket;
 use App\Services\OpenApi\OpenApiConfig;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
@@ -60,7 +61,9 @@ class AuthenticateApiKey
                 $request->route()->forgetParameter('consoleKey');
             } else {
                 $secret = $this->extractBearerToken($request);
-                $key = $this->keys->resolve($secret);
+                $key = str_starts_with($secret, DebugTicket::PREFIX)
+                    ? app(DebugTicket::class)->consume($secret, $request, $domain, $level)
+                    : $this->keys->resolve($secret);
             }
 
             // 密钥一旦解析成功就作为归属：后续 scope / IP 白名单 / 账号状态拒绝

@@ -15,6 +15,14 @@ class OpenApiConfig
         return (int) Setting::getValue(self::GROUP, 'enabled', 0) === 1;
     }
 
+    /**
+     * 在线调试默认关闭，必须由管理员显式开启；不要放宽既有 Bearer 认证规则。
+     */
+    public function debugEnabled(): bool
+    {
+        return (int) Setting::getValue(self::GROUP, 'debug_enabled', 0) === 1;
+    }
+
     public function requirePhone(): bool
     {
         return (int) Setting::getValue(self::GROUP, 'require_phone', 0) === 1;
@@ -59,6 +67,7 @@ class OpenApiConfig
     {
         return [
             'enabled' => $this->enabled() ? 1 : 0,
+            'debug_enabled' => $this->debugEnabled() ? 1 : 0,
             'require_phone' => $this->requirePhone() ? 1 : 0,
             'require_verified' => $this->requireVerified() ? 1 : 0,
             'max_keys_per_user' => $this->maxKeysPerUser(),

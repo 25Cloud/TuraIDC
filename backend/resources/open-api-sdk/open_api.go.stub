@@ -1,0 +1,66 @@
+// Open API v2 · r@release@
+package main
+
+import (
+    "errors"
+    "io"
+    "net/http"
+    "os"
+    "regexp"
+    "strings"
+    "time"
+)
+
+var apiRoutes = map[string]string{
+@routes@
+}
+
+func Call(operation string, path map[string]string, query, body string, idempotencyKey ...string) (int, string, error) {
+    key := os.Getenv("OPEN_API_KEY")
+    method, url, ok := strings.Cut(apiRoutes[operation], " ")
+    if !ok || key == "" {
+        return 0, "", errors.New("OPEN_API_KEY / operation")
+    }
+    for _, segment := range regexp.MustCompile("\\{[a-zA-Z0-9_]+\\}").FindAllString(url, -1) {
+        name := segment[1:len(segment)-1]
+        if !regexp.MustCompile("^[a-zA-Z0-9_-]+$").MatchString(path[name]) {
+            return 0, "", errors.New(name)
+        }
+        url = strings.ReplaceAll(url, segment, path[name])
+    }
+    if query != "" {
+        url += "?" + query
+    }
+    if method != "POST" {
+        body = ""
+    }
+    req, err := http.NewRequest(method, "@url@"+url, strings.NewReader(body))
+    if err != nil {
+        return 0, "", err
+    }
+    req.Header.Set("Authorization", "Bearer "+key)
+    req.Header.Set("Accept", "application/json")
+    req.Header.Set("Content-Type", "application/json")
+    if len(idempotencyKey) > 0 {
+        allowed := false
+        for _, id := range []string{@idempotent@} {
+            if operation == id {
+                allowed = true
+            }
+        }
+        if !allowed || len(idempotencyKey) != 1 || !regexp.MustCompile("^[A-Za-z0-9_-]{16,64}$").MatchString(idempotencyKey[0]) {
+            return 0, "", errors.New("Idempotency-Key")
+        }
+        req.Header.Set("Idempotency-Key", idempotencyKey[0])
+    }
+    client := http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+        return http.ErrUseLastResponse
+    }}
+    res, err := client.Do(req)
+    if err != nil {
+        return 0, "", err
+    }
+    defer res.Body.Close()
+    data, err := io.ReadAll(res.Body)
+    return res.StatusCode, string(data), err
+}

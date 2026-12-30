@@ -1,0 +1,36 @@
+// Open API v2 · r@release@
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.regex.Pattern;
+
+public final class OpenApi {
+    private static final Map<String,String> routes = new HashMap<>();
+    private static final HttpClient client = HttpClient.newHttpClient();
+    static {
+@routes@
+    }
+    public static HttpResponse<String> call(String operation, Map<String,String> path, String query, String body) throws Exception {
+        return call(operation, path, query, body, null);
+    }
+    public static HttpResponse<String> call(String operation, Map<String,String> path, String query, String body, String idempotencyKey) throws Exception {
+        String key = System.getenv("OPEN_API_KEY");
+        if (key == null || key.isBlank() || !routes.containsKey(operation)) throw new IllegalArgumentException("OPEN_API_KEY / operation");
+        String[] route = routes.get(operation).split(" ");
+        String url = Pattern.compile("\\{(\\w+)\\}").matcher(route[1]).replaceAll(m -> {
+            String value = path.get(m.group(1));
+            if (value == null || !value.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException(m.group(1));
+            return value;
+        });
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("@url@" + url + (query.isEmpty() ? "" : "?" + query)))
+            .header("Authorization", "Bearer " + key).header("Accept", "application/json").header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(30))
+            .method(route[0], route[0].equals("POST") && body != null ? HttpRequest.BodyPublishers.ofString(body) : HttpRequest.BodyPublishers.noBody());
+        if (idempotencyKey != null) {
+            if (!Set.of(@idempotent@).contains(operation) || !idempotencyKey.matches("[A-Za-z0-9_-]{16,64}")) throw new IllegalArgumentException("Idempotency-Key");
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+}

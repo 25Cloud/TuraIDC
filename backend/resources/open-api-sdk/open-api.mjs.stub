@@ -1,0 +1,25 @@
+// Open API v2 · r@release@
+const routes = {
+@routes@
+};
+
+export async function call(operation, path = {}, query = '', body, idempotencyKey) {
+  const key = process.env.OPEN_API_KEY;
+  if (!key || !Object.hasOwn(routes, operation)) throw Error('OPEN_API_KEY / operation');
+  const [method, template] = routes[operation].split(' ');
+  const url = template.replace(/\{(\w+)\}/g, (_, name) => {
+    if (path[name] == null || !/^[A-Za-z0-9_-]+$/.test(String(path[name]))) throw Error(name);
+    return String(path[name]);
+  });
+  const headers = { Authorization: 'Bearer ' + key, Accept: 'application/json', 'Content-Type': 'application/json' };
+  if (idempotencyKey != null) {
+    if (![@idempotent@].includes(operation) || typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) throw Error('Idempotency-Key');
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+  const response = await fetch('@url@' + url + (query ? '?' + query : ''), {
+    method, redirect: 'error', signal: AbortSignal.timeout(30000),
+    headers,
+    body: method === 'POST' ? body : undefined,
+  });
+  return [response.status, await response.text()];
+}

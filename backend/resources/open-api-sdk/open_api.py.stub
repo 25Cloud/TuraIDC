@@ -1,0 +1,40 @@
+# Open API v2 · r@release@
+import os
+import re
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
+
+ROUTES = {
+@routes@
+}
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def call(operation, path=None, query="", body=None, idempotency_key=None):
+    method, url = ROUTES[operation].split(" ")
+    def replace(match):
+        value = str((path or {})[match[1]])
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            raise ValueError(match[1])
+        return value
+    url = re.sub(r"\{(\w+)\}", replace, url)
+    key = os.environ["OPEN_API_KEY"]
+    if not key:
+        raise ValueError("OPEN_API_KEY")
+    headers = {"Authorization": "Bearer " + key, "Accept": "application/json", "Content-Type": "application/json"}
+    if idempotency_key is not None:
+        if operation not in [@idempotent@] or not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", idempotency_key):
+            raise ValueError("Idempotency-Key")
+        headers["Idempotency-Key"] = idempotency_key
+    data = body.encode() if method == "POST" and body is not None else None
+    request = Request("@url@" + url + ("?" + query if query else ""), data, headers, method=method)
+    try:
+        response = build_opener(_NoRedirect()).open(request, timeout=30)
+    except HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.read().decode()

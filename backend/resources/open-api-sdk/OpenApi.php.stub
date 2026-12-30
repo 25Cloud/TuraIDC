@@ -1,0 +1,44 @@
+<?php
+// Open API v2 · r@release@
+final class OpenApi
+{
+    private const ROUTES = [
+@routes@
+    ];
+
+    public static function call(string $operation, array $path = [], string $query = '', ?string $body = null, ?string $idempotencyKey = null): array
+    {
+        $key = getenv('OPEN_API_KEY');
+        if (!$key || !isset(self::ROUTES[$operation])) {
+            throw new InvalidArgumentException('OPEN_API_KEY / operation');
+        }
+        [$method, $url] = explode(' ', self::ROUTES[$operation]);
+        $url = preg_replace_callback('/\{(\w+)\}/', static function ($m) use ($path) {
+            $value = (string) ($path[$m[1]] ?? '');
+            if (!preg_match('/^[A-Za-z0-9_-]+$/D', $value)) {
+                throw new InvalidArgumentException($m[1]);
+            }
+            return $value;
+        }, $url);
+        $headers = ['Authorization: Bearer '.$key, 'Accept: application/json', 'Content-Type: application/json'];
+        if ($idempotencyKey !== null) {
+            if (!in_array($operation, [@idempotent@], true) || !preg_match('/\A[A-Za-z0-9_-]{16,64}\z/', $idempotencyKey)) {
+                throw new InvalidArgumentException('Idempotency-Key');
+            }
+            $headers[] = 'Idempotency-Key: '.$idempotencyKey;
+        }
+        $ch = curl_init('@url@'.$url.($query !== '' ? '?'.$query : ''));
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => $headers,
+        ]);
+        if ($method === 'POST' && $body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        }
+        $result = curl_exec($ch);
+        if ($result === false) {
+            throw new RuntimeException(curl_error($ch));
+        }
+        return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $result];
+    }
+}

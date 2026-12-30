@@ -135,6 +135,12 @@ class AdminPermissions
 
     public const OPEN_API_MANAGE = 'open_api.manage';
 
+    public const OPEN_API_DOCS_VIEW = 'open_api_docs.view';
+
+    public const OPEN_API_DOCS_EDIT = 'open_api_docs.edit';
+
+    public const OPEN_API_DOCS_PUBLISH = 'open_api_docs.publish';
+
     public const REFERRAL_WITHDRAWAL_LIST = 'referral_withdrawal.list';
 
     public const CONTENT_LIST = 'content.list';
@@ -312,6 +318,7 @@ class AdminPermissions
             self::MEMBER_LEVEL_MANAGE => [self::MEMBER_LEVEL_LIST],
             self::AGENT_DISCOUNT_MANAGE => [self::AGENT_DISCOUNT_LIST],
             self::OPEN_API_MANAGE => [self::OPEN_API_VIEW],
+            self::OPEN_API_DOCS_EDIT, self::OPEN_API_DOCS_PUBLISH => [self::OPEN_API_DOCS_VIEW],
             self::CONTENT_MANAGE => [self::CONTENT_LIST],
             self::STAFF_MANAGE => [self::STAFF_LIST],
             self::ROLE_MANAGE => [self::ROLE_LIST, self::PERMISSION_LIST],

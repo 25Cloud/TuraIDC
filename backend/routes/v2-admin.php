@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\V2\MediaFileController;
 use App\Http\Controllers\Admin\V2\MemberLevelController;
 use App\Http\Controllers\Admin\V2\OAuthProviderController;
 use App\Http\Controllers\Admin\V2\OpenApiAdminController;
+use App\Http\Controllers\Admin\V2\OpenApiDocsController;
 use App\Http\Controllers\Admin\V2\OrderController;
 use App\Http\Controllers\Admin\V2\PasskeyController;
 use App\Http\Controllers\Admin\V2\PaymentChannelController;
@@ -574,6 +575,24 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
         // 魔方财务上游链路审计（channel=zjmf_upstream，api_key_id=0 哨兵，
         // 走上面的 usageLogs() 会被 findKey(0) 挡下）
         Route::get('/open-api/upstream-usage-logs', [OpenApiAdminController::class, 'upstreamUsageLogs']);
+    });
+
+    Route::prefix('open-api/docs')->controller(OpenApiDocsController::class)->group(function (): void {
+        Route::middleware('permission:'.AdminPermissions::OPEN_API_DOCS_VIEW)->group(function (): void {
+            Route::get('/', 'state');
+            Route::get('/scan', 'scan');
+            Route::get('/releases', 'releases');
+            Route::get('/releases/{id}', 'release')->whereNumber('id');
+        });
+        Route::middleware('permission:'.AdminPermissions::OPEN_API_DOCS_EDIT)->group(function (): void {
+            Route::post('/sync', 'sync');
+            Route::put('/operations/{operation}', 'operation')->whereNumber('operation');
+        });
+        Route::middleware('permission:'.AdminPermissions::OPEN_API_DOCS_PUBLISH)->group(function (): void {
+            Route::post('/publish', 'publish');
+            Route::post('/rollback', 'rollback');
+            Route::post('/sdk', 'sdk')->middleware('throttle:10,1,admin-sdk');
+        });
     });
 
     Route::middleware(['permission:'.AdminPermissions::SETTINGS_MANAGE])->group(function (): void {

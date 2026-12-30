@@ -5,6 +5,7 @@ use App\Http\Controllers\Client\V2\ApiKeyController;
 use App\Http\Controllers\Client\V2\AuthController;
 use App\Http\Controllers\Client\V2\ContentController;
 use App\Http\Controllers\Client\V2\CouponController;
+use App\Http\Controllers\Client\V2\DeveloperController;
 use App\Http\Controllers\Client\V2\FinanceController;
 use App\Http\Controllers\Client\V2\FinanceLedgerController;
 use App\Http\Controllers\Client\V2\InvoiceController;
@@ -150,6 +151,13 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::put('/api-keys/{id}/status', [ApiKeyController::class, 'setStatus']);
     Route::delete('/api-keys/{id}', [ApiKeyController::class, 'destroy']);
     Route::get('/api-keys/{id}/usage-logs', [ApiKeyController::class, 'usageLogs']);
+
+    // 开发者只读目录 / 五语言 SDK / 在线调试票据（草稿不公开；调试默认关闭）。
+    Route::get('/developer/catalog', [DeveloperController::class, 'catalog']);
+    Route::get('/developer/sdk/{language}', [DeveloperController::class, 'sdk'])
+        ->middleware('throttle:30,1,client-sdk');
+    Route::post('/developer/ticket', [DeveloperController::class, 'ticket'])
+        ->middleware('throttle:20,1,client-debug');
 
     // 开发者控制台自动化代理：只开放管理已有任务和订阅所需的固定动作，不暴露批量提交/任意代理。
     // 登录态 + 当前用户拥有且启用/未过期/有 scope/IP 的 consoleKey；consoleKey 在认证中间件内消费。

@@ -35,6 +35,7 @@ class OpenApiAdminController extends Controller
     {
         $data = $this->validate($request, [
             'enabled' => ['sometimes', 'in:0,1,true,false'],
+            'debug_enabled' => ['sometimes', 'in:0,1,true,false'],
             'require_phone' => ['sometimes', 'in:0,1,true,false'],
             'require_verified' => ['sometimes', 'in:0,1,true,false'],
             'max_keys_per_user' => ['sometimes', 'integer', 'min:1', 'max:100'],
@@ -44,7 +45,7 @@ class OpenApiAdminController extends Controller
         ]);
 
         $values = [];
-        foreach (['enabled', 'require_phone', 'require_verified'] as $booleanKey) {
+        foreach (['enabled', 'debug_enabled', 'require_phone', 'require_verified'] as $booleanKey) {
             if (array_key_exists($booleanKey, $data)) {
                 $values[$booleanKey] = in_array($data[$booleanKey], [1, '1', true, 'true'], true) ? '1' : '0';
             }
