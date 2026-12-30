@@ -168,6 +168,7 @@ import { useGeeTestCaptcha } from '@/composables/useGeeTestCaptcha';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { buildAccountPayload, detectAccountType, normalizeAccountValue } from '@/utils/account';
+import { authRedirectQuery, resolveRedirectPath } from '@/utils/authRedirect';
 import { toUserMessage } from '@/utils/userMessage';
 
 interface RegisterForm {
@@ -223,13 +224,10 @@ const form = reactive<RegisterForm>({
 
 const loginLink = computed(() => ({
   path: '/client/login',
-  query: route.query.redirect ? { redirect: route.query.redirect } : {},
+  query: authRedirectQuery(route.query.redirect),
 }));
 
-const redirectPath = computed(() => {
-  const redirect = route.query.redirect;
-  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/client/dashboard';
-});
+const redirectPath = computed(() => resolveRedirectPath(route.query.redirect));
 
 /**
  * 条款链接：优先用站点配置的地址，没配就落到官网对应页面。

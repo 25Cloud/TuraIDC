@@ -35,6 +35,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AuthShell from '@/components/auth/AuthShell.vue';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
+import { resolveRedirectPath } from '@/utils/authRedirect';
 import { toUserMessage } from '@/utils/userMessage';
 
 interface RuntimeHandledError {
@@ -53,10 +54,7 @@ const LOGIN_AS_CODE_EVENT = 'turaidc:login-as-code';
 const LOGIN_AS_MESSAGE_TIMEOUT_MS = 10000;
 let messageTimer: number | null = null;
 
-const redirectPath = computed(() => {
-  const redirect = route.query.redirect;
-  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/client/dashboard';
-});
+const redirectPath = computed(() => resolveRedirectPath(route.query.redirect));
 
 const resultTitle = computed(() => {
   if (status.value === 'success') return t('clientAuth.loginAs.success');

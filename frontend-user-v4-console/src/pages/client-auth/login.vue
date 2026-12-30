@@ -79,7 +79,9 @@
       </t-form-item>
 
       <div class="client-auth-form__links">
-        <router-link to="/client/forgot-password">{{ $t('auth.forgetPasswordLink') }}</router-link>
+        <router-link :to="{ path: '/client/forgot-password', query: authRedirectQuery(route.query.redirect) }">{{
+          $t('auth.forgetPasswordLink')
+        }}</router-link>
       </div>
 
       <!-- inline 形态（Turnstile）的验证组件落点：点击登录时就地加载，无感通过时不占位 -->
@@ -335,6 +337,7 @@ import { useGeeTestCaptcha } from '@/composables/useGeeTestCaptcha';
 import { t } from '@/locales';
 import { useUserStore } from '@/store';
 import { buildAccountPayload, detectAccountType, normalizeAccountValue } from '@/utils/account';
+import { authRedirectQuery, resolveRedirectPath } from '@/utils/authRedirect';
 import { toUserMessage } from '@/utils/userMessage';
 import {
   bufferToBase64Url,
@@ -608,14 +611,11 @@ const codeRules: Record<keyof CodeLoginForm, FormRule[]> = {
   ],
 };
 
-const redirectPath = computed(() => {
-  const redirect = route.query.redirect;
-  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/client/dashboard';
-});
+const redirectPath = computed(() => resolveRedirectPath(route.query.redirect));
 
 const registerLink = computed(() => ({
   path: '/client/register',
-  query: route.query.redirect ? { redirect: route.query.redirect } : {},
+  query: authRedirectQuery(route.query.redirect),
 }));
 
 const heroTitle = t('clientAuth.login.heroTitle');

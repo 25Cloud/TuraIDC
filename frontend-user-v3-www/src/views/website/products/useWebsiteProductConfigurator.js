@@ -12,7 +12,7 @@ import { resolveNumberOptionBounds } from "@/domains/products/configNumberOption
 import {
   isCpuConfigKey,
   resolveMachineSpecPresentation,
-} from "./machineSpecResolver";
+} from "./machineSpecResolver.js";
 
 const MACHINE_KEYS = [
   "cpu",
@@ -66,6 +66,20 @@ const REGION_FLAGS = {
   CN: "🇨🇳",
 };
 const QTY_OPTION_TYPES = [4, 7, 9, 11, 14, 15, 16, 17, 18, 19];
+export const DATA_DISK_KEY = /^data_disk_size(?:_\d+)?$/;
+
+/**
+ * 数字配置项是否进入当前配置摘要。
+ * 未添加或已删除的数据盘容量为 0（含负数/空值），与报价 payload 只认正值的口径一致；
+ * 其他数字配置项保持原有展示规则。
+ */
+export function shouldShowNumberConfigInSummary(cfg, value) {
+  if (value === undefined || value === null) {
+    return false;
+  }
+
+  return !(DATA_DISK_KEY.test(String(cfg?.key || "")) && Number(value) <= 0);
+}
 
 // 上游把「明确禁止」这类购买须知做成了普通单选配置项，后端归一化后
 // option_mode 会是 text。这类项只展示文案，不能进选配控件、不能计价、不能提交。
@@ -527,7 +541,7 @@ export function useWebsiteProductConfigurator(productDetail) {
 
       if (cfg.isNumber) {
         const value = configForm[cfg.key + "_num"];
-        if (value !== undefined && value !== null) {
+        if (shouldShowNumberConfigInSummary(cfg, value)) {
           items.push({
             key: cfg.key,
             label: cfg.label,
