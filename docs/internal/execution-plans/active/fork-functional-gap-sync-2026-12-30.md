@@ -30,7 +30,8 @@ owner: backend-platform
 - [x] 批次 E3：管理端手工状态订正（持久人工覆盖 marker + 清除方式 + 所有同步/开通尊重）与魔方云管理员回收（只读重试、不重发写、确认删除后取消/推送）。
 - [x] 批次 E4：`/local` 只读目录/报价切片与协议基础；退款资源守卫第一阶段；安全版免费加时后端与本地续费并发/锁价契约修正。
 - [x] 批次 E5：`/local` Phase2A 真实新购/余额支付/预约补偿/只读主机；OpenAPI 批处理任务与签名 Webhook；魔方迁移器增强与实名迁移命令。
-- [ ] 批次 E6：`/local` Phase2B 续费与主机控制/NAT/VPC/监控、退款删除证据第二阶段与开通中 hold、快快 `kuaikuai_ecs` 插件、OpenAPI 文档工作台/SDK/在线调试/权限 UI 等剩余项。
+- [x] 批次 E6a：`/local` Phase2B 续费、暂停/恢复/退订申请、电源控制与防重、磁盘/real_data 只读；OpenAPI 调用报告/洞察/CSV 导出与开发者控制台自动化代理。
+- [ ] 批次 E6b：`/local` 改密/重装/救援/VNC/NAT/VPC 写与 chart/flow 监控、退款删除证据第二阶段与开通中 hold、快快 `kuaikuai_ecs` 插件、OpenAPI 文档工作台/SDK/在线调试/权限 UI 等剩余项。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -63,6 +64,10 @@ owner: backend-platform
   - OpenAPI 自动化 `74a9954b4`：3 张新表迁移、19 条批处理/Webhook 路由与独立 granular scopes（旧 5 域兼容、旧 key 不扩权）、最多 10 实例/单未完成任务/确认幂等/逐台认领/不确定不重放/续费不扣款、HMAC 签名与一次明文密钥、PublicHttpUrl+DNS 固定+HTTPS/禁重定向/超时是否明确响应分类、unknown 终态不自动重发、暂停撤销并发出站前复检、4 类事件轮询与去重重试。
   - 迁移工具 `b13f541a9`：三级分组/ID偏移、上下架/发票明细/历史账户流水/已付金额/退款账单与退款支付状态/退款元数据、全量关系回填顺序、`payments-only`；实名命令强制隔离源库、只读会话、dry-run/json/幂等/加密/默认不覆盖冲突/日志无 PII，四语指南已同步。
   - Round4 最终新功能测试 74 项 / 2886 assertions、Python 迁移器 17 项通过；Pint 45 文件、PHPStan 全量改动 app 32 文件无错误，架构/严格文档/英文结构检查通过。
+- Round5 已完成：
+  - 本地代理 Phase2B `e47b058ed`：`/local` 共 27 条路由；新增带键/无键安全幂等续费、`zjmf-lr` 原单恢复与余额事务复核、before_due/到期窗口防双续费、网关拒绝；暂停/恢复/退订登记，suspend/unsuspend 出站前复核原单/当前主控绑定；五类电源命令+持久 claim/明确拒绝释放键/未知409不重放+90s过渡轮询/动作代次；disk 稳定 ID/real_data 只读不泄密。local 全套 92 项 / 4915 assertions 通过；旧回归 268+310 项通过。chart/flow 与敏感控制仍待后续。
+  - 开发者报告/控制台 `5627cc3b5`：7 天报告、筛选分页、1000 行 CSV 防公式注入、安全字段投影；24h 有界样本 insights/P95/告警/缺失权限；新增 15 条登录态 console 自动化代理路由，activeOwnedKey + scope/IP/账号/审计与跨 key 隔离，signing_key 仅创建一次明文。新增 6 项/138 assertions、OpenAPI 全回归 114 项通过。
+  - Round5 最终新功能测试 98 项 / 5053 assertions 全通过；Pint 35 文件、PHPStan 全量改动 app 26 文件无错误，架构通过。
 
 ## 决策日志
 
