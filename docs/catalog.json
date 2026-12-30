@@ -627,6 +627,12 @@
       "review_by": "2027-03-27"
     },
     {
+      "path": "internal/execution-plans/completed/fork-reflow-second-batch-2026-12-30.md",
+      "status": "completed",
+      "summary": "第二轮 fork 通用修复/功能回流：开放 API 审计和监控、魔方云控制台、续费价联动、前端回跳及优惠券内存优化。",
+      "review_by": "2027-03-30"
+    },
+    {
       "path": "internal/execution-plans/completed/frontend-quality-round2-2026-12-04.md",
       "status": "completed",
       "summary": "admin/console 走查修复、无障碍两轮审计归零、字包按需与静态缓存优化、构建模块统一、备份可恢复演练与保留策略。",
