@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\Supplier;
+use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Support\ProviderErrorMapper;
@@ -803,6 +804,12 @@ class ServiceStatusSyncService
 
         $service->refresh()->loadMissing('product.supplier');
         $this->bindingWriter()->syncServiceState($service, $service->product, $provisionData);
+        app(ServiceDeletionEvidenceService::class)->recordFromHost(
+            $service,
+            $host,
+            ServiceDeletionEvidenceService::SOURCE_STATUS_SYNC,
+            (string) ($service->trace_id ?? ($provisionData['trace_id'] ?? '')),
+        );
 
         $this->completeActivatedOrderIfNeeded($service, $resolvedServiceStatus);
     }

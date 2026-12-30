@@ -32,7 +32,10 @@ final class InvoiceRefundResourceGuard
 
     public const RENEW_BLOCKED = '续费账单已履约或上游续费扣费待核实，请先核对续费履约记录后再退款';
 
-    public function __construct(private readonly PluginBindingResolver $bindings) {}
+    public function __construct(
+        private readonly PluginBindingResolver $bindings,
+        private readonly ServiceDeletionEvidenceService $deletionEvidence,
+    ) {}
 
     public function assertRefundable(Invoice $invoice): void
     {
@@ -86,6 +89,12 @@ final class InvoiceRefundResourceGuard
 
         return $this->bindings->withReadScope(function () use ($services, $invoice, $isRenew, $renewTargetIds): ?string {
             $this->bindings->preloadServiceBindings($services->modelKeys());
+            $cancelledServiceIds = $services
+                ->filter(static fn (Service $service): bool => (int) $service->status === ServiceStatus::CANCELLED)
+                ->modelKeys();
+            if ($cancelledServiceIds !== []) {
+                $this->bindings->preloadServiceSnapshots($cancelledServiceIds);
+            }
 
             foreach ($services as $service) {
                 if ((int) $service->user_id !== (int) $invoice->user_id) {
@@ -97,7 +106,18 @@ final class InvoiceRefundResourceGuard
                     return self::RESOURCE_BLOCKED;
                 }
 
+                $binding = $this->bindings->serviceUpstreamIdentity($service);
+
                 if ($isRenew && in_array((int) $service->id, $renewTargetIds, true)) {
+                    $status = (int) $service->status;
+                    if ($status === ServiceStatus::CANCELLED
+                        && ! $this->deletionEvidence->confirmsFinanceDeletion($service, $binding)) {
+                        return self::RESOURCE_BLOCKED;
+                    }
+                    if ($status === ServiceStatus::PENDING && $this->standardServiceBlocked($service, $binding)) {
+                        return self::RESOURCE_BLOCKED;
+                    }
+
                     $renewBlocked = $this->renewBlockedReason($invoice, $service);
                     if ($renewBlocked !== null) {
                         return $renewBlocked;
@@ -106,7 +126,7 @@ final class InvoiceRefundResourceGuard
                     continue;
                 }
 
-                if ($this->standardServiceBlocked($service)) {
+                if ($this->standardServiceBlocked($service, $binding)) {
                     return self::RESOURCE_BLOCKED;
                 }
             }
@@ -115,10 +135,20 @@ final class InvoiceRefundResourceGuard
         });
     }
 
-    private function standardServiceBlocked(Service $service): bool
+    private function standardServiceBlocked(Service $service, ?array $binding = null): bool
     {
-        // 第一阶段继续保守拦截已取消/已删除实例；只有明确“未创建上游资源”的 PENDING 才放行。
-        if ((int) $service->status !== ServiceStatus::PENDING || $service->trashed()) {
+        if ($service->trashed()) {
+            return true;
+        }
+
+        $status = (int) $service->status;
+        if ($status === ServiceStatus::CANCELLED) {
+            // 只有当前真实财务绑定 + 独立证据表确认的上游删除实例才放行；
+            // 手工取消、无证据、旧 last_synced_at、错身份与其它 provider 一律拦截。
+            return ! $this->deletionEvidence->confirmsFinanceDeletion($service, $binding);
+        }
+        // 第一阶段继续保守拦截已开通/暂停/到期；只有明确“未创建上游资源”的 PENDING 才放行。
+        if ($status !== ServiceStatus::PENDING) {
             return true;
         }
 
@@ -131,7 +161,7 @@ final class InvoiceRefundResourceGuard
             return true;
         }
 
-        $binding = $this->bindings->serviceUpstreamIdentity($service);
+        $binding ??= $this->bindings->serviceUpstreamIdentity($service);
         if ($this->hasHostValue($binding['upstream_host_id'] ?? null)) {
             return true;
         }

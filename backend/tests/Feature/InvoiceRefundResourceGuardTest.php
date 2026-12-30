@@ -17,21 +17,31 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Service;
+use App\Models\ServiceUpstreamDeletionEvidence;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Automation\ServiceStatusSyncService;
+use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\Finance\AdminOrderNotificationService;
 use App\Services\Finance\CouponService;
 use App\Services\Finance\InvoiceRefundResourceGuard;
 use App\Services\Finance\InvoiceService;
 use App\Services\Finance\PaymentService;
+use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
+use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Order\OrderService;
 use App\Services\Order\PaidOrderBusinessFlowDispatcher;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Referral\ReferralService;
+use App\Services\Upstream\ProviderKey;
+use App\Services\Upstream\ProviderRegistry;
+use App\Services\Upstream\ProviderResolver;
 use App\Services\User\UserService;
 use Illuminate\Support\Facades\DB;
 use Mockery;
+use ReflectionMethod;
 use Tests\Fakes\TestPaymentGateway;
 use Tests\TestCase;
 
@@ -711,6 +721,370 @@ class InvoiceRefundResourceGuardTest extends TestCase
 
         $this->assertSame(InvoiceStatus::PAID, (int) $invoice->fresh()->status);
         $this->assertSame(0, Refund::query()->where('invoice_id', $invoice->id)->count());
+    }
+
+    public function test_finance_deleted_evidence_allows_balance_refund(): void
+    {
+        $fixture = $this->financeEvidenceFixture();
+        $service = $fixture['service']->fresh();
+        $invoice = $fixture['invoice']->fresh();
+
+        $this->assertSame(ServiceStatus::CANCELLED, (int) $service->status);
+        $this->assertTrue(app(ServiceDeletionEvidenceService::class)->confirmsFinanceDeletion($service));
+        $this->assertNull(app(InvoiceRefundResourceGuard::class)->blockedReason($invoice));
+
+        app(UserService::class)->refundInvoice($fixture['user']->fresh(), (int) $invoice->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '财务上游已确认删除',
+        ], $this->adminContext());
+
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+        $this->assertSame(PaymentStatus::REFUNDED, (int) $fixture['payment']->fresh()->status);
+        $this->assertSame(1, Refund::query()->where('invoice_id', $invoice->id)->count());
+    }
+
+    public function test_finance_deleted_evidence_allows_original_refund(): void
+    {
+        $fixture = $this->financeEvidenceFixture();
+        $gateway = $this->makeFakePaymentGateway(['enabled' => true]);
+        $paymentService = $this->makePaymentService($gateway);
+
+        $result = $paymentService->refundOrder(
+            $fixture['order']->fresh(),
+            ['refund_method' => 'original'],
+            $this->adminContext(),
+            (int) $fixture['invoice']->id,
+        );
+
+        $this->assertFalse((bool) ($result['already_refunded'] ?? false));
+        $this->assertSame(1, $gateway->countCalls('refund'));
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $fixture['invoice']->fresh()->status);
+        $this->assertSame(PaymentStatus::REFUNDED, (int) $fixture['payment']->fresh()->status);
+    }
+
+    public function test_finance_deleted_evidence_allows_service_entry_refund(): void
+    {
+        $fixture = $this->financeEvidenceFixture();
+
+        app(UserService::class)->refundService($fixture['user']->fresh(), (int) $fixture['service']->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '服务入口已删除退款',
+        ], $this->adminContext());
+
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $fixture['invoice']->fresh()->status);
+        $this->assertSame(1, Refund::query()->where('invoice_id', $fixture['invoice']->id)->count());
+    }
+
+    public function test_manual_cancelled_or_legacy_sync_time_without_evidence_is_blocked(): void
+    {
+        // 手工改成 CANCELLED、无证据
+        $manual = $this->financeEvidenceFixture(syncDeleted: false);
+        $service = $manual['service']->fresh();
+        $service->forceFill(['status' => ServiceStatus::CANCELLED])->save();
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($manual['invoice']->fresh())
+        );
+
+        // 旧版 last_synced_at / upstream_status=Deleted，但没有独立证据表记录
+        $legacy = $this->financeEvidenceFixture(syncDeleted: false);
+        $service = $legacy['service']->fresh();
+        $provision = array_merge($service->provision_data ?? [], [
+            'upstream_status' => 'Deleted',
+            'last_synced_at' => now()->format('Y-m-d H:i:s'),
+            'last_status_sync_at' => now()->format('Y-m-d H:i:s'),
+        ]);
+        $service->forceFill(['status' => ServiceStatus::CANCELLED, 'provision_data' => $provision])->save();
+        app(ServiceUpstreamBindingWriter::class)->syncServiceState($service->fresh(), $legacy['product'], $provision);
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($legacy['invoice']->fresh())
+        );
+        $this->assertSame(0, ServiceUpstreamDeletionEvidence::query()->where('service_id', $service->id)->count());
+    }
+
+    public function test_wrong_supplier_or_host_evidence_is_blocked(): void
+    {
+        $wrongSupplier = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $wrongSupplier['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        $evidence->forceFill(['supplier_id' => (int) $evidence->supplier_id + 1])->save();
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($wrongSupplier['invoice']->fresh())
+        );
+
+        $wrongHost = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $wrongHost['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        $evidence->forceFill(['upstream_host_id' => (string) ($wrongHost['host_id'] + 1)])->save();
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($wrongHost['invoice']->fresh())
+        );
+    }
+
+    public function test_multi_host_another_active_soft_deleted_and_other_provider_are_blocked(): void
+    {
+        // 多主机
+        $multiHost = $this->financeEvidenceFixture();
+        $service = $multiHost['service']->fresh();
+        $provision = array_merge($service->provision_data ?? [], [
+            'upstream_host_ids' => [$multiHost['host_id'], $multiHost['host_id'] + 1],
+        ]);
+        $service->forceFill(['provision_data' => $provision])->save();
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($multiHost['invoice']->fresh())
+        );
+
+        // 同单另一台仍在运行
+        $otherActive = $this->financeEvidenceFixture();
+        $this->makeService($otherActive['user'], $otherActive['product'], [
+            'order_id' => $otherActive['order']->id,
+            'status' => ServiceStatus::ACTIVE,
+        ]);
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($otherActive['invoice']->fresh())
+        );
+
+        // 本地记录被软删
+        $softDeleted = $this->financeEvidenceFixture();
+        $softDeleted['service']->fresh()->delete();
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($softDeleted['invoice']->fresh())
+        );
+
+        // 魔方云 provider 不写入财务删除证据、也不得据此放行
+        $mofang = $this->financeEvidenceFixture(providerKey: ProviderKey::MOFANG_CLOUD_API);
+        $this->assertSame(0, ServiceUpstreamDeletionEvidence::query()->where('service_id', $mofang['service']->id)->count());
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($mofang['invoice']->fresh())
+        );
+    }
+
+    public function test_new_active_sync_and_identity_mismatch_invalidate_evidence(): void
+    {
+        $active = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $active['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        $this->syncFinanceHost($active['service'], ['id' => $active['host_id'], 'domainstatus' => 'Active']);
+        $this->assertNotNull($evidence->fresh()->invalidated_at);
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($active['invoice']->fresh())
+        );
+
+        $mismatch = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $mismatch['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        $this->syncFinanceHost($mismatch['service'], ['id' => $mismatch['host_id'] + 1, 'domainstatus' => 'Deleted']);
+        $service = $mismatch['service']->fresh();
+        $this->assertNotNull($evidence->fresh()->invalidated_at);
+        $this->assertSame(
+            ServiceDeletionEvidenceService::IDENTITY_ERROR,
+            $service->provision_data['status_sync_error'] ?? null
+        );
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($mismatch['invoice']->fresh())
+        );
+    }
+
+    public function test_manual_status_and_binding_changes_invalidate_evidence(): void
+    {
+        $statusChanged = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $statusChanged['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        app(UserService::class)->updateServiceMeta($statusChanged['user']->fresh(), (int) $statusChanged['service']->id, [
+            'status' => ServiceStatus::ACTIVE,
+        ], $this->adminContext());
+        $this->assertNotNull($evidence->fresh()->invalidated_at);
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($statusChanged['invoice']->fresh())
+        );
+
+        $bindingChanged = $this->financeEvidenceFixture();
+        $evidence = ServiceUpstreamDeletionEvidence::query()
+            ->where('service_id', $bindingChanged['service']->id)
+            ->whereNull('invalidated_at')
+            ->firstOrFail();
+        app(UserService::class)->updateServiceMeta($bindingChanged['user']->fresh(), (int) $bindingChanged['service']->id, [
+            'upstream_host_id' => $bindingChanged['host_id'] + 1,
+        ], $this->adminContext());
+        $this->assertNotNull($evidence->fresh()->invalidated_at);
+        $this->assertSame(
+            InvoiceRefundResourceGuard::RESOURCE_BLOCKED,
+            app(InvoiceRefundResourceGuard::class)->blockedReason($bindingChanged['invoice']->fresh())
+        );
+    }
+
+    public function test_empty_or_runtime_only_sync_does_not_create_evidence(): void
+    {
+        $fixture = $this->financeEvidenceFixture(syncDeleted: false);
+        $service = $fixture['service']->fresh();
+        $evidenceService = app(ServiceDeletionEvidenceService::class);
+
+        $this->assertNull($evidenceService->recordFromHost($service, [], ServiceDeletionEvidenceService::SOURCE_HOST_DETAIL));
+        $this->assertNull($evidenceService->recordFromHost(
+            $service,
+            ['id' => $fixture['host_id'], 'domainstatus' => ''],
+            ServiceDeletionEvidenceService::SOURCE_STATUS_SYNC
+        ));
+        app(ServiceDetailService::class)->syncServiceFromRemote($service, [], ['status' => 'off'], []);
+
+        $this->assertSame(0, ServiceUpstreamDeletionEvidence::query()->where('service_id', $service->id)->count());
+    }
+
+    public function test_status_sync_snapshot_captures_finance_deleted_evidence(): void
+    {
+        $fixture = $this->financeEvidenceFixture(syncDeleted: false);
+        $service = $fixture['service']->fresh();
+        $statusSync = new ServiceStatusSyncService(new ProviderResolver(new ProviderRegistry([])));
+        $method = new ReflectionMethod($statusSync, 'syncServiceSnapshot');
+        $method->setAccessible(true);
+
+        $method->invoke(
+            $statusSync,
+            $service,
+            ['id' => $fixture['host_id'], 'domainstatus' => 'Deleted'],
+            ['status' => 'off'],
+            null
+        );
+
+        $service = $service->fresh();
+        $this->assertSame(ServiceStatus::CANCELLED, (int) $service->status);
+        $this->assertDatabaseHas('service_upstream_deletion_evidence', [
+            'service_id' => (int) $service->id,
+            'service_upstream_binding_id' => $fixture['binding_id'],
+            'supplier_id' => (int) $fixture['supplier']->id,
+            'upstream_host_id' => (string) $fixture['host_id'],
+            'upstream_status' => 'deleted',
+            'source' => ServiceDeletionEvidenceService::SOURCE_STATUS_SYNC,
+            'invalidated_at' => null,
+        ]);
+        $this->assertNull(app(InvoiceRefundResourceGuard::class)->blockedReason($fixture['invoice']->fresh()));
+    }
+
+    /**
+     * @return array{
+     *     user: User, product: Product, order: Order, invoice: Invoice, payment: Payment,
+     *     service: Service, supplier: Supplier, binding_id: int, host_id: int
+     * }
+     */
+    private function financeEvidenceFixture(
+        bool $syncDeleted = true,
+        string $providerKey = ProviderKey::ZJMF_FINANCE_API,
+    ): array {
+        [$user, $product, $order, $invoice, $payment] = $this->paidFixture();
+        $pluginId = (int) DB::table('integration_plugins')
+            ->where('domain', 'upstream')
+            ->where('plugin_key', $providerKey)
+            ->value('id');
+        if ($pluginId <= 0) {
+            $slug = $providerKey === ProviderKey::MOFANG_CLOUD_API ? 'mofang_cloud' : 'zjmf_finance';
+            $this->activateIntegrationPluginForTest('upstream', $slug);
+            $pluginId = (int) DB::table('integration_plugins')
+                ->where('domain', 'upstream')
+                ->where('plugin_key', $providerKey)
+                ->value('id');
+        }
+        $this->assertGreaterThan(0, $pluginId);
+
+        $suffix = bin2hex(random_bytes(4));
+        $supplier = Supplier::query()->create([
+            'name' => 'Deletion Evidence Supplier '.$suffix,
+            'code' => 'deletion-evidence-'.$suffix,
+            'interface_type' => $providerKey,
+            'api_url' => 'https://deletion-evidence-'.$suffix.'.example.test',
+            'api_username' => 'demo',
+            'api_key' => 'secret',
+            'status' => 1,
+            'sort_order' => 1,
+        ]);
+        $now = now();
+        $supplierBindingId = (int) DB::table('supplier_plugin_bindings')->insertGetId([
+            'supplier_id' => (int) $supplier->id,
+            'plugin_id' => $pluginId,
+            'provider_key' => $providerKey,
+            'environment' => 'production',
+            'status' => 1,
+            'priority' => 1,
+            'base_url' => 'https://deletion-evidence-'.$suffix.'.example.test',
+            'account_name' => 'demo',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('product_upstream_bindings')->insert([
+            'product_id' => (int) $product->id,
+            'supplier_plugin_binding_id' => $supplierBindingId,
+            'plugin_id' => $pluginId,
+            'provider_key' => $providerKey,
+            'upstream_product_id' => '7001',
+            'auto_setup' => 0,
+            'status' => 1,
+            'last_synced_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $hostId = 800000 + (int) $invoice->id;
+        $provisionData = [
+            'provider_key' => $providerKey,
+            'supplier_id' => (int) $supplier->id,
+            'upstream_product_id' => 7001,
+            'upstream_host_id' => $hostId,
+            'upstream_status' => 'Active',
+            'runtime_status' => '',
+            'status_sync_error' => null,
+            'provision_error' => null,
+        ];
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::ACTIVE,
+            'provision_data' => $provisionData,
+        ]);
+        $bindingId = (int) app(ServiceUpstreamBindingWriter::class)
+            ->syncServiceState($service, $product, $provisionData);
+        $this->assertGreaterThan(0, $bindingId);
+
+        if ($syncDeleted) {
+            $this->syncFinanceHost($service, ['id' => $hostId, 'domainstatus' => 'Deleted']);
+        }
+
+        return [
+            'user' => $user,
+            'product' => $product,
+            'order' => $order,
+            'invoice' => $invoice,
+            'payment' => $payment,
+            'service' => $service->fresh(),
+            'supplier' => $supplier,
+            'binding_id' => $bindingId,
+            'host_id' => $hostId,
+        ];
+    }
+
+    private function syncFinanceHost(Service $service, array $host, array $runtime = []): void
+    {
+        app(ServiceDetailService::class)->syncServiceFromRemote($service->fresh(), $host, $runtime, []);
     }
 
     /**

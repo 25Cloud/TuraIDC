@@ -21,6 +21,7 @@ use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ClientServiceConsole\ServiceDetailService;
+use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
@@ -473,6 +474,19 @@ trait HandlesAdminUserServices
             }
 
             $service->forceFill($fillData)->save();
+
+            if ($newStatus !== null && $newStatus !== ServiceStatus::CANCELLED) {
+                app(ServiceDeletionEvidenceService::class)->invalidateForServiceId(
+                    (int) $service->id,
+                    'manual_status_change'
+                );
+            }
+            if ($supplierChanged || $supplierProductChanged || $upstreamHostChanged) {
+                app(ServiceDeletionEvidenceService::class)->invalidateForServiceId(
+                    (int) $service->id,
+                    'manual_binding_change'
+                );
+            }
         });
 
         $service = $service->refresh()->loadMissing(['product', 'order']);

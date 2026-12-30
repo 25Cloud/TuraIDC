@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Support\ProviderErrorMapper;
@@ -534,6 +535,12 @@ class ServiceDetailService
         }
         $service->refresh();
         $this->serviceBindingWriter()->syncServiceState($service, null, $provisionData);
+        app(ServiceDeletionEvidenceService::class)->recordFromHost(
+            $service,
+            $host,
+            ServiceDeletionEvidenceService::SOURCE_HOST_DETAIL,
+            (string) ($service->trace_id ?? ($provisionData['trace_id'] ?? '')),
+        );
     }
 
     private function resolveConsoleSyncedSuspendedReason(Service $service, int $resolvedStatus): ?string
