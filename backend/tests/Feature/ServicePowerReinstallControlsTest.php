@@ -54,6 +54,7 @@ class ServicePowerReinstallControlsTest extends TestCase
         $detail->shouldReceive('extractSecondVerify')->once()->andReturn([]);
         $transform = Mockery::mock(ServiceTransformService::class);
         $transform->shouldReceive('canExecuteConsoleActions')->once()->with($service)->andReturnTrue();
+        $transform->shouldReceive('supportsConsoleAction')->once()->andReturnTrue();
         $transform->shouldReceive('transformDetail')->once()->with($service)->andReturn([]);
         $transform->shouldReceive('cacheSubmittedPasswordForService')
             ->once()
@@ -94,6 +95,7 @@ class ServicePowerReinstallControlsTest extends TestCase
             $detail->shouldReceive('extractSecondVerify')->once()->andReturn($case['second_verify']);
             $transform = Mockery::mock(ServiceTransformService::class);
             $transform->shouldReceive('canExecuteConsoleActions')->once()->andReturnTrue();
+            $transform->shouldReceive('supportsConsoleAction')->once()->andReturnTrue();
             $transform->shouldReceive('transformDetail')->once()->andReturn([]);
             $transform->shouldNotReceive('cacheSubmittedPasswordForService');
             $bindings = Mockery::mock(PluginBindingResolver::class);
@@ -120,6 +122,7 @@ class ServicePowerReinstallControlsTest extends TestCase
         $detail->shouldReceive('extractSecondVerify')->once()->andReturn([]);
         $transform = Mockery::mock(ServiceTransformService::class);
         $transform->shouldReceive('canExecuteConsoleActions')->once()->andReturnTrue();
+        $transform->shouldReceive('supportsConsoleAction')->once()->andReturnTrue();
         $transform->shouldReceive('transformDetail')->once()->andReturn([]);
         $transform->shouldNotReceive('cacheSubmittedPasswordForService');
         $bindings = Mockery::mock(PluginBindingResolver::class);
@@ -144,6 +147,7 @@ class ServicePowerReinstallControlsTest extends TestCase
         $detail->shouldReceive('findUserService')->once()->andReturn($service);
         $transform = Mockery::mock(ServiceTransformService::class);
         $transform->shouldReceive('canExecuteConsoleActions')->once()->andReturnTrue();
+        $transform->shouldReceive('supportsConsoleAction')->once()->andReturnTrue();
 
         try {
             (new ServicePowerService(Mockery::mock(OperationLogService::class), $detail, $transform, Mockery::mock(PluginBindingResolver::class)))
@@ -173,6 +177,7 @@ class ServicePowerReinstallControlsTest extends TestCase
         $detail->shouldReceive('resolveUpstreamContext')->once()->andReturn([$runtime, $supplier, 55, '']);
         $transform = Mockery::mock(ServiceTransformService::class);
         $transform->shouldReceive('canExecuteConsoleActions')->once()->andReturnTrue();
+        $transform->shouldReceive('supportsConsoleAction')->once()->andReturnTrue();
 
         try {
             (new ServicePowerService(Mockery::mock(OperationLogService::class), $detail, $transform, Mockery::mock(PluginBindingResolver::class)))

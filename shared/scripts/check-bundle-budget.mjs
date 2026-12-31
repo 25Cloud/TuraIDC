@@ -26,14 +26,18 @@ import { join } from 'node:path'
  */
 const BUDGETS = {
   'frontend-user-v3-www': { total: 3100, js: 1330 },
-  'frontend-user-v4-console': { total: 6050, js: 3330 },
+  // 2026-12-31 按 v0.6.0 实测更新：total=6424KB / js=3669KB。v0.5.4 之后控制台继续接入
+  // 开放 API 监控、退款守卫/自动续费与多 IP 服务列表等真实功能界面，非重复打包。
+  'frontend-user-v4-console': { total: 6450, js: 3700 },
   // 2026-12-16 +40KB：商品编辑页「购买约束」三键（限购/密码规则/主机名字符集）
   // 带四语言包 19 键与表单逻辑，属真实功能增量，非重复打包。
   // 2026-12-19 +45KB / js +15KB：公告与帮助正文的 Markdown 工具栏与预览。预览渲染器
   // 复用 shared/content（线上同款），走动态导入不进首屏；四语言包 12 键。
   // 2026-12-20 +40KB：个人中心按 TDesign 官方版式重排（问候条 + 左主栏 + 右账号卡）
   // 并补 Passkey 失败原因与资料页四语言包 28 键；实测 total=8356KB / js=4881KB。
-  'frontend-admin-v3': { total: 8385, js: 4885 },
+  // 2026-12-31 按 v0.6.0 实测更新：total=8993KB / js=5367KB。v0.5.4 之后管理端新增开放
+  // API 监控/文档/自动化、退款守卫与批量关单等真实运维页面及依赖，非重复打包。
+  'frontend-admin-v3': { total: 9000, js: 5400 },
 }
 
 // 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）

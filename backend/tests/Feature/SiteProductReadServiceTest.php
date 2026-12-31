@@ -499,6 +499,7 @@ class SiteProductReadServiceTest extends TestCase
                     'user_id' => 88,
                     'request_id' => 'req-site-001',
                     'ip_address' => '127.0.0.1',
+                    'upstream_purchase_fingerprint' => null,
                 ]
             )
             ->willReturn([

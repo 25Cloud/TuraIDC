@@ -224,31 +224,52 @@ test.describe("独立配置页数据盘摘要", () => {
     await expect(dataDiskRow).toHaveCount(0);
     await expect(secondDataDiskRow).toHaveCount(0);
 
+    // 移动端区间项是 MobileRangePicker（range slider），桌面端是 el-input-number。
+    // 两种视口都通过真实控件的 input 事件改值，确保 v-model 与报价刷新链路被覆盖。
+    const isMobileRange = (await page.locator(".mrange").count()) > 0;
+    const setNumberValue = async (label: string, value: number) => {
+      if (isMobileRange) {
+        const slider = page
+          .locator(".mrange")
+          .filter({
+            has: page.locator(".mrange-label", {
+              hasText: new RegExp(`^${label}$`),
+            }),
+          })
+          .locator('input[type="range"]');
+        await slider.evaluate((el, next) => {
+          const input = el as HTMLInputElement;
+          input.value = String(next);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }, value);
+        return;
+      }
+
+      const input = page
+        .locator(".spec-row")
+        .filter({
+          has: page.locator(".spec-label", {
+            hasText: new RegExp(`^${label}$`),
+          }),
+        })
+        .locator("input");
+      await input.fill(String(value));
+      await input.press("Tab");
+    };
+
     // 调整数据盘容量为正数：立即进入摘要
-    const dataDiskInput = page
-      .locator(".spec-row")
-      .filter({ has: page.locator(".spec-label", { hasText: /^数据盘$/ }) })
-      .locator("input");
-    await dataDiskInput.fill("20");
-    await dataDiskInput.press("Tab");
+    await setNumberValue("数据盘", 20);
     await expect(dataDiskRow).toHaveCount(1);
     await expect(dataDiskRow).toContainText("20G");
 
     // 第二块数据盘（带序号后缀）同样只在正值时展示
-    const secondInput = page
-      .locator(".spec-row")
-      .filter({ has: page.locator(".spec-label", { hasText: /^数据盘 2$/ }) })
-      .locator("input");
-    await secondInput.fill("30");
-    await secondInput.press("Tab");
+    await setNumberValue("数据盘 2", 30);
     await expect(secondDataDiskRow).toHaveCount(1);
     await expect(secondDataDiskRow).toContainText("30GB");
 
     // 归零后立即从摘要移除，普通配置不变
-    await dataDiskInput.fill("0");
-    await dataDiskInput.press("Tab");
-    await secondInput.fill("0");
-    await secondInput.press("Tab");
+    await setNumberValue("数据盘", 0);
+    await setNumberValue("数据盘 2", 0);
     await expect(dataDiskRow).toHaveCount(0);
     await expect(secondDataDiskRow).toHaveCount(0);
     await expect(customQuotaRow).toContainText("0GB");

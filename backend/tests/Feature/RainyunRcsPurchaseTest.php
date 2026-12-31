@@ -288,6 +288,7 @@ class RainyunRcsPurchaseTest extends TestCase
         $detail->method('extractPayload')->willReturnCallback(fn (array $r) => $r['data']);
         $transform = $this->createMock(ServiceTransformService::class);
         $transform->method('canExecuteConsoleActions')->willReturn(true);
+        $transform->method('supportsConsoleAction')->willReturn(true);
         $transform->method('transformDetail')->willReturn(['id' => 5]);
 
         return new ServiceVncService(
