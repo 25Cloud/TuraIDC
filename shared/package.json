@@ -23,7 +23,7 @@
     "@material/material-color-utilities": "^0.1.2",
     "axios": "^1.18.1",
     "markdown-it": "^15.0.0",
-    "tdesign-vue-next": "^1.20.6",
+    "tdesign-vue-next": "^1.21.1",
     "vue": "^3.5.0"
   },
   "devDependencies": {
