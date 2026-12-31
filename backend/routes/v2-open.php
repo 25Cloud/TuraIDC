@@ -5,7 +5,9 @@ use App\Http\Controllers\Open\V2\OpenCatalogController;
 use App\Http\Controllers\Open\V2\OpenFinanceController;
 use App\Http\Controllers\Open\V2\OpenOrderController;
 use App\Http\Controllers\Open\V2\OpenProductController;
+use App\Http\Controllers\Open\V2\OpenSecurityGroupController;
 use App\Http\Controllers\Open\V2\OpenServiceController;
+use App\Http\Controllers\Open\V2\OpenSnapshotPolicyController;
 use App\Http\Controllers\Open\V2\OpenTicketController;
 use App\Http\Controllers\Open\V2\OpenWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -147,6 +149,76 @@ Route::middleware(['api.key:services,write', 'throttle:open-api-write'])->group(
     Route::post('/services/{service}/upgrades/orders', [OpenServiceController::class, 'createUpgradeOrder']);
     Route::post('/services/{service}/flow-packages/orders', [OpenServiceController::class, 'createFlowPackageOrder']);
 });
+
+// 安全组：独立 granular scopes，旧 services:write 不自动扩权。
+Route::get('/services/{service}/security-groups', [OpenSecurityGroupController::class, 'groups'])
+    ->where('service', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:security_groups,read');
+Route::get('/services/{service}/security-groups/{group}/rules', [OpenSecurityGroupController::class, 'rules'])
+    ->where(['service' => '[1-9][0-9]{0,17}', 'group' => '[1-9][0-9]{0,17}'])
+    ->middleware('api.key:security_groups,read');
+Route::post('/services/{service}/security-groups/create', [OpenSecurityGroupController::class, 'createGroup'])
+    ->where('service', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:security_group_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-security-group-create',
+    ]);
+Route::post('/services/{service}/security-groups/{group}/apply', [OpenSecurityGroupController::class, 'applyGroup'])
+    ->where(['service' => '[1-9][0-9]{0,17}', 'group' => '[1-9][0-9]{0,17}'])
+    ->middleware([
+        'api.key:security_group_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-security-group-apply',
+    ]);
+Route::post('/services/{service}/security-groups/{group}/delete', [OpenSecurityGroupController::class, 'deleteGroup'])
+    ->where(['service' => '[1-9][0-9]{0,17}', 'group' => '[1-9][0-9]{0,17}'])
+    ->middleware([
+        'api.key:security_group_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-security-group-delete',
+    ]);
+Route::post('/services/{service}/security-groups/{group}/rules/create', [OpenSecurityGroupController::class, 'createRule'])
+    ->where(['service' => '[1-9][0-9]{0,17}', 'group' => '[1-9][0-9]{0,17}'])
+    ->middleware([
+        'api.key:security_group_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-security-rule-create',
+    ]);
+Route::post('/services/{service}/security-groups/{group}/rules/{rule}/delete', [OpenSecurityGroupController::class, 'deleteRule'])
+    ->where(['service' => '[1-9][0-9]{0,17}', 'group' => '[1-9][0-9]{0,17}', 'rule' => '[1-9][0-9]{0,17}'])
+    ->middleware([
+        'api.key:security_group_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-security-rule-delete',
+    ]);
+
+// 快照策略：独立 granular scopes；只有运行时实现 ProvidesSnapshotPolicies 才可用。
+Route::get('/services/{service}/snapshot-policies', [OpenSnapshotPolicyController::class, 'policies'])
+    ->where('service', '[1-9][0-9]{0,17}')
+    ->middleware('api.key:snapshot_policies,read');
+Route::post('/services/{service}/snapshot-policies/create', [OpenSnapshotPolicyController::class, 'create'])
+    ->where('service', '[1-9][0-9]{0,17}')
+    ->middleware([
+        'api.key:snapshot_policy_manage,write',
+        'throttle:open-api-write',
+        'throttle:10,1,open-service-snapshot-policy-create',
+    ]);
+$policyRoutes = [
+    'update' => 'open-service-snapshot-policy-update',
+    'attach' => 'open-service-snapshot-policy-attach',
+    'detach' => 'open-service-snapshot-policy-detach',
+    'delete' => 'open-service-snapshot-policy-delete',
+];
+foreach ($policyRoutes as $action => $throttleName) {
+    Route::post('/services/{service}/snapshot-policies/{policy}/'.$action, [OpenSnapshotPolicyController::class, $action])
+        ->where(['service' => '[1-9][0-9]{0,17}', 'policy' => '[A-Za-z0-9_-]{1,128}'])
+        ->middleware([
+            'api.key:snapshot_policy_manage,write',
+            'throttle:open-api-write',
+            'throttle:10,1,'.$throttleName,
+        ]);
+}
 
 Route::middleware(['api.key:tickets,read'])->group(function (): void {
     Route::get('/tickets', [OpenTicketController::class, 'index']);

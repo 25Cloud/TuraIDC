@@ -44,7 +44,8 @@ final class OpenApiDocumentationPlatformTest extends TestCase
         $this->assertContains('/api/v2/open/products/{product}/quotes', $paths);
         $this->assertContains('/api/v2/open/batches/power', $paths);
         $this->assertNotContains('/api/v2/open/products/changes', $paths);
-        $this->assertNotContains('/api/v2/open/services/{service}/snapshot-policies', $paths);
+        $this->assertContains('/api/v2/open/services/{service}/snapshot-policies', $paths);
+        $this->assertContains('/api/v2/open/services/{service}/security-groups', $paths);
         $this->assertContains('/api/v2/open/webhooks/events', $paths);
 
         $this->getJson('/api/v2/site/api-docs/openapi.json')->assertNotFound();

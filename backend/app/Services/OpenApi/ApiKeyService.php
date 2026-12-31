@@ -19,6 +19,8 @@ class ApiKeyService
         'webhooks',
         'deliveries',
         'notifications',
+        'security_groups',
+        'snapshot_policies',
     ];
 
     /** 自动化写权限：每个危险动作独立授予 write，旧 services:write 不自动扩权。 */
@@ -29,6 +31,8 @@ class ApiKeyService
         'batch_cancel',
         'webhook_manage',
         'webhook_retry',
+        'security_group_manage',
+        'snapshot_policy_manage',
     ];
 
     /**

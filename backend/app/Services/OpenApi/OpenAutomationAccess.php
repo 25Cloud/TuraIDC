@@ -104,12 +104,28 @@ final class OpenAutomationAccess
      * 写请求的防重标识：鉴权后占用，24 小时内同一 key 不能复用。
      * 占用失败返回 409，调用方应查询原任务/订阅/投递结果，不自动重发危险操作。
      */
-    public function reserveIdempotency(ApiKey $key, string $idempotencyKey): void
+    public function reserveIdempotency(ApiKey $key, string $idempotencyKey, string $resource = ''): void
     {
-        $nonce = hash('sha256', $idempotencyKey);
-        if (! Cache::add('open:automation:request:'.$key->id.':'.$nonce, true, 86400)) {
+        if (! Cache::add($this->idempotencyCacheKey($key, $idempotencyKey, $resource), true, 86400)) {
             throw new BusinessException('请求标识已使用，请先查询原操作结果', 40900, 409);
         }
+    }
+
+    /**
+     * 仅用于已确定未执行/明确被拒且不会产生副作用的失败：释放本次幂等占用，
+     * 允许调用方修正参数后用同一 key 安全重试。未知结果/超时不得调用。
+     */
+    public function releaseIdempotency(ApiKey $key, string $idempotencyKey, string $resource = ''): void
+    {
+        Cache::forget($this->idempotencyCacheKey($key, $idempotencyKey, $resource));
+    }
+
+    private function idempotencyCacheKey(ApiKey $key, string $idempotencyKey, string $resource): string
+    {
+        $nonce = hash('sha256', $idempotencyKey);
+        $suffix = $resource !== '' ? ':'.hash('sha256', $resource) : '';
+
+        return 'open:automation:request:'.$key->id.':'.$nonce.$suffix;
     }
 
     public static function missing(): never
