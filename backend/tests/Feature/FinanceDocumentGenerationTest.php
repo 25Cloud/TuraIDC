@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -19,6 +20,7 @@ use App\Models\Refund;
 use App\Models\User;
 use App\Services\Finance\FinanceDocumentService;
 use App\Services\Finance\PaymentService;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class FinanceDocumentGenerationTest extends TestCase
@@ -257,6 +259,126 @@ class FinanceDocumentGenerationTest extends TestCase
         $this->assertDatabaseMissing('recharge_records', [
             'invoice_id' => (int) $result['refund_invoice_id'],
         ]);
+    }
+
+    public function test_third_party_payment_document_ignores_credited_to_balance_and_duplicate_paid_payments(): void
+    {
+        [$user, $order, $invoice, $normalPayment] = $this->createPaidBusinessDocuments(
+            type: 'new',
+            invoiceAmount: '100.00',
+            paymentAmount: '100.00',
+            balanceAmount: '0.00',
+        );
+
+        Payment::query()->create([
+            'payment_no' => Payment::generatePaymentNo(),
+            'user_id' => (int) $user->id,
+            'order_id' => (int) $order->id,
+            'invoice_id' => (int) $invoice->id,
+            'gateway' => PaymentGatewayCode::ALIPAY,
+            'amount' => '70.00',
+            'status' => PaymentStatus::SUCCESS,
+            'trade_no' => 'CREDITED-'.strtoupper(bin2hex(random_bytes(5))),
+            'paid_at' => now(),
+            'callback_raw' => [
+                'credited_to_balance' => true,
+            ],
+        ]);
+
+        Payment::query()->create([
+            'payment_no' => Payment::generatePaymentNo(),
+            'user_id' => (int) $user->id,
+            'order_id' => (int) $order->id,
+            'invoice_id' => (int) $invoice->id,
+            'gateway' => PaymentGatewayCode::ALIPAY,
+            'amount' => '100.00',
+            'status' => PaymentStatus::SUCCESS,
+            'trade_no' => 'DUP-'.strtoupper(bin2hex(random_bytes(5))),
+            'paid_at' => now(),
+            'callback_raw' => [
+                'duplicate_paid' => true,
+            ],
+        ]);
+
+        $record = app(FinanceDocumentService::class)->recordThirdPartyPayment($normalPayment, $invoice);
+
+        $this->assertSame((int) $normalPayment->id, (int) $record->payment_id);
+        $this->assertSame('100.00', (string) $record->amount);
+    }
+
+    public function test_third_party_payment_document_avoids_legacy_order_id_collision_with_another_invoice(): void
+    {
+        $user = $this->createUser('collision-guard');
+        $sharedId = max(
+            (int) DB::table('orders')->max('id'),
+            (int) DB::table('invoices')->max('id'),
+        ) + 100;
+
+        $firstOrder = Order::query()->create([
+            'order_no' => Order::generateOrderNo(),
+            'user_id' => (int) $user->id,
+            'type' => 'new',
+            'amount' => '50.00',
+            'paid_amount' => '50.00',
+            'billing_cycle' => 'monthly',
+            'status' => OrderStatus::PAID,
+        ]);
+        DB::table('invoices')->insert([
+            'id' => $sharedId,
+            'invoice_no' => Invoice::generateInvoiceNo(),
+            'user_id' => (int) $user->id,
+            'order_id' => (int) $firstOrder->id,
+            'type' => 'new',
+            'amount' => '50.00',
+            'paid_amount' => '50.00',
+            'status' => InvoiceStatus::PAID,
+            'paid_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $firstInvoice = Invoice::query()->findOrFail($sharedId);
+        $this->createBalanceTransaction(
+            $user,
+            FinanceLedgerEventType::INVOICE_PAYMENT,
+            '-50.00',
+            '150.00',
+            'invoice',
+            (int) $firstInvoice->id,
+        );
+
+        // 构造同用户碰撞场景：secondInvoice.order_id === firstInvoice.id
+        DB::table('orders')->insert([
+            'id' => $sharedId,
+            'order_no' => 'ORD-COLLIDE-'.$sharedId.'-'.strtoupper(bin2hex(random_bytes(2))),
+            'user_id' => (int) $user->id,
+            'type' => 'new',
+            'amount' => '75.00',
+            'paid_amount' => '75.00',
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'status' => OrderStatus::PAID,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $secondOrder = Order::query()->findOrFail($sharedId);
+        $secondInvoice = Invoice::query()->create([
+            'invoice_no' => Invoice::generateInvoiceNo(),
+            'user_id' => (int) $user->id,
+            'order_id' => (int) $secondOrder->id,
+            'type' => 'new',
+            'amount' => '75.00',
+            'paid_amount' => '75.00',
+            'status' => InvoiceStatus::PAID,
+            'paid_at' => now(),
+        ]);
+        $secondPayment = $this->createSuccessfulPayment($user, '75.00', $secondOrder, $secondInvoice);
+
+        // 不应把 firstInvoice 的余额扣款 50.00 误算进 secondInvoice 而抛出金额不一致异常
+        $record = app(FinanceDocumentService::class)->recordThirdPartyPayment($secondPayment, $secondInvoice);
+
+        $this->assertSame((int) $secondInvoice->id, (int) $record->invoice_id);
+        $this->assertSame((int) $secondPayment->id, (int) $record->payment_id);
+        $this->assertSame('75.00', (string) $record->amount);
     }
 
     /**

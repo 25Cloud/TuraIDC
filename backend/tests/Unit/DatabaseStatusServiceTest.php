@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Unit;
 
@@ -153,6 +154,24 @@ class DatabaseStatusServiceTest extends TestCase
             $this->assertSame(409, $exception->getCode());
         } finally {
             $lock->release();
+        }
+    }
+
+    public function test_resolve_mysqldump_binary_reads_configured_database_path(): void
+    {
+        $previous = config('database.mysqldump_path');
+        config(['database.mysqldump_path' => __FILE__]);
+
+        try {
+            $service = new DatabaseStatusService(
+                Mockery::mock(DatabaseEngineeringService::class),
+                Mockery::mock(OperationLogService::class),
+            );
+            $method = new \ReflectionMethod($service, 'resolveMysqldumpBinary');
+
+            $this->assertSame(__FILE__, $method->invoke($service));
+        } finally {
+            config(['database.mysqldump_path' => $previous]);
         }
     }
 }

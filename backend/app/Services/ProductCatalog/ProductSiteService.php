@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\ProductCatalog;
 
@@ -389,7 +390,7 @@ class ProductSiteService
         $visibleProductTypes = ProductType::visibleValues();
 
         if ($visibleProductTypes === []) {
-            return collect();
+            return new Collection;
         }
 
         return Cache::remember(

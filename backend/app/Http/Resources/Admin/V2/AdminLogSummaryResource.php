@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Http\Resources\Admin\V2;
 
@@ -173,7 +174,7 @@ class AdminLogSummaryResource extends JsonResource
 
     private function sanitizeField(string $key, mixed $value, bool $raw = false): mixed
     {
-        if ($raw) {
+        if ($raw || $key === 'id') {
             return $value;
         }
 

@@ -7,8 +7,8 @@ use App\Models\Setting;
 use App\Models\SystemSetting;
 use App\Models\ThirdProductGroup;
 use App\Support\AutomationScheduleExpression;
-use App\Support\FrontendTemplateRegistry;
 use App\Support\ContentPublishedCacheVersion;
+use App\Support\FrontendTemplateRegistry;
 use App\Support\ProductProvisionHostname;
 use Illuminate\Support\Collection;
 

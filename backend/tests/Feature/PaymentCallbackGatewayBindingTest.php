@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -285,6 +286,126 @@ class PaymentCallbackGatewayBindingTest extends TestCase
             'id' => (int) $payment->id,
             'status' => PaymentStatus::PENDING,
         ]);
+    }
+
+    public function test_gateway_notify_rejects_success_without_trade_reference(): void
+    {
+        [$user, $order, $invoice] = $this->createUserOrderInvoice('missingtrade', '12.00');
+        $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::EPAY, '12.00');
+
+        $gateway = $this->makeFakePaymentGateway([
+            'key' => PaymentGatewayCode::EPAY,
+            'verify_notify' => true,
+            'matches_merchant' => true,
+        ]);
+
+        $accepted = $this->makePaymentService($gateway)->handleGatewayNotify(PaymentGatewayCode::EPAY, [
+            'out_trade_no' => (string) $payment->payment_no,
+            'trade_status' => 'TRADE_SUCCESS',
+            'trade_no' => '   ',
+            'money' => '12.00',
+            'pid' => 'mock-pid',
+        ]);
+
+        $this->assertFalse($accepted);
+        $this->assertSame(PaymentStatus::PENDING, (int) $payment->refresh()->status);
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->refresh()->status);
+    }
+
+    public function test_gateway_recharge_notify_rejects_success_without_trade_reference(): void
+    {
+        [$user, $order, $invoice] = $this->createUserOrderInvoice('missingrechargeref', '14.00');
+        $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::EPAY, '14.00');
+        $payment->forceFill(['invoice_id' => null])->save();
+
+        $gateway = $this->makeFakePaymentGateway([
+            'key' => PaymentGatewayCode::EPAY,
+            'verify_notify' => true,
+            'matches_merchant' => true,
+        ]);
+
+        $accepted = $this->makePaymentService($gateway)->handleGatewayNotify(PaymentGatewayCode::EPAY, [
+            'out_trade_no' => (string) $payment->payment_no,
+            'trade_status' => 'TRADE_SUCCESS',
+            'trade_no' => '   ',
+            'money' => '14.00',
+            'pid' => 'mock-pid',
+        ]);
+
+        $this->assertFalse($accepted);
+        $this->assertSame(PaymentStatus::PENDING, (int) $payment->refresh()->status);
+        $this->assertSame('0.00', (string) $user->refresh()->balance);
+    }
+
+    public function test_alipay_notify_rejects_success_without_trade_reference(): void
+    {
+        [$user, $order, $invoice] = $this->createUserOrderInvoice('missingalipaytrade', '13.00');
+        $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::ALIPAY, '13.00');
+
+        $gateway = $this->makeFakePaymentGateway([
+            'key' => PaymentGatewayCode::ALIPAY,
+            'verify_notify' => true,
+            'matches_merchant' => true,
+        ]);
+
+        $accepted = $this->makePaymentService($gateway)->handleAlipayNotify([
+            'app_id' => 'mock-app-id',
+            'out_trade_no' => (string) $payment->payment_no,
+            'trade_status' => 'TRADE_SUCCESS',
+            'trade_no' => '',
+            'total_amount' => '13.00',
+        ]);
+
+        $this->assertFalse($accepted);
+        $this->assertSame(PaymentStatus::PENDING, (int) $payment->refresh()->status);
+        $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->refresh()->status);
+    }
+
+    public function test_gateway_and_alipay_notify_reject_boolean_and_array_trade_references(): void
+    {
+        foreach ([true, ['nested-trade']] as $index => $invalidTradeNo) {
+            [$user, $order, $invoice] = $this->createUserOrderInvoice('invalidtradegw'.$index, '15.00');
+            $payment = $this->createPendingPayment($user, $order, $invoice, PaymentGatewayCode::EPAY, '15.00');
+
+            $gateway = $this->makeFakePaymentGateway([
+                'key' => PaymentGatewayCode::EPAY,
+                'verify_notify' => true,
+                'matches_merchant' => true,
+            ]);
+
+            $accepted = $this->makePaymentService($gateway)->handleGatewayNotify(PaymentGatewayCode::EPAY, [
+                'out_trade_no' => (string) $payment->payment_no,
+                'trade_status' => 'TRADE_SUCCESS',
+                'trade_no' => $invalidTradeNo,
+                'money' => '15.00',
+                'pid' => 'mock-pid',
+            ]);
+
+            $this->assertFalse($accepted);
+            $this->assertSame(PaymentStatus::PENDING, (int) $payment->refresh()->status);
+            $this->assertSame(InvoiceStatus::UNPAID, (int) $invoice->refresh()->status);
+
+            [$alipayUser, $alipayOrder, $alipayInvoice] = $this->createUserOrderInvoice('invalidtradeali'.$index, '16.00');
+            $alipayPayment = $this->createPendingPayment($alipayUser, $alipayOrder, $alipayInvoice, PaymentGatewayCode::ALIPAY, '16.00');
+
+            $alipayGateway = $this->makeFakePaymentGateway([
+                'key' => PaymentGatewayCode::ALIPAY,
+                'verify_notify' => true,
+                'matches_merchant' => true,
+            ]);
+
+            $alipayAccepted = $this->makePaymentService($alipayGateway)->handleAlipayNotify([
+                'app_id' => 'mock-app-id',
+                'out_trade_no' => (string) $alipayPayment->payment_no,
+                'trade_status' => 'TRADE_SUCCESS',
+                'trade_no' => $invalidTradeNo,
+                'total_amount' => '16.00',
+            ]);
+
+            $this->assertFalse($alipayAccepted);
+            $this->assertSame(PaymentStatus::PENDING, (int) $alipayPayment->refresh()->status);
+            $this->assertSame(InvoiceStatus::UNPAID, (int) $alipayInvoice->refresh()->status);
+        }
     }
 
     // ── 构造辅助 ──

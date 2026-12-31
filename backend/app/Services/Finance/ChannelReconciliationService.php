@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\Finance;
 
@@ -52,19 +53,42 @@ class ChannelReconciliationService
     ): array {
         $gatewayKey = PaymentGatewayCode::normalize($gatewayKey);
 
-        $localPayments = Payment::query()
+        $localByPaymentNo = [];
+        $localByTradeNo = [];
+        $localRows = [];
+        $localCount = 0;
+        $localTotal = 0.0;
+
+        Payment::query()
+            ->select(['id', 'payment_no', 'trade_no', 'amount', 'paid_at', 'fee_amount'])
             ->where('gateway_key', $gatewayKey)
             ->where('status', PaymentStatus::SUCCESS)
             ->whereBetween('paid_at', [$periodStart, $periodEnd])
-            ->get(['id', 'payment_no', 'trade_no', 'amount', 'paid_at', 'fee_amount', 'settled_amount'])
-            ->keyBy(fn (Payment $payment): string => (string) $payment->payment_no);
+            ->orderBy('id')
+            ->chunkById(500, function ($payments) use (&$localByPaymentNo, &$localByTradeNo, &$localRows, &$localCount, &$localTotal): void {
+                foreach ($payments as $payment) {
+                    $row = [
+                        'id' => (int) $payment->id,
+                        'payment_no' => (string) $payment->payment_no,
+                        'trade_no' => $payment->trade_no !== null ? (string) $payment->trade_no : null,
+                        'amount' => round((float) $payment->amount, 2),
+                        'paid_at' => optional($payment->paid_at)->toDateTimeString(),
+                        'fee_amount' => $payment->fee_amount,
+                    ];
 
-        $localByTradeNo = $localPayments
-            ->filter(static fn (Payment $payment): bool => ($payment->trade_no ?? '') !== '')
-            ->keyBy(fn (Payment $payment): string => (string) $payment->trade_no);
+                    $localRows[$row['id']] = $row;
+                    $localByPaymentNo[$row['payment_no']] = $row;
+                    if ($row['trade_no'] !== null && $row['trade_no'] !== '') {
+                        $localByTradeNo[$row['trade_no']] = $row;
+                    }
+                    $localCount++;
+                    $localTotal += (float) $payment->amount;
+                }
+            }, 'id');
 
         $matchedLocalIds = [];
         $items = [];
+        $feeBackfills = [];
         $channelTotal = 0.0;
         $matchedRows = 0;
         $duplicateSeen = [];
@@ -102,15 +126,15 @@ class ChannelReconciliationService
 
             $local = null;
             if ($paymentNo !== null) {
-                $local = $localPayments->get($paymentNo);
+                $local = $localByPaymentNo[$paymentNo] ?? null;
             }
 
             if ($local === null && $tradeNo !== null) {
-                $local = $localByTradeNo->get($tradeNo);
+                $local = $localByTradeNo[$tradeNo] ?? null;
             }
 
             // 渠道单边：渠道有、我方无 —— 掉单或回调丢失
-            if (! $local instanceof Payment) {
+            if (! is_array($local)) {
                 $items[] = [
                     'mismatch_type' => PaymentReconciliationItem::TYPE_CHANNEL_ONLY,
                     'payment_no' => $paymentNo,
@@ -125,8 +149,8 @@ class ChannelReconciliationService
                 continue;
             }
 
-            $matchedLocalIds[(int) $local->id] = true;
-            $localAmount = round((float) $local->amount, 2);
+            $matchedLocalIds[(int) $local['id']] = true;
+            $localAmount = (float) $local['amount'];
             $diff = $channelAmount === null ? 0.0 : round($channelAmount - $localAmount, 2);
 
             // 金额不符：注意渠道「到账金额」通常已扣手续费，可能与订单应收不等。
@@ -139,12 +163,12 @@ class ChannelReconciliationService
 
                 $items[] = [
                     'mismatch_type' => PaymentReconciliationItem::TYPE_AMOUNT_MISMATCH,
-                    'payment_no' => (string) $local->payment_no,
-                    'trade_no' => $tradeNo ?? ($local->trade_no !== null ? (string) $local->trade_no : null),
+                    'payment_no' => (string) $local['payment_no'],
+                    'trade_no' => $tradeNo ?? ($local['trade_no'] !== null ? (string) $local['trade_no'] : null),
                     'channel_amount' => $channelAmount,
                     'local_amount' => $localAmount,
                     'diff_amount' => $diff,
-                    'paid_at' => $row['paid_at'] ?? optional($local->paid_at)->toDateTimeString(),
+                    'paid_at' => $row['paid_at'] ?? $local['paid_at'],
                     'detail' => $hint,
                 ];
 
@@ -153,26 +177,34 @@ class ChannelReconciliationService
 
             $matchedRows++;
 
-            // 顺手回填手续费：只填本地为空的，绝不覆盖已有值
-            $this->backfillFee($local, $row);
+            // 顺手回填手续费：记录待回填集合，仅在非 dry-run 时于事务内落库
+            if (! $dryRun && $local['fee_amount'] === null) {
+                $fee = $this->toFloat($row['fee'] ?? null);
+                if ($fee !== null) {
+                    $feeBackfills[(int) $local['id']] = [
+                        'payment_id' => (int) $local['id'],
+                        'fee' => $fee,
+                    ];
+                }
+            }
         }
 
-        $localTotal = round((float) $localPayments->sum(fn (Payment $payment): float => (float) $payment->amount), 2);
+        $localTotal = round($localTotal, 2);
 
         // 我方单边：我方有、渠道无 —— 虚记或已退款未同步
-        foreach ($localPayments as $payment) {
-            if (isset($matchedLocalIds[(int) $payment->id])) {
+        foreach ($localRows as $local) {
+            if (isset($matchedLocalIds[(int) $local['id']])) {
                 continue;
             }
 
             $items[] = [
                 'mismatch_type' => PaymentReconciliationItem::TYPE_LOCAL_ONLY,
-                'payment_no' => (string) $payment->payment_no,
-                'trade_no' => $payment->trade_no !== null ? (string) $payment->trade_no : null,
+                'payment_no' => (string) $local['payment_no'],
+                'trade_no' => $local['trade_no'] !== null ? (string) $local['trade_no'] : null,
                 'channel_amount' => null,
-                'local_amount' => round((float) $payment->amount, 2),
-                'diff_amount' => round(-(float) $payment->amount, 2),
-                'paid_at' => optional($payment->paid_at)->toDateTimeString(),
+                'local_amount' => (float) $local['amount'],
+                'diff_amount' => round(-(float) $local['amount'], 2),
+                'paid_at' => $local['paid_at'],
                 'detail' => '我方有该笔，渠道结算单中未找到',
             ];
         }
@@ -187,7 +219,7 @@ class ChannelReconciliationService
             'period_start' => $periodStart->toDateTimeString(),
             'period_end' => $periodEnd->toDateTimeString(),
             'channel_rows' => count($statementRows),
-            'local_rows' => $localPayments->count(),
+            'local_rows' => $localCount,
             'matched_rows' => $matchedRows,
             'amount_mismatch_rows' => $countByType[PaymentReconciliationItem::TYPE_AMOUNT_MISMATCH] ?? 0,
             'channel_only_rows' => $countByType[PaymentReconciliationItem::TYPE_CHANNEL_ONLY] ?? 0,
@@ -203,9 +235,27 @@ class ChannelReconciliationService
             return ['reconciliation' => null, 'summary' => $summary];
         }
 
+        ksort($feeBackfills, SORT_NUMERIC);
+
         $reconciliation = DB::transaction(function () use (
-            $summary, $items, $source, $fileName, $fileSha256, $format, $operator
+            $summary, $items, $feeBackfills, $source, $fileName, $fileSha256, $format, $operator
         ): PaymentReconciliation {
+            foreach (array_chunk(array_keys($feeBackfills), 500) as $paymentIdChunk) {
+                $paymentsToBackfill = Payment::query()
+                    ->whereIn('id', $paymentIdChunk)
+                    ->whereNull('fee_amount')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get(['id', 'amount', 'fee_amount', 'settled_amount']);
+
+                foreach ($paymentsToBackfill as $paymentToBackfill) {
+                    $feeItem = $feeBackfills[(int) $paymentToBackfill->id] ?? null;
+                    if ($feeItem !== null) {
+                        $this->backfillFee($paymentToBackfill, ['fee' => $feeItem['fee']]);
+                    }
+                }
+            }
+
             $reconciliation = PaymentReconciliation::query()->create([
                 'gateway_key' => $summary['gateway_key'],
                 'period_start' => $summary['period_start'],

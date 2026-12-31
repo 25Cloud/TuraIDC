@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -13,6 +14,8 @@ use App\Models\Payment;
 use App\Models\PaymentCallback;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Finance\FinanceLedgerQueryService;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -94,6 +97,139 @@ class FinanceLedgerControllerTest extends TestCase
             ->assertJsonMissingPath('data.balance')
             ->assertJsonPath('data.total_out', '28.00')
             ->assertJsonPath('data.manual_adjust_out', '8.00');
+    }
+
+    public function test_client_finance_ledger_batches_payment_invoice_context_queries(): void
+    {
+        $suffix = strtoupper(bin2hex(random_bytes(4)));
+        $user = $this->createClientUser('ledger-batch-'.$suffix, ['balance' => '200.00']);
+
+        $invoices = collect(range(1, 2))->map(function (int $index) use ($user, $suffix) {
+            return Invoice::query()->create([
+                'invoice_no' => 'INVBATCH'.$suffix.$index,
+                'user_id' => (int) $user->id,
+                'type' => 'new',
+                'amount' => '40.00',
+                'paid_amount' => '40.00',
+                'status' => 1,
+                'due_date' => now()->addDay(),
+                'paid_at' => now(),
+            ]);
+        });
+
+        $payments = $invoices->map(function (Invoice $invoice, int $index) use ($user, $suffix) {
+            return Payment::query()->create([
+                'payment_no' => 'PAYBATCH'.$suffix.$index,
+                'user_id' => (int) $user->id,
+                'invoice_id' => (int) $invoice->id,
+                'gateway' => 'alipay',
+                'amount' => '40.00',
+                'status' => 1,
+                'paid_at' => now(),
+            ]);
+        });
+
+        foreach ($payments as $index => $payment) {
+            AccountTransaction::query()->create([
+                'user_id' => (int) $user->id,
+                'account_type' => 'cash',
+                'event_type' => 'consume',
+                'change_amount' => '-40.00',
+                'balance_after' => (string) (200 - (($index + 1) * 40)),
+                'source_type' => 'payment',
+                'source_id' => (int) $payment->id,
+                'origin_type' => 'payment',
+                'origin_id' => (int) $payment->id,
+                'remark' => '批量上下文查询测试',
+                'operator' => 'system',
+                'trace_id' => 'ledger-batch-trace-'.$suffix.$index,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        try {
+            $payload = app(FinanceLedgerQueryService::class)->paginateForClient($user, [], 20);
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertCount(2, $payload['list']);
+        $rowsByInvoiceNo = collect($payload['list'])
+            ->keyBy(fn (array $row): string => (string) data_get($row, 'invoice.invoice_no'));
+
+        foreach ($invoices as $invoice) {
+            $invoiceNo = (string) $invoice->invoice_no;
+            $this->assertArrayHasKey($invoiceNo, $rowsByInvoiceNo->all());
+            $row = $rowsByInvoiceNo->get($invoiceNo);
+            $this->assertSame((int) $invoice->id, (int) data_get($row, 'invoice.id'));
+            $this->assertSame($invoiceNo, (string) data_get($row, 'invoice.invoice_no'));
+
+            $payment = $payments->firstWhere('invoice_id', (int) $invoice->id);
+            $this->assertNotNull($payment);
+            $this->assertSame((int) $payment->id, (int) data_get($row, 'payment.id'));
+        }
+
+        $this->assertLessThanOrEqual(7, count($queries), 'Payment-sourced ledger context should be batch eager-loaded');
+
+        $invoiceLookups = collect($queries)
+            ->filter(fn (array $query): bool => str_contains(strtolower((string) ($query['query'] ?? '')), 'from `invoices`'))
+            ->count();
+
+        $this->assertSame(1, $invoiceLookups, 'Invoices should be loaded in one batch query');
+    }
+
+    public function test_client_finance_ledger_skips_payment_and_invoice_queries_when_no_context_ids_exist(): void
+    {
+        $suffix = strtoupper(bin2hex(random_bytes(4)));
+        $user = $this->createClientUser('ledger-empty-ctx-'.$suffix, ['balance' => '50.00']);
+
+        AccountTransaction::query()->create([
+            'user_id' => (int) $user->id,
+            'account_type' => 'cash',
+            'event_type' => 'manual_recharge',
+            'change_amount' => '50.00',
+            'balance_after' => '50.00',
+            'source_type' => 'manual',
+            'source_id' => 0,
+            'origin_type' => 'manual',
+            'origin_id' => 0,
+            'remark' => '无账单支付上下文测试',
+            'operator' => 'admin',
+            'trace_id' => 'ledger-empty-ctx-trace-'.$suffix,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        try {
+            $payload = app(FinanceLedgerQueryService::class)->paginateForClient($user, [], 20);
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertCount(1, $payload['list']);
+        $this->assertNull(data_get($payload['list'][0], 'invoice'));
+        $this->assertNull(data_get($payload['list'][0], 'payment'));
+
+        $paymentLookups = collect($queries)
+            ->filter(fn (array $query): bool => str_contains(strtolower((string) ($query['query'] ?? '')), 'from `payments`'))
+            ->count();
+        $invoiceLookups = collect($queries)
+            ->filter(fn (array $query): bool => str_contains(strtolower((string) ($query['query'] ?? '')), 'from `invoices`'))
+            ->count();
+
+        $this->assertSame(0, $paymentLookups, 'Should skip payment batch query when no payment rows exist');
+        $this->assertSame(0, $invoiceLookups, 'Should skip invoice batch query when no invoice IDs exist');
     }
 
     public function test_client_finance_ledger_exposes_payment_identifiers_and_hides_trace_id(): void

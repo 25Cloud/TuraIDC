@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace Tests\Feature;
 
@@ -270,14 +271,14 @@ class PaymentChannelReconciliationTest extends TestCase
 
     public function test_dry_run_does_not_persist_batch(): void
     {
-        $this->createPayment('PAY-DRY', 10.00, 'TRADE-DRY');
+        $payment = $this->createPayment('PAY-DRY', 10.00, 'TRADE-DRY');
 
         $result = $this->app->make(ChannelReconciliationService::class)->reconcile(
             gatewayKey: 'epay',
             periodStart: Carbon::parse($this->periodStart),
             periodEnd: Carbon::parse($this->periodEnd),
             statementRows: [
-                ['payment_no' => 'PAY-DRY', 'trade_no' => 'TRADE-DRY', 'amount' => 10.00, 'paid_at' => '2026-12-05 10:00:00', 'fee' => null, 'error' => null, 'raw' => []],
+                ['payment_no' => 'PAY-DRY', 'trade_no' => 'TRADE-DRY', 'amount' => 10.00, 'paid_at' => '2026-12-05 10:00:00', 'fee' => 0.30, 'error' => null, 'raw' => []],
             ],
             dryRun: true,
         );
@@ -286,6 +287,21 @@ class PaymentChannelReconciliationTest extends TestCase
         $this->assertSame(1, $result['summary']['matched_rows']);
         $this->assertSame(0, PaymentReconciliation::query()->count());
         $this->assertSame(0, PaymentReconciliationItem::query()->count());
+        $this->assertNull($payment->fresh()->fee_amount);
+
+        // 非 dryRun 才在事务内回填手续费
+        $this->app->make(ChannelReconciliationService::class)->reconcile(
+            gatewayKey: 'epay',
+            periodStart: Carbon::parse($this->periodStart),
+            periodEnd: Carbon::parse($this->periodEnd),
+            statementRows: [
+                ['payment_no' => 'PAY-DRY', 'trade_no' => 'TRADE-DRY', 'amount' => 10.00, 'paid_at' => '2026-12-05 10:00:00', 'fee' => 0.30, 'error' => null, 'raw' => []],
+            ],
+            dryRun: false,
+        );
+
+        $this->assertSame('0.30', number_format((float) $payment->fresh()->fee_amount, 2, '.', ''));
+        $this->assertSame('9.70', number_format((float) $payment->fresh()->settled_amount, 2, '.', ''));
     }
 
     public function test_resolve_item_marks_resolved_once(): void

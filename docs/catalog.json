@@ -464,6 +464,12 @@
       "review_by": "2026-12-09"
     },
     {
+      "path": "internal/execution-plans/active/downstream-hitmux-contrib-reflow-2026-12-31.md",
+      "status": "active",
+      "summary": "下游 Hitmux 贡献包审查：Entity CLA 备案、54 补丁可应用性评估、第一批 10 个修复与 Laravel 安全升级回流。",
+      "review_by": "2027-01-31"
+    },
+    {
       "path": "internal/execution-plans/active/epay-refund-and-multi-instance-2026-12-09.md",
       "status": "active",
       "summary": "易支付/GorixPay 原路退款 V1+V2 与支付渠道多实例改造：修 V1 成功码、补 V2 pay/refund、泛化网关分发、按 binding 支持多套上游配置。",

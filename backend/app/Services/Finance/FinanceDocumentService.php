@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\Finance;
 
@@ -11,9 +12,11 @@ use App\Constants\PaymentStatus;
 use App\Exceptions\BusinessException;
 use App\Models\AccountTransaction;
 use App\Models\Invoice;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Models\RechargeRecord;
 use App\Models\Refund;
+use App\Support\SqlLike;
 
 class FinanceDocumentService
 {
@@ -210,27 +213,54 @@ class FinanceDocumentService
         }
 
         $thirdPartyAmount = (float) Payment::query()
+            ->with('callbacks')
             ->where('invoice_id', (int) $invoice->id)
             ->whereIn('status', [PaymentStatus::SUCCESS, PaymentStatus::REFUNDED])
-            ->sum('amount');
+            ->get()
+            ->reject(function (Payment $payment): bool {
+                $callbackRaw = (array) ($payment->callback_raw ?? []);
+
+                return (bool) data_get($callbackRaw, 'credited_to_balance', false)
+                    || (bool) data_get($callbackRaw, 'duplicate_paid', false);
+            })
+            ->sum(fn (Payment $payment): float => (float) $payment->amount);
+        $orderId = (int) ($invoice->order_id ?? 0);
+        $hasLegacyOrderFallback = $orderId > 0 && $orderId !== (int) $invoice->id;
+        $hasCollidingInvoice = $hasLegacyOrderFallback
+            && Invoice::query()
+                ->whereKey($orderId)
+                ->where('user_id', (int) $invoice->user_id)
+                ->exists();
+        $orderNo = '';
+        if ($hasCollidingInvoice) {
+            $relatedOrder = $invoice->relationLoaded('order') ? $invoice->order : null;
+            $orderNo = trim((string) (($relatedOrder instanceof Order ? $relatedOrder->order_no : null) ?? $invoice->order()->value('order_no') ?? ''));
+        }
+
         $balanceAmount = -1 * (float) AccountTransaction::query()
             ->where('user_id', (int) $invoice->user_id)
             ->whereIn('event_type', [
                 FinanceLedgerEventType::INVOICE_PAYMENT,
                 FinanceLedgerEventType::INVOICE_REFUND,
             ])
-            ->where(function ($query) use ($invoice): void {
+            ->where(function ($query) use ($invoice, $orderId, $hasLegacyOrderFallback, $hasCollidingInvoice, $orderNo): void {
                 $query->where(function ($sourceQuery) use ($invoice): void {
                     $sourceQuery
                         ->where('source_type', 'invoice')
                         ->where('source_id', (int) $invoice->id);
                 });
 
-                if ((int) ($invoice->order_id ?? 0) > 0) {
-                    $query->orWhere(function ($sourceQuery) use ($invoice): void {
+                // 兼容历史 payOrderByBalance 以 order_id 作为 source_id 的流水；
+                // 若同用户存在 id === order_id 的另一张账单，则只匹配备注明确指向当前订单号的流水，避免串单污染。
+                if ($hasLegacyOrderFallback && (! $hasCollidingInvoice || $orderNo !== '')) {
+                    $query->orWhere(function ($sourceQuery) use ($orderId, $hasCollidingInvoice, $orderNo): void {
                         $sourceQuery
                             ->where('source_type', 'invoice')
-                            ->where('source_id', (int) $invoice->order_id);
+                            ->where('source_id', $orderId);
+
+                        if ($hasCollidingInvoice) {
+                            $sourceQuery->where('remark', 'like', SqlLike::contains($orderNo));
+                        }
                     });
                 }
             })

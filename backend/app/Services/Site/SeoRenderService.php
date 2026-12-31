@@ -1,9 +1,11 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\Site;
 
+use App\Constants\ProductType;
 use App\Models\ContentArticle;
 use App\Models\Product;
 use App\Models\Setting;
@@ -621,7 +623,7 @@ class SeoRenderService
                     continue;
                 }
                 $groupId = (int) ($group['id'] ?? 0);
-                if ($groupId <= 0) {
+                if ($groupId <= 0 || (int) ($group['product_count'] ?? 0) <= 0) {
                     continue;
                 }
 
@@ -700,8 +702,15 @@ class SeoRenderService
      */
     private function catalogProductLinks(int $limit = 120): array
     {
+        $visibleProductTypes = ProductType::visibleValues();
+        if ($visibleProductTypes === []) {
+            return [];
+        }
+
         $links = Product::query()
             ->onSale()
+            ->whereNotNull('product_group_id')
+            ->withVisibleProductGroupPath($visibleProductTypes)
             ->whereNotNull('custom_display_name')
             ->where('custom_display_name', '<>', '')
             ->orderBy('sort_order')
@@ -1804,12 +1813,17 @@ HTML;
         $siteUrl = $this->siteUrl();
         $urls = [];
 
-        $products = Product::query()
-            ->onSale()
-            ->where('updated_at', '>=', $since)
-            ->orderByDesc('updated_at')
-            ->limit(500)
-            ->get(['id', 'updated_at']);
+        $visibleProductTypes = ProductType::visibleValues();
+        $products = $visibleProductTypes === []
+            ? collect()
+            : Product::query()
+                ->onSale()
+                ->whereNotNull('product_group_id')
+                ->withVisibleProductGroupPath($visibleProductTypes)
+                ->where('updated_at', '>=', $since)
+                ->orderByDesc('updated_at')
+                ->limit(500)
+                ->get(['id', 'updated_at']);
 
         if ($products->isNotEmpty()) {
             $paths = $this->productCanonicalPaths($products->pluck('id')->all());
@@ -1938,8 +1952,15 @@ HTML;
      */
     private function onSaleProducts()
     {
+        $visibleProductTypes = ProductType::visibleValues();
+        if ($visibleProductTypes === []) {
+            return collect();
+        }
+
         return Product::query()
             ->onSale()
+            ->whereNotNull('product_group_id')
+            ->withVisibleProductGroupPath($visibleProductTypes)
             ->get(['id', 'updated_at'])
             ->sortByDesc('id')
             ->values();

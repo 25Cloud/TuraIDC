@@ -609,6 +609,13 @@ class PaymentService
             throw new BusinessException('该幂等标识对应的余额流水缺失，请联系管理员核查后再试');
         }
 
+        $expectedEventType = $targetAmount > 0
+            ? FinanceLedgerEventType::MANUAL_RECHARGE
+            : FinanceLedgerEventType::MANUAL_DEDUCTION;
+        if ($transaction->event_type !== $expectedEventType) {
+            throw new BusinessException('该幂等标识已用于相反方向的余额调整，请刷新页面后重试');
+        }
+
         return [
             'invoice' => $invoice->fresh(),
             'transaction' => $transaction,
@@ -1673,7 +1680,8 @@ class PaymentService
 
         $paymentNo = $params['out_trade_no'] ?? '';
         $tradeStatus = $params['trade_status'] ?? '';
-        $tradeNo = $params['trade_no'] ?? '';
+        $rawTradeNo = $params['trade_no'] ?? null;
+        $tradeNo = (is_string($rawTradeNo) || is_int($rawTradeNo)) ? trim((string) $rawTradeNo) : '';
 
         $payment = Payment::where('payment_no', $paymentNo)->first();
         if (! $payment) {
@@ -1740,6 +1748,15 @@ class PaymentService
             ]);
 
             return true;
+        }
+
+        if ($tradeNo === '') {
+            Log::warning("[{$gatewayLabel}回调] 成功通知缺少第三方交易号，已拒绝入账", [
+                'payment_no' => $paymentNo,
+                'trade_status' => $tradeStatus,
+            ]);
+
+            return false;
         }
 
         // 幂等：已处理过
@@ -1938,7 +1955,8 @@ class PaymentService
 
         $paymentNo = $params['out_trade_no'] ?? '';
         $tradeStatus = $params['trade_status'] ?? '';
-        $tradeNo = $params['trade_no'] ?? '';
+        $rawTradeNo = $params['trade_no'] ?? null;
+        $tradeNo = (is_string($rawTradeNo) || is_int($rawTradeNo)) ? trim((string) $rawTradeNo) : '';
 
         $payment = Payment::where('payment_no', $paymentNo)->first();
         if (! $payment) {
@@ -1990,6 +2008,15 @@ class PaymentService
             ]);
 
             return true;
+        }
+
+        if ($tradeNo === '') {
+            Log::warning('[支付宝回调] 成功通知缺少第三方交易号，已拒绝入账', [
+                'payment_no' => $paymentNo,
+                'trade_status' => $tradeStatus,
+            ]);
+
+            return false;
         }
 
         // 幂等：已处理过

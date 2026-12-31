@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\System;
 
@@ -334,7 +335,7 @@ class DatabaseStatusService
     private function resolveMysqldumpBinary(): string
     {
         $candidates = array_values(array_filter([
-            env('MYSQLDUMP_PATH'),
+            config('database.mysqldump_path'),
             'D:\\BtSoft\\mysql\\MySQL8.0\\bin\\mysqldump.exe',
             'D:\\BtSoft\\mysql\\MySQL5.7\\bin\\mysqldump.exe',
             '/usr/bin/mysqldump',
