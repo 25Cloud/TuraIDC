@@ -1,13 +1,18 @@
 {
   "repo": {
-    "stars": 715,
-    "forks": 23,
+    "stars": 723,
+    "forks": 25,
     "openIssues": 6,
     "license": "AGPL-3.0",
-    "pushedAt": "2026-12-25T13:38:54Z",
+    "pushedAt": "2026-12-31T13:51:33Z",
     "url": "https://github.com/25Cloud/TuraIDC"
   },
   "releases": [
+    {
+      "tag": "v0.6.0",
+      "publishedAt": "2026-12-31T13:51:47Z",
+      "url": "https://github.com/25Cloud/TuraIDC/releases/tag/v0.6.0"
+    },
     {
       "tag": "v0.5.4",
       "publishedAt": "2026-12-25T13:39:04Z",
@@ -27,43 +32,38 @@
       "tag": "v0.5.1",
       "publishedAt": "2026-12-13T08:31:43Z",
       "url": "https://github.com/25Cloud/TuraIDC/releases/tag/v0.5.1"
-    },
-    {
-      "tag": "v0.5.0",
-      "publishedAt": "2026-12-06T10:50:15Z",
-      "url": "https://github.com/25Cloud/TuraIDC/releases/tag/v0.5.0"
     }
   ],
   "languages": [
     {
       "name": "PHP",
-      "bytes": 14539723,
-      "percent": 63
+      "bytes": 17282045,
+      "percent": 66.5
     },
     {
       "name": "Vue",
-      "bytes": 3757511,
-      "percent": 16.3
+      "bytes": 3799205,
+      "percent": 14.6
     },
     {
       "name": "TypeScript",
-      "bytes": 2636382,
-      "percent": 11.4
+      "bytes": 2723301,
+      "percent": 10.5
     },
     {
       "name": "JavaScript",
-      "bytes": 1045415,
-      "percent": 4.5
+      "bytes": 1052060,
+      "percent": 4
     },
     {
-      "name": "Less",
-      "bytes": 396357,
+      "name": "Python",
+      "bytes": 433003,
       "percent": 1.7
     },
     {
       "name": "Other",
-      "bytes": 697524,
-      "percent": 3
+      "bytes": 717314,
+      "percent": 2.8
     }
   ]
 }
