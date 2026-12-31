@@ -73,6 +73,7 @@ final class LocalProxyQuoteService
 
             return;
         }
+        $this->assertPaymentEnabled($invoice, $binding);
         $payload = $binding->payload;
         $user = User::query()->findOrFail($invoice->user_id);
         $item = $payload['item'] ?? [];
@@ -94,6 +95,43 @@ final class LocalProxyQuoteService
             if (($provision[$key] ?? null) !== $value || ! empty($provision['vpc'])) {
                 throw new BusinessException('原订单开通参数已变更');
             }
+        }
+    }
+
+    /** 固定 NAT 或 VPC 一律属于独立客户隔离订单，支付前必须同时开启采购和 VPC 两个开关。 */
+    public function assertPaymentEnabled(Invoice $invoice, ZjmfUpstreamBinding $binding): void
+    {
+        $item = is_array($binding->payload['item'] ?? null) ? $binding->payload['item'] : [];
+        if (! $this->isIsolatedItem($invoice, $item)) {
+            return;
+        }
+        if (config('services.zjmf_upstream.local_purchase_enabled') !== true
+            || config('services.zjmf_upstream.local_vpc_enabled') !== true) {
+            throw new BusinessException('当前主控未提供独立客户隔离，本地代理暂不开放 VPC/固定 NAT 新购开通');
+        }
+    }
+
+    /** 普通网络但含固定 NAT 配额（或固定 NAT 商品默认配额）同样必须隔离；经典普通订单不隔离。 */
+    public function isIsolatedItem(Invoice $invoice, array $item): bool
+    {
+        $config = is_array($item['config'] ?? null) ? $item['config'] : [];
+        if (($config['network_type'] ?? '') === 'vpc' || isset($item['local_vpc'])
+            || (int) ($config['nat_acl_limit'] ?? 0) > 0 || ! empty($config['default_nat_acl'])) {
+            return true;
+        }
+        $product = $invoice->product;
+        if (! $product instanceof Product) {
+            $product = Product::query()->find($invoice->product_id);
+        }
+        if (! $product instanceof Product) {
+            return false;
+        }
+        try {
+            $cloud = new V10CloudOptions($product, app(V10ProductOptions::class)->definitions($product));
+
+            return $cloud->fixedNatAclLimit() > 0;
+        } catch (BusinessException) {
+            return false;
         }
     }
 

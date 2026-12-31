@@ -23,6 +23,7 @@ final class ZjmfLocalProxyFixedNatBackupTest extends ZjmfLocalProxyTestCase
 
     public function test_fixed_nat_settle_persists_minimal_backup_and_pay_keeps_it_without_snapshot_stale(): void
     {
+        config(['services.zjmf_upstream.local_vpc_enabled' => true]);
         $this->fixedNatProduct();
         $site = $this->purchaseFixture();
         $images = $this->images();
@@ -61,7 +62,8 @@ final class ZjmfLocalProxyFixedNatBackupTest extends ZjmfLocalProxyTestCase
 
         Http::fake([
             'cloud.example.test/v1/login*' => Http::response('"simulated-session"'),
-            'cloud.example.test/v1/user/check' => Http::response(['id' => 12]),
+            'cloud.example.test/v1/user/check' => Http::sequence()->push(['id' => 0])->push(['id' => 71]),
+            'cloud.example.test/v1/user' => Http::response(['status' => 'success']),
             'cloud.example.test/v1/image*' => Http::response(['data' => [['id' => 7, 'name' => 'Debian 12', 'status' => 1]]]),
             'cloud.example.test/v1/clouds' => Http::response(['id' => 88]),
             'cloud.example.test/v1/clouds/88*' => Http::response(['id' => 88, 'status' => 'on', 'mainip' => '192.0.2.88']),
@@ -134,6 +136,7 @@ final class ZjmfLocalProxyFixedNatBackupTest extends ZjmfLocalProxyTestCase
 
     public function test_failed_backup_fetch_rolls_back_fixed_nat_settlement_without_invoice_binding_or_stock_change(): void
     {
+        config(['services.zjmf_upstream.local_vpc_enabled' => true]);
         $this->fixedNatProduct();
         $site = $this->purchaseFixture();
         config(['services.zjmf_upstream.local_image_sources' => $this->registration($site['downstream_url'])]);
@@ -178,6 +181,7 @@ final class ZjmfLocalProxyFixedNatBackupTest extends ZjmfLocalProxyTestCase
     /** @return array{0: ZjmfUpstreamBinding, 1: array, 2: array} */
     private function activeFixedNatWithBackup(): array
     {
+        config(['services.zjmf_upstream.local_vpc_enabled' => true]);
         $this->fixedNatProduct();
         $site = $this->purchaseFixture();
         $images = $this->images();

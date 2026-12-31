@@ -139,6 +139,7 @@ final class ZjmfLocalProxyReadOnlyCustomTest extends ZjmfLocalProxyTestCase
 
     public function test_custom_normal_network_charges_discounted_disk_price_and_vpc_writes_stay_rejected(): void
     {
+        config(['services.zjmf_upstream.local_vpc_enabled' => true]);
         $site = $this->purchaseFixture();
         $options = [
             'recommend_config_id' => 0, 'data_center_id' => $this->product->id, 'line_id' => $this->product->id,

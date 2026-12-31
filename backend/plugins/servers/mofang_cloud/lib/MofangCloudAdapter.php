@@ -6,12 +6,14 @@ namespace TuraIDC\Plugins\Servers\MofangCloud\Lib;
 
 use App\Exceptions\BusinessException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductUpstreamBinding;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierPluginBinding;
+use App\Models\ZjmfUpstreamBinding;
 use App\Services\Upstream\Contracts\ProvidesBatchStatusSync;
 use App\Services\Upstream\Contracts\ProvidesConsoleAccess;
 use App\Services\Upstream\Contracts\ProvidesConsoleNetwork;
@@ -23,6 +25,7 @@ use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Contracts\UsesLocalRenewalBilling;
 use App\Services\ZjmfUpstream\DownstreamOrderIdentity;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -866,6 +869,11 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
         }
 
         $params = $this->buildProvisionParams($order, $product, $supplier);
+        $snapshot = is_array($order->config_snapshot ?? null) ? $order->config_snapshot : [];
+        $isolated = $this->isIsolatedLocalOrder($existingService, $order, $snapshot);
+        if ($isolated && $operations->mode() !== CloudApiMode::Legacy) {
+            throw new BusinessException('当前主控不支持本地代理独立客户隔离开通，已停止开通', 42200);
+        }
         // 下游本地代理订单没有供魔方云去重的请求号。发出创建请求前先写未确认标记，
         // 防止进程中断/丢响应后重启再次创建；只有人工核对后才能清除。
         $checkpoint = $localPurchase && $existingService instanceof Service && $existingService->exists;
@@ -873,13 +881,33 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
             $state = is_array($existingService->provision_data ?? null) ? $existingService->provision_data : [];
             throw_if(! empty($state['upstream_provision_uncertain_at']),
                 new ProvisionRetryNotAllowedException('上次魔方云开通结果未确认，请先人工核对'));
-            $state['upstream_provision_uncertain_at'] = now()->toDateTimeString();
-            $state['upstream_provision_uncertain_reason'] = '魔方云创建请求尚未取得实例编号';
-            $existingService->forceFill(['provision_data' => $state])->saveOrFail();
+            if (! $isolated) {
+                $state['upstream_provision_uncertain_at'] = now()->toDateTimeString();
+                $state['upstream_provision_uncertain_reason'] = '魔方云创建请求尚未取得实例编号';
+                $existingService->forceFill(['provision_data' => $state])->saveOrFail();
+            }
+        }
+        if ($isolated && $existingService instanceof Service) {
+            $name = $this->prepareIsolatedLocalClient($params, $existingService, $order, $snapshot, $supplier);
+            $params['require_new_client'] = true;
+            $params['client_username'] = $name;
+            $params['client_ready_callback'] = function (int $clientId, string $username) use ($existingService, $order, $name): void {
+                if ($username !== $name) {
+                    throw new BusinessException('独立 VPC 客户名与订单不一致，已停止开通', 42200);
+                }
+                $this->saveIsolatedLocalClient($existingService, $order, $username, $clientId);
+            };
         }
         $params['local_purchase'] = $localPurchase;
 
-        $result = $operations->provision($params);
+        try {
+            $result = $operations->provision($params);
+        } catch (Throwable $exception) {
+            if ($isolated && $this->isExplicitRejection($exception)) {
+                $this->clearHostUncertainCheckpoint($existingService, $order);
+            }
+            throw $exception;
+        }
         if (($result['ok'] ?? false) !== true) {
             throw new BusinessException($this->messageOf($result), 42200);
         }
@@ -891,6 +919,8 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
 
         $hostId = (int) $hostId;
         if ($checkpoint) {
+            $freshService = $existingService->fresh();
+            $state = is_array($freshService?->provision_data ?? null) ? $freshService->provision_data : $state;
             $state['upstream_host_id'] = $hostId;
             unset($state['upstream_provision_uncertain_at'], $state['upstream_provision_uncertain_reason']);
             $existingService->forceFill(['provision_data' => $state])->saveOrFail();
@@ -975,6 +1005,182 @@ final class MofangCloudAdapter implements ProvidesBatchStatusSync, ProvidesConso
             'upstream_invoice_id' => 0,
             'host_detail' => $detail,
         ];
+    }
+
+    /**
+     * 只有已开启独立 VPC 开关的本地代理 VPC/固定 NAT 订单才拆分独立客户。
+     * 校验原单/订单/发票/绑定归属，防止用其它订单的客户或伪造开通参数。
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function isIsolatedLocalOrder(?Service $existingService, Order $order, array $snapshot): bool
+    {
+        if (! $existingService instanceof Service || ! $existingService->exists) {
+            return false;
+        }
+        $invoice = $order->invoice;
+        if (! $invoice instanceof Invoice || ! DownstreamOrderIdentity::isLocalPurchase($invoice)) {
+            return false;
+        }
+        $fixedNat = (int) ($snapshot['nat_acl_limit'] ?? 0) > 0 || ! empty($snapshot['default_nat_acl']);
+        $vpc = ($snapshot['network_type'] ?? '') === 'vpc';
+        if (! $vpc && ! $fixedNat) {
+            return false;
+        }
+        if (config('services.zjmf_upstream.local_purchase_enabled') !== true
+            || config('services.zjmf_upstream.local_vpc_enabled') !== true) {
+            throw new BusinessException('本地代理 VPC/固定 NAT 开通未开启，已停止开通', 42200);
+        }
+        if ((int) $invoice->user_id !== (int) $order->user_id || (int) $invoice->order_id !== (int) $order->id
+            || (int) $invoice->product_id !== (int) $order->product_id
+            || (int) $invoice->service_id !== (int) $existingService->id
+            || (int) $existingService->order_id !== (int) $order->id
+            || (int) $existingService->user_id !== (int) $order->user_id) {
+            throw new BusinessException('本地代理独立 VPC 订单归属不一致，已停止开通', 42200);
+        }
+        $binding = ZjmfUpstreamBinding::query()->where('invoice_id', (int) $invoice->id)
+            ->where('service_id', (int) $existingService->id)->first();
+        if (! $binding instanceof ZjmfUpstreamBinding || ! $binding->isFinanceLocal()
+            || ! DownstreamOrderIdentity::bindingMatches($invoice, $binding)) {
+            throw new BusinessException('本地代理独立 VPC 原购买绑定不一致，已停止开通', 42200);
+        }
+        if (array_intersect(['client', 'client_id', 'vpc'], array_keys($snapshot)) !== []) {
+            throw new BusinessException('本地代理独立 VPC 订单禁止指定固定客户或网络', 42200);
+        }
+        if ($fixedNat) {
+            if (! empty($snapshot['vpc_name'])) {
+                throw new BusinessException('固定 NAT 订单必须由主控自动规划网络，不接受指定 vpc_name', 42200);
+            }
+        } elseif ($vpc && (! is_string($snapshot['vpc_name'] ?? null)
+            || preg_match('/\AVPC-[a-f0-9]{16}\z/D', (string) $snapshot['vpc_name']) !== 1)) {
+            throw new BusinessException('本地代理 VPC 缺少本站独立网络名称，已停止开通', 42200);
+        }
+
+        return true;
+    }
+
+    /** @return string 本订单唯一且稳定的独立客户名 */
+    private function prepareIsolatedLocalClient(
+        array &$params,
+        Service $service,
+        Order $order,
+        array $snapshot,
+        Supplier $supplier,
+    ): string {
+        $invoice = $order->invoice;
+        if (! $invoice instanceof Invoice || ! DownstreamOrderIdentity::isLocalPurchase($invoice)) {
+            throw new BusinessException('本地代理独立 VPC 原单不存在', 42200);
+        }
+        $username = $this->isolatedLocalClientUsername($order, $invoice, $supplier);
+        $state = is_array($service->fresh()?->provision_data ?? null) ? $service->fresh()->provision_data : [];
+        $marker = $state['local_upstream_client'] ?? null;
+        if ($marker !== null) {
+            if (! is_array($marker)
+                || ! is_int($marker['client_id'] ?? null) || $marker['client_id'] < 1
+                || ($marker['username'] ?? null) !== $username
+                || (int) ($marker['order_id'] ?? 0) !== (int) $order->id
+                || (int) ($marker['invoice_id'] ?? 0) !== (int) $invoice->id) {
+                throw new BusinessException('原订单独立客户归属不一致，未继续开通', 42200);
+            }
+            $params['isolated_client_id'] = $marker['client_id'];
+        }
+
+        return $username;
+    }
+
+    private function isolatedLocalClientUsername(Order $order, Invoice $invoice, Supplier $supplier): string
+    {
+        $suffix = 'v'.substr(hash('sha256', (string) $invoice->idempotency_key.':'.(int) $order->id), 0, 16);
+        $prefix = (string) $this->client($supplier)->credentials()->userPrefix;
+        $username = substr($prefix, 0, max(0, 64 - strlen($suffix))).$suffix;
+        if ($username === '' || preg_match('/\A[A-Za-z0-9_.-]{1,64}\z/', $username) !== 1) {
+            throw new BusinessException('无法生成独立 VPC 客户名', 42200);
+        }
+
+        return $username;
+    }
+
+    /** 在购买主机之前保存本订单已创建的独立客户 ID，并写入主机创建未确认 checkpoint。 */
+    private function saveIsolatedLocalClient(
+        Service $existingService,
+        Order $order,
+        #[\SensitiveParameter] string $username,
+        int $clientId,
+    ): void {
+        if ($clientId < 1) {
+            throw new BusinessException('独立 VPC 客户编号无效', 42200);
+        }
+        DB::transaction(function () use ($existingService, $order, $username, $clientId): void {
+            $service = Service::query()->lockForUpdate()->find((int) $existingService->id);
+            $invoice = Invoice::query()->where('order_id', (int) $order->id)
+                ->where('user_id', (int) $order->user_id)->lockForUpdate()->first();
+            if (! $service instanceof Service || ! $invoice instanceof Invoice
+                || ! DownstreamOrderIdentity::isLocalPurchase($invoice)
+                || (int) $invoice->service_id !== (int) $service->id
+                || (int) $invoice->user_id !== (int) $order->user_id
+                || (int) $service->order_id !== (int) $order->id
+                || (int) $service->user_id !== (int) $order->user_id) {
+                throw new BusinessException('独立 VPC 客户与订单绑定不一致，已停止开通', 42200);
+            }
+            $binding = ZjmfUpstreamBinding::query()->where('invoice_id', (int) $invoice->id)
+                ->where('service_id', (int) $service->id)->lockForUpdate()->first();
+            if (! $binding instanceof ZjmfUpstreamBinding || ! $binding->isFinanceLocal()
+                || ! DownstreamOrderIdentity::bindingMatches($invoice, $binding)) {
+                throw new BusinessException('独立 VPC 客户与原购买绑定不一致，已停止开通', 42200);
+            }
+            $state = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+            $marker = [
+                'username' => $username, 'client_id' => $clientId,
+                'order_id' => (int) $order->id, 'invoice_id' => (int) $invoice->id,
+            ];
+            $existingMarker = $state['local_upstream_client'] ?? null;
+            if ($existingMarker !== null) {
+                if (! is_array($existingMarker)
+                    || ($existingMarker['username'] ?? null) !== $username
+                    || (int) ($existingMarker['client_id'] ?? 0) !== $clientId
+                    || (int) ($existingMarker['order_id'] ?? 0) !== (int) $order->id
+                    || (int) ($existingMarker['invoice_id'] ?? 0) !== (int) $invoice->id) {
+                    throw new BusinessException('原订单独立客户归属不一致，未继续开通', 42200);
+                }
+            } else {
+                $state['local_upstream_client'] = $marker;
+            }
+            $state['upstream_provision_uncertain_at'] = now()->toDateTimeString();
+            $state['upstream_provision_uncertain_reason'] = '魔方云创建请求尚未取得实例编号';
+            $service->forceFill(['provision_data' => $state])->saveOrFail();
+        });
+    }
+
+    /** 仅当主控明确拒绝创建主机（无实例副作用）时清除主机 checkpoint，保留本订单客户标记供重试复用。 */
+    private function clearHostUncertainCheckpoint(?Service $existingService, Order $order): void
+    {
+        if (! $existingService instanceof Service || ! $existingService->exists) {
+            return;
+        }
+        try {
+            DB::transaction(function () use ($existingService, $order): void {
+                $service = Service::query()->lockForUpdate()->find((int) $existingService->id);
+                if (! $service instanceof Service || (int) $service->order_id !== (int) $order->id
+                    || (int) $service->user_id !== (int) $order->user_id) {
+                    return;
+                }
+                $state = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+                if (! isset($state['local_upstream_client'])) {
+                    return;
+                }
+                unset($state['upstream_provision_uncertain_at'], $state['upstream_provision_uncertain_reason']);
+                $service->forceFill(['provision_data' => $state])->saveOrFail();
+            });
+        } catch (Throwable) {
+            // 清理失败保留原 unknown checkpoint，安全优先。
+        }
+    }
+
+    private function isExplicitRejection(Throwable $exception): bool
+    {
+        $flags = get_object_vars($exception);
+
+        return ($flags['explicitRejection'] ?? false) === true && ($flags['connectionFailed'] ?? false) !== true;
     }
 
     /**

@@ -1051,6 +1051,9 @@ final class LegacyCloudOperations implements CloudOperations
     {
         // 老接口开通必须带 `client`（上游客户 ID）：先确保客户存在，再组装报文
         $clientId = $this->ensureUpstreamClient($params);
+        if (! empty($params['require_new_client']) && is_callable($params['client_ready_callback'] ?? null)) {
+            ($params['client_ready_callback'])($clientId, $this->string($params['client_username'] ?? ''));
+        }
 
         $body = $this->client->request('POST', '/clouds', $this->provisionPayload($params, $clientId));
 
@@ -1059,10 +1062,16 @@ final class LegacyCloudOperations implements CloudOperations
         // 不认的话实例已在上游建好，本地却当成失败，重试还会重复下单。
         $id = $body['data']['id'] ?? $body['id'] ?? null;
         $hostId = is_int($id) || is_string($id) ? (int) $id : 0;
-        if (! empty($params['local_purchase']) && (! $this->consistentHost($body, $hostId)
-            || (array_key_exists('status', $body) && ! in_array($body['status'], ['success', 200, '200'], true)))) {
+        $explicitRejectedStatus = array_key_exists('status', $body)
+            && ! in_array($body['status'], ['success', 200, '200'], true);
+        if (! empty($params['local_purchase']) && (! $this->consistentHost($body, $hostId) || $explicitRejectedStatus)) {
             // 本地代理直接使用下游订单开通，没有上游账单可核对；回包编号不唯一/不合法时禁止当作实例回执。
-            throw new CloudApiException('开通回执缺少可信的实例编号，请人工核对原订单', null, CloudApiMode::Legacy);
+            throw new CloudApiException(
+                '开通回执缺少可信的实例编号，请人工核对原订单',
+                null,
+                CloudApiMode::Legacy,
+                explicitRejection: $explicitRejectedStatus,
+            );
         }
         $status = $body['status'] ?? null;
         $code = $body['code'] ?? null;
@@ -1087,7 +1096,8 @@ final class LegacyCloudOperations implements CloudOperations
             throw new CloudApiException(
                 $this->failureMessage($body, '开通失败：上游未返回成功标志'),
                 null,
-                CloudApiMode::Legacy
+                CloudApiMode::Legacy,
+                explicitRejection: $explicitFailure,
             );
         }
 
@@ -1525,9 +1535,14 @@ final class LegacyCloudOperations implements CloudOperations
     private function ensureUpstreamClient(array $params): int
     {
         $config = is_array($params['config_options'] ?? null) ? $params['config_options'] : [];
+        $isolated = ! empty($params['require_new_client']);
 
         $explicit = (int) ($config['client'] ?? $config['client_id'] ?? 0);
         if ($explicit > 0) {
+            if ($isolated) {
+                throw new CloudApiException('独立 VPC 订单禁止指定主控客户', null, CloudApiMode::Legacy);
+            }
+
             return $explicit;
         }
 
@@ -1539,9 +1554,25 @@ final class LegacyCloudOperations implements CloudOperations
                 CloudApiMode::Legacy
             );
         }
+        if ($isolated && preg_match('/\A[A-Za-z0-9_.-]{1,64}\z/', $username) !== 1) {
+            throw new CloudApiException('独立 VPC 客户名无效', null, CloudApiMode::Legacy);
+        }
+        $savedId = (int) ($params['isolated_client_id'] ?? 0);
+        if ($isolated && $savedId > 0) {
+            $verified = $this->findUpstreamClientId($username, true);
+            if ($verified !== $savedId) {
+                throw new CloudApiException('原订单独立客户归属不一致，禁止复用', null, CloudApiMode::Legacy);
+            }
 
-        $existing = $this->findUpstreamClientId($username);
+            return $savedId;
+        }
+
+        $existing = $this->findUpstreamClientId($username, $isolated);
         if ($existing > 0) {
+            if ($isolated) {
+                throw new CloudApiException('独立 VPC 客户已存在，请核对原订单，禁止复用', null, CloudApiMode::Legacy);
+            }
+
             return $existing;
         }
 
@@ -1561,9 +1592,18 @@ final class LegacyCloudOperations implements CloudOperations
             }
         }
 
-        $this->client->request('POST', '/user', $payload);
+        $profile = $this->client->request('POST', '/user', $payload);
 
-        $created = $this->findUpstreamClientId($username);
+        $created = $this->findUpstreamClientId($username, $isolated);
+        if ($isolated) {
+            $profileId = $profile['data']['id'] ?? $profile['id'] ?? $created;
+            if (! in_array($profile['status'] ?? 200, [200, '200', 'success'], true)
+                || ! empty($profile['error']) || ! empty($profile['second_verify'])
+                || (is_int($profileId) || is_string($profileId)) && (int) $profileId !== $created
+                || $created <= 0) {
+                throw new CloudApiException('无法确认独立 VPC 客户归属', null, CloudApiMode::Legacy);
+            }
+        }
         if ($created <= 0) {
             throw new CloudApiException(
                 '上游客户建档后仍查不到 ID（username='.$username.'）',
@@ -1581,7 +1621,7 @@ final class LegacyCloudOperations implements CloudOperations
      * 契约（`DcimCloud.php:2596`）用的是 `POST /user/check` 表单；同款接口在部分版本上只接受
      * GET query，所以仅对 404/405 回退一次 GET，其它错误照抛，不做无差别重试。
      */
-    private function findUpstreamClientId(string $username): int
+    private function findUpstreamClientId(string $username, bool $strict = false): int
     {
         try {
             $body = $this->client->request('POST', '/user/check', ['username' => $username]);
@@ -1595,7 +1635,14 @@ final class LegacyCloudOperations implements CloudOperations
 
         // 契约写的是 data.id，但实测部分版本直接返回顶层 {"id":253}（查不到为 {"id":0}）。
         // 只认 data.id 会把「已存在」误判成「不存在」，转头重复建档并被上游以「用户名已存在」拒绝。
-        return (int) ($body['data']['id'] ?? $body['id'] ?? 0);
+        $id = $body['data']['id'] ?? $body['id'] ?? null;
+        if ($strict && ((! is_int($id) && ! is_string($id)) || (string) (int) $id !== (string) $id
+            || (int) $id < 0 || ! empty($body['error']) || ! empty($body['second_verify'])
+            || ! in_array($body['status'] ?? 200, [200, '200', 'success'], true))) {
+            throw new CloudApiException('独立 VPC 客户查询结果不明确', null, CloudApiMode::Legacy);
+        }
+
+        return (int) $id;
     }
 
     /**
@@ -1695,7 +1742,11 @@ final class LegacyCloudOperations implements CloudOperations
         // VPC：已经指定 vpc / vpc_name 就不查；否则挑一个挂载最少的网络（契约 §7）
         $networkType = $this->string($payload['network_type'] ?? '');
         $hasVpc = isset($config['vpc']) && $config['vpc'] !== '';
-        if ($networkType === 'vpc' && ! $hasVpc && ! isset($payload['vpc_name']) && isset($payload['client'])) {
+        if ($networkType === 'vpc' && ! empty($params['require_new_client'])
+            && ($payload['nat_acl_limit'] ?? 0) > 0) {
+            // 固定 NAT 的独立客户由主控自动规划网络，不提交本站 vpc_name，也不查可复用网络。
+            unset($payload['vpc_name']);
+        } elseif ($networkType === 'vpc' && ! $hasVpc && ! isset($payload['vpc_name']) && isset($payload['client'])) {
             $payload += $this->resolveVpc((int) $payload['client'], $payload);
         } elseif ($hasVpc) {
             $payload['vpc'] = $config['vpc'];

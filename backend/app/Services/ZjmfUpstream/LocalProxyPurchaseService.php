@@ -60,6 +60,7 @@ final class LocalProxyPurchaseService
             $binding = $this->binding($invoice, $identity);
             if ((int) $invoice->status !== InvoiceStatus::PAID) {
                 LocalProxyAccess::assertPurchaseEnabled();
+                $this->quotes->assertPaymentEnabled($invoice, $binding);
                 $stored = $binding->payload['snapshot'] ?? null;
                 if (! is_array($stored) || LocalProxySnapshot::digest($this->snapshotCore($stored)) !== LocalProxySnapshot::digest($this->snapshotCore($snapshot))) {
                     throw new BusinessException('snapshot_stale');
@@ -156,11 +157,13 @@ final class LocalProxyPurchaseService
                 $buyer = User::query()->lockForUpdate()->findOrFail($invoice->user_id);
                 $this->checkSite((int) $buyer->id, $site, true);
                 $this->quotes->checkItem($buyer, $item, $site['snapshot'], true);
-                $service = $this->provisioning->reserveDownstreamService($invoice, $product);
-                $fields = $this->quotes->provisionFields($invoice, $item, $site);
-                if (($item['config']['network_type'] ?? '') === 'vpc' || isset($item['local_vpc'])) {
+                if ($this->quotes->isIsolatedItem($invoice, $item)
+                    && (config('services.zjmf_upstream.local_purchase_enabled') !== true
+                        || config('services.zjmf_upstream.local_vpc_enabled') !== true)) {
                     throw new BusinessException('当前主控未提供独立客户隔离，本地代理暂不开放 VPC/固定 NAT 新购开通');
                 }
+                $service = $this->provisioning->reserveDownstreamService($invoice, $product);
+                $fields = $this->quotes->provisionFields($invoice, $item, $site);
                 if ($fields) {
                     $order = $invoice->order;
                     if (! $order instanceof Order) {
