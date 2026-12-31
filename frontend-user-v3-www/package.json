@@ -37,7 +37,7 @@
     "eslint-plugin-vue": "^10.10.0",
     "globals": "^17.11.0",
     "sass": "^1.103.0",
-    "typescript-eslint": "^8.67.0",
+    "typescript-eslint": "^8.77.0",
     "unplugin-auto-import": "^21.1.0",
     "unplugin-vue-components": "^32.1.0",
     "vite": "^8.2.2",
