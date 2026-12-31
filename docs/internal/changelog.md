@@ -1,11 +1,50 @@
 # 变更记录
 
-> **AI 不要通读本文件**：185KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
+> **AI 不要通读本文件**：194KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
 >
 > 用法：`grep` 功能名、模块名或日期定位到对应版本小节，读那一节即可。
 > 当前版本状态与待办看 [执行计划索引](execution-plans/README.md)，不要从变更记录推断现状。
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [v0.6.0] - 2026-12-31
+
+v0.5.4 之后的累计发布（84 个提交）。主题是**前端 UI 模板化与 Arco 控制台第二套模板**、**fork 非前端功能深度回流**（V10/local 原生供应商协议、自动续费与退款守卫、OpenAPI 自动化/文档/SDK/调试、控制台与开发者报告）、**快快弹性云插件**、**实例主机名与连接地址分离**，以及**金额联动、安全回跳与开放 API 可观测性加固**。
+
+### 新增
+
+- **前端 UI 模板化与 Arco 控制台第二套模板**：根 `frontend-templates.json` 成为「端 → 模板 → 源码目录/workspace/UI 库」唯一注册表，构建、部署、架构检查与后台选项统一读取。后台「站点设置 → 界面模板」维护 `basic.frontend_template_www` / `frontend_template_console`，选项由后端动态返回；`FrontendTemplateRuntimeService` 把 `frontend-runtime/<端>/current` 软链原子切到所选模板，对外 URL、路径与 SEO 不变，旧模板产物保留可随时切回；管理端固定 TDesign 不参与切换。`frontend-user-v4-console-arco` 作为控制台 Arco Design 模板，对齐 main 的 Passkey/2FA/社交绑定/个人中心概览/多 IP 服务列表/财务/工单能力，不含 AI 助手等 fork 私有功能。`deploy/build-frontends.sh` 全模板独立构建并发布到 `frontend-runtime/<端>/<模板>/`，产物校验确保同一运行产物不混装两套 UI 库。
+- **魔方财务 V10 原生供应商协议**：新增入站供应商 17 条路由（认证、余额、原生目录、选配/报价/试加购、自动新购、余额支付、预约确认/释放/补偿、续费与 `financeV10` 回推），保留旧财务协议与 main 安全加固；默认购买关闭（`ZJMF_UPSTREAM_V10_PURCHASE_ENABLED=false`）。
+- **魔方财务本地代理 `/local` 协议**：39 条路由的本地代理供应端切片，按对接用户授权商品，只读目录/多区域固定套餐/自定义数据盘/同价双网络/固定 NAT 导出；Phase2 真实新购/余额支付/预约补偿、续费、暂停恢复退订、电源控制、VNC/改密/保守单镜像重装/救援、NAT ACL/VPC 逻辑网络约束与只读监控逐步接入。默认购买/管理/控制开关全关；`ZJMF_UPSTREAM_LOCAL_VPC_ENABLED` 默认 false，须真实主控验收隔离后才可开启。
+- **退款守卫与资金安全**：退款资源守卫全关联实例/软删/缺失/多实例/在途/PENDING 资源检查，账单/服务/订单全入口默认执行期锁内校验；独立上游删除证据表与精准放行；`service_refund_holds` 持久 hold、串行锁与人工释放命令；自动续费 P0/P1 修复（MySQL 5.7 pending 补偿、按剩余应付额扣款、服务行锁内复核授权/到期/状态、已履约旧账单误退修正）；管理端安全免费加时（仅 ACTIVE、本地自营、锁内 expected 到期校验、审计、不产生账单/上游调用）。
+- **快快弹性云插件 `kuaikuai_ecs`**：Phase A 目录/托管导入/开通/控制/续费/到期映射，Phase B1 规格升级/实例安全组/快照与自动策略/字符串 host 管理兼容；升级人工对账 API（confirm-success/confirm-failed 权限审计）、失败升级可退款判定与高级 `purchase_lines` 目录投影。
+- **开放 API 扩展**：开放 API 商品报价读接口（单件诊断、purchase-options、reference-prices、batch-quotes 与审计）、批处理任务与签名 Webhook、自动化终态记录保留清理、实例安全组与自动快照策略端点、调用报告/洞察/CSV 导出与开发者控制台自动化代理；API 文档五语言 SDK、发布/回滚/草稿清理、只读 Debug 票据与动态白名单；调用监控与审计可观测字段、429 `Retry-After` 与鉴权前限流审计、管理端/用户端监控面板。
+- **其他新增**：BTR 短信插件、管理端批量关单、管理端手工状态订正与魔方云管理员回收、魔方迁移器增强与安全实名迁移命令、`mofang_cloud` 魔方云旧版适配修复（只读重连、VNC 独立密码、重装 OS 回显、未知开通只读复查）、固定 NAT `previous_nat` 自动可信备份。
+
+### 改进
+
+- **用户控制台 / 管理端**：个人中心概览化、多 IP 服务列表、实例详情直达原账单/退款、支付方式目录、零元发票可点击确认支付、工单富文本与附件、打印按钮、Passkey/2FA/社交绑定等 main 功能在 TDesign 与 Arco 两套模板保持一致。
+- **官网/控制台体验**：登录回跳统一安全校验、优惠券代理资格统一、商品目录批量查询降内存、实例金额续费价联动、首页预热默认 8 组、实例主机名显示 `domain` 与连接地址分离并清理历史脏值。
+- **工程与运维**：Docker 后端镜像 composer 下载回落官方 Packagist（保留 lock 校验）；`check_architecture` 按模板注册表检查 UI 框架不混用并按端校验 e2e；构建/部署/校验脚本去除模板目录硬编码；新增模板注册表与构建配置单测、后台模板设置 E2E。
+
+### 修复
+
+- **资金与履约**：自动续费并发/授权/幂等回归、续费账单恢复、下游状态回推持久化重试与事件有序、魔方云旧主控成功回执兼容、魔方上游 `second_verify`/已付未履约回执不再假报成功、上游异步激活后补完成订单投影、固定配置默认值与镜像名解析、退款资源守卫与并发开通互斥。
+- **安全与边界**：第三方支付回调商户号缺失/签名字段含 `&`/`=` 拒绝；下游回推地址禁止内网/回环/保留地址；自定义面板与端口转发越权修复；魔方云 Legacy 快照越权与 `disk_id` 归属校验；上游 JWT 必须带 `exp`；`console-area/asset` 禁止跨主机重定向；区间配置项整数溢出保护；`free` 周期仅放行免费领取商品。
+- **控制台与实例**：重装后密码/端口/连接地址不再被空值覆盖、实例连接地址优先独立 IP、顶栏语言切换取 `dropdownItem.value`、免费加时与续费并发覆盖修正、开通失败不回显上游原始响应改为脱敏摘要日志。
+- **其他**：手机端商品卡片试用角标/费用明细/折扣说明布局修复、试用按小时单位与折后价展示、上游试用台数极大值归一、独立 IP 实例不再显示端口转发、优惠券商品树/代理资格统一、实例密码生成规则统一。
+
+### 文档与工程
+
+- 更新 `docs/develop/frontend.md`（1.1 模板注册表与 5.1 Arco 模板）、`AGENTS.md`、`WORKING_RULES.md`、脚本说明与执行计划索引；新增 `frontend-ui-templates-2026-12-31.md` 等完成态计划并记录生产部署/回滚证据。
+- 新增 `frontend_templates.test.mjs`、`build_frontends.test.mjs`、`FrontendTemplateSettingsTest.php`、`frontend-template-settings.spec.ts` 等回归；Arco 模板纳入根 lint/typecheck/verify 门禁。
+
+### 升级注意
+
+- 本次新增 8 个数据库迁移（开放 API 可观测字段/outcome、V10 local VPC/控制请求、OpenAPI 自动化、API 文档、退款删除证据、退款 hold），部署前请先备份数据库并按常规执行 `php artisan migrate --force`。
+- 生产 Nginx 的 www / console root 指向 `frontend-runtime/<端>/current`（原各应用 `dist` 备份保留）；升级后先运行 `bash deploy/build-frontends.sh`，再确认后台「站点设置 → 界面模板」选择与 `php artisan frontend:templates:sync` 一致。
+- 新增 V10/local 自动购买、管理、控制、VPC 开关默认全部关闭；未完成真实主控/供应商实机验收前请保持关闭。`kuaikuai_ecs`、BTR 等插件需按需安装配置。
+- 本次无数据订正；如从 v0.5.4 直接升级，请按仓库常规执行 `composer install`、`pnpm install --frozen-lockfile` 与前端全模板构建。
 
 ## [v0.5.4] - 2026-12-25
 
