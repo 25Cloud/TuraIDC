@@ -18,7 +18,7 @@ test('instance password meets upstream panels category and character rules', () 
     for (const pattern of CATEGORY_PATTERNS) {
       assert.match(password, pattern)
     }
-    assert.doesNotMatch(password, /[lIO01\/$%^&()]/)
+    assert.doesNotMatch(password, /[lIO01/$%^&()]/)
   }
 })
 
