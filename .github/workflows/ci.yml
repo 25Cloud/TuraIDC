@@ -417,8 +417,8 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck:frontends
 
-      - name: Build
-        run: pnpm run build:frontends
+      - name: Build all frontend templates
+        run: pnpm run build:frontends:all
         env:
           APP_URL: https://api.example.com
           FRONTEND_URL: https://www.example.com

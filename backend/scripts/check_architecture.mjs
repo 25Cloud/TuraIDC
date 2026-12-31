@@ -234,11 +234,28 @@ for (const file of trackedFiles(['backend/app'])) {
 // ---------------------------------------------------------------------------
 // 规则 6：前端不得混用 UI 框架
 // ---------------------------------------------------------------------------
-const UI_FRAMEWORK = {
-  'frontend-admin-v3': { allowed: ['tdesign-vue-next'], forbidden: ['element-plus', 'ant-design-vue', 'naive-ui'] },
-  'frontend-user-v4-console': { allowed: ['tdesign-vue-next'], forbidden: ['element-plus', 'ant-design-vue', 'naive-ui'] },
-  'frontend-user-v3-www': { allowed: ['element-plus'], forbidden: ['tdesign-vue-next', 'ant-design-vue', 'naive-ui'] },
-};
+const UI_LIBRARIES = ['tdesign-vue-next', 'element-plus', '@arco-design/web-vue', 'ant-design-vue', 'naive-ui'];
+const UI_FRAMEWORK = (() => {
+  const registryPath = path.join(root, 'frontend-templates.json');
+  if (existsSync(registryPath)) {
+    const registry = JSON.parse(readFileSync(registryPath, 'utf8'));
+    const map = {};
+    for (const surface of Object.values(registry.surfaces ?? {})) {
+      for (const template of Object.values(surface.templates ?? {})) {
+        map[template.dir] = {
+          allowed: [template.ui],
+          forbidden: UI_LIBRARIES.filter((lib) => lib !== template.ui),
+        };
+      }
+    }
+    return map;
+  }
+  return {
+    'frontend-admin-v3': { allowed: ['tdesign-vue-next'], forbidden: ['element-plus', '@arco-design/web-vue', 'ant-design-vue', 'naive-ui'] },
+    'frontend-user-v4-console': { allowed: ['tdesign-vue-next'], forbidden: ['element-plus', '@arco-design/web-vue', 'ant-design-vue', 'naive-ui'] },
+    'frontend-user-v3-www': { allowed: ['element-plus'], forbidden: ['tdesign-vue-next', '@arco-design/web-vue', 'ant-design-vue', 'naive-ui'] },
+  };
+})();
 
 for (const [app, rule] of Object.entries(UI_FRAMEWORK)) {
   const manifestPath = path.join(root, app, 'package.json');
@@ -341,12 +358,25 @@ if (process.argv.includes('--changed')) {
   }
 
   const frontendSource = changed.filter(
-    (file) => /^frontend-(admin-v3|user-v3-www|user-v4-console)\/src\//.test(file) && /\.(vue|ts|tsx|js)$/.test(file),
+    (file) =>
+      /\.(vue|ts|tsx|js)$/.test(file) && Object.keys(UI_FRAMEWORK).some((dir) => file.startsWith(dir + '/src/')),
   );
-  const e2eTouched = changed.some((file) => /\/tests\/e2e\/.*\.(spec|test)\.(ts|js)$/.test(file));
+  // 每个被改动的前端端各自都要带 e2e，不能拿别的端的 e2e 文件充数。
+  const changedApps = Object.keys(UI_FRAMEWORK).filter((dir) =>
+    frontendSource.some((file) => file.startsWith(dir + '/src/')),
+  );
+  const appsWithoutE2e = changedApps.filter(
+    (dir) => !changed.some((file) => file.startsWith(dir + '/tests/e2e/') && /\.(spec|test)\.(ts|js)$/.test(file)),
+  );
 
-  if (frontendSource.length > 0 && !e2eTouched) {
-    report('frontend-change-needs-e2e', frontendSource[0], 1, `改动了 ${frontendSource.length} 个前端源文件但没有任何 e2e 改动`);
+  if (appsWithoutE2e.length > 0) {
+    const firstSource = frontendSource.find((file) => file.startsWith(appsWithoutE2e[0] + '/src/')) ?? frontendSource[0];
+    report(
+      'frontend-change-needs-e2e',
+      firstSource,
+      1,
+      `改动了 ${frontendSource.length} 个前端源文件，但 ${appsWithoutE2e.join('、')} 没有任何 e2e 改动`,
+    );
   }
 }
 

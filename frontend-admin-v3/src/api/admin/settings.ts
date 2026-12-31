@@ -21,6 +21,26 @@ interface V2SettingListResponse {
   page_size?: number;
 }
 
+export interface FrontendTemplateChoice {
+  id: string;
+  label: string;
+  description: string;
+  ui: string;
+}
+
+export interface FrontendTemplateSurface {
+  key: string;
+  label: string;
+  description: string;
+  default: string;
+  active: string;
+  templates: FrontendTemplateChoice[];
+}
+
+export interface FrontendTemplatesResponse {
+  surfaces: Record<string, FrontendTemplateSurface>;
+}
+
 interface NotificationTemplateListResponse {
   list?: NotificationTemplateItem[];
   total?: number;
@@ -68,6 +88,7 @@ export const settingsApi = {
       ...response,
       list: Array.isArray(response.list) ? response.list.map((item) => normalizeV2Setting(item)) : [],
     })),
+  frontendTemplates: () => request.get<FrontendTemplatesResponse>({ url: '/v2/admin/frontend-templates' }),
   notificationTemplates: (params?: { channel?: 'email' | 'sms' }) =>
     request
       .get<NotificationTemplateListResponse>({ url: '/v2/admin/notification-templates', params })

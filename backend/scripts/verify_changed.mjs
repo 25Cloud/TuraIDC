@@ -21,6 +21,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { loadFrontendRegistry } from './frontend_templates.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BACKEND = join(ROOT, 'backend');
 
@@ -28,10 +30,16 @@ const BACKEND = join(ROOT, 'backend');
 // 版本不对会让 php -l / phpstan / phpunit 成片报错，所以允许用 TURAIDC_PHP 指定。
 const PHP = (process.env.TURAIDC_PHP ?? '').trim() || 'php';
 
+const frontendRegistry = loadFrontendRegistry(ROOT);
 const FRONTEND_BUILDS = {
-    'frontend-admin-v3': ['pnpm', ['--filter', 'turaidc-admin-v3', 'build']],
-    'frontend-user-v4-console': ['pnpm', ['--filter', 'turaidc-user-v4-console', 'build']],
-    'frontend-user-v3-www': ['pnpm', ['--filter', 'turaidc-user-v3-www', 'build']],
+    ...Object.fromEntries(
+        Object.values(frontendRegistry.surfaces).flatMap((surface) =>
+            Object.values(surface.templates).map((template) => [
+                template.dir,
+                ['pnpm', ['--filter', template.workspace, 'build']],
+            ]),
+        ),
+    ),
     'shared': ['pnpm', ['run', 'typecheck:shared']],
     'site-web': ['npm', ['--prefix', 'site-web', 'run', 'build']],
 };

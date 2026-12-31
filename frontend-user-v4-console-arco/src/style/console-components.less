@@ -1,0 +1,210 @@
+// 业务区和挂到 body 的弹层共享密度，登录与注册维持各自的表单尺寸。
+body:has(.console-shell) {
+  font-size: var(--fs-body-size);
+  line-height: var(--fs-body-line);
+
+  .arco-card {
+    background: var(--color-bg-2);
+    box-shadow: var(--fs-panel-shadow);
+  }
+
+  .arco-input-wrapper,
+  .arco-select-view-single,
+  .arco-card,
+  .arco-card-body,
+  .arco-modal-body,
+  .arco-drawer-body,
+  .arco-dropdown-option,
+  .arco-select-option,
+  .arco-form-item-label,
+  .arco-form-item-content,
+  .arco-checkbox-label,
+  .arco-radio-label,
+  .arco-pagination,
+  .arco-pagination-item,
+  .arco-tabs-tab,
+  .arco-link,
+  .arco-breadcrumb,
+  .arco-empty-description {
+    font-size: var(--fs-body-size);
+  }
+
+  .arco-card-header-title,
+  .arco-modal-title,
+  .arco-drawer-header .arco-drawer-title {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    color: var(--color-text-1);
+  }
+
+  .arco-modal-header,
+  .arco-modal-footer,
+  .arco-drawer-header,
+  .arco-drawer-footer {
+    border-color: var(--color-border-2);
+  }
+
+  .arco-modal-close-btn,
+  .arco-drawer-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .arco-modal-body {
+    padding: var(--fs-content-inset);
+    max-height: calc(100dvh - 168px);
+    overflow-y: auto;
+  }
+
+  .arco-modal .arco-form-item:last-child {
+    margin-bottom: 0;
+  }
+
+  .arco-btn {
+    transition:
+      background-color 0.3s ease-in-out,
+      border-color 0.3s ease-in-out,
+      color 0.3s ease-in-out;
+  }
+
+  .arco-btn-size-medium,
+  .arco-btn-size-small {
+    font-size: var(--fs-body-size);
+  }
+
+  .arco-btn-size-medium:where(.arco-btn-primary, .arco-btn-secondary, .arco-btn-outline):not(.arco-btn-only-icon) {
+    padding-inline: 20px;
+
+    // 定宽加载时从两侧匀出图标和间距，避免挤压同一行的自动增高输入框。
+    &.arco-btn-loading-fixed-width.arco-btn-loading {
+      padding-inline: 10px;
+    }
+  }
+
+  // 只处理普通次按钮，保留危险、警告、加载和禁用按钮各自的反馈。
+  .arco-btn-secondary.arco-btn-status-normal:not(.arco-btn-disabled, .arco-btn-loading) {
+    color: var(--color-text-1);
+    background-color: var(--color-bg-2);
+    border-color: var(--color-border-2);
+
+    &:hover,
+    &:focus-visible {
+      color: rgb(var(--primary-6));
+      border-color: currentcolor;
+    }
+
+    &:active {
+      color: rgb(var(--primary-7));
+    }
+  }
+
+  .arco-btn:focus-visible {
+    outline: 2px solid rgb(var(--primary-6));
+    outline-offset: 2px;
+  }
+
+  // 校验、警告、禁用态交由 Arco 管理，避免焦点样式遮住错误提示。
+  :is(.arco-input-wrapper, .arco-textarea-wrapper, .arco-select-view-single, .arco-picker):not(
+    :where(
+      .console-navigation *,
+      .dashboard-search *,
+      .arco-input-error,
+      .arco-textarea-error,
+      .arco-select-view-error,
+      .arco-picker-error,
+      .arco-input-disabled,
+      .arco-textarea-disabled,
+      .arco-select-view-disabled,
+      .arco-picker-disabled,
+      .arco-form-item-status-error *,
+      .arco-form-item-status-warning *
+    )
+  ) {
+    background-color: var(--color-bg-2);
+    border-color: var(--color-border-2);
+    transition:
+      color 0.2s ease-in-out,
+      border-color 0.2s ease-in-out;
+
+    &:hover,
+    &:focus-within,
+    &.arco-select-view-open,
+    &.arco-picker-focused {
+      border-color: rgb(var(--primary-6));
+    }
+  }
+
+  .arco-input-wrapper .arco-input.arco-input-size-medium:not(:where(.console-navigation *, .dashboard-search *)),
+  .arco-picker-size-medium input,
+  .arco-textarea-wrapper .arco-textarea,
+  .arco-select-view-single.arco-select-view-size-medium .arco-select-view-input {
+    font-size: var(--fs-input-size);
+    line-height: 20px;
+  }
+
+  .arco-select-view-single.arco-select-view-size-medium .arco-select-view-value {
+    min-height: 0;
+    padding-block: 0;
+    font-size: var(--fs-body-size);
+    line-height: 20px;
+  }
+
+  .arco-select-view-single {
+    align-items: center;
+  }
+
+  .arco-select-view-single.arco-select-view-size-medium .arco-select-view-input {
+    padding-block: 0;
+  }
+
+  .arco-table {
+    --color-neutral-3: var(--color-border-1);
+    color: var(--color-text-1);
+
+    .arco-table-th,
+    .arco-table-td {
+      font-size: var(--fs-body-size);
+      line-height: var(--fs-body-line);
+    }
+
+    .arco-table-th {
+      color: var(--color-text-2);
+      background-color: var(--color-bg-2);
+      font-weight: 700;
+    }
+
+    .arco-table-td {
+      color: var(--color-text-1);
+      transition: background-color 0.1s linear;
+    }
+
+    &:not(.arco-table-size-small, .arco-table-size-mini) {
+      .arco-table-th .arco-table-cell {
+        padding: 13px 10px;
+      }
+      .arco-table-td .arco-table-cell {
+        padding: 16px 10px;
+      }
+    }
+  }
+
+  .arco-pagination-item {
+    border-radius: var(--fs-control-radius);
+  }
+
+  @media (width <= 768px), (pointer: coarse) {
+    .arco-card-body {
+      padding: var(--fs-content-inset);
+    }
+    .arco-select-view-single.arco-select-view-size-medium .arco-select-view-value {
+      font-size: 14px;
+    }
+    .arco-pagination-item,
+    .arco-select-option,
+    .arco-dropdown-option {
+      min-height: 44px;
+    }
+  }
+}

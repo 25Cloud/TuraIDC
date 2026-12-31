@@ -1,0 +1,79 @@
+// 对部分样式进行重置
+html {
+  color-scheme: light dark;
+}
+
+html body {
+  background: var(--fs-page-background);
+  color: var(--color-text-1);
+  font: 14px / 1.5 var(--fs-font-family);
+  -webkit-font-smoothing: antialiased;
+  padding: 0;
+  margin: 0;
+}
+
+pre {
+  font-family: var(--fs-font-family);
+}
+
+ul,
+dl,
+li,
+dd,
+dt {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+figure,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: 2px;
+}
+
+button,
+[role='button'],
+.arco-btn {
+  min-height: 32px;
+}
+
+@media (width < 768px) {
+  button,
+  [role='button'],
+  .arco-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  // 操作列方形图标按钮放大触控区
+  .arco-btn-shape-square.arco-btn-only-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -1,23 +1,42 @@
 ---
 status: current
-updated: 2026-07-02
+updated: 2026-12-31
 owner: frontend
 ---
 
 # 前端项目规范
 
-本文是三个前端应用与 `shared` 共享包的当前规范，面向维护这些项目的开发者和代理。UI 框架不可混用：管理端与控制台用 TDesign，官网用 Element Plus。
+本文是前端模板与 `shared` 共享包的当前规范，面向维护这些项目的开发者和代理。UI 框架不可混用：同一套模板只能使用一种 UI 库，官网默认模板用 Element Plus，用户控制台默认模板 TDesign、第二套模板 Arco Design，管理端固定 TDesign。
 
 ## 1. 当前前端项目
 
-- `frontend-admin-v3`：管理端，Vue 3 + Vite + TypeScript + TDesign Vue Next。
-- `frontend-user-v3-www`：官网与用户入口，Vue 3 + Vite + Element Plus。
-- `frontend-user-v4-console`：新版用户控制台，Vue 3 + Vite + TypeScript + TDesign Vue Next。
-- `shared`：跨端共享包，导出状态、runtime、content 和用户控制台基础组件。
+- `frontend-admin-v3`：管理端，Vue 3 + Vite + TypeScript + TDesign Vue Next；固定，不参与模板切换。
+- `frontend-user-v3-www`：官网与用户入口的 Element Plus 默认模板（www 端预留模板机制，后续第二套只需在注册表登记）。
+- `frontend-user-v4-console`：用户控制台 TDesign 默认模板，Vue 3 + Vite + TypeScript + TDesign Vue Next。
+- `frontend-user-v4-console-arco`：用户控制台 Arco Design 模板（Vue 3 + Vite + TypeScript + `@arco-design/web-vue`），由 fork `0f3c86700` 迁移并按 main 当前业务/权限/路由补齐，不含 AI 助手等 fork 私有功能。
+- `shared`：跨端共享包，导出状态、runtime、content 和用户控制台基础组件；新模板可只复用纯逻辑层，不要求引入 `shared/user-v3` 的 TDesign UI。
 
-旧路径 `frontend-admin`、`frontend-client`、`frontend-user-v3-console`、`frontend-www-v2`、`frontend-console-v2` 当前不存在，不要新增引用。
+### 1.1 模板注册表与选择机制
 
-三端的构建配置里，静态资源分类与 gzip/Brotli 预压缩统一走 `shared/vite/buildAssets.mjs`（`resolveAssetFileName`、`createPrecompressedAssetsPlugin`）——不要在某一端再写一份副本；预压缩按 `configResolved` 的 `build.outDir` 取目录，自定义输出路径也能跟上。产物体积由 `shared/scripts/check-bundle-budget.mjs` 在 CI 里守卫（超阈值直接红，避免优化成果被后续随手引入的大依赖吃掉）。
+- 唯一清单是仓库根 [frontend-templates.json](../../frontend-templates.json)：登记每个对外端（`www`、`console`、`admin`）的默认模板、可选模板、`dir`、`workspace`、`ui` 与 `switchable`。新增模板只改注册表并把源码放进独立 workspace，不要到处写死目录名。构建脚本、架构检查、后端选项接口与部署脚本都从这里解析。
+- 后台「站点设置 → 界面模板」维护 `basic` 分组的 `frontend_template_www` / `frontend_template_console`，选项由后端读注册表动态返回。普通用户没有写入口；管理端 `switchable: false` 固定 TDesign，不参与切换。
+- 切换只改运行时 `frontend-runtime/<端>/current` 软链，指向 `frontend-runtime/<端>/<模板>/`。Nginx 的 www / console root 指向稳定 `current`，因此域名、路径与 SEO 不变；管理端 root 保持 `frontend-admin-v3/dist`。
+- 每套模板独立 workspace、独立构建、独立产物目录，不把两套 UI 库打进同一运行产物。`build_frontends.mjs` 的 `verifyDist` 会检查每个产物只含所属 UI 依赖；`check:architecture` 按注册表的 `ui` 检查各模板 `package.json` 未混用其它 UI 库。
+- 构建/发布：
+
+```bash
+node backend/scripts/build_frontends.mjs --list-templates
+node backend/scripts/build_frontends.mjs --dry-run --target console --template arco
+node backend/scripts/build_frontends.mjs --all-templates --runtime-dir frontend-runtime
+php artisan frontend:templates:sync            # 按后台配置切换 current；可带 www 或 console 只同步一端
+bash deploy/build-frontends.sh                 # 生产：全模板构建 + 发布 + 激活
+```
+
+- 回滚：后台把模板选回原值保存即可立即切回，旧模板产物保留在 `frontend-runtime/<端>/<模板>/`；无需重新构建或变更 URL。产物仍受各自 `.gitignore` 与 `frontend-runtime/` 忽略规则保护，不提交构建产物。
+
+旧路径 `frontend-admin`、`frontend-client`、`frontend-user-v3-console`、`frontend-www-v2`、`frontend-console-v2` 当前不存在，不要新增引用。不要新建一个“合并全部 UI 库”的 mega-app；模板是独立 workspace。
+
+各前端模板的构建配置里，静态资源分类与 gzip/Brotli 预压缩统一走 `shared/vite/buildAssets.mjs`（`resolveAssetFileName`、`createPrecompressedAssetsPlugin`）——不要在某一端再写一份副本；预压缩按 `configResolved` 的 `build.outDir` 取目录，自定义输出路径也能跟上。产物体积由 `shared/scripts/check-bundle-budget.mjs` 在 CI 里守卫（超阈值直接红，避免优化成果被后续随手引入的大依赖吃掉）。
 
 ## 2. 通用规则
 
@@ -90,7 +109,7 @@ pnpm run verify:refactor
 
 只做小改时至少执行 `pnpm run build`；涉及重构或共享逻辑时追加 `verify:refactor`；改动顶栏下拉、加载态、键盘交互等可回归行为时追加 `test:e2e`（Playwright，用例自带接口拦截，不依赖后端与数据库）。
 
-## 5. `frontend-user-v4-console`
+## 5. `frontend-user-v4-console`（控制台 TDesign 默认模板）
 
 目录约定：
 
@@ -124,6 +143,21 @@ pnpm run verify:refactor
 
 只做小改时至少执行 `pnpm run build`；涉及重构或共享逻辑时追加 `verify:refactor`。
 
+### 5.1 `frontend-user-v4-console-arco`（控制台 Arco Design 模板）
+
+- 目录约定与默认模板同构：`src/api`、`src/domains`、`src/pages`、`src/layouts`、`src/locales` 等独立成包，不复用 `shared/user-v3` 的 TDesign UI 组件。
+- UI 与图标只用 `@arco-design/web-vue`、`@arco-design/web-vue/es/icon` 与 `@arco-design/color`；禁止引入 `tdesign-vue-next`、`tdesign-icons-vue-next`、`tvision-color` 或 `<t-*>` / `--td-*` 样式变量。
+- 业务、权限、路由、接口与默认模板保持同一套 `/api/v2/client/*`：Passkey、两步验证、第三方绑定、个人中心概览、多 IP 服务列表、支付方式目录、打印、工单富文本等 main 功能必须同步；不得带入 fork 的 AI 助手等私有业务。
+- 验证：
+
+```bash
+cd frontend-user-v4-console-arco
+pnpm run lint
+pnpm run build:type
+pnpm run build
+pnpm run verify:refactor
+```
+
 ## 6. `shared`
 
 主要导出：
@@ -152,14 +186,20 @@ pnpm run test:shared
 pnpm run dev:admin-v3
 pnpm run dev:user-v3-www
 pnpm run dev:user-v4-console
+pnpm run dev:user-v4-console-arco
 
-pnpm run build:frontends
+pnpm run build:frontends              # 按环境变量/默认选中的每端一套模板构建
+pnpm run build:user-v4-console-arco    # 只构建 Arco 控制台
+pnpm run build:frontends:all          # 构建注册表内全部模板（各模板独立 dist）
+pnpm run build:frontends:runtime      # 全模板构建并发布到 frontend-runtime/
+pnpm run test:frontend-templates      # 注册表与构建配置单测
 pnpm run typecheck:frontends
+pnpm run lint:frontends
 pnpm run test:frontends
 pnpm run verify:frontends
 ```
 
-根 `package.json` 只保留当前真实 workspace。新增前端项目时，必须同步更新 `package.json`、`package-lock.json`、`AGENTS.md`、`docs/develop/local-development.md` 和本规范。
+根 `package.json` 只保留当前真实 workspace；`pnpm-workspace.yaml` 必须包含每个模板目录。新增前端模板时，必须同步更新 `frontend-templates.json`、`pnpm-workspace.yaml`、`package.json`、`pnpm-lock.yaml`、`AGENTS.md`、`docs/develop/local-development.md` 和本规范。
 
 ## 关联文档
 

@@ -17,6 +17,7 @@ use App\Services\System\NotificationTemplateService;
 use App\Services\System\NotificationTemplateTestSendService;
 use App\Services\System\OperationLogService;
 use App\Services\System\SettingService;
+use App\Support\FrontendTemplateRegistry;
 use Illuminate\Http\JsonResponse;
 
 class SettingController extends Controller
@@ -36,6 +37,13 @@ class SettingController extends Controller
             $request->pageNumber(),
             $request->pageSize()
         ));
+    }
+
+    public function frontendTemplates(): JsonResponse
+    {
+        return $this->success([
+            'surfaces' => FrontendTemplateRegistry::adminPayload(),
+        ]);
     }
 
     public function notificationTemplates(ListNotificationTemplatesRequest $request)

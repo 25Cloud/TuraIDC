@@ -3,9 +3,16 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { loadFrontendRegistry } from './frontend_templates.mjs';
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, '../..');
 process.chdir(root);
+
+const registry = loadFrontendRegistry(root);
+const frontendTemplateDirs = Object.values(registry.surfaces).flatMap((surface) =>
+  Object.values(surface.templates).map((template) => template.dir),
+);
 
 const errors = [];
 const warnings = [];
@@ -36,9 +43,8 @@ function existingTrackedPaths(pathspec) {
 
 const trackedForbiddenPathspecs = [
   'backend/storage/framework/testing/*.sqlite',
-  'frontend-admin-v3/dist/*',
-  'frontend-user-v3-www/dist/*',
-  'frontend-user-v4-console/dist/*',
+  ...frontendTemplateDirs.map((dir) => `${dir}/dist/*`),
+  'frontend-runtime/*',
   'node_modules/*',
   '*/node_modules/*',
   '*/package-lock.json',
@@ -104,7 +110,7 @@ const appRootMarkdownAllowlist = new Set([
   'CONTRIBUTING.md',
 ]);
 
-for (const appRoot of ['frontend-admin-v3', 'frontend-user-v3-www', 'frontend-user-v4-console']) {
+for (const appRoot of frontendTemplateDirs) {
   const fullAppRoot = path.join(root, appRoot);
   if (!existsSync(fullAppRoot)) {
     continue;

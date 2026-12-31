@@ -147,6 +147,8 @@ class SiteConfigPayload
             // 留空则前端按内置默认顺序渲染，站长不需要为了用默认值先填一遍。
             'home_sections' => self::read(self::SETTING_GROUP_BASIC, 'home_sections', ''),
             'frontend_url' => (string) config('app.frontend_url', ''),
+            // 后台全局配置选择的前端界面模板（只输出可切换端；管理端固定不参与）
+            ...FrontendTemplateRegistry::publicPayload(),
         ];
     }
 

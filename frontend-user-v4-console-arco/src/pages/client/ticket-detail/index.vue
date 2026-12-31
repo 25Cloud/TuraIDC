@@ -1,0 +1,749 @@
+<template>
+  <section class="ticket-detail-page">
+    <header class="client-page-heading ticket-detail-toolbar">
+      <a-button type="text" @click="goBack">{{ $t('client.ticketDetail.backToList') }}</a-button>
+      <h1>{{ $t('client.ticketDetail.title') }}</h1>
+      <a-button v-if="detail && !isClosed" status="danger" type="outline" :loading="closing" @click="closeTicket">
+        {{ $t('client.ticketDetail.closeTicket') }}
+      </a-button>
+    </header>
+
+    <loading-state :loading="loading" :text="$t('client.ticketDetail.loading')">
+      <template v-if="detail">
+        <div class="ticket-detail-shell">
+          <aside class="ticket-meta-card">
+            <div class="ticket-meta-card__head">
+              <strong>{{ titleText }}</strong>
+              <a-tag :color="resolveTicketTagTheme(detail.status)">
+                {{ resolveTicketStatusLabel(detail.status) }}
+              </a-tag>
+            </div>
+            <a-descriptions :column="1" bordered>
+              <a-descriptions-item :label="$t('client.ticketDetail.user')">
+                {{ userName }}
+                <span class="meta-id">id: {{ detail.user?.id || detail.user_id || '--' }}</span>
+              </a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.category')">{{
+                resolveDepartmentLabel(detail.department)
+              }}</a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.priority')">
+                <a-tag :color="resolvePriorityTheme(detail.priority)">
+                  {{ resolvePriorityLabel(detail.priority) }}
+                </a-tag>
+              </a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.assignee')">{{ assigneeName }}</a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.relatedService')">
+                {{ detail.service?.id || detail.service_id || '--' }}
+                <template v-if="detail.service?.display_name || detail.service?.product_name">
+                  （{{ detail.service?.display_name || detail.service?.product_name }}）
+                </template>
+              </a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.createdAt')">{{
+                formatTicketTime(detail.created_at)
+              }}</a-descriptions-item>
+              <a-descriptions-item :label="$t('client.ticketDetail.updatedAt')">{{
+                formatTicketTime(detail.updated_at)
+              }}</a-descriptions-item>
+              <a-descriptions-item v-if="detail.close_reason_label" :label="$t('client.ticketDetail.closeReason')">
+                {{ detail.close_reason_label }}
+              </a-descriptions-item>
+            </a-descriptions>
+          </aside>
+
+          <section
+            class="ticket-conversation-card"
+            :class="{ 'ticket-conversation-card--detail': activeMobileTab === 'detail' }"
+          >
+            <a-tabs v-model:active-key="activeMobileTab" class="mobile-ticket-tabs">
+              <a-tab-pane key="chat" :title="$t('client.ticketDetail.chatTab')" />
+              <a-tab-pane key="detail" :title="$t('client.ticketDetail.detailTab')" />
+            </a-tabs>
+
+            <div class="mobile-detail-card">
+              <a-descriptions :column="1" bordered>
+                <a-descriptions-item :label="$t('client.ticketDetail.category')">{{
+                  resolveDepartmentLabel(detail.department)
+                }}</a-descriptions-item>
+                <a-descriptions-item :label="$t('client.ticketDetail.priority')">{{
+                  resolvePriorityLabel(detail.priority)
+                }}</a-descriptions-item>
+                <a-descriptions-item :label="$t('client.ticketDetail.status')">{{
+                  resolveTicketStatusLabel(detail.status)
+                }}</a-descriptions-item>
+                <a-descriptions-item :label="$t('client.ticketDetail.assignee')">{{
+                  assigneeName
+                }}</a-descriptions-item>
+                <a-descriptions-item :label="$t('client.ticketDetail.relatedService')">
+                  <template v-if="detail.service?.id || detail.service_id">
+                    {{ detail.service?.id || detail.service_id }}
+                    <template v-if="detail.service?.display_name || detail.service?.name">
+                      （{{ detail.service?.display_name || detail.service?.name }}）
+                    </template>
+                  </template>
+                  <template v-else>--</template>
+                </a-descriptions-item>
+                <a-descriptions-item v-if="detail.close_reason_label" :label="$t('client.ticketDetail.closeReason')">
+                  {{ detail.close_reason_label }}
+                </a-descriptions-item>
+              </a-descriptions>
+              <a-button v-if="!isClosed" status="danger" type="outline" long :loading="closing" @click="closeTicket">
+                {{ $t('client.ticketDetail.closeTicket') }}
+              </a-button>
+            </div>
+
+            <div class="ticket-chat-panel">
+              <div class="message-list">
+                <article v-if="detail.content" class="message-item message-item--user">
+                  <div class="message-meta">
+                    <span>{{ detail.user?.display_name || $t('client.ticketDetail.me') }}</span>
+                    <span>{{ formatTicketTime(detail.created_at) }}</span>
+                  </div>
+                  <div class="message-bubble">
+                    <!-- eslint-disable-next-line vue/no-v-html -- 内容已过 sanitizeRenderedHtml 白名单净化 -->
+                    <div v-if="initialRich.isHtml" class="message-rich" v-html="initialRich.html"></div>
+                    <p v-else>{{ initialRich.text }}</p>
+                    <div v-if="parseAttachments(detail).length" class="message-attachments">
+                      <button
+                        v-for="attachment in parseAttachments(detail)"
+                        :key="attachment.id"
+                        type="button"
+                        class="message-attachment"
+                        @click="previewAttachment(attachment)"
+                      >
+                        <img :src="attachment.url" :alt="$t('client.ticketDetail.attachmentAlt')" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+
+                <article
+                  v-for="reply in detail.replies || []"
+                  :key="reply.id"
+                  class="message-item"
+                  :class="reply.is_staff ? 'message-item--staff' : 'message-item--user'"
+                >
+                  <div class="message-meta">
+                    <span>{{
+                      reply.sender_name ||
+                      (reply.is_staff ? $t('client.ticketDetail.supportAgent') : $t('client.ticketDetail.me'))
+                    }}</span>
+                    <a-tag size="small" :color="reply.is_staff ? 'arcoblue' : 'green'">
+                      {{ reply.is_staff ? $t('client.ticketDetail.adminRole') : $t('client.ticketDetail.userRole') }}
+                      #{{ reply.user_id }}
+                    </a-tag>
+                    <span>{{ formatTicketTime(reply.created_at) }}</span>
+                  </div>
+                  <div class="message-bubble">
+                    <p v-if="reply.recalled" class="message-recalled">{{ $t('client.ticketDetail.recalled') }}</p>
+                    <template v-else>
+                      <blockquote v-if="reply.quote">
+                        {{ reply.quote.sender_name }}：{{
+                          reply.quote.recalled ? $t('client.ticketDetail.recalled') : reply.quote.content
+                        }}
+                      </blockquote>
+                      <!-- eslint-disable-next-line vue/no-v-html -- 内容已过 sanitizeRenderedHtml 白名单净化 -->
+                      <div v-if="replyRich(reply).isHtml" class="message-rich" v-html="replyRich(reply).html"></div>
+                      <p v-else>{{ replyRich(reply).text || $t('client.ticketDetail.noContent') }}</p>
+                      <div v-if="parseAttachments(reply).length" class="message-attachments">
+                        <button
+                          v-for="attachment in parseAttachments(reply)"
+                          :key="attachment.id"
+                          type="button"
+                          class="message-attachment"
+                          @click="previewAttachment(attachment)"
+                        >
+                          <img :src="attachment.url" :alt="$t('client.ticketDetail.attachmentAlt')" />
+                        </button>
+                      </div>
+                    </template>
+                  </div>
+                  <div class="message-actions">
+                    <a-button
+                      v-if="canRecall(reply)"
+                      size="small"
+                      status="danger"
+                      type="text"
+                      :loading="recalling"
+                      @click="recallReply(reply)"
+                    >
+                      {{ $t('client.ticketDetail.recall') }}
+                    </a-button>
+                  </div>
+                </article>
+              </div>
+
+              <section v-if="!isClosed" class="reply-composer">
+                <div v-if="replyAttachments.length" class="reply-attachments">
+                  <button
+                    v-for="(file, index) in replyAttachments"
+                    :key="file.id || file.path || index"
+                    type="button"
+                    class="reply-attachment"
+                    @click="previewAttachment(file)"
+                  >
+                    <img :src="file.url || file.path" :alt="$t('client.ticketDetail.attachmentAlt')" />
+                    <span @click.stop="removeReplyAttachment(index)">{{ $t('client.ticketDetail.remove') }}</span>
+                  </button>
+                </div>
+                <div class="reply-composer__bar">
+                  <label class="composer-upload-trigger">
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp"
+                      :aria-label="$t('tickets.uploadImage')"
+                      :title="$t('tickets.uploadImage')"
+                      multiple
+                      @change="handleReplyUpload"
+                    />
+                    <span aria-hidden="true"><add-icon /></span>
+                  </label>
+                  <a-textarea
+                    v-model="replyContent"
+                    :textarea-attrs="{
+                      'aria-label': $t('client.ticketDetail.replyPlaceholder'),
+                      onKeydown: handleReplyKeydown,
+                    }"
+                    class="reply-textarea"
+                    :auto-size="{ minRows: 1, maxRows: 4 }"
+                    :max-length="5000"
+                    :placeholder="$t('client.ticketDetail.replyPlaceholder')"
+                  />
+                  <a-button
+                    type="primary"
+                    loading-fixed-width
+                    :loading="replying"
+                    :disabled="!canSubmitReply || replyUploading"
+                    @click="submitReply"
+                  >
+                    {{ $t('client.ticketDetail.send') }}
+                  </a-button>
+                </div>
+              </section>
+
+              <div v-else class="ticket-closed-notice">{{ $t('client.ticketDetail.closedNotice') }}</div>
+            </div>
+          </section>
+        </div>
+      </template>
+      <a-empty v-else :description="$t('client.ticketDetail.notFound')" />
+    </loading-state>
+
+    <a-modal
+      v-model:visible="previewVisible"
+      :title="$t('client.ticketDetail.previewTitle')"
+      width="min(45rem, calc(100vw - 32px))"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="$t('client.ticketDetail.previewTitle')"
+      :footer="false"
+    >
+      <img v-if="previewUrl" :src="previewUrl" class="preview-image" :alt="$t('client.ticketDetail.previewAlt')" />
+    </a-modal>
+  </section>
+</template>
+<script setup lang="ts">
+import { IconPlus as AddIcon } from '@arco-design/web-vue/es/icon';
+import type { RichTextContent } from '@shared/content';
+import { resolveRichTextContent } from '@shared/content';
+import { computed, onMounted } from 'vue';
+
+import LoadingState from '@/components/state/LoadingState.vue';
+import {
+  formatTicketTime,
+  parseAttachments,
+  resolveDepartmentLabel,
+  resolvePriorityLabel,
+  resolvePriorityTheme,
+  resolveTicketStatusLabel,
+  resolveTicketTagTheme,
+  useTicketDetail,
+} from '@/domains/support/useTickets';
+import type { TicketReplyRecord } from '@/types/client';
+
+const {
+  loading,
+  replying,
+  closing,
+  recalling,
+  replyUploading,
+  detail,
+  replyContent,
+  replyAttachments,
+  previewVisible,
+  previewUrl,
+  activeMobileTab,
+  userName,
+  assigneeName,
+  isClosed,
+  canSubmitReply,
+  titleText,
+  canRecall,
+  loadDetail,
+  uploadReplyImage,
+  removeReplyAttachment,
+  previewAttachment,
+  submitReply,
+  recallReply,
+  closeTicket,
+  goBack,
+} = useTicketDetail();
+
+function handleReplyKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  void submitReply();
+}
+
+async function handleReplyUpload(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  for (const file of files) {
+    await uploadReplyImage(file);
+  }
+  input.value = '';
+}
+
+/** 工单正文（非回复列表）在富文本缓存里的键，避免与数字回复 id 撞键 */
+const INITIAL_MESSAGE_KEY = 'initial';
+
+/**
+ * 历史工单里有一部分正文被整段 HTML 转义过（库里是 `&lt;!DOCTYPE html&gt;…`），
+ * 直接插值会让客户看到满屏实体字符。这里按消息逐条解析一次，模板只读缓存结果，
+ * 避免每次渲染都重新解析 + 净化。
+ */
+const richContents = computed(() => {
+  const map = new Map<string, RichTextContent>();
+  const current = detail.value;
+  if (!current) return map;
+  map.set(INITIAL_MESSAGE_KEY, resolveRichTextContent(current.content));
+  (current.replies || []).forEach((reply) => {
+    map.set(String(reply.id), resolveRichTextContent(reply.content));
+  });
+  return map;
+});
+
+const initialRich = computed<RichTextContent>(
+  () => richContents.value.get(INITIAL_MESSAGE_KEY) ?? { isHtml: false, html: '', text: '' },
+);
+
+function replyRich(reply: TicketReplyRecord): RichTextContent {
+  return richContents.value.get(String(reply.id)) ?? { isHtml: false, html: '', text: '' };
+}
+
+onMounted(() => {
+  void loadDetail();
+});
+</script>
+<style scoped lang="less">
+.ticket-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: calc(100vh - 80px);
+  // padding 由 Starter 布局层统一提供
+}
+
+.ticket-detail-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.ticket-detail-shell {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.38fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 35rem;
+}
+
+.ticket-meta-card,
+.ticket-conversation-card {
+  background: var(--color-bg-2);
+  border: thin solid var(--color-border-2);
+  border-radius: var(--border-radius-medium);
+  box-shadow: var(--fs-panel-shadow);
+}
+
+.ticket-meta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 24px;
+}
+
+.ticket-meta-card__head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+
+  strong {
+    color: var(--color-text-1);
+    font-size: 20px;
+    line-height: 1.5;
+  }
+}
+
+.meta-id {
+  margin-left: 8px;
+  color: var(--color-text-2);
+}
+
+.ticket-conversation-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mobile-ticket-tabs,
+.mobile-detail-card {
+  display: none;
+}
+
+.ticket-chat-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.message-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 26rem;
+  max-height: calc(100vh - 20rem);
+  padding: 24px 24px;
+  overflow-y: auto;
+}
+
+.message-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(72%, 40rem);
+}
+
+.message-item--user {
+  align-self: flex-end;
+  align-items: flex-end;
+
+  .message-bubble {
+    background: var(--color-primary-light-1);
+    border-color: var(--color-primary-light-1);
+  }
+}
+
+.message-item--staff {
+  align-self: flex-start;
+}
+
+.message-meta,
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-bubble {
+  display: grid;
+  gap: 12px;
+  padding: 16px 16px;
+  color: var(--color-text-1);
+  background: var(--color-bg-2);
+  border: thin solid var(--color-border-2);
+  border-radius: var(--border-radius-medium);
+
+  p {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  blockquote {
+    margin: 0;
+    padding-left: 8px;
+    color: var(--color-text-2);
+    border-left: 4px solid var(--color-border-2);
+  }
+}
+
+.message-recalled {
+  color: var(--color-text-2);
+  font-style: italic;
+}
+
+/*
+ * 富文本正文：历史工单里被整段 HTML 转义过的内容解码净化后在这里渲染。
+ * v-html 注入的子节点不带 scoped 属性，子元素样式必须走 :deep()。
+ */
+.message-rich {
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  :deep(p),
+  :deep(div),
+  :deep(ul),
+  :deep(ol),
+  :deep(table),
+  :deep(pre) {
+    margin: 0 0 8px;
+  }
+
+  :deep(ul),
+  :deep(ol) {
+    padding-left: 16px;
+  }
+
+  /*
+   * style/reset.less 把 ul/dl/li 的 list-style 统一清成 none（布局列表要用），
+   * 工单富文本正文跟着丢符号：客户贴过来的「1. 2.」「- 」在气泡里只剩缩进。
+   * reset 直接写在 li 上，所以 li 也要单独 inherit 回来。
+   */
+  :deep(ul) {
+    list-style: disc;
+  }
+
+  :deep(ol) {
+    list-style: decimal;
+  }
+
+  :deep(ul ul) {
+    list-style: circle;
+  }
+
+  :deep(ol ol) {
+    list-style: lower-alpha;
+  }
+
+  :deep(li) {
+    list-style: inherit;
+  }
+
+  /* 松散列表的 li > p 会被段落间距撑开，收紧到项间距 */
+  :deep(li > p) {
+    margin-bottom: 4px;
+  }
+
+  :deep(li > p:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(h1),
+  :deep(h2),
+  :deep(h3),
+  :deep(h4),
+  :deep(h5),
+  :deep(h6) {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+
+  :deep(img) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  :deep(table) {
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+
+  :deep(th),
+  :deep(td) {
+    padding: 4px 8px;
+    border: thin solid var(--color-border-2);
+  }
+
+  :deep(a) {
+    color: rgb(var(--primary-6));
+  }
+
+  :deep(pre) {
+    overflow-x: auto;
+    padding: 8px 8px;
+    border-radius: var(--border-radius-medium);
+    background: var(--color-fill-2);
+  }
+}
+
+.message-attachments,
+.reply-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.message-attachment,
+.reply-attachment {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--color-bg-2);
+  border: thin solid var(--color-border-2);
+  border-radius: var(--border-radius-medium);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.reply-composer {
+  display: grid;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: thin solid var(--color-border-2);
+}
+
+.reply-attachment span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  color: var(--color-white);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  background: var(--color-mask-bg);
+}
+
+.reply-composer__bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.composer-upload-trigger {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  &:focus-within span {
+    outline: 2px solid rgb(var(--primary-6));
+    outline-offset: 2px;
+  }
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    color: rgb(var(--primary-6));
+    background: var(--color-primary-light-1);
+    border-radius: 999px;
+  }
+}
+
+.reply-textarea :deep(.arco-textarea) {
+  resize: none;
+  min-height: 2rem;
+  max-height: 7.5rem;
+}
+
+.reply-textarea {
+  align-self: center;
+}
+
+.reply-textarea :deep(.arco-textarea-word-limit) {
+  display: none;
+}
+
+.preview-image {
+  display: block;
+  width: 100%;
+}
+
+@media (width < @screen-sm-rem) {
+  .ticket-detail-page {
+    min-height: calc(100vh - 64px);
+  }
+
+  .ticket-detail-toolbar {
+    grid-template-columns: 1fr auto;
+
+    > :first-child {
+      justify-self: start;
+    }
+
+    h1 {
+      display: none;
+    }
+  }
+
+  .ticket-detail-shell {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .ticket-meta-card {
+    display: none;
+  }
+
+  .mobile-ticket-tabs {
+    display: block;
+  }
+
+  .mobile-detail-card {
+    display: none;
+    gap: 16px;
+    padding: 16px 16px;
+  }
+
+  .ticket-chat-panel {
+    display: flex;
+  }
+
+  .ticket-conversation-card--detail {
+    .mobile-detail-card {
+      display: grid;
+    }
+
+    .ticket-chat-panel {
+      display: none;
+    }
+  }
+
+  .message-list {
+    min-height: 24rem;
+    max-height: none;
+    padding: 16px 16px;
+  }
+
+  .message-item {
+    max-width: 88%;
+  }
+
+  .reply-composer {
+    padding: 8px 16px;
+  }
+
+  .reply-composer__bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+</style>

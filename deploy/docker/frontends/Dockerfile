@@ -36,6 +36,7 @@ COPY docs-web/package.json ./docs-web/
 COPY frontend-admin-v3/package.json ./frontend-admin-v3/
 COPY frontend-user-v3-www/package.json ./frontend-user-v3-www/
 COPY frontend-user-v4-console/package.json ./frontend-user-v4-console/
+COPY frontend-user-v4-console-arco/package.json ./frontend-user-v4-console-arco/
 # pnpm 版本必须与 package.json 的 packageManager 一致：镜像自带的 corepack 会按
 # 自己解析到的「最新 pnpm」去跑，一旦与 packageManager 不一致就直接
 # ERR_PNPM_BAD_PM_VERSION（2026-11 起 corepack 默认拉 v12，构建就是这么红的）。
@@ -67,6 +68,8 @@ COPY demo/fixtures ./demo/fixtures
 COPY frontend-admin-v3 ./frontend-admin-v3
 COPY frontend-user-v3-www ./frontend-user-v3-www
 COPY frontend-user-v4-console ./frontend-user-v4-console
+COPY frontend-user-v4-console-arco ./frontend-user-v4-console-arco
+COPY frontend-templates.json ./frontend-templates.json
 
 # 统一构建三个前端（产物分别在各自 dist/，互不写入 backend/public）
 RUN pnpm --config.verify-deps-before-run=false run build:frontends

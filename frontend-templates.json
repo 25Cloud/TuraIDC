@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "surfaces": {
+    "www": {
+      "label": "官网",
+      "description": "公开官网与用户入口，对外地址由 FRONTEND_URL 决定",
+      "selectionEnv": "FRONTEND_TEMPLATE_WWW",
+      "urlEnv": "FRONTEND_URL",
+      "assetEnv": "VITE_WWW_ASSET_BASE_URL",
+      "switchable": true,
+      "default": "element",
+      "templates": {
+        "element": {
+          "label": "Element Plus",
+          "description": "现有官网模板（Vue 3 + Element Plus）",
+          "dir": "frontend-user-v3-www",
+          "workspace": "turaidc-user-v3-www",
+          "ui": "element-plus"
+        }
+      }
+    },
+    "console": {
+      "label": "用户控制台",
+      "description": "登录后的用户控制台，对外地址由 CLIENT_CONSOLE_URL 决定",
+      "selectionEnv": "FRONTEND_TEMPLATE_CONSOLE",
+      "urlEnv": "CLIENT_CONSOLE_URL",
+      "assetEnv": "VITE_CONSOLE_ASSET_BASE_URL",
+      "switchable": true,
+      "default": "tdesign",
+      "templates": {
+        "tdesign": {
+          "label": "TDesign",
+          "description": "默认用户控制台模板（Vue 3 + TDesign）",
+          "dir": "frontend-user-v4-console",
+          "workspace": "turaidc-user-v4-console",
+          "ui": "tdesign-vue-next"
+        },
+        "arco": {
+          "label": "Arco Design",
+          "description": "用户控制台 Arco Design 模板（Vue 3 + Arco Design Vue）",
+          "dir": "frontend-user-v4-console-arco",
+          "workspace": "turaidc-user-v4-console-arco",
+          "ui": "@arco-design/web-vue"
+        }
+      }
+    },
+    "admin": {
+      "label": "管理端",
+      "description": "管理后台固定使用 TDesign，不参与模板切换",
+      "selectionEnv": "FRONTEND_TEMPLATE_ADMIN",
+      "urlEnv": "ADMIN_URL",
+      "assetEnv": "VITE_ADMIN_ASSET_BASE_URL",
+      "switchable": false,
+      "default": "tdesign",
+      "templates": {
+        "tdesign": {
+          "label": "TDesign",
+          "description": "管理端模板（Vue 3 + TDesign）",
+          "dir": "frontend-admin-v3",
+          "workspace": "turaidc-admin-v3",
+          "ui": "tdesign-vue-next"
+        }
+      }
+    }
+  }
+}

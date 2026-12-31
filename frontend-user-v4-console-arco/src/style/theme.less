@@ -1,0 +1,126 @@
+// 让基础变量优先于按路由加载的 Arco 默认值，弹层挂到 body 后也沿用同一主题。
+html body {
+  --fs-page-background: #f2f4f8;
+  --fs-header-height: 50px;
+  --fs-sidebar-width: 200px;
+  --fs-content-inset: 20px;
+  --fs-control-height: 32px;
+  --fs-surface-radius: 0px;
+  --fs-control-radius: 0px;
+  --fs-popup-radius: 0px;
+  --fs-panel-shadow: 0 1px 4px rgb(0 0 0 / 5%);
+  --fs-font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', Helvetica,
+    'Microsoft YaHei UI', 'Microsoft YaHei', SimSun, Arial, sans-serif;
+  --fs-body-size: 12px;
+  --fs-body-line: 18px;
+  --fs-input-size: var(--fs-body-size);
+  --color-bg-1: #fff;
+  --color-bg-2: #fff;
+  --color-bg-3: #fff;
+  --color-bg-4: #fff;
+  --color-bg-5: #fff;
+  --color-menu-light-bg: #fff;
+  --color-menu-dark-bg: #1c2432;
+  --color-text-1: rgb(0 0 0 / 90%);
+  --color-text-2: rgb(0 0 0 / 70%);
+  --color-text-3: rgb(0 0 0 / 50%);
+  --color-text-4: rgb(0 0 0 / 30%);
+  --color-border-1: #e9ecf1;
+  --color-border-2: #e6e9ef;
+  --color-border-3: #c5cad5;
+  --color-fill-1: #f7f8fb;
+  --color-fill-2: #f2f4f8;
+  --color-fill-3: #e9ecf1;
+  --color-fill-4: #e6e9ef;
+  --border-radius-small: var(--fs-control-radius);
+  --border-radius-medium: var(--fs-surface-radius);
+  --border-radius-large: var(--fs-popup-radius);
+  --captcha-border: var(--color-border-2);
+  --captcha-radius: var(--border-radius-medium);
+  --captcha-background: var(--color-bg-2);
+  --captcha-text: var(--color-text-1);
+  --captcha-accent: rgb(var(--primary-6));
+}
+
+html body[arco-theme='dark'] {
+  --fs-panel-shadow: 0 0 0 1px var(--color-border-2);
+  --fs-page-background: #111827;
+  --color-bg-1: #1c2432;
+  --color-bg-2: #1c2432;
+  --color-bg-3: #232e3e;
+  --color-bg-4: #293548;
+  --color-bg-5: #303e53;
+  --color-menu-dark-bg: #1c2432;
+  --color-text-1: #e7edf7;
+  --color-text-2: #b1bfd3;
+  --color-text-3: #9aaac1;
+  --color-text-4: #7889a2;
+  --color-border-1: #2a3647;
+  --color-border-2: #354259;
+  --color-border-3: #43536c;
+  --color-fill-1: #202a39;
+  --color-fill-2: #263244;
+  --color-fill-3: #2f3d52;
+  --color-fill-4: #394a62;
+}
+
+.arco-modal {
+  max-width: calc(100vw - 24px);
+}
+.arco-input-wrapper,
+.arco-select-view-single,
+.arco-picker {
+  min-height: var(--fs-control-height);
+}
+.arco-btn {
+  min-height: var(--fs-control-height);
+}
+.arco-btn-size-mini,
+.arco-btn-size-small {
+  min-height: 28px;
+}
+.arco-tag {
+  max-width: 100%;
+}
+
+.arco-card,
+.arco-table-container {
+  border-radius: var(--fs-surface-radius);
+}
+.arco-btn-shape-square,
+.arco-input-wrapper,
+.arco-select-view,
+.arco-picker,
+.arco-textarea-wrapper {
+  border-radius: var(--fs-control-radius);
+}
+.arco-trigger-popup .arco-dropdown,
+.arco-select-dropdown,
+.arco-modal,
+.arco-drawer {
+  border-radius: var(--fs-popup-radius);
+}
+
+@media (width <= 768px), (pointer: coarse) {
+  html body {
+    --fs-control-height: 44px;
+    --fs-input-size: 16px;
+  }
+  .arco-btn,
+  .arco-btn-size-mini,
+  .arco-btn-size-small {
+    min-height: 44px;
+  }
+  .arco-input-wrapper,
+  .arco-select-view-single,
+  .arco-picker {
+    min-height: 44px;
+  }
+}
+
+@media (width <= 768px) {
+  html body {
+    --fs-content-inset: 12px;
+  }
+}

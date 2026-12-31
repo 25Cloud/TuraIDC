@@ -77,6 +77,9 @@ class V2SiteHomeApiTest extends TestCase
             'product_detail_spec_compare',
             'product_page_layout',
             'product_page_max_width',
+            // 激活的前端界面模板（后台全局配置决定）
+            'frontend_template_www',
+            'frontend_template_console',
         ], array_keys($response->json('data')));
         $this->assertNoSensitiveKeys($response->json());
         $this->assertLessThan(50 * 1024, strlen((string) $response->getContent()));
@@ -143,6 +146,23 @@ class V2SiteHomeApiTest extends TestCase
         $this->assertSame('京公网安备 11010802000001号', $response->json('data.public_security_record'));
         $this->assertSame('https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=11010802000001', $response->json('data.public_security_record_url'));
         $this->assertSame('京B2-20000000', $response->json('data.value_added_license'));
+    }
+
+    public function test_site_config_exposes_active_frontend_templates_and_admin_fixed_default(): void
+    {
+        $response = $this->getJson('/api/v2/site/config')->assertOk();
+        $this->assertSame('element', $response->json('data.frontend_template_www'));
+        $this->assertSame('tdesign', $response->json('data.frontend_template_console'));
+
+        Setting::setValue('basic', 'frontend_template_console', 'arco');
+        $this->assertSame('arco', $this->getJson('/api/v2/site/config')->json('data.frontend_template_console'));
+
+        // 脏值/未登记模板回落默认，不把未知模板 id 暴露给公开接口
+        Setting::setValue('basic', 'frontend_template_console', 'unknown-template');
+        $this->assertSame('tdesign', $this->getJson('/api/v2/site/config')->json('data.frontend_template_console'));
+
+        // 管理端不参与模板切换，公开配置也没有它的模板字段
+        $this->assertArrayNotHasKey('frontend_template_admin', $response->json('data'));
     }
 
     public function test_site_home_uses_limited_v2_projection(): void

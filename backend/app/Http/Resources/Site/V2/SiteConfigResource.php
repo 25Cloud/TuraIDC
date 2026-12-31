@@ -55,6 +55,9 @@ class SiteConfigResource extends JsonResource
         'product_detail_spec_compare',
         'product_page_layout',
         'product_page_max_width',
+        // 激活的前端界面模板（后台全局配置决定；www/console，管理端固定）
+        'frontend_template_www',
+        'frontend_template_console',
     ];
 
     /**

@@ -87,6 +87,12 @@ return [
         'allow_private_upstream' => (bool) env('VNC_RELAY_ALLOW_PRIVATE_UPSTREAM', env('APP_ENV') === 'local'),
     ],
 
+    // 前端界面模板运行时（构建产物按端/模板发布，后台配置决定激活模板）
+    'frontend_runtime' => [
+        // 留空默认使用 backend 同级目录 frontend-runtime
+        'root' => env('FRONTEND_RUNTIME_DIR', ''),
+    ],
+
     // 官网 SEO 动态渲染（Laravel 生成完整 HTML，解决 SPA 无 SEO 问题）
     'seo' => [
         // 前端构建产物 shell（index.html）地址。

@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\SystemSetting;
 use App\Models\ThirdProductGroup;
 use App\Support\AutomationScheduleExpression;
+use App\Support\FrontendTemplateRegistry;
 use App\Support\ContentPublishedCacheVersion;
 use App\Support\ProductProvisionHostname;
 use Illuminate\Support\Collection;
@@ -226,10 +227,47 @@ class SettingService
         $isBasicGroup = trim($group) === 'basic';
         Setting::setValues($group, $this->filterPluginSettings($group, $prepared));
 
+        if ($isBasicGroup) {
+            $this->syncFrontendTemplatesAfterSave($prepared);
+        }
+
         // 基础设置（站点名/logo 等）直接进入 SEO 渲染结果：bump 内容版本让
         // seo:www:page:* 与 sitemap 缓存立即失效，改名/换 logo 不用等 TTL 过期。
         if ($isBasicGroup) {
             ContentPublishedCacheVersion::bump();
+        }
+    }
+
+    /**
+     * 保存站点基础设置后，如包含模板选择就同步运行时软链。
+     *
+     * 运行时尚未构建（例如本地开发/测试）时不影响设置落库；生产由部署脚本保证产物齐全。
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    private function syncFrontendTemplatesAfterSave(array $settings): void
+    {
+        $surfaces = [];
+        foreach (FrontendTemplateRegistry::switchableSurfaces() as $surface => $surfaceConfig) {
+            if (array_key_exists(FrontendTemplateRegistry::settingKey($surface), $settings)) {
+                $surfaces[] = $surface;
+            }
+        }
+
+        if ($surfaces === []) {
+            return;
+        }
+
+        $runtime = app(FrontendTemplateRuntimeService::class);
+        foreach ($surfaces as $surface) {
+            try {
+                $runtime->activate($surface, FrontendTemplateRegistry::activeTemplate($surface));
+            } catch (BusinessException $exception) {
+                // 只有使用中的模板才必须发布成功；切换等待首次发布不影响本次落库。
+                if (! str_contains($exception->getMessage(), '尚未发布到运行时')) {
+                    throw $exception;
+                }
+            }
         }
     }
 
@@ -683,6 +721,7 @@ class SettingService
         $this->validateAutomationScheduleSettings($group, $settings);
         $this->validateLogArchiveSettings($group, $settings);
         $settings = $this->prepareAccountPolicySettings($group, $settings);
+        $settings = $this->prepareFrontendTemplateSettings($group, $settings);
 
         return $settings;
     }
@@ -721,6 +760,45 @@ class SettingService
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
+    /**
+     * 前端界面模板只允许后台选注册表内、参与切换的端；管理端固定默认模板，不接受设置。
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function prepareFrontendTemplateSettings(string $group, array $settings): array
+    {
+        if (trim($group) !== 'basic') {
+            return $settings;
+        }
+
+        foreach (FrontendTemplateRegistry::surfaces() as $surface => $surfaceConfig) {
+            $key = FrontendTemplateRegistry::settingKey($surface);
+            if (! array_key_exists($key, $settings)) {
+                continue;
+            }
+
+            $templateId = trim((string) $settings[$key]);
+            if (($surfaceConfig['switchable'] ?? true) === false) {
+                if ($templateId !== '' && $templateId !== FrontendTemplateRegistry::defaultTemplate($surface)) {
+                    throw new BusinessException('管理端不参与模板切换，只能使用默认模板', 42200);
+                }
+                unset($settings[$key]);
+
+                continue;
+            }
+
+            if ($templateId === '') {
+                $templateId = FrontendTemplateRegistry::defaultTemplate($surface);
+            }
+
+            FrontendTemplateRegistry::assertSelectable($surface, $templateId);
+            $settings[$key] = $templateId;
+        }
+
+        return $settings;
+    }
+
     private function filterPluginSettings(string $group, array $settings): array
     {
         return array_filter(

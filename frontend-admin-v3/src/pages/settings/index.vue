@@ -118,6 +118,19 @@
                         MessagePlugin.error(errorMessage(error, $t('settings.index.readSensitiveConfigFailed')))
                     "
                   />
+                  <t-select
+                    v-else-if="field.type === 'template'"
+                    v-model="form[field.key]"
+                    :placeholder="field.placeholder"
+                    :loading="frontendTemplatesLoading"
+                  >
+                    <t-option
+                      v-for="option in frontendTemplateOptions[field.surface || ''] || []"
+                      :key="option.id"
+                      :label="option.label"
+                      :value="option.id"
+                    />
+                  </t-select>
                   <t-input
                     v-else
                     :model-value="form[field.key] as FieldStringValue"
@@ -630,6 +643,7 @@ import { useRoute } from 'vue-router';
 
 import type { HomeHeroFeature, HomeHeroPayload, HomeHeroSlide, MediaFileRecord, SettingItem } from '@/api/admin';
 import { adminApi } from '@/api/admin';
+import type { FrontendTemplateChoice, FrontendTemplateSurface } from '@/api/admin/settings';
 import MediaThumb from '@/components/media-thumb/index.vue';
 import SecretInput from '@/components/secret-input/index.vue';
 import { AdminPermissions } from '@/constants/permissions';
@@ -670,7 +684,8 @@ type FieldType =
   | 'time'
   // 品牌主色取色器；radius 为「预设档位 + 自定义像素」联动，两者都是无级联的下拉替代品
   | 'color'
-  | 'radius';
+  | 'radius'
+  | 'template';
 type FieldValue = string | number | boolean | null;
 type FieldStringValue = string | number | null;
 type FieldNumberValue = number | null;
@@ -735,6 +750,8 @@ interface SettingField {
   patternMessage?: string;
   maxlength?: number;
   placeholder?: string;
+  /** template 类型字段对应的端 id（www / console），选项由后端模板注册表接口提供 */
+  surface?: string;
 }
 
 interface SettingSection {
@@ -760,6 +777,9 @@ const form = reactive<Record<string, FieldValue>>({});
 const settingsGroupCache = reactive<Record<string, Record<string, unknown>>>({});
 const settingsMetaCache = reactive<Record<string, Record<string, SettingItem>>>({});
 const settingsSecretEdited = reactive<Record<string, boolean>>({});
+const frontendTemplatesLoading = ref(false);
+const frontendTemplateOptions = reactive<Record<string, FrontendTemplateChoice[]>>({});
+const frontendTemplateSurfaces = ref<Record<string, FrontendTemplateSurface>>({});
 const pendingImageField = ref<SettingField | null>(null);
 // 媒体抽屉的第二个落点：首页轮播项的背景图。-1 表示当前目标是设置项字段。
 const pendingHeroImageIndex = ref(-1);
@@ -874,6 +894,29 @@ const configs: Record<Exclude<SettingsTab, 'site_hero'>, SettingsConfig> = {
             min: 0,
             max: 24,
             help: t('settings.index.radiusHint'),
+          },
+        ],
+      },
+      {
+        key: 'frontendTemplates',
+        title: t('settings.index.sectionFrontendTemplates'),
+        description: t('settings.index.sectionFrontendTemplatesDesc'),
+        fields: [
+          {
+            key: 'frontend_template_www',
+            label: t('settings.index.frontendTemplateWww'),
+            type: 'template',
+            surface: 'www',
+            default: 'element',
+            help: t('settings.index.frontendTemplateWwwHint'),
+          },
+          {
+            key: 'frontend_template_console',
+            label: t('settings.index.frontendTemplateConsole'),
+            type: 'template',
+            surface: 'console',
+            default: 'tdesign',
+            help: t('settings.index.frontendTemplateConsoleHint'),
           },
         ],
       },
@@ -1743,11 +1786,31 @@ function resetFormDefaults() {
   });
 }
 
+async function loadFrontendTemplates() {
+  frontendTemplatesLoading.value = true;
+  try {
+    const response = await adminApi.settings.frontendTemplates();
+    const surfaces = response?.surfaces || {};
+    frontendTemplateSurfaces.value = surfaces;
+    Object.entries(surfaces).forEach(([surfaceId, surface]) => {
+      frontendTemplateOptions[surfaceId] = Array.isArray(surface.templates) ? surface.templates : [];
+    });
+  } catch (error) {
+    // 旧后端/测试 mock 未提供该接口时，模板字段仍可用默认值展示，不阻塞其它设置读取。
+    console.warn('frontend templates unavailable', error);
+  } finally {
+    frontendTemplatesLoading.value = false;
+  }
+}
+
 async function loadSettings() {
   if (!pageConfig.value) return;
   settingsLoading.value = true;
   resetFormDefaults();
   try {
+    if (activeTab.value === 'site_basic' && Object.keys(frontendTemplateOptions).length === 0) {
+      await loadFrontendTemplates();
+    }
     const maps = Object.fromEntries(
       await Promise.all(
         activeGroups.value.map(async (group): Promise<[string, Record<string, unknown>]> => [

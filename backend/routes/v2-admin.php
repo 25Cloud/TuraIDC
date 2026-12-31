@@ -568,6 +568,7 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     });
 
     Route::middleware(['permission:'.AdminPermissions::SETTINGS_VIEW])->group(function (): void {
+        Route::get('/frontend-templates', [SettingController::class, 'frontendTemplates']);
         Route::get('/notification-templates', [SettingController::class, 'notificationTemplates']);
         Route::get('/settings', [SettingController::class, 'index']);
     });

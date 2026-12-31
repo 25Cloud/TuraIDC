@@ -13,17 +13,21 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { loadFrontendRegistry } from './frontend_templates.mjs';
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, '..', '..');
 
 const expectArg = (process.argv.find((a) => a.startsWith('--expect=')) ?? '').slice('--expect='.length);
 const expectedHost = expectArg.trim();
 
-const APPS = [
-  { dir: 'frontend-user-v4-console', needsCookieDomain: true },
-  { dir: 'frontend-user-v3-www', needsCookieDomain: true },
-  { dir: 'frontend-admin-v3', needsCookieDomain: false },
-];
+const registry = loadFrontendRegistry(root);
+const APPS = Object.entries(registry.surfaces).flatMap(([surface, config]) =>
+  Object.values(config.templates).map((template) => ({
+    dir: template.dir,
+    needsCookieDomain: surface !== 'admin',
+  })),
+);
 
 const problems = [];
 

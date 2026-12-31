@@ -1,66 +1,43 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-// 【本地补丁】支持单域名子路径部署（/console、/admin），原版的"四个无路径不同 origin"限制已放宽为"四个地址互不相同"。
-// 上游 git pull 前注意此文件有本地修改。
+import {
+  defaultRepositoryRoot,
+  envValue,
+  loadFrontendRegistry,
+  normalizePublicUrl,
+  readEnvFile,
+  resolvePositionalTarget,
+  resolveTemplateSelection,
+} from './frontend_templates.mjs';
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = path.resolve(scriptDirectory, '..', '..');
+const repositoryRoot = defaultRepositoryRoot;
 const backendEnvPath = path.join(repositoryRoot, 'backend', '.env');
 const npmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 
-const applications = {
-  admin: {
-    workspace: 'turaidc-admin-v3',
-    assetVariable: 'VITE_ADMIN_ASSET_BASE_URL',
-    urlLabel: 'ADMIN_URL',
-  },
-  www: {
-    workspace: 'turaidc-user-v3-www',
-    assetVariable: 'VITE_WWW_ASSET_BASE_URL',
-    urlLabel: 'FRONTEND_URL',
-  },
-  console: {
-    workspace: 'turaidc-user-v4-console',
-    assetVariable: 'VITE_CONSOLE_ASSET_BASE_URL',
-    urlLabel: 'CLIENT_CONSOLE_URL',
-  },
-};
-
-function readEnvFile(filePath) {
-  if (!existsSync(filePath)) {
-    return {};
-  }
-
-  return readFileSync(filePath, 'utf8')
-    .split(/\r?\n/)
-    .reduce((env, line) => {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) {
-        return env;
-      }
-
-      const separator = trimmed.indexOf('=');
-      if (separator <= 0) {
-        return env;
-      }
-
-      const key = trimmed.slice(0, separator).trim();
-      const rawValue = trimmed.slice(separator + 1).trim();
-      const value = rawValue.length >= 2
-        && ((rawValue.startsWith('"') && rawValue.endsWith('"')) || (rawValue.startsWith("'") && rawValue.endsWith("'")))
-        ? rawValue.slice(1, -1)
-        : rawValue;
-
-      env[key] = value;
-      return env;
-    }, {});
-}
-
 function parseArguments(argv) {
-  const options = { dryRun: false, target: 'all', printEnv: false };
+  const options = {
+    dryRun: false,
+    printEnv: false,
+    printSelection: false,
+    listTemplates: false,
+    allTemplates: false,
+    target: null,
+    template: null,
+    runtimeDir: '',
+  };
   const rest = [];
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -73,10 +50,31 @@ function parseArguments(argv) {
       options.printEnv = true;
       continue;
     }
-
-    if (argument === '--target') {
-      options.target = argv[index + 1] || '';
+    if (argument === '--print-selection') {
+      options.printSelection = true;
+      continue;
+    }
+    if (argument === '--list-templates') {
+      options.listTemplates = true;
+      continue;
+    }
+    if (argument === '--all-templates') {
+      options.allTemplates = true;
+      continue;
+    }
+    if (argument === '--target' || argument === '--template' || argument === '--runtime-dir') {
+      const value = argv[index + 1];
+      if (value === undefined) {
+        throw new Error(`${argument} 缺少参数值。`);
+      }
       index += 1;
+      if (argument === '--target') {
+        options.target = value;
+      } else if (argument === '--template') {
+        options.template = value;
+      } else {
+        options.runtimeDir = value;
+      }
       continue;
     }
 
@@ -84,50 +82,25 @@ function parseArguments(argv) {
       options.target = argument.slice('--target='.length);
       continue;
     }
-
+    if (argument.startsWith('--template=')) {
+      options.template = argument.slice('--template='.length);
+      continue;
+    }
+    if (argument.startsWith('--runtime-dir=')) {
+      options.runtimeDir = argument.slice('--runtime-dir='.length);
+      continue;
+    }
+    if (argument.startsWith('--')) {
+      throw new Error(`不支持的参数：${argument}`);
+    }
     rest.push(argument);
   }
 
-  if (rest.length > 0) {
-    throw new Error(`不支持的参数：${rest[0]}`);
+  if (options.template && options.allTemplates) {
+    throw new Error('--all-templates 不能与 --template 同时使用。');
   }
 
-  if (options.target !== 'all' && !Object.hasOwn(applications, options.target)) {
-    throw new Error('--target 只能是 all、admin、www 或 console。');
-  }
-
-  return options;
-}
-
-// 允许无路径根地址或干净的子路径地址（如 https://example.com/console）
-// 返回 { origin, base, public }：base 带首尾斜杠供 Vite base 使用；public 无尾斜杠供链接拼接使用。
-function normalizePublicUrl(label, rawValue) {
-  let url;
-  try {
-    url = new URL(String(rawValue || '').trim());
-  } catch {
-    throw new Error(`${label} 必须是 HTTP(S) 地址。`);
-  }
-
-  if (!['http:', 'https:'].includes(url.protocol)
-    || !url.hostname
-    || url.username
-    || url.password
-    || url.search
-    || url.hash) {
-    throw new Error(`${label} 必须是无账号信息、无查询串的 HTTP(S) 地址。`);
-  }
-
-  const trimmedPath = url.pathname.replace(/\/+$/, '');
-  if (trimmedPath !== '' && !/^\/[A-Za-z0-9\-_]+(\/[A-Za-z0-9\-_]+)*$/.test(trimmedPath)) {
-    throw new Error(`${label} 路径只允许字母、数字、中划线、下划线。`);
-  }
-
-  return {
-    origin: url.origin,
-    base: `${trimmedPath}/`,
-    public: url.origin + trimmedPath,
-  };
+  return { options, positional: rest };
 }
 
 function runNpm(args, env) {
@@ -155,96 +128,412 @@ function runNpm(args, env) {
   });
 }
 
-const options = parseArguments(process.argv.slice(2));
-const backendEnv = readEnvFile(backendEnvPath);
-const value = (key) => String(process.env[key] || backendEnv[key] || '').trim();
-
-const apiUrl = normalizePublicUrl('APP_URL', value('APP_URL'));
-const websiteUrl = normalizePublicUrl('FRONTEND_URL', value('FRONTEND_URL'));
-const consoleUrl = normalizePublicUrl('CLIENT_CONSOLE_URL', value('CLIENT_CONSOLE_URL'));
-const adminUrl = normalizePublicUrl('ADMIN_URL', value('ADMIN_URL'));
-// 唯一性只约束三个前端地址；APP_URL 允许与官网同源（API 以 /api 路径区分）
-const publicUrls = [websiteUrl.public, consoleUrl.public, adminUrl.public];
-
-if (new Set(publicUrls).size !== publicUrls.length) {
-  throw new Error('FRONTEND_URL、CLIENT_CONSOLE_URL、ADMIN_URL 必须为互不相同的地址。');
-}
-
-if (new Set(publicUrls.map((item) => new URL(item).protocol)).size !== 1) {
-  throw new Error('四个公开地址必须使用同一协议；请统一使用 HTTP 或 HTTPS，避免浏览器混合内容。');
-}
-
-const baseByApplication = {
-  admin: adminUrl.base,
-  www: websiteUrl.base,
-  console: consoleUrl.base,
-};
-
-const selectedApplications = options.target === 'all'
-  ? Object.entries(applications)
-  : [[options.target, applications[options.target]]];
-const baseBuildEnvironment = {
-  ...process.env,
-  VITE_API_BASE_URL: `${apiUrl.public}/api`,
-  VITE_PUBLIC_SITE_URL: websiteUrl.public,
-  VITE_CONSOLE_SITE_URL: consoleUrl.public,
-  VITE_SESSION_COOKIE_DOMAIN: value('CLIENT_SESSION_COOKIE_DOMAIN'),
-};
-
-// 站点地址的真源只有 backend/.env 这一份。单独部署、CI 等其他构建入口
-// 也走这里取同一套变量，避免各处各读一份 env 再各填一次 —— 历史上正是两边漂移
-// （前端漏了控制台的 /console 子路径）导致官网登录/注册点不进去。
-if (options.printEnv) {
-  for (const key of [
-    'VITE_API_BASE_URL',
-    'VITE_PUBLIC_SITE_URL',
-    'VITE_CONSOLE_SITE_URL',
-    'VITE_SESSION_COOKIE_DOMAIN',
-  ]) {
-    console.log(`${key}=${baseBuildEnvironment[key] ?? ''}`);
+function collectFiles(directory, extension) {
+  if (!existsSync(directory)) {
+    return [];
   }
-  process.exit(0);
+
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      return collectFiles(target, extension);
+    }
+    if (entry.isFile() && (!extension || target.toLowerCase().endsWith(extension))) {
+      return [target];
+    }
+    return [];
+  });
 }
 
-if (options.dryRun) {
-  console.log(`API: ${apiUrl.public}`);
-  console.log(`API base: ${baseBuildEnvironment.VITE_API_BASE_URL}`);
-  console.log(`WWW: ${websiteUrl.public} (base ${websiteUrl.base})`);
-  console.log(`Console: ${consoleUrl.public} (base ${consoleUrl.base})`);
-  console.log(`Admin: ${adminUrl.public} (base ${adminUrl.base})`);
-  if (apiUrl.origin === websiteUrl.origin) {
-    console.log(
-      `注意：API 与官网同源，请确保 ${apiUrl.origin}/api 已反代到后端服务（否则前端请求会落到官网静态目录）。`,
+function verifyDist({ root, template, apiBase, ui, forbiddenUi }) {
+  const distDirectory = path.join(root, template.dir, 'dist');
+  const indexPath = path.join(distDirectory, 'index.html');
+
+  if (!existsSync(indexPath)) {
+    throw new Error(`${template.dir} 构建产物缺少 dist/index.html`);
+  }
+
+  const html = readFileSync(indexPath, 'utf8');
+  const entryMatch = html.match(/src=["'][^"']*?assets\/js\/([^"']+\.js)["']/);
+  if (!entryMatch || !existsSync(path.join(distDirectory, 'assets', 'js', entryMatch[1]))) {
+    throw new Error(`${template.dir} 构建产物找不到入口 JS chunk`);
+  }
+
+  const assetDirectory = path.join(distDirectory, 'assets');
+  const jsFiles = collectFiles(assetDirectory, '.js');
+  const apiDomains = new Set();
+
+  for (const filePath of jsFiles) {
+    const content = readFileSync(filePath, 'utf8');
+    for (const match of content.matchAll(/https?:\/\/[a-z0-9.-]+(?::\d+)?\/api/g)) {
+      apiDomains.add(match[0]);
+    }
+  }
+
+  const actualDomains = [...apiDomains].sort().join('\n');
+  if (actualDomains !== apiBase) {
+    throw new Error(
+      `${template.dir} 产物 JS 里烧的 API 基址是 [${actualDomains || '无'}]，期望 [${apiBase}]`,
     );
   }
-  console.log(`构建目标: ${selectedApplications.map(([name]) => name).join(', ')}`);
-  process.exit(0);
+
+  for (const filePath of collectFiles(distDirectory).filter((file) => /\.(?:js|css|html)$/i.test(file))) {
+    const content = readFileSync(filePath, 'utf8');
+    if (content.includes('coyjs.cn')) {
+      throw new Error(`${template.dir} 产物里出现了模板演示域名 coyjs.cn，说明某个 VITE_* 变量还是开发值`);
+    }
+    if (forbiddenUi && forbiddenUi.some((token) => content.includes(token))) {
+      const hit = forbiddenUi.find((token) => content.includes(token));
+      throw new Error(`${template.dir}（${ui}）产物里出现了不属于该模板的 UI 库标识：${hit}`);
+    }
+  }
+
+  return { distDirectory, entry: `assets/js/${entryMatch[1]}`, apiBase };
 }
 
-/**
- * 单个前端构建，失败重试一次。
- *
- * Vite 8 把 less/sass 编译放到 worker 线程，用同步端口取结果：主线程只轮询
- * 10 次就判定失败（`Failed to receive message from sync port after 10 attempts`）。
- * 在只有 2 核的 CI runner 上，worker 偶尔还没被调度到就超时了，属基础设施抖动，
- * 与代码无关（同一提交本地稳定通过、重跑即过）。这里对每个应用重试一次，
- * 并把第一次的失败原因打出来，避免把真实编译错误也当成抖动掩盖掉。
- */
-for (const [name, application] of selectedApplications) {
-  const appBase = baseByApplication[name];
-  const buildEnvironment = {
-    ...baseBuildEnvironment,
-    VITE_BASE_URL: appBase,
-    [application.assetVariable]: appBase,
-  };
-
-  console.log(`构建 ${name} (${application.workspace})，base=${appBase} ...`);
+function pathExistsLstat(target) {
   try {
-    await runNpm(['--filter', application.workspace, 'run', 'build'], buildEnvironment);
-  } catch (error) {
-    console.warn(`构建 ${name} 首次失败，重试一次：${error instanceof Error ? error.message : error}`);
-    await runNpm(['--filter', application.workspace, 'run', 'build'], buildEnvironment);
+    lstatSync(target);
+    return true;
+  } catch {
+    return false;
   }
 }
 
-console.log('三个前端保持独立 dist，未写入 backend/public。');
+function publishRuntimeTemplate({ runtimeDirectory, surface, templateId, template, distDirectory, entry, apiBase }) {
+  const surfaceDirectory = path.join(runtimeDirectory, surface);
+  mkdirSync(surfaceDirectory, { recursive: true });
+
+  const suffix = `${process.pid}-${Date.now()}`;
+  const stagingPath = path.join(surfaceDirectory, `.${templateId}-staging-${suffix}`);
+  const destinationPath = path.join(surfaceDirectory, templateId);
+  const backupPath = path.join(surfaceDirectory, `.${templateId}-previous-${suffix}`);
+
+  for (const stale of [stagingPath, backupPath]) {
+    if (pathExistsLstat(stale)) {
+      rmSync(stale, { recursive: true, force: true });
+    }
+  }
+
+  cpSync(distDirectory, stagingPath, { recursive: true });
+
+  const hadPrevious = pathExistsLstat(destinationPath);
+  try {
+    if (hadPrevious) {
+      renameSync(destinationPath, backupPath);
+    }
+    renameSync(stagingPath, destinationPath);
+  } catch (error) {
+    if (pathExistsLstat(stagingPath)) {
+      rmSync(stagingPath, { recursive: true, force: true });
+    }
+    if (hadPrevious && pathExistsLstat(backupPath) && !pathExistsLstat(destinationPath)) {
+      renameSync(backupPath, destinationPath);
+    }
+    throw error;
+  } finally {
+    if (pathExistsLstat(backupPath)) {
+      rmSync(backupPath, { recursive: true, force: true });
+    }
+  }
+
+  const metadata = {
+    version: 1,
+    surface,
+    template: templateId,
+    label: template.label,
+    ui: template.ui,
+    dir: template.dir,
+    workspace: template.workspace,
+    entry,
+    apiBase,
+    source: path.relative(repositoryRoot, distDirectory).split(path.sep).join('/'),
+    publishedAt: new Date().toISOString(),
+  };
+  const metadataPath = path.join(surfaceDirectory, `${templateId}.json`);
+  const temporaryMetadataPath = `${metadataPath}.tmp-${suffix}`;
+  writeFileSync(temporaryMetadataPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
+  renameSync(temporaryMetadataPath, metadataPath);
+
+  return metadata;
+}
+
+/** 只把某一端的 current 软链指向已发布的模板目录；供未指定 --all-templates 的本地/单端发布使用。 */
+function activateRuntimeTemplate({ runtimeDirectory, surface, templateId }) {
+  const surfaceDirectory = path.join(runtimeDirectory, surface);
+  const linkPath = path.join(surfaceDirectory, 'current');
+  const suffix = `${process.pid}-${Date.now()}`;
+  const temporaryLink = path.join(surfaceDirectory, `.current-next-${suffix}`);
+
+  if (pathExistsLstat(temporaryLink)) {
+    rmSync(temporaryLink, { recursive: true, force: true });
+  }
+
+  if (process.platform === 'win32') {
+    symlinkSync(path.resolve(surfaceDirectory, templateId), temporaryLink, 'junction');
+  } else {
+    symlinkSync(templateId, temporaryLink, 'dir');
+  }
+
+  try {
+    if (process.platform !== 'win32') {
+      renameSync(temporaryLink, linkPath);
+    } else {
+      if (pathExistsLstat(linkPath)) {
+        rmSync(linkPath, { recursive: true, force: true });
+      }
+      renameSync(temporaryLink, linkPath);
+    }
+  } finally {
+    if (pathExistsLstat(temporaryLink)) {
+      rmSync(temporaryLink, { recursive: true, force: true });
+    }
+  }
+}
+
+function describeSelection(registry, backendEnv) {
+  const env = { ...backendEnv, ...process.env };
+  const lines = [];
+
+  for (const [surface, config] of Object.entries(registry.surfaces)) {
+    const active = resolveTemplateSelection({
+      registry,
+      env,
+      targets: [surface],
+    })[0].templateId;
+    lines.push(`${surface} (${config.label}${config.switchable === false ? '，固定' : ''})：当前 ${active}`);
+    for (const [id, template] of Object.entries(config.templates)) {
+      const flags = [];
+      if (id === config.default) flags.push('默认');
+      if (id === active) flags.push('生效');
+      lines.push(`  - ${id}${flags.length ? ` [${flags.join(' / ')}]` : ''} ${template.label}（${template.ui}）→ ${template.dir} (${template.workspace})`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+async function main() {
+  const { options, positional } = parseArguments(process.argv.slice(2));
+  const registry = loadFrontendRegistry(repositoryRoot);
+  const backendEnv = readEnvFile(backendEnvPath);
+
+  if (options.listTemplates) {
+    console.log(describeSelection(registry, backendEnv));
+    return;
+  }
+
+  const value = (key) => envValue(process.env, backendEnv, key);
+
+  const apiUrl = normalizePublicUrl('APP_URL', value('APP_URL'));
+  const publicUrlBySurface = {};
+  for (const [surface, config] of Object.entries(registry.surfaces)) {
+    publicUrlBySurface[surface] = normalizePublicUrl(`${config.urlEnv}（${surface}）`, value(config.urlEnv));
+  }
+
+  // 唯一性只约束对外前端地址；APP_URL 允许与官网同源（API 以 /api 路径区分）。
+  const publicUrls = Object.values(publicUrlBySurface).map((item) => item.public);
+  if (new Set(publicUrls).size !== publicUrls.length) {
+    throw new Error(
+      `${Object.values(registry.surfaces).map((config) => config.urlEnv).join('、')} 必须为互不相同的地址。`,
+    );
+  }
+  if (new Set(publicUrls.map((item) => new URL(item).protocol)).size !== 1) {
+    throw new Error('各对外前端地址必须使用同一协议；请统一使用 HTTP 或 HTTPS，避免浏览器混合内容。');
+  }
+
+  const baseBuildEnvironment = {
+    ...process.env,
+    VITE_API_BASE_URL: `${apiUrl.public}/api`,
+    VITE_PUBLIC_SITE_URL: publicUrlBySurface.www?.public || '',
+    VITE_CONSOLE_SITE_URL: publicUrlBySurface.console?.public || '',
+    VITE_SESSION_COOKIE_DOMAIN: value('CLIENT_SESSION_COOKIE_DOMAIN'),
+  };
+
+  if (options.printEnv) {
+    for (const key of [
+      'VITE_API_BASE_URL',
+      'VITE_PUBLIC_SITE_URL',
+      'VITE_CONSOLE_SITE_URL',
+      'VITE_SESSION_COOKIE_DOMAIN',
+    ]) {
+      console.log(`${key}=${baseBuildEnvironment[key] ?? ''}`);
+    }
+    return;
+  }
+
+  // 解析目标端与模板。
+  const targetTokens = [
+    ...(options.target ? options.target.split(',') : []),
+    ...positional,
+  ].map((token) => token.trim()).filter(Boolean);
+
+  const requestedBySurface = new Map();
+  let explicitSurfaces = [];
+
+  for (const token of targetTokens) {
+    const resolved = resolvePositionalTarget(registry, token);
+    if (!explicitSurfaces.includes(resolved.surface)) {
+      explicitSurfaces.push(resolved.surface);
+    }
+    if (resolved.template) {
+      const previous = requestedBySurface.get(resolved.surface);
+      if (previous && previous !== resolved.template) {
+        throw new Error(`${resolved.surface} 同时指定了多个模板：${previous}、${resolved.template}`);
+      }
+      requestedBySurface.set(resolved.surface, resolved.template);
+    }
+  }
+
+  if (options.template) {
+    if (explicitSurfaces.length === 0) {
+      throw new Error('--template 必须配合单个 --target 或端名使用，例如 --target=console --template=arco。');
+    }
+    if (explicitSurfaces.length !== 1) {
+      throw new Error('--template 只能用于单个端；请改用 console:arco 形式的定位。');
+    }
+    requestedBySurface.set(explicitSurfaces[0], options.template);
+  }
+
+  const targetSurfaces = explicitSurfaces.length > 0
+    ? explicitSurfaces
+    : Object.keys(registry.surfaces);
+
+  let selections;
+  if (options.allTemplates) {
+    if (requestedBySurface.size > 0) {
+      throw new Error('--all-templates 不接受指定模板。');
+    }
+    selections = targetSurfaces.flatMap((surface) => {
+      const config = registry.surfaces[surface];
+      return Object.entries(config.templates).map(([templateId, template]) => ({
+        surface,
+        templateId,
+        surfaceConfig: config,
+        template,
+      }));
+    });
+  } else {
+    const overrides = Object.fromEntries(requestedBySurface);
+    selections = resolveTemplateSelection({
+      registry,
+      env: { ...backendEnv, ...process.env },
+      overrides,
+      targets: targetSurfaces,
+    });
+  }
+
+  if (options.printSelection) {
+    console.log(JSON.stringify(selections.map((item) => ({
+      surface: item.surface,
+      template: item.templateId,
+      dir: item.template.dir,
+      workspace: item.template.workspace,
+      ui: item.template.ui,
+    })), null, 2));
+    return;
+  }
+
+  if (options.dryRun) {
+    console.log(`API: ${apiUrl.public}`);
+    console.log(`API base: ${baseBuildEnvironment.VITE_API_BASE_URL}`);
+    for (const [surface, config] of Object.entries(registry.surfaces)) {
+      console.log(`${config.label}（${surface}）: ${publicUrlBySurface[surface].public} (base ${publicUrlBySurface[surface].base})`);
+    }
+    if (apiUrl.origin === publicUrlBySurface.www?.origin) {
+      console.log(
+        `注意：API 与官网同源，请确保 ${apiUrl.origin}/api 已反代到后端服务（否则前端请求会落到官网静态目录）。`,
+      );
+    }
+    for (const item of selections) {
+      const appBase = publicUrlBySurface[item.surface].base;
+      console.log(`构建 ${item.surface}:${item.templateId} (${item.template.dir}, ${item.template.workspace})，base=${appBase}`);
+    }
+    if (options.runtimeDir) {
+      console.log(`发布到运行时目录：${path.resolve(repositoryRoot, options.runtimeDir)}`);
+    }
+    return;
+  }
+
+  for (const item of selections) {
+    const { surface, templateId, template, surfaceConfig } = item;
+    const appBase = publicUrlBySurface[surface].base;
+    const applicationDirectory = path.join(repositoryRoot, template.dir);
+    if (!existsSync(path.join(applicationDirectory, 'package.json'))) {
+      throw new Error(`模板目录不存在或缺少 package.json：${template.dir}`);
+    }
+
+    const buildEnvironment = {
+      ...baseBuildEnvironment,
+      ...process.env,
+      VITE_API_BASE_URL: `${apiUrl.public}/api`,
+      VITE_PUBLIC_SITE_URL: publicUrlBySurface.www?.public || '',
+      VITE_CONSOLE_SITE_URL: publicUrlBySurface.console?.public || '',
+      VITE_SESSION_COOKIE_DOMAIN: value('CLIENT_SESSION_COOKIE_DOMAIN'),
+      VITE_BASE_URL: appBase,
+      ...(surfaceConfig.assetEnv ? { [surfaceConfig.assetEnv]: appBase } : {}),
+    };
+
+    console.log(`构建 ${surface}:${templateId} (${template.dir})，base=${appBase} ...`);
+    try {
+      await runNpm(['--filter', template.workspace, 'run', 'build'], buildEnvironment);
+    } catch (error) {
+      console.warn(`构建 ${surface}:${templateId} 首次失败，重试一次：${error instanceof Error ? error.message : error}`);
+      await runNpm(['--filter', template.workspace, 'run', 'build'], buildEnvironment);
+    }
+
+    const forbiddenUi = registry.surfaces
+      ? Object.values(registry.surfaces)
+          .flatMap((config) => Object.values(config.templates))
+          .map((entry) => entry.ui)
+          .filter((ui, index, list) => ui && ui !== template.ui && list.indexOf(ui) === index)
+          .flatMap((ui) => {
+            if (ui === 'tdesign-vue-next') {
+              return ['tdesign-vue-next', 'tdesign-icons-vue-next'];
+            }
+            if (ui === 'element-plus') {
+              return ['element-plus'];
+            }
+            return [ui];
+          })
+      : [];
+
+    const verified = verifyDist({
+      root: repositoryRoot,
+      template,
+      apiBase: `${apiUrl.public}/api`,
+      ui: template.ui,
+      forbiddenUi,
+    });
+    console.log(`  ✓ ${verified.entry} → ${verified.apiBase}`);
+
+    if (options.runtimeDir) {
+      const runtimeDirectory = path.resolve(repositoryRoot, options.runtimeDir);
+      const metadata = publishRuntimeTemplate({
+        runtimeDirectory,
+        surface,
+        templateId,
+        template,
+        distDirectory: verified.distDirectory,
+        entry: verified.entry,
+        apiBase: verified.apiBase,
+      });
+      console.log(`  ✓ 已发布 ${surface}/${metadata.template} 到 ${path.join(runtimeDirectory, surface, templateId)}`);
+      if (!options.allTemplates) {
+        activateRuntimeTemplate({ runtimeDirectory, surface, templateId });
+        console.log(`  ✓ 已切换 ${surface}/current -> ${templateId}`);
+      }
+    }
+  }
+
+  if (!options.runtimeDir) {
+    console.log('各模板保持独立 dist，未写入 backend/public。');
+  } else if (options.allTemplates) {
+    console.log('所有模板已独立发布到运行时目录；请执行 php artisan frontend:templates:sync 按后台配置切换 current。');
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

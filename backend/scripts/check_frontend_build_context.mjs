@@ -23,11 +23,15 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { loadFrontendRegistry } from './frontend_templates.mjs';
+
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, '..', '..');
 
-/** 参与镜像构建的三端（与 Dockerfile 的 COPY 一一对应） */
-const FRONTENDS = ['frontend-admin-v3', 'frontend-user-v3-www', 'frontend-user-v4-console'];
+/** 参与镜像构建的全部模板（来自前端模板注册表，与 Dockerfile 的 COPY 一一对应） */
+const FRONTENDS = Object.values(loadFrontendRegistry(REPO_ROOT).surfaces).flatMap((surface) =>
+  Object.values(surface.templates).map((template) => template.dir),
+);
 
 const DEFAULT_DOCKERFILE = resolve(REPO_ROOT, 'deploy/docker/frontends/Dockerfile');
 

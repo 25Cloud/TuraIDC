@@ -14,25 +14,57 @@ function run(args) {
   });
 }
 
-// 默认 dry-run：构建目标为全部三个前端
+// 默认 dry-run：按注册表选择每个端的默认模板
 {
   const result = run(['--dry-run']);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /构建目标: admin, www, console/);
+  assert.match(result.stdout, /构建 www:element/);
+  assert.match(result.stdout, /构建 console:tdesign/);
+  assert.match(result.stdout, /构建 admin:tdesign/);
 }
 
-// --target 逐个
-for (const target of ['admin', 'www', 'console']) {
+// --target 逐个（旧目录名仍兼容）
+for (const [target, expected] of [
+  ['admin', /构建 admin:tdesign/],
+  ['www', /构建 www:element/],
+  ['console', /构建 console:tdesign/],
+  ['frontend-admin-v3', /构建 admin:tdesign/],
+]) {
   const result = run(['--dry-run', '--target', target]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`构建目标: ${target}`));
+  assert.match(result.stdout, expected);
+}
+
+// 显式选择第二套控制台模板
+{
+  const result = run(['--dry-run', '--target=console', '--template=arco']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /构建 console:arco \(frontend-user-v4-console-arco, turaidc-user-v4-console-arco\)/);
+  assert.doesNotMatch(result.stdout, /构建 console:tdesign/);
+}
+
+// --all-templates 构建注册表内全部模板（含 Arco），不改选择
+{
+  const result = run(['--dry-run', '--all-templates']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /构建 www:element/);
+  assert.match(result.stdout, /构建 console:tdesign/);
+  assert.match(result.stdout, /构建 console:arco/);
+  assert.match(result.stdout, /构建 admin:tdesign/);
 }
 
 // 非法 --target 报错
 {
   const result = run(['--dry-run', '--target', 'unknown']);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /--target 只能是 all、admin、www 或 console/);
+  assert.match(result.stderr, /无法识别前端端或模板/);
+}
+
+// 管理端固定 TDesign，不能指定 Arco
+{
+  const result = run(['--dry-run', '--target', 'admin:arco']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /不参与模板切换/);
 }
 
 // 不支持的参数报错（如已废弃的 --env）
@@ -40,6 +72,28 @@ for (const target of ['admin', 'www', 'console']) {
   const result = run(['--dry-run', '--env', 'production']);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /不支持的参数/);
+}
+
+// --list-templates 展示各端与可选模板
+{
+  const result = run(['--list-templates']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /console \(用户控制台\)/);
+  assert.match(result.stdout, /arco Arco Design/);
+}
+
+// --print-selection 输出机器可读选择
+{
+  const result = run(['--print-selection', '--target=console', '--template=arco']);
+  assert.equal(result.status, 0, result.stderr);
+  const selection = JSON.parse(result.stdout);
+  assert.deepEqual(selection, [{
+    surface: 'console',
+    template: 'arco',
+    dir: 'frontend-user-v4-console-arco',
+    workspace: 'turaidc-user-v4-console-arco',
+    ui: '@arco-design/web-vue',
+  }]);
 }
 
 console.log('frontend build configuration tests passed');

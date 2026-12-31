@@ -1,0 +1,134 @@
+/* 授权参考：腾讯云控制台导航开关。仅保留三横线到叉号的时序。 */
+.console-menu-glyph {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.console-menu-glyph span {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1px;
+  margin-top: -0.5px;
+  background: currentColor;
+  transform-origin: center;
+}
+
+.console-menu-glyph span:first-child {
+  transform: translateY(-6px);
+}
+.console-menu-glyph span:last-child {
+  transform: translateY(6px);
+}
+.console-menu-glyph.is-open span:first-child {
+  transform: rotate(135deg);
+}
+.console-menu-glyph.is-open span:nth-child(2) {
+  opacity: 0;
+}
+.console-menu-glyph.is-open span:last-child {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .console-menu-glyph.is-animated span {
+    animation-duration: 500ms;
+    animation-timing-function: ease-out;
+    animation-direction: reverse;
+    animation-fill-mode: both;
+  }
+
+  .console-menu-glyph.is-animated.is-open span {
+    animation-direction: normal;
+  }
+  .console-menu-glyph.is-animated span:first-child {
+    animation-name: console-menu-line-top;
+  }
+  .console-menu-glyph.is-animated span:nth-child(2) {
+    animation-name: console-menu-line-center;
+  }
+  .console-menu-glyph.is-animated span:last-child {
+    animation-name: console-menu-line-bottom;
+  }
+  .console-menu-glyph.is-animated:not(.is-open) span:first-child {
+    animation-name: console-menu-line-top-close;
+  }
+  .console-menu-glyph.is-animated:not(.is-open) span:nth-child(2) {
+    animation-name: console-menu-line-center-close;
+  }
+  .console-menu-glyph.is-animated:not(.is-open) span:last-child {
+    animation-name: console-menu-line-bottom-close;
+  }
+}
+
+@keyframes console-menu-line-top {
+  from {
+    transform: translateY(-6px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: rotate(68deg);
+  }
+  to {
+    transform: rotate(135deg);
+  }
+}
+@keyframes console-menu-line-center {
+  from,
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes console-menu-line-bottom {
+  from {
+    transform: translateY(6px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  to {
+    transform: rotate(45deg);
+  }
+}
+@keyframes console-menu-line-top-close {
+  from {
+    transform: translateY(-6px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: rotate(68deg);
+  }
+  to {
+    transform: rotate(135deg);
+  }
+}
+@keyframes console-menu-line-center-close {
+  from,
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes console-menu-line-bottom-close {
+  from {
+    transform: translateY(6px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  to {
+    transform: rotate(45deg);
+  }
+}

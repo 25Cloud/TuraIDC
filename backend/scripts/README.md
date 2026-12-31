@@ -19,8 +19,9 @@
 
 | 脚本 | 用途 | 调用 |
 | --- | --- | --- |
-| `build_frontends.mjs` | 构建三个前端并投放到 `backend/public` | `pnpm build:frontends` / `build:admin-v3` / `build:user-v3-www` / `build:user-v4-console` |
-| `build_frontends.test.mjs` | 上一条的单测 | `node --test backend/scripts/build_frontends.test.mjs` |
+| `frontend_templates.mjs` | 前端模板注册表的唯一解析入口（端 → 模板 → 目录/workspace/UI） | `build_frontends.mjs`、`check_architecture.mjs`、`verify_changed.mjs`、`check_frontend_dist.mjs` |
+| `build_frontends.mjs` | 按注册表构建各端模板，保持各模板独立 dist；`--runtime-dir` 发布到 `frontend-runtime/<端>/<模板>/`，`--all-templates` 构建全部模板 | `pnpm build:frontends` / `build:frontends:all` / `build:user-v4-console-arco` / `bash deploy/build-frontends.sh` |
+| `build_frontends.test.mjs` / `frontend_templates.test.mjs` | 构建参数与模板选择单测 | `pnpm run test:frontend-templates` |
 | `check_docs.mjs` | 文档链接与新鲜度检查 | `pnpm docs:check` / `pnpm docs:freshness` |
 
 ## 运维

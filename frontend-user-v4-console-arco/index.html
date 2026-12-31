@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- CSP：静态兜底，生产由 Nginx 响应头覆盖（更严、可改而不必重新构建）。
+         meta 方式不支持 frame-ancestors / report-uri / sandbox —— 浏览器会直接忽略并告警，
+         点击劫持防护交给 deploy/nginx/frontend-csp.conf 的响应头 CSP 与 X-Frame-Options。
+         · 'unsafe-inline'：本文件的站点品牌首帧注入与运行环境初始化。
+         · 'unsafe-eval'：vue-i18n 运行时编译语言包（src/locales/index.ts 的 createI18n）。
+         · 极验六域名：src/composables/useGeeTestCaptcha.ts:53 的默认 gt4.js 地址，且同文件
+           426-474 会把后端下发的相对 script_url 解析到 API 源站（那是跨源脚本，见 vite 插件注入）；
+           gt4.js 运行期还会加载 gcaptcha4.* / static.* 并埋点，只放 static 会初始化失败。
+         · https://res.25y.cn：人机验证适配脚本（Corptcha）内部 SDK 来源，与管理端同源配置。
+         · style-src 'unsafe-inline'：控制台运行时注入品牌主题，极验动态加载验证样式。
+         · frame-src alipays:：充值页用隐藏 iframe 拉起支付宝 App（src/domains/finance/useRecharge.ts）。
+         · img/media/connect/frame-src 的 https:：API 源站、支付二维码代理与服务面板 iframe 由
+           VITE_API_BASE_URL 决定，静态 HTML 写不死；开发态 http 源站由 vite 插件注入。 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.geetest.com https://static.geevisit.com https://gcaptcha4.geetest.com https://gcaptcha4.geevisit.com https://gcaptcha4.gsensebot.com https://monitor.geetest.com https://res.25y.cn; style-src 'self' 'unsafe-inline' https://static.geetest.com https://static.geevisit.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; media-src 'self' https: blob:; frame-src 'self' https: alipays:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <!-- 首访不预置默认品牌图标：中性占位，缓存脚本或站点配置接口返回后再替换 -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>用户控制台</title>
+    <!-- 站点配置首帧注入：Vue 挂载、站点配置接口返回之前，用上一次访问缓存的站点名 /
+         favicon 覆盖构建期兜底值，避免首屏闪出默认品牌。缓存由
+         shared/runtime/branding.ts 写入，键名与字段需保持一致。 -->
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('turaidc:site-config')
+          if (!raw) return
+          var config = JSON.parse(raw)
+          if (!config || typeof config !== 'object' || Array.isArray(config)) return
+
+          var siteName = String(config.site_name || '').trim().slice(0, 40)
+          var browserTitle = String(config.browser_title || '').trim().slice(0, 40)
+          var favicon = String(config.site_favicon || '').trim()
+
+          var baseTitle = browserTitle || siteName
+          if (baseTitle) document.title = baseTitle
+
+          if (favicon) {
+            var icons = document.querySelectorAll('link[rel*="icon"]')
+            for (var i = 0; i < icons.length; i++) {
+              icons[i].href = favicon
+            }
+          }
+        } catch (error) {
+          /* localStorage 被禁用、缓存损坏或 JSON 非法时保持兜底，不影响加载 */
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+
+  <script>
+    window.global = window;
+  </script>
+</html>

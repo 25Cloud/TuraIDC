@@ -3,6 +3,7 @@ packages:
   - frontend-admin-v3
   - frontend-user-v3-www
   - frontend-user-v4-console
+  - frontend-user-v4-console-arco
   - shared
 
 # 允许这些依赖执行 postinstall（esbuild 需要下载本地二进制，parcel/watcher 需要 rebuild）
