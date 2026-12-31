@@ -114,6 +114,9 @@ async function mockDetailApi(page: Page) {
       return respond({ admin: { id: 1, username: 'cerbo', nickname: 'cerbo', permissions: ['*'] } });
     }
     if (pathname === DETAIL_PATH) return respond(cloudServiceDetail());
+    if (pathname === `${DETAIL_PATH}/connection`) {
+      return respond({ connection: cloudServiceDetail().connection as Record<string, unknown> });
+    }
     if (pathname === `${DETAIL_PATH}/remote-status`) return respond({});
     if (pathname === `${DETAIL_PATH}/console/capabilities`) {
       return respond({ supported: false, fetchable: false });

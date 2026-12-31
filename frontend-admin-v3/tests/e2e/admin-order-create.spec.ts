@@ -163,7 +163,8 @@ test.describe('后台代客下单', () => {
     });
     expect(String(payload.quote_token ?? '')).toHaveLength(48);
     expect(handle.quoteCalls()).toBeGreaterThan(0);
-    expect(handle.lastStorePayload()).not.toBeNull();
+    // waitForRequest 在请求发出时就返回，mock route handler 可能还没写入捕获变量，轮询等待。
+    await expect.poll(() => handle.lastStorePayload()).not.toBeNull();
   });
 
   test('只生成账单与直接入账是两个不同选项', async ({ page }) => {

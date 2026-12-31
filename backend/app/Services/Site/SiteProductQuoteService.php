@@ -21,6 +21,7 @@ class SiteProductQuoteService
         private CheckoutSecurityService $checkoutSecurityService,
         private CouponService $couponService,
         private ?AgentDiscountService $agentDiscountService = null,
+        private ?ProviderResolver $providerResolver = null,
     ) {}
 
     public function resolveQuotePayload(int $productId, array $validated, array $requestContext = []): ?array
@@ -168,7 +169,14 @@ class SiteProductQuoteService
 
     private function managedFingerprint(Product $product): ?string
     {
-        if (! app(ProviderResolver::class)->resolveForProduct($product)->supports(ProvidesManagedProductImport::class)) {
+        // 可选注入 ProviderResolver，便于不引导容器也能构造该服务的纯单元测试；
+        // 应用内由容器自动注入。解析失败不影响普通商品报价（按非托管处理）。
+        try {
+            $resolver = $this->providerResolver ?? app(ProviderResolver::class);
+            if (! $resolver->resolveForProduct($product)->supports(ProvidesManagedProductImport::class)) {
+                return null;
+            }
+        } catch (\Throwable) {
             return null;
         }
 
