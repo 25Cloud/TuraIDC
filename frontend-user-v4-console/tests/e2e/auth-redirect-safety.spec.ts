@@ -84,8 +84,8 @@ test.describe('登录回跳安全', () => {
     await page.goto(`/client/login?redirect=${encodeURIComponent(redirect)}`);
 
     const form = page.locator('.auth-shell .client-auth-form').first();
-    await form.locator('#login-account').fill(EMAIL);
-    await form.locator('#login-password').fill(PASSWORD);
+    await form.locator('#login-account').locator('input').fill(EMAIL);
+    await form.locator('#login-password').locator('input').fill(PASSWORD);
     await form.getByRole('button', { name: '登录', exact: true }).click();
 
     await expect(page).toHaveURL(

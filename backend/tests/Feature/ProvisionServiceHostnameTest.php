@@ -636,6 +636,10 @@ class ProvisionServiceHostnameTest extends TestCase
             'id' => 1004,
         ]);
 
+        foreach ([$first, $sameUpstreamAccount, $differentUpstreamAccount, $withoutRuntimeCredentials] as $supplier) {
+            $supplier->setRelation('pluginBindings', collect());
+        }
+
         $firstKey = (string) $method->invoke($provisionService, $first);
 
         $this->assertSame($firstKey, $method->invoke($provisionService, $sameUpstreamAccount));
@@ -1008,6 +1012,8 @@ class ProvisionServiceHostnameTest extends TestCase
 
         $order = new class extends Order
         {
+            protected $table = 'orders';
+
             public function save(array $options = []): bool
             {
                 $this->syncOriginal();
@@ -1117,6 +1123,8 @@ class ProvisionServiceHostnameTest extends TestCase
 
         $service = new class extends Service
         {
+            protected $table = 'services';
+
             public function save(array $options = []): bool
             {
                 $this->syncOriginal();

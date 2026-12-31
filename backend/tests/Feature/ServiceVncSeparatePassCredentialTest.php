@@ -139,6 +139,7 @@ class ServiceVncSeparatePassCredentialTest extends TestCase
 
         $transformService = $this->createMock(ServiceTransformService::class);
         $transformService->method('canExecuteConsoleActions')->willReturn(true);
+        $transformService->method('supportsConsoleAction')->willReturn(true);
         $transformService->method('readCachedConnection')->willReturn($cachedConnection);
         $transformService->method('transformDetail')->willReturn([]);
 

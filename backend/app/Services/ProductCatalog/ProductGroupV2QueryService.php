@@ -412,6 +412,16 @@ class ProductGroupV2QueryService
 
     private function directProductCountSubquery(string $outerColumn, int $level): Builder
     {
+        // products.product_group_id 只物理指向 third_product_groups.id；一二级分组表各自
+        // 独立自增，若在 1/2 级直接按 product_group_id 关联会因跨表 ID 碰撞把三级商品
+        // 误算成二级分组的「直属普通商品」，导致选购线路聚合被错误跳过。只有三级
+        // 分组才存在直属商品计数。
+        if ($level !== 3) {
+            return Product::query()
+                ->selectRaw('COUNT(*)')
+                ->whereRaw('1 = 0');
+        }
+
         return Product::query()
             ->selectRaw('COUNT(*)')
             ->whereColumn('products.product_group_id', $outerColumn);

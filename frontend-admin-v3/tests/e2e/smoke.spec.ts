@@ -5411,11 +5411,13 @@ test.describe('frontend-admin-v3 shell smoke', () => {
     // 分类重组后「品牌与外观」是第一段，不再是旧版那张 .field-card 表单
     await expect(page.getByRole('heading', { name: '品牌与外观' })).toBeVisible();
 
-    await page
+    const siteNameInput = page
       .locator('.admin-field')
       .filter({ has: page.locator('.admin-field__label', { hasText: '站点名称' }) })
-      .locator('input')
-      .fill('图拉云测试站');
+      .locator('input');
+    // 标题先于 loadSettings() 响应可见；先等异步回填完成再输入，避免旧值覆盖用户输入。
+    await expect(siteNameInput).toHaveValue('图拉云');
+    await siteNameInput.fill('图拉云测试站');
 
     // 图片字段 → 媒体库抽屉 → 选一张回填
     await page
