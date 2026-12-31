@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin\V2\UserService;
 
 use App\Constants\ServiceStatus;
 use App\Http\Requests\Admin\V2\Common\AdminFormRequest;
+use App\Support\UpstreamInstanceId;
 use Illuminate\Validation\Rule;
 
 class UpdateUserServiceMetaRequest extends AdminFormRequest
@@ -27,7 +28,14 @@ class UpdateUserServiceMetaRequest extends AdminFormRequest
             'amount' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'supplier_id' => ['nullable', 'integer', 'min:1'],
             'upstream_product_id' => ['nullable', 'integer', 'min:1'],
-            'upstream_host_id' => ['nullable', 'integer', 'min:1'],
+            'upstream_host_id' => ['nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+                if (UpstreamInstanceId::normalize($value) === null) {
+                    $fail('请输入有效的上游主机 ID');
+                }
+            }],
             'service_name' => ['nullable', 'string', 'max:120'],
             'custom_hostname' => ['nullable', 'string', 'max:200'],
 
@@ -129,7 +137,7 @@ class UpdateUserServiceMetaRequest extends AdminFormRequest
                 ? (int) $validated['upstream_product_id']
                 : null,
             'upstream_host_id' => isset($validated['upstream_host_id'])
-                ? (int) $validated['upstream_host_id']
+                ? UpstreamInstanceId::normalize($validated['upstream_host_id'])
                 : null,
             ...(array_key_exists('service_name', $validated)
                 ? ['service_name' => trim((string) ($validated['service_name'] ?? ''))]

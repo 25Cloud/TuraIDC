@@ -35,6 +35,7 @@ use App\Services\ZjmfUpstream\ZjmfDownstreamPushService;
 use App\Support\ManualServiceStatusOverride;
 use App\Support\ServiceHostname;
 use App\Support\TextSanitizer;
+use App\Support\UpstreamInstanceId;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -139,7 +140,8 @@ trait HandlesAdminUserServices
         $rawUpstreamProductId = $data['upstream_product_id'] ?? null;
         $upstreamProductId = $rawUpstreamProductId === null ? null : (int) $rawUpstreamProductId;
         $rawUpstreamHostId = $data['upstream_host_id'] ?? null;
-        $upstreamHostId = $rawUpstreamHostId === null ? null : (int) $rawUpstreamHostId;
+        $upstreamHostId = $rawUpstreamHostId === null ? null : UpstreamInstanceId::normalize($rawUpstreamHostId);
+        throw_if($rawUpstreamHostId !== null && $upstreamHostId === null, new BusinessException('请输入有效的上游主机 ID'));
         $selectedSupplier = null;
 
         if ($newAmount !== null) {
@@ -172,7 +174,6 @@ trait HandlesAdminUserServices
         }
 
         if ($upstreamHostId !== null) {
-            throw_if($upstreamHostId <= 0, new BusinessException('请输入有效的上游主机 ID'));
             throw_if(
                 ! $supportsUpstream && ! $hasUpstreamBinding && ! $selectedSupplier instanceof Supplier,
                 new BusinessException('当前服务未接入可控上游，无法修改上游主机 ID')
@@ -589,8 +590,8 @@ trait HandlesAdminUserServices
                     'supplier_name' => $selectedSupplier?->name,
                     'previous_upstream_product_id' => $previousUpstreamProductId > 0 ? $previousUpstreamProductId : null,
                     'upstream_product_id' => (int) (($latestProvisionData['upstream_product_id'] ?? 0) ?: 0),
-                    'previous_upstream_host_id' => $previousUpstreamHostId > 0 ? $previousUpstreamHostId : null,
-                    'upstream_host_id' => (int) (($latestProvisionData['upstream_host_id'] ?? 0) ?: 0),
+                    'previous_upstream_host_id' => $previousUpstreamHostId,
+                    'upstream_host_id' => UpstreamInstanceId::normalize($latestProvisionData['upstream_host_id'] ?? null) ?? 0,
                     'clear_locked_pricing' => ! empty($data['clear_locked_pricing']),
                     'renew_pricing_changes' => $renewPricingChanges,
                 ], [
@@ -1063,12 +1064,13 @@ trait HandlesAdminUserServices
         throw_if($amount < 0, new BusinessException('服务金额不能小于 0'));
 
         $supportsUpstream = $this->supportsManagedUpstream($product);
-        $upstreamHostId = (int) (($data['upstream_host_id'] ?? 0) ?: 0);
+        $upstreamHostId = UpstreamInstanceId::normalize($data['upstream_host_id'] ?? null);
 
         if ($sourceType === 'upstream') {
             throw_if(! $supportsUpstream, new BusinessException('当前商品未接入可控上游，无法绑定上游主机'));
-            throw_if($upstreamHostId <= 0, new BusinessException('请输入有效的上游实例 ID'));
+            throw_if($upstreamHostId === null, new BusinessException('请输入有效的上游实例 ID'));
         }
+        $upstreamHostId ??= 0;
 
         $createOrder = (int) ($data['create_order'] ?? 1) === 1;
         $createInvoice = (int) ($data['create_invoice'] ?? 1) === 1;
@@ -1433,8 +1435,8 @@ trait HandlesAdminUserServices
         $currentProvisionData = $this->serviceProvisionData($service);
         $boundHostId = $this->resolveServiceUpstreamHostId($service, $currentProvisionData);
         throw_if(
-            $boundHostId > 0,
-            new BusinessException(sprintf('该服务已绑定上游实例 #%d，无需重复开通；如需同步状态请刷新实例状态', $boundHostId))
+            $boundHostId !== null,
+            new BusinessException(sprintf('该服务已绑定上游实例 #%s，无需重复开通；如需同步状态请刷新实例状态', (string) $boundHostId))
         );
 
         $uncertainAt = trim((string) ($currentProvisionData['upstream_provision_uncertain_at'] ?? ''));
@@ -1842,9 +1844,14 @@ trait HandlesAdminUserServices
     /**
      * @param  array<string, mixed>  $provisionData
      */
-    private function resolveServiceUpstreamHostId(Service $service, array $provisionData): int
+    private function resolveServiceUpstreamHostId(Service $service, array $provisionData): int|string|null
     {
-        return (int) ($this->positiveInt($this->bindingResolver()->upstreamServiceIdForService($service)) ?? 0);
+        $bound = UpstreamInstanceId::normalize($this->bindingResolver()->upstreamServiceIdForService($service));
+        if ($bound !== null) {
+            return $bound;
+        }
+
+        return UpstreamInstanceId::normalize($provisionData['upstream_host_id'] ?? null);
     }
 
     private function positiveInt(mixed $value): ?int
@@ -1891,7 +1898,7 @@ trait HandlesAdminUserServices
      * @param  array<string, mixed>  $provisionData
      * @return array<string, mixed>
      */
-    private function syncUpstreamHostIdsAfterSwitch(array $provisionData, int $upstreamHostId, bool $upstreamHostChanged): array
+    private function syncUpstreamHostIdsAfterSwitch(array $provisionData, int|string $upstreamHostId, bool $upstreamHostChanged): array
     {
         if (! $upstreamHostChanged) {
             return $provisionData;

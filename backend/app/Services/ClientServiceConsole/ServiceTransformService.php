@@ -397,6 +397,7 @@ class ServiceTransformService
             'password_reset' => $supports('password_reset') && $this->canResetPassword($service, $serviceStatus),
             'reinstall' => $canExecuteConsoleActions && $supports('reinstall'),
             'rescue' => $canExecuteConsoleActions && $supports('rescue'),
+            ...($allowed !== null && $supports('upgrade') ? ['upgrade' => $canExecuteConsoleActions] : []),
             'suspend' => $canManageService && $supports('suspend'),
             'traffic_package' => $canManageService && $trafficPackageEnabled && $supports('traffic_package'),
             'available' => $allowed === null || $canExecuteConsoleActions

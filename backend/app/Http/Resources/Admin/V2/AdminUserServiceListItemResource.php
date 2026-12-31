@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Admin\V2;
 
 use App\Http\Resources\Admin\V2\Concerns\StripsSensitiveResourceData;
+use App\Support\UpstreamInstanceId;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -80,7 +81,7 @@ class AdminUserServiceListItemResource extends JsonResource
         $upstream = is_array($upstream) ? $upstream : [];
 
         return [
-            'host_id' => (int) ($upstream['host_id'] ?? 0),
+            'host_id' => UpstreamInstanceId::normalize($upstream['host_id'] ?? null) ?? 0,
             'status' => (string) ($upstream['status'] ?? ''),
             'status_label' => (string) ($upstream['status_label'] ?? ''),
             'dedicated_ip' => (string) ($upstream['dedicated_ip'] ?? ''),

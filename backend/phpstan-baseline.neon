@@ -505,12 +505,6 @@ parameters:
 			path: app/Http/Controllers/Admin/V2/VerificationController.php
 
 		-
-			message: '#^Using nullsafe method call on non\-nullable type Carbon\\Carbon\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Controllers/Client/V2/ApiKeyController.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$code\.$#'
 			identifier: property.notFound
 			count: 1
@@ -3151,12 +3145,6 @@ parameters:
 			path: app/Services/ClientServiceConsole/ServiceUpgradeService.php
 
 		-
-			message: '#^Variable \$quote on left side of \?\? is never defined\.$#'
-			identifier: nullCoalesce.variable
-			count: 1
-			path: app/Services/ClientServiceConsole/ServiceUpgradeService.php
-
-		-
 			message: '#^PHPDoc tag @return with type array\<int, string\> is incompatible with native type Illuminate\\Database\\Eloquent\\Collection\.$#'
 			identifier: return.phpDocType
 			count: 1
@@ -4363,21 +4351,9 @@ parameters:
 			path: app/Services/Finance/PaymentService.php
 
 		-
-			message: '#^Offset ''already_refunded'' on array\{already_refunded\: false, order_id\: int, payment_id\: int, payment_no\: string, trade_no\: string, refund_amount\: float, refund_reason\: non\-empty\-string, out_request_no\: string\}\|array\{already_refunded\: true, order_id\: int, payment_id\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Finance/PaymentService.php
-
-		-
 			message: '#^Offset ''trace_id'' on non\-empty\-array on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 16
-			path: app/Services/Finance/PaymentService.php
-
-		-
-			message: '#^Offset ''trade_no'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
 			path: app/Services/Finance/PaymentService.php
 
 		-
@@ -4388,12 +4364,6 @@ parameters:
 
 		-
 			message: '#^Parameter \#1 \$order of method App\\Services\\ClientServiceConsole\\ServiceUpgradeService\:\:processPaidUpgradeOrder\(\) expects App\\Models\\Order, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Finance/PaymentService.php
-
-		-
-			message: '#^Parameter \#1 \$order of method App\\Services\\Finance\\PaymentService\:\:restoreOrderProductStockIfNeeded\(\) expects App\\Models\\Order, Illuminate\\Database\\Eloquent\\Model given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Services/Finance/PaymentService.php
@@ -8426,12 +8396,6 @@ parameters:
 			identifier: method.nonObject
 			count: 1
 			path: app/Services/ZjmfUpstream/UpstreamCredentialPolicy.php
-
-		-
-			message: '#^Cannot call method format\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: app/Services/ZjmfUpstream/ZjmfDownstreamPushService.php
 
 		-
 			message: '#^Offset 0 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'

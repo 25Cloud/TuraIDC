@@ -357,6 +357,11 @@ class ClientServiceConsoleService
         return $this->snapshotService->getSnapshotsForUser($user, $serviceId);
     }
 
+    public function changeSnapshotPolicyForUser(User $user, int $serviceId, array $data, array $context = []): array
+    {
+        return $this->snapshotService->changeSnapshotPolicyForUser($user, $serviceId, $data, $context);
+    }
+
     public function createSnapshotForUser(User $user, int $serviceId, array $data, array $context = []): array
     {
         return $this->snapshotService->createSnapshotForUser($user, $serviceId, $data, $context);

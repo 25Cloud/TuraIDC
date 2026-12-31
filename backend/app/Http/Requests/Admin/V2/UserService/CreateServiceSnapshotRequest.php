@@ -14,6 +14,8 @@ class CreateServiceSnapshotRequest extends AdminFormRequest
             'name' => ['required', 'string', 'max:64'],
             'type' => ['nullable', 'string', 'in:snap,backup'],
             'disk_id' => ['nullable', 'integer', 'min:1'],
+            'disk_key' => ['nullable', 'string', 'max:128'],
+            'keep_days' => ['nullable', 'integer', 'between:1,365'],
         ];
     }
 

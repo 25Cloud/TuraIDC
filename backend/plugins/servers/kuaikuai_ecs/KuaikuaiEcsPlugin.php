@@ -18,11 +18,14 @@ use App\Services\Upstream\Contracts\ProvidesConsoleAccess;
 use App\Services\Upstream\Contracts\ProvidesConsoleActionPolicy;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
+use App\Services\Upstream\Contracts\ProvidesDirectHostUpgrade;
 use App\Services\Upstream\Contracts\ProvidesDirectInvoiceRenewal;
+use App\Services\Upstream\Contracts\ProvidesInstanceSecurityGroups;
 use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
 use App\Services\Upstream\Contracts\ProvidesProvisioning;
 use App\Services\Upstream\Contracts\ProvidesRenewal;
+use App\Services\Upstream\Contracts\ProvidesSnapshotPolicies;
 use App\Services\Upstream\Contracts\ProvidesStatusSync;
 use App\Services\Upstream\Contracts\ValidatesUpstreamPurchase;
 use Illuminate\Support\Facades\Validator;
@@ -31,8 +34,11 @@ use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsClient;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsFulfillment;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsInstance;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsMonitor;
+use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsSecurity;
+use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsSnapshots;
+use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsUpgrade;
 
-final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowserConsole, ProvidesCatalogStockSnapshot, ProvidesConsoleAccess, ProvidesConsoleActionPolicy, ProvidesConsoleRuntime, ProvidesDirectInvoiceRenewal, ProvidesManagedProductImport, ProvidesOrderProvisioning, ProvidesRenewal, ValidatesUpstreamPurchase
+final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowserConsole, ProvidesCatalogStockSnapshot, ProvidesConsoleAccess, ProvidesConsoleActionPolicy, ProvidesConsoleRuntime, ProvidesDirectHostUpgrade, ProvidesDirectInvoiceRenewal, ProvidesInstanceSecurityGroups, ProvidesManagedProductImport, ProvidesOrderProvisioning, ProvidesRenewal, ProvidesSnapshotPolicies, ValidatesUpstreamPurchase
 {
     public const KEY = 'kuaikuai_ecs';
 
@@ -42,6 +48,7 @@ final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowse
         ProvidesBatchStatusSync::class, ProvidesConsoleRuntime::class, ProvidesConsoleAccess::class,
         ProvidesBrowserConsole::class, ProvidesConsoleActionPolicy::class, ValidatesUpstreamPurchase::class,
         ProvidesManagedProductImport::class, ProvidesCatalogStockSnapshot::class,
+        ProvidesDirectHostUpgrade::class, ProvidesInstanceSecurityGroups::class, ProvidesSnapshotPolicies::class,
     ];
 
     private readonly KuaikuaiEcsClient $client;
@@ -330,7 +337,73 @@ final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowse
 
     public function consoleActions(): array
     {
-        return ['on', 'off', 'reboot', 'password_reset', 'reinstall', 'vnc'];
+        return ['on', 'off', 'reboot', 'password_reset', 'reinstall', 'vnc', 'upgrade'];
+    }
+
+    public function upgradeOptions(Service $service, Supplier $supplier, string $id): array
+    {
+        return (new KuaikuaiEcsUpgrade($this->client, $this->catalog, $this->instance))->options($service, $supplier, $id);
+    }
+
+    public function quoteUpgrade(Service $service, Supplier $supplier, string $id, int $productId, string $cycle): array
+    {
+        return (new KuaikuaiEcsUpgrade($this->client, $this->catalog, $this->instance))->quote($service, $supplier, $id, $productId, $cycle);
+    }
+
+    public function fulfillUpgrade(Service $service, Supplier $supplier, string $id, Order $order): void
+    {
+        (new KuaikuaiEcsUpgrade($this->client, $this->catalog, $this->instance))->fulfill($service, $supplier, $id, $order);
+    }
+
+    public function instanceSecurityGroups(Service $service, Supplier $supplier, string $id): array
+    {
+        return (new KuaikuaiEcsSecurity($this->client, $service, $supplier, $id))->groups();
+    }
+
+    public function instanceSecurityAction(Service $service, Supplier $supplier, string $id, string $action, array $payload): array
+    {
+        return $this->ok((new KuaikuaiEcsSecurity($this->client, $service, $supplier, $id))->action($action, $payload));
+    }
+
+    public function getSnapshots(Supplier $supplier, string $id, ?string $session = null): array
+    {
+        return $this->ok((new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->panel());
+    }
+
+    public function createSnapshot(Supplier $supplier, string $id, array $data, ?string $session = null): array
+    {
+        (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->create($data);
+
+        return $this->ok([], '快照创建任务已提交');
+    }
+
+    public function deleteSnapshot(Supplier $supplier, string $id, int $snapshotId, ?string $session = null): array
+    {
+        (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->change($snapshotId, false);
+
+        return $this->ok([], '删除任务已提交');
+    }
+
+    public function restoreSnapshot(Supplier $supplier, string $id, int $snapshotId, ?string $session = null): array
+    {
+        (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->change($snapshotId, true);
+
+        return $this->ok([], '回滚任务已提交，实例数据将被覆盖');
+    }
+
+    public function snapshotPolicyPanel(Service $service, Supplier $supplier, string $id): array
+    {
+        return (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->policyPanel($service);
+    }
+
+    public function snapshotPolicies(Service $service, Supplier $supplier, string $id): array
+    {
+        return (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->policies($service);
+    }
+
+    public function changeSnapshotPolicy(Service $service, Supplier $supplier, string $id, array $data): void
+    {
+        (new KuaikuaiEcsSnapshots($this->client, $supplier, $id))->changePolicy($service, $data);
     }
 
     public function getHostDetail(Supplier $supplier, string $id, ?string $session = null): array

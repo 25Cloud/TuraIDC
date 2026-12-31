@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Client\V2;
 
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Client\V2\Service\ChangeSnapshotPolicyRequest;
 use App\Http\Requests\Client\V2\Service\CreateHostUpgradeOrderRequest;
 use App\Http\Requests\Client\V2\Service\CreateNatForwardingRequest;
 use App\Http\Requests\Client\V2\Service\CreateRenewOrderRequest;
@@ -469,6 +470,24 @@ class ServiceConsoleController extends Controller
     {
         return $this->success(
             $this->clientServiceConsoleService->getSnapshotsForUser($request->user(), $id)
+        );
+    }
+
+    public function changeSnapshotPolicy(ChangeSnapshotPolicyRequest $request, int $id)
+    {
+        return $this->success(
+            $this->executeLockedServiceAction(
+                $request,
+                $id,
+                'snapshot_policy',
+                fn () => $this->clientServiceConsoleService->changeSnapshotPolicyForUser(
+                    $request->user(),
+                    $id,
+                    $request->validated(),
+                    $this->buildOperationContext($request)
+                )
+            ),
+            '操作成功'
         );
     }
 

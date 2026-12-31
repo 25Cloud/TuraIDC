@@ -21,6 +21,7 @@ use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\System\OperationLogService;
+use App\Services\Upstream\Contracts\ProvidesDirectHostUpgrade;
 use App\Support\OrderInvoiceNoGenerator;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -50,7 +51,9 @@ class ServiceUpgradeService
         $service = $this->detailService->findUserService($user, $serviceId, ['product.supplier']);
         [$catalog, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
 
-        $response = $catalog->getHostUpgradeOptions($supplier, $hostId, $jwt);
+        $response = $catalog instanceof ProvidesDirectHostUpgrade
+            ? ['status' => 200, 'data' => $catalog->upgradeOptions($service, $supplier, (string) $hostId)]
+            : $catalog->getHostUpgradeOptions($supplier, $hostId, $jwt);
         $this->detailService->assertSuccess($response, '读取产品升降级选项');
         $payload = $this->detailService->extractPayload($response);
 
@@ -72,7 +75,12 @@ class ServiceUpgradeService
         throw_if($productId <= 0, new BusinessException('请选择目标商品', 42200));
         throw_if($billingCycle === '', new BusinessException('请选择目标周期', 42200));
 
-        $response = $catalog->previewHostUpgrade($supplier, $hostId, $productId, $billingCycle, $jwt);
+        if ($catalog instanceof ProvidesDirectHostUpgrade) {
+            throw_if(trim((string) ($selection['promo_code'] ?? '')) !== '', new BusinessException('当前升级不支持优惠码'));
+            $response = ['status' => 200, 'data' => $catalog->quoteUpgrade($service, $supplier, (string) $hostId, $productId, $billingCycle)];
+        } else {
+            $response = $catalog->previewHostUpgrade($supplier, $hostId, $productId, $billingCycle, $jwt);
+        }
         $this->detailService->assertSuccess($response, '预览产品升降级');
         $payload = $this->detailService->extractPayload($response);
 
@@ -120,7 +128,8 @@ class ServiceUpgradeService
             $samePromo = (string) data_get($existingInvoice->config_pricing_snapshot ?? [], 'meta.promo_code', '') === $promoCode;
             $sameAmount = round((float) ($existingInvoice->amount ?? 0), 2) === round((float) $amount, 2);
 
-            if ($sameKind && $sameProduct && $sameCycle && $samePromo && $sameAmount) {
+            $sameBinding = ($quotePayload['binding_hash'] ?? null) === data_get($existingInvoice->config_pricing_snapshot, 'meta.quote.binding_hash');
+            if ($sameKind && $sameProduct && $sameCycle && $samePromo && $sameAmount && $sameBinding) {
                 $this->ensureHostUpgradeOrderForInvoice($existingInvoice);
 
                 return $existingInvoice->fresh(['product', 'service', 'order'])
@@ -135,7 +144,7 @@ class ServiceUpgradeService
             ]));
         }
 
-        $invoice = DB::transaction(function () use ($service, $product, $context, $quotePayload, $productId, $billingCycle, $promoCode, $amount) {
+        $invoice = DB::transaction(function () use ($service, $product, $context, $quote, $quotePayload, $productId, $billingCycle, $promoCode, $amount) {
             $displayPayload = (new ProductDisplayNameResolver)->resolveForProduct($product);
             $productSpecDisplay = (string) ($displayPayload['product_spec_display'] ?? '');
 
@@ -172,7 +181,7 @@ class ServiceUpgradeService
                         'product_id' => $productId,
                         'billing_cycle' => $billingCycle,
                         'promo_code' => $promoCode,
-                        'upstream_host_id' => (int) ($quote['upstream_host_id'] ?? 0),
+                        'upstream_host_id' => $quote['upstream_host_id'] ?? 0,
                         'quote' => $quotePayload,
                     ],
                 ],
@@ -338,7 +347,7 @@ class ServiceUpgradeService
 
     private function processPaidUpgradeOrderLocked(Order $order): ?Service
     {
-        $order->loadMissing(['service.product.supplier']);
+        $order->refresh()->loadMissing(['service.product.supplier']);
         $service = $order->service;
         if (! $service instanceof Service) {
             return null;
@@ -359,11 +368,17 @@ class ServiceUpgradeService
 
         $attemptRequestMeta = $this->upgradeAttemptRequestMeta($order, $productId, $billingCycle, $promoCode);
         [$catalog, $supplier, $hostId, $jwt] = $this->detailService->resolveUpstreamContext($service);
-        $resolvedHostId = (int) $hostId;
+        $resolvedHostId = $hostId;
         $invoiceId = 0;
 
         try {
-            if (is_callable([$catalog, 'purchaseHostUpgrade'])) {
+            if ($catalog instanceof ProvidesDirectHostUpgrade) {
+                Cache::lock("lock:renew:direct:{$service->id}", 120)->block(5, function () use ($catalog, $service, $supplier, $hostId, $order): void {
+                    $catalog->fulfillUpgrade($service->refresh(), $supplier, (string) $hostId, $order->refresh());
+                });
+                $service->refresh()->load('product');
+                $hostDetail = [];
+            } elseif (is_callable([$catalog, 'purchaseHostUpgrade'])) {
                 $purchaseResult = $catalog->purchaseHostUpgrade(
                     $supplier,
                     $hostId,
@@ -402,8 +417,10 @@ class ServiceUpgradeService
                 $service->refresh();
             }
 
-            $provisionData = DB::transaction(function () use ($service, $order, $invoiceId, $productId, $billingCycle): array {
-                $provisionData = $this->serviceProvisionData($service);
+            [$freshService, $provisionData] = DB::transaction(function () use ($service, $order, $invoiceId, $productId, $billingCycle): array {
+                $lockedService = Service::query()->lockForUpdate()->findOrFail($service->id);
+                // 只合并本次升级允许写入的字段，保留并发写入的资源 marker / checkpoint。
+                $provisionData = $this->serviceProvisionData($lockedService);
                 $provisionData['last_upgrade_kind'] = self::ORDER_KIND;
                 $provisionData['last_upgrade_order_id'] = (int) $order->id;
                 $provisionData['last_upgrade_invoice_id'] = $invoiceId;
@@ -412,11 +429,13 @@ class ServiceUpgradeService
                 $provisionData['upgrade_error'] = null;
                 $provisionData['last_upgraded_at'] = now()->format('Y-m-d H:i:s');
 
-                $service->forceFill(['provision_data' => $provisionData])->save();
-                $order->forceFill(['status' => OrderStatus::COMPLETED])->save();
+                $lockedService->forceFill(['provision_data' => $provisionData])->save();
+                $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+                $lockedOrder->forceFill(['status' => OrderStatus::COMPLETED])->save();
 
-                return $provisionData;
+                return [$lockedService, $provisionData];
             });
+            $service = $freshService->fresh(['product.supplier']) ?? $freshService;
             $this->serviceBindingWriter()->syncServiceState($service, $service->product, $provisionData);
             $this->serviceBindingWriter()->recordProvisionAttempt(
                 $service,
@@ -426,7 +445,7 @@ class ServiceUpgradeService
                 null,
                 $attemptRequestMeta,
                 $this->filterAttemptMeta([
-                    'upstream_host_id' => $resolvedHostId > 0 ? $resolvedHostId : null,
+                    'upstream_host_id' => $resolvedHostId !== null && $resolvedHostId !== '' ? $resolvedHostId : null,
                     'upstream_invoice_id' => $invoiceId > 0 ? $invoiceId : null,
                     'last_upgraded_at' => $provisionData['last_upgraded_at'] ?? null,
                 ]),
@@ -450,19 +469,27 @@ class ServiceUpgradeService
 
             return $service->fresh(['product.supplier', 'order']) ?? $service;
         } catch (\Throwable $exception) {
+            // 未取得实例锁说明另一升级正在执行：不是本次失败，绝不能写任何服务状态。
+            if ($exception instanceof LockTimeoutException) {
+                throw $exception;
+            }
             $this->calibrateTargetStockForUpgrade($order, $exception);
 
-            $provisionData = DB::transaction(function () use ($service, $order, $exception): array {
-                $provisionData = $this->serviceProvisionData($service);
+            [$freshService, $provisionData] = DB::transaction(function () use ($service, $order, $exception): array {
+                $lockedService = Service::query()->lockForUpdate()->findOrFail($service->id);
+                // 异常回写前重读当前行，只合并本次失败字段；不得整包覆盖并发 marker/resources/checkpoint。
+                $provisionData = $this->serviceProvisionData($lockedService);
                 $provisionData['upgrade_error'] = $exception instanceof BusinessException ? $exception->getMessage() : '产品升降级失败，请联系管理员处理';
                 $provisionData['last_upgrade_attempt_at'] = now()->format('Y-m-d H:i:s');
                 $provisionData['last_upgrade_kind'] = self::ORDER_KIND;
 
-                $service->forceFill(['provision_data' => $provisionData])->save();
-                $order->forceFill(['status' => OrderStatus::PROCESSING])->save();
+                $lockedService->forceFill(['provision_data' => $provisionData])->save();
+                $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+                $lockedOrder->forceFill(['status' => OrderStatus::PROCESSING])->save();
 
-                return $provisionData;
+                return [$lockedService, $provisionData];
             });
+            $service = $freshService->fresh(['product.supplier']) ?? $freshService;
             $this->serviceBindingWriter()->syncServiceState($service, $service->product, $provisionData);
             $this->serviceBindingWriter()->recordProvisionAttempt(
                 $service,
@@ -472,7 +499,7 @@ class ServiceUpgradeService
                 (string) ($provisionData['upgrade_error'] ?? ''),
                 $attemptRequestMeta,
                 $this->filterAttemptMeta([
-                    'upstream_host_id' => $resolvedHostId > 0 ? $resolvedHostId : null,
+                    'upstream_host_id' => $resolvedHostId !== null && $resolvedHostId !== '' ? $resolvedHostId : null,
                     'upstream_invoice_id' => $invoiceId > 0 ? $invoiceId : null,
                 ]),
                 self::UPGRADE_ATTEMPT_ACTION
@@ -485,6 +512,9 @@ class ServiceUpgradeService
                 'message' => $exception->getMessage(),
                 'exception' => $exception::class,
             ]);
+            if ($catalog instanceof ProvidesDirectHostUpgrade) {
+                throw $exception;
+            }
 
             return $service->fresh(['product.supplier', 'order']) ?? $service;
         }

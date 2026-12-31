@@ -1278,6 +1278,8 @@ class ServiceRenewService
                 $nextDueAt = $checkpoint['next_due_at'];
             }
             if ($nextDueAt === null) {
+                throw_if((int) $invoice->product_id !== (int) $service->product_id,
+                    new BusinessException('实例规格与续费账单不符，请先核对账单'));
                 $renewal->validateRenewal($supplier, $service, $hostId, $cycle);
                 $previousDueAt = $service->expires_at !== null && $service->expires_at !== ''
                     ? Carbon::parse($service->expires_at)->getTimestamp()

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Admin\V2;
 
+use App\Support\UpstreamInstanceId;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,7 +36,7 @@ class AdminServiceListItemResource extends JsonResource
             'expires_at' => $item['expires_at'] ?? null,
             'created_at' => $item['created_at'] ?? null,
             'auto_renew' => (bool) ($item['auto_renew'] ?? false),
-            'upstream_host_id' => (int) ($item['upstream_host_id'] ?? 0),
+            'upstream_host_id' => UpstreamInstanceId::normalize($item['upstream_host_id'] ?? null) ?? 0,
             'upstream_host_id_text' => (string) ($item['upstream_host_id_text'] ?? ''),
             'upstream_host_ids' => $this->stringList($item['upstream_host_ids'] ?? []),
             'dedicated_ip' => (string) ($item['dedicated_ip'] ?? ''),

@@ -10,6 +10,7 @@ use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\System\OperationLogService;
+use App\Services\Upstream\Contracts\ProvidesInstanceSecurityGroups;
 use App\Support\SensitiveDataSanitizer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -182,7 +183,7 @@ class ServiceSecurityGroupService
         $this->operationLogService->writeServiceConsoleLog($service, 'service.console.security_group.create', [
             'category' => 'security_group',
             'summary' => '创建安全组',
-            'host_id' => (int) ($result['context']['host_id'] ?? 0),
+            'host_id' => $result['context']['host_id'] ?? 0,
             'group_name' => trim((string) ($data['name'] ?? '')),
             'description' => trim((string) ($data['description'] ?? '')),
             'message' => $message,
@@ -215,7 +216,7 @@ class ServiceSecurityGroupService
         $this->operationLogService->writeServiceConsoleLog($service, 'service.console.security_group.apply', [
             'category' => 'security_group',
             'summary' => '应用安全组',
-            'host_id' => (int) ($result['context']['host_id'] ?? 0),
+            'host_id' => $result['context']['host_id'] ?? 0,
             'group_id' => $groupId,
             'group_name' => $this->resolveSecurityGroupName((array) ($result['context']['groups'] ?? []), $groupId),
             'message' => $message,
@@ -247,7 +248,7 @@ class ServiceSecurityGroupService
         $this->operationLogService->writeServiceConsoleLog($service, 'service.console.security_group.delete', [
             'category' => 'security_group',
             'summary' => '删除安全组',
-            'host_id' => (int) ($result['context']['host_id'] ?? 0),
+            'host_id' => $result['context']['host_id'] ?? 0,
             'group_id' => $groupId,
             'group_name' => $this->resolveSecurityGroupName((array) ($result['context']['groups'] ?? []), $groupId),
             'message' => $message,
@@ -311,7 +312,7 @@ class ServiceSecurityGroupService
         $this->operationLogService->writeServiceConsoleLog($service, 'service.console.security_rule.create', [
             'category' => 'security_rule',
             'summary' => '创建安全组规则',
-            'host_id' => (int) ($result['context']['host_id'] ?? 0),
+            'host_id' => $result['context']['host_id'] ?? 0,
             'group_id' => $groupId,
             'group_name' => $this->resolveSecurityGroupName((array) ($result['context']['groups'] ?? []), $groupId),
             'direction' => $direction,
@@ -365,7 +366,7 @@ class ServiceSecurityGroupService
         $this->operationLogService->writeServiceConsoleLog($service, 'service.console.security_rule.delete', [
             'category' => 'security_rule',
             'summary' => '删除安全组规则',
-            'host_id' => (int) ($result['context']['host_id'] ?? 0),
+            'host_id' => $result['context']['host_id'] ?? 0,
             'group_id' => $groupId,
             'group_name' => $this->resolveSecurityGroupName((array) ($result['context']['groups'] ?? []), $groupId),
             'rule_id' => $ruleId,
@@ -380,8 +381,16 @@ class ServiceSecurityGroupService
     public function resolveSecurityGroupContext(Service $service, bool $fresh = false): array
     {
         [$supplier, $hostId] = $this->detailService->resolveManagedSupplierAndHost($service);
-        $cacheKey = $this->buildSecurityGroupContextCacheKey($service, (int) $supplier->id, (int) $hostId);
+        $cacheKey = $this->buildSecurityGroupContextCacheKey($service, (int) $supplier->id, $hostId);
         $runtime = $this->detailService->resolveRuntimeCapabilityForSupplier($supplier);
+        if ($runtime instanceof ProvidesInstanceSecurityGroups) {
+            return [
+                'mode' => 'instance',
+                'supplier' => $supplier,
+                'supplier_id' => (int) $supplier->id,
+                'host_id' => $hostId,
+            ] + $runtime->instanceSecurityGroups($service, $supplier, (string) $hostId);
+        }
         $mode = is_callable([$runtime, 'getSecurityGroups']) ? 'native' : 'custom';
 
         if (! $fresh && ($cached = Cache::get($cacheKey)) && is_array($cached)) {
@@ -514,7 +523,7 @@ class ServiceSecurityGroupService
             return;
         }
 
-        Cache::forget($this->buildSecurityGroupContextCacheKey($service, (int) $supplier->id, (int) $hostId));
+        Cache::forget($this->buildSecurityGroupContextCacheKey($service, (int) $supplier->id, $hostId));
     }
 
     // ── Private helpers ────────────────────────────────────────────────────
@@ -531,6 +540,14 @@ class ServiceSecurityGroupService
     private function callSecurityGroupAction(Service $service, string $func, array $payload, string $action, ?array $context = null): array
     {
         $context ??= $this->resolveSecurityGroupContext($service);
+        if (($context['mode'] ?? '') === 'instance') {
+            $runtime = $this->detailService->resolveRuntimeCapabilityForSupplier($context['supplier']);
+            throw_unless($runtime instanceof ProvidesInstanceSecurityGroups, new BusinessException('实例不支持安全组'));
+            $response = $runtime->instanceSecurityAction($service, $context['supplier'], (string) $context['host_id'], $func, $payload);
+            $this->detailService->assertSuccess($response, $action);
+
+            return ['context' => $context, 'response' => $response];
+        }
 
         if ($this->isNativeSecurityGroupContext($context)) {
             return $this->nativeSecurityGroupAction($context, $func, $payload, $action);
@@ -854,6 +871,14 @@ class ServiceSecurityGroupService
         $bindings = $this->resolveOwnedSecurityGroupBindingsForService($service);
         $context = $this->resolveSecurityGroupContext($service, true);
 
+        if (($context['mode'] ?? '') === 'instance') {
+            throw_unless(collect((array) ($context['groups'] ?? []))->contains(
+                fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) === $groupId && ($item['can_view'] ?? false) === true
+            ), new BusinessException('当前实例无权查看此安全组'));
+
+            return;
+        }
+
         // qzmf 的组是本地哨兵，不在上游绑定关系里，按模板放行
         if ($this->isQzmfSecurityContext($context) && $groupId === self::QZMF_SECURITY_GROUP_ID) {
             return;
@@ -872,6 +897,14 @@ class ServiceSecurityGroupService
         }
 
         $context = $this->resolveSecurityGroupContext($service, true);
+        if (($context['mode'] ?? '') === 'instance') {
+            $visible = collect((array) ($context['groups'] ?? []))->contains(
+                fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) === $groupId && ($item['can_view'] ?? false) === true
+            );
+            throw_if(! $visible, new BusinessException('安全组不存在或不允许当前服务操作', 42200));
+
+            return $context;
+        }
         $visible = collect((array) ($context['groups'] ?? []))
             ->contains(fn ($item) => is_array($item) && (int) ($item['id'] ?? 0) === $groupId);
 
@@ -1577,11 +1610,11 @@ class ServiceSecurityGroupService
      * 上下文缓存键携带供应商与上游主机维度：
      * 服务换绑供应商或更换上游主机后不再命中旧上下文（旧 endpoint/旧 JWT）。
      */
-    private function buildSecurityGroupContextCacheKey(Service $service, int $supplierId, int $hostId): string
+    private function buildSecurityGroupContextCacheKey(Service $service, int $supplierId, int|string $hostId): string
     {
         return 'sg_ctx:service:'.(int) $service->id
             .':supplier:'.max($supplierId, 0)
-            .':host:'.max($hostId, 0);
+            .':host:'.$hostId;
     }
 
     /**

@@ -348,6 +348,7 @@ Route::middleware(['auth:sanctum', 'ensure.client'])->group(function (): void {
     Route::post('/services/{id}/snapshots', [ServiceConsoleController::class, 'createSnapshot'])->middleware('throttle:10,1,client-service-snapshot-create');
     Route::delete('/services/{id}/snapshots/{snapshotId}', [ServiceConsoleController::class, 'deleteSnapshot'])->middleware('throttle:10,1,client-service-snapshot-delete');
     Route::post('/services/{id}/snapshots/{snapshotId}/restore', [ServiceConsoleController::class, 'restoreSnapshot'])->middleware('throttle:10,1,client-service-snapshot-restore');
+    Route::post('/services/{id}/snapshot-policies/actions', [ServiceConsoleController::class, 'changeSnapshotPolicy'])->middleware('throttle:10,1,client-service-snapshot-policy');
     Route::get('/services/{id}/iso', [ServiceConsoleController::class, 'isoPanel']);
     Route::post('/services/{id}/iso', [ServiceConsoleController::class, 'mountIso'])->middleware('throttle:10,1,client-service-iso-mount');
     Route::delete('/services/{id}/iso', [ServiceConsoleController::class, 'unmountIso'])->middleware('throttle:10,1,client-service-iso-unmount');

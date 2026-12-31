@@ -13,6 +13,7 @@ use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Support\DatabaseSchema;
 use App\Support\ServiceHostname;
 use App\Support\SqlLike;
+use App\Support\UpstreamInstanceId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -135,7 +136,7 @@ class AdminServiceListService
             'expires_at' => $service->expires_at?->format('Y-m-d H:i:s'),
             'created_at' => $service->created_at?->format('Y-m-d H:i:s'),
             'auto_renew' => (bool) $service->auto_renew,
-            'upstream_host_id' => (int) (($provisionData['upstream_host_id'] ?? 0) ?: 0),
+            'upstream_host_id' => UpstreamInstanceId::normalize($provisionData['upstream_host_id'] ?? null) ?? 0,
             'upstream_host_id_text' => (string) ($provisionData['upstream_host_id'] ?? ''),
             'upstream_host_ids' => $this->normalizeStringList($provisionData['upstream_host_ids'] ?? []),
             'dedicated_ip' => (string) ($provisionData['dedicated_ip'] ?? ''),

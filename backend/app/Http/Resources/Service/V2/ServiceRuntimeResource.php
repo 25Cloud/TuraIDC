@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Service\V2;
 
+use App\Support\UpstreamInstanceId;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -56,7 +57,7 @@ class ServiceRuntimeResource extends JsonResource
     private function upstream(array $upstream, Request $request): array
     {
         $payload = [
-            'host_id' => (int) ($upstream['host_id'] ?? 0),
+            'host_id' => UpstreamInstanceId::normalize($upstream['host_id'] ?? null) ?? 0,
             'status' => (string) ($upstream['status'] ?? ''),
             'status_label' => (string) ($upstream['status_label'] ?? ''),
             'remote_error' => (string) ($upstream['remote_error'] ?? ''),
@@ -123,6 +124,7 @@ class ServiceRuntimeResource extends JsonResource
             'upstream_provision' => (bool) ($actions['upstream_provision'] ?? false),
             'password_reset' => (bool) ($actions['password_reset'] ?? false),
             'reinstall' => (bool) ($actions['reinstall'] ?? false),
+            'upgrade' => (bool) ($actions['upgrade'] ?? false),
             'traffic_package' => (bool) ($actions['traffic_package'] ?? false),
             'available' => array_values(array_filter(
                 array_map('strval', (array) ($actions['available'] ?? [])),

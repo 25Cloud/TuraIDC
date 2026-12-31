@@ -9,8 +9,11 @@ use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
+use App\Http\Requests\Admin\V2\UserService\StoreUserServiceRequest;
+use App\Http\Requests\Admin\V2\UserService\UpdateUserServiceMetaRequest;
 use App\Models\FirstProductGroup;
 use App\Models\Invoice;
+use App\Models\OperationLog;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\SecondProductGroup;
@@ -22,6 +25,8 @@ use App\Services\Automation\ServiceStatusSyncService;
 use App\Services\ClientServiceConsole\ClientServiceConsoleService;
 use App\Services\ClientServiceConsole\ServiceDetailService;
 use App\Services\ClientServiceConsole\ServicePowerService;
+use App\Services\ClientServiceConsole\ServiceSnapshotService;
+use App\Services\ClientServiceConsole\ServiceUpgradeService;
 use App\Services\ClientServiceConsole\ServiceVncService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\InvoiceRefundResourceGuard;
@@ -33,13 +38,17 @@ use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Site\SiteProductQuoteService;
+use App\Services\User\UserService;
 use App\Services\ZjmfUpstream\V10CatalogService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\KuaikuaiEcsPlugin;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsCatalog;
@@ -815,6 +824,620 @@ final class KuaikuaiEcsTest extends TestCase
             'biennially' => '1000.00', 'triennially' => '1500.00',
         ]])->save();
         $this->assertSame(['monthly', 'quarterly', 'semiannually', 'annually'], array_values(V10CatalogService::cycles($product->fresh())));
+    }
+
+    public function test_upgrade_uses_the_same_instance_and_switches_renewal_pricing_only_after_payment(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture();
+        $this->assertSame('26.80', (string) $invoice->amount);
+        Sanctum::actingAs($service->user);
+        $base = "/api/v2/client/services/{$service->id}";
+        $this->getJson($base)->assertOk()->assertJsonPath('data.service.actions.upgrade', true)
+            ->assertJsonPath('data.service.upstream.host_id', self::INSTANCE);
+        $this->getJson("$base/upgrades")->assertOk()->assertJsonPath('data.options.0.requires_restart', true);
+        $this->postJson("$base/upgrades/quotes", ['product_id' => $target->id, 'billing_cycle' => 'monthly'])
+            ->assertOk()->assertJsonPath('data.quote.amount_total', '26.80');
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'upgrade');
+        $order = $invoice->order;
+        $result = $upgrade->processPaidUpgradeOrder($order);
+        $this->assertSame($target->id, $result->product_id);
+        $this->assertSame('156.00', $result->locked_pricing['monthly']['base_amount']);
+        $this->assertSame(8, $result->provision_data['requested_config']['memory']);
+        $stale = $this->renewInvoice($service);
+        app(ServiceRenewService::class)->processPaidRenewInvoice($stale);
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'renew');
+        $resolver = app(PluginBindingResolver::class);
+        $this->assertSame('120.00', $resolver->productBindingConfigForService($result)['max_monthly_cost']);
+        $this->assertSame(self::INSTANCE, $resolver->upstreamServiceIdForService($result));
+        $upgrade->processPaidUpgradeOrder($order);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => $this->endpoint($r) === 'upgrade'));
+    }
+
+    public function test_upgrade_rechecks_the_paid_invoice_before_sending_a_charge(): void
+    {
+        [, , $upgrade, $invoice] = $this->upgradeFixture();
+        $invoice->update(['paid_amount' => '0.00']);
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order);
+            $this->fail('未足额支付的升配账单不能触发采购');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('升级支付', $exception->getMessage());
+        }
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'upgrade');
+    }
+
+    public function test_lost_upgrade_response_cannot_charge_twice(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true);
+        foreach ([1, 2] as $attempt) {
+            try {
+                $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+                $this->fail('升级结果不明时禁止继续提交');
+            } catch (BusinessException $exception) {
+                $this->assertNotEmpty($exception->getMessage());
+            }
+        }
+        $this->assertNotSame($target->id, $service->fresh()->product_id);
+        $this->assertNotEmpty($service->fresh()->provision_data['direct_upgrade_pending']);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => $this->endpoint($r) === 'upgrade'));
+    }
+
+    public function test_upgrade_rejects_unavailable_or_unrelated_target(): void
+    {
+        [$service, $target, $upgrade] = $this->upgradeFixture();
+        $target->forceFill(['status' => 0])->save();
+        $this->assertSame([], $upgrade->previewForUser($service->user, $service->id)['options']);
+        try {
+            $upgrade->quoteForUser($service->user, $service->id, ['product_id' => $target->id, 'billing_cycle' => 'monthly']);
+            $this->fail('下架目标不可升级');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('不可升级', $exception->getMessage());
+        }
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'upgrade');
+    }
+
+    public function test_upgrade_instance_lock_timeout_writes_no_state(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture();
+        $fresh = $service->fresh();
+        $fresh->forceFill(['provision_data' => array_replace((array) $fresh->provision_data, [
+            'direct_upgrade_pending' => 4321,
+            'kuaikuai_resources' => ['scope' => ['groups' => [18]]],
+            'other_marker' => ['keep' => 1],
+        ])])->save();
+        $orderStatus = (int) $invoice->order->fresh()->status;
+
+        // block() 用真实单调时间等待；释放测试冻结时间，避免锁等待永不超时。
+        $this->travelBack();
+        $lock = Cache::lock("lock:renew:direct:{$service->id}", 120);
+        $this->assertTrue($lock->get());
+        try {
+            try {
+                $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+                $this->fail('实例锁被占用时必须拒绝升级');
+            } catch (BusinessException $exception) {
+                $this->assertStringContainsString('其他进程', $exception->getMessage());
+            }
+
+            $after = $service->fresh();
+            $this->assertSame(4321, $after->provision_data['direct_upgrade_pending'] ?? null);
+            $this->assertSame([18], $after->provision_data['kuaikuai_resources']['scope']['groups'] ?? null);
+            $this->assertSame(['keep' => 1], $after->provision_data['other_marker'] ?? null);
+            $this->assertArrayNotHasKey('upgrade_error', $after->provision_data ?? []);
+            $this->assertSame($orderStatus, (int) $invoice->order->fresh()->status);
+            $this->assertSame(0, collect(Http::recorded())
+                ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')
+                ->count());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_upgrade_failure_preserves_concurrent_markers_and_unknown_result_is_not_replayed(): void
+    {
+        $state = new \stdClass;
+        $state->serviceId = 0;
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true, function () use ($state): void {
+            $raw = (string) DB::table('services')->where('id', $state->serviceId)->value('provision_data');
+            $data = json_decode($raw, true) ?: [];
+            $data['kuaikuai_resources'] = ['scope' => ['groups' => [18], 'policies' => ['asp-test']]];
+            $data['other_checkpoint'] = ['invoice_id' => 777, 'state' => 'pending'];
+            DB::table('services')->where('id', $state->serviceId)->update(['provision_data' => json_encode($data)]);
+        });
+        $state->serviceId = (int) $service->id;
+
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('升级结果未确认时必须抛出');
+        } catch (BusinessException $exception) {
+            $this->assertNotEmpty($exception->getMessage());
+        }
+
+        $after = $service->fresh();
+        $this->assertNotEmpty($after->provision_data['direct_upgrade_pending'] ?? null);
+        $this->assertSame([18], $after->provision_data['kuaikuai_resources']['scope']['groups'] ?? null);
+        $this->assertSame(['asp-test'], $after->provision_data['kuaikuai_resources']['scope']['policies'] ?? null);
+        $this->assertSame(777, $after->provision_data['other_checkpoint']['invoice_id'] ?? null);
+        $this->assertSame('pending', $after->provision_data['other_checkpoint']['state'] ?? null);
+        $this->assertNotEmpty($after->provision_data['upgrade_error'] ?? null);
+        $this->assertNotSame((int) $target->id, (int) $after->product_id);
+        $this->assertNotEmpty($invoice->order->fresh()->config_snapshot['direct_upgrade_submitted_at'] ?? null);
+
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('未知结果第二次提交也不得重放');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')
+            ->count());
+    }
+
+    public function test_admin_manual_service_accepts_kuaikuai_string_host_and_legacy_int(): void
+    {
+        Http::fake(fn (Request $r) => $this->route($r));
+        [$supplier, $product] = $this->fixture();
+        $product->forceFill(['stock' => 5])->save();
+        $user = User::factory()->create();
+        $users = app(UserService::class);
+        $context = ['operator_id' => 99, 'operator_name' => '管理员', 'trace_id' => 'trace-admin-host'];
+
+        $created = $users->createManualService($user, [
+            'product_id' => $product->id, 'billing_cycle' => 'monthly', 'source_type' => 'upstream',
+            'status' => ServiceStatus::ACTIVE, 'auto_renew' => 0, 'create_order' => 0, 'create_invoice' => 0,
+            'deduct_balance' => 0, 'upstream_host_id' => 'kk-AdminHost1',
+            'expires_at' => now()->addMonth()->format('Y-m-d H:i:s'), 'name' => '管理员字符串实例',
+        ], $context);
+        $service = Service::query()->findOrFail((int) $created['id']);
+        $this->assertSame('kk-AdminHost1', $service->provision_data['upstream_host_id'] ?? null);
+        $this->assertSame('kk-AdminHost1', app(PluginBindingResolver::class)->upstreamServiceIdForService($service));
+
+        $users->updateServiceMeta($user, (int) $service->id, ['upstream_host_id' => 'kk-AdminLinked2'], $context);
+        $service->refresh();
+        $this->assertSame('kk-AdminLinked2', $service->provision_data['upstream_host_id'] ?? null);
+        $this->assertSame('kk-AdminLinked2', app(PluginBindingResolver::class)->upstreamServiceIdForService($service));
+        $this->assertSame(['kk-AdminLinked2'], $service->provision_data['upstream_host_ids'] ?? null);
+        $log = OperationLog::query()->where('action', 'service.console.meta.update')
+            ->where('subject_id', (int) $service->id)->latest('id')->firstOrFail();
+        $this->assertSame('kk-AdminHost1', $log->context['previous_upstream_host_id'] ?? null);
+        $this->assertSame('kk-AdminLinked2', $log->context['upstream_host_id'] ?? null);
+
+        // 非法/0 在服务层同样拒绝，且不破坏现有绑定。
+        foreach (['0', '-5', 'bad id', 'a/b'] as $invalid) {
+            try {
+                $users->updateServiceMeta($user, (int) $service->id, ['upstream_host_id' => $invalid], $context);
+                $this->fail('非法上游实例编号必须拒绝：'.$invalid);
+            } catch (BusinessException $exception) {
+                $this->assertStringContainsString('有效的上游主机 ID', $exception->getMessage());
+            }
+        }
+        $this->assertSame('kk-AdminLinked2', app(PluginBindingResolver::class)->upstreamServiceIdForService($service->fresh()));
+
+        // 旧整数路径回归。
+        $createdInt = $users->createManualService($user, [
+            'product_id' => $product->id, 'billing_cycle' => 'monthly', 'source_type' => 'upstream',
+            'status' => ServiceStatus::ACTIVE, 'auto_renew' => 0, 'create_order' => 0, 'create_invoice' => 0,
+            'deduct_balance' => 0, 'upstream_host_id' => '112233',
+            'expires_at' => now()->addMonth()->format('Y-m-d H:i:s'), 'name' => '管理员整数实例',
+        ], $context);
+        $intService = Service::query()->findOrFail((int) $createdInt['id']);
+        $this->assertSame(112233, $intService->provision_data['upstream_host_id'] ?? null);
+        $this->assertSame('112233', app(PluginBindingResolver::class)->upstreamServiceIdForService($intService));
+        $users->updateServiceMeta($user, (int) $intService->id, ['upstream_host_id' => 445566], $context);
+        $intService->refresh();
+        $this->assertSame(445566, $intService->provision_data['upstream_host_id'] ?? null);
+        $this->assertSame(['445566'], array_map('strval', (array) ($intService->provision_data['upstream_host_ids'] ?? [])));
+        $intLog = OperationLog::query()->where('action', 'service.console.meta.update')
+            ->where('subject_id', (int) $intService->id)->latest('id')->firstOrFail();
+        $this->assertSame(112233, $intLog->context['previous_upstream_host_id'] ?? null);
+        $this->assertSame(445566, $intLog->context['upstream_host_id'] ?? null);
+    }
+
+    public function test_admin_host_id_request_rules_accept_string_and_legacy_int_and_reject_invalid(): void
+    {
+        $updateRules = UpdateUserServiceMetaRequest::create('/test', 'PUT', [])->rules();
+        $storeRules = StoreUserServiceRequest::create('/test', 'POST', ['source_type' => 'upstream'])->rules();
+        foreach ([$updateRules, $storeRules] as $rules) {
+            foreach (['123', 'kk-Admin_1', 'kk-CaseSensitive7'] as $valid) {
+                $this->assertFalse(Validator::make(['upstream_host_id' => $valid, 'source_type' => 'upstream'], [
+                    'upstream_host_id' => $rules['upstream_host_id'],
+                ])->fails(), $valid);
+            }
+            foreach (['0', '-1', 'bad id', '01 23', 'a/b', 'kk!'] as $invalid) {
+                $this->assertTrue(Validator::make(['upstream_host_id' => $invalid, 'source_type' => 'upstream'], [
+                    'upstream_host_id' => $rules['upstream_host_id'],
+                ])->fails(), $invalid);
+            }
+        }
+    }
+
+    public function test_snapshot_create_defaults_to_seven_days_and_system_disk_and_honors_explicit_overrides(): void
+    {
+        $addBodies = [];
+        $state = new \stdClass;
+        $state->disks = [
+            ['disk_identity' => 'root-fixture', 'disk_property' => 1, 'disk_size' => 40],
+            ['disk_identity' => 'data-fixture', 'disk_property' => 2, 'disk_size' => 60],
+        ];
+        Http::fake(function (Request $r) use (&$addBodies, $state) {
+            $endpoint = $this->endpoint($r);
+            if ($endpoint === 'instance/info') {
+                return $this->ok(['instance_id' => self::INSTANCE, 'status' => 5, 'ip' => '203.0.113.20',
+                    'end_time' => '2027-01-06', 'disks' => $state->disks]);
+            }
+            if ($endpoint === 'snapshot/list') {
+                return $this->ok(['list' => [], 'total' => 0, 'page' => (int) ($r['page'] ?? 1)]);
+            }
+            if ($endpoint === 'snapshot/add') {
+                $addBodies[] = $r->data();
+
+                return $this->ok(['snapshot_identity' => 'sp-new']);
+            }
+
+            return $this->route($r);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/snapshots";
+
+        $this->postJson($url, ['name' => '仅名称'])->assertOk();
+        $this->assertCount(1, $addBodies);
+        $this->assertSame('root-fixture', $addBodies[0]['disk_identity'] ?? null);
+        $this->assertSame('2026-12-13', $addBodies[0]['end_time'] ?? null);
+        $this->assertSame(2, $addBodies[0]['is_lasting'] ?? null);
+
+        $this->postJson($url, ['name' => '显式覆盖', 'type' => 'snap', 'disk_key' => 'data-fixture', 'keep_days' => 30])->assertOk();
+        $this->assertCount(2, $addBodies);
+        $this->assertSame('data-fixture', $addBodies[1]['disk_identity'] ?? null);
+        $this->assertSame('2027-01-05', $addBodies[1]['end_time'] ?? null);
+
+        $state->disks = [
+            ['disk_identity' => 'd1', 'disk_property' => 2, 'disk_size' => 20],
+            ['disk_identity' => 'd2', 'disk_property' => 2, 'disk_size' => 30],
+        ];
+        $this->postJson($url, ['name' => '多盘无唯一默认'])->assertStatus(422);
+        $this->assertCount(2, $addBodies);
+    }
+
+    public function test_upgrade_blocks_when_older_paid_renewal_is_unfulfilled_even_if_newer_is_fulfilled(): void
+    {
+        [$service, $target, $upgrade] = $this->upgradeFixture();
+        $older = $this->renewInvoice($service);
+        $newer = $this->renewInvoice($service);
+        $snapshot = is_array($newer->config_snapshot) ? $newer->config_snapshot : [];
+        $snapshot['renew_fulfillment_status'] = 'succeeded';
+        $snapshot['renew_invoice_id'] = (int) $newer->id;
+        $newer->forceFill(['config_snapshot' => $snapshot])->save();
+        $this->assertNotSame((int) $older->id, (int) $newer->id);
+
+        try {
+            $upgrade->previewForUser($service->user, (int) $service->id);
+            $this->fail('较早的已付未履约续费账单必须阻止升级');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('请先完成已付款的续费', $exception->getMessage());
+        }
+    }
+
+    public function test_security_group_create_requires_detail_verification_before_remembering(): void
+    {
+        Http::fake(function (Request $r) {
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'security_group_id' => 7,
+                    'ip' => '203.0.113.20', 'end_time' => '2027-01-06'],
+                'security_group/add' => ['group_id' => 18],
+                'security_group/detail' => ['group_id' => 18, 'group_name' => '专用组', 'is_default' => 2, 'line_id' => 82],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/security-groups";
+
+        $this->postJson($url, ['name' => '专用组'])->assertStatus(422);
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'security_group/detail'
+            && (int) ($r['group_id'] ?? 0) === 18);
+        $scope = hash('sha256', implode(':', [$service->user_id, $service->id, $this->supplierId($service), self::INSTANCE]));
+        $fresh = $service->fresh();
+        $this->assertSame([], $fresh->provision_data['kuaikuai_resources'][$scope]['groups'] ?? []);
+    }
+
+    public function test_policy_create_requires_list_verification_before_remembering(): void
+    {
+        Http::fake(function (Request $r) {
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'ip' => '203.0.113.20',
+                    'end_time' => '2027-01-06', 'disks' => [['disk_identity' => 'root-fixture', 'disk_property' => 1, 'disk_size' => 40]]],
+                'snapshot_tactics/add' => ['tactics_identity' => 'asp-bad'],
+                'snapshot_tactics/list' => ['list' => []],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/snapshot-policies/actions";
+
+        $this->postJson($url, ['action' => 'create', 'name' => '每日', 'weekdays' => [1, 2], 'hours' => [0, 5],
+            'keep_days' => 7, 'overwrite' => false])->assertStatus(422);
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'snapshot_tactics/list');
+        $scope = hash('sha256', implode(':', [$service->user_id, $service->id, $this->supplierId($service), self::INSTANCE]));
+        $fresh = $service->fresh();
+        $this->assertSame([], $fresh->provision_data['kuaikuai_resources'][$scope]['policies'] ?? []);
+    }
+
+    public function test_security_group_bad_records_do_not_break_groups_and_delete_retry_cleans_local_records(): void
+    {
+        Http::fake(function (Request $r) {
+            $endpoint = $this->endpoint($r);
+            if ($endpoint === 'instance/info') {
+                return $this->ok(['instance_id' => self::INSTANCE, 'status' => 5, 'security_group_id' => 7,
+                    'ip' => '203.0.113.20', 'end_time' => '2027-01-06']);
+            }
+            if ($endpoint === 'security_group/detail') {
+                if ((int) ($r['group_id'] ?? 0) === 99) {
+                    return Http::response(['code' => 404, 'message' => '未找到'], 200);
+                }
+
+                return $this->ok(['group_id' => 18, 'group_name' => '专用组', 'is_default' => 2, 'line_id' => 71]);
+            }
+            if ($endpoint === 'security_group/delete') {
+                return $this->ok([]);
+            }
+
+            return $this->route($r);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        $scope = hash('sha256', implode(':', [$service->user_id, $service->id, $this->supplierId($service), self::INSTANCE]));
+        $fresh = $service->fresh();
+        $data = is_array($fresh->provision_data) ? $fresh->provision_data : [];
+        $data['kuaikuai_resources'][$scope]['groups'] = ['18', '99', 'bad-id'];
+        $fresh->forceFill(['provision_data' => $data])->save();
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/security-groups";
+
+        $list = $this->getJson($url)->assertOk()->json('data.groups');
+        $ids = array_map(fn (array $group): int => (int) ($group['id'] ?? 0), $list);
+        $this->assertContains(7, $ids);
+        $this->assertContains(18, $ids);
+        $this->assertContains(99, $ids);
+
+        // 18 上游仍存在：删除成功并清理本地；99 上游已不存在：重试可直接补清本地。
+        $this->deleteJson("$url/18")->assertOk();
+        $this->deleteJson("$url/99")->assertOk();
+        $service->refresh();
+        $remaining = $service->provision_data['kuaikuai_resources'][$scope]['groups'] ?? [];
+        $this->assertNotContains('18', $remaining);
+        $this->assertNotContains('99', $remaining);
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'security_group/delete'
+            && (int) ($r['group_id'] ?? 0) === 18);
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'security_group/delete'
+            && (int) ($r['group_id'] ?? 0) === 99);
+    }
+
+    public function test_policy_delete_retry_cleans_local_when_upstream_already_missing(): void
+    {
+        $state = new \stdClass;
+        $state->gone = false;
+        Http::fake(function (Request $r) use ($state) {
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'ip' => '203.0.113.20',
+                    'end_time' => '2027-01-06', 'disks' => [['disk_identity' => 'root-fixture', 'disk_property' => 1, 'disk_size' => 40]]],
+                'snapshot_tactics/add' => ['tactics_identity' => 'asp-test'],
+                'snapshot_tactics/list' => ['list' => $state->gone ? [] : [['tactics_identity' => 'asp-test', 'tactics_name' => '每日',
+                    'disk_count' => 0, 'disk_details' => [], 'exec_week' => '1,2', 'exec_hour' => '0,5',
+                    'keep_days' => 7, 'is_auto_cover' => 2]]],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/snapshot-policies/actions";
+        $schedule = ['name' => '每日', 'weekdays' => [1, 2], 'hours' => [0, 5], 'keep_days' => 7, 'overwrite' => false];
+        $this->postJson($url, ['action' => 'create'] + $schedule)->assertOk();
+        $scope = hash('sha256', implode(':', [$service->user_id, $service->id, $this->supplierId($service), self::INSTANCE]));
+        $this->assertSame(['asp-test'], $service->fresh()->provision_data['kuaikuai_resources'][$scope]['policies'] ?? null);
+
+        $state->gone = true;
+        $this->postJson($url, ['action' => 'delete', 'policy_id' => 'asp-test'])->assertOk();
+        $this->assertSame([], $service->fresh()->provision_data['kuaikuai_resources'][$scope]['policies'] ?? []);
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'snapshot_tactics/delete');
+    }
+
+    private function upgradeFixture(bool $fail = false, ?\Closure $beforeFail = null): array
+    {
+        Http::fake(function (Request $request) use ($fail, $beforeFail) {
+            $endpoint = $this->endpoint($request);
+            if ($endpoint === 'instance/info') {
+                return $this->ok(['instance_id' => self::INSTANCE, 'cpu_num' => 2, 'memory' => 4096, 'status' => 4,
+                    'ip' => '203.0.113.20', 'end_time' => '2027-01-06']);
+            }
+            if (in_array($endpoint, ['query_price/upgrade', 'upgrade'], true)) {
+                $this->assertSame(self::INSTANCE, $request['instance_id']);
+                $this->assertSame(4, $request['cpu_num']);
+                $this->assertSame(8, $request['memory']);
+
+                return $endpoint === 'query_price/upgrade' ? $this->ok(['pay_price' => '26.80'])
+                    : ($fail ? (static function () use ($beforeFail) {
+                        if ($beforeFail !== null) {
+                            $beforeFail();
+                        }
+
+                        return Http::response([], 504);
+                    })() : $this->ok([]));
+            }
+
+            return $this->route($request);
+        });
+        [$supplier, $product, $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order);
+        $target = $product->replicate();
+        $target->forceFill(['stock' => 1, 'pricing' => ['monthly' => '156.00']])->save();
+        $spec = array_replace(self::SPEC, ['cpu_num' => 4, 'memory' => 8]);
+        $planId = (new KuaikuaiEcsCatalog(new KuaikuaiEcsClient))->planId($spec);
+        app(UpstreamBindingWriter::class)->syncProductBinding($target, $supplier, $planId,
+            productConfig: ['purchase_spec' => $spec, 'max_monthly_cost' => '120.00']);
+        $upgrade = app(ServiceUpgradeService::class);
+        $options = $upgrade->previewForUser($service->user, $service->id)['options'];
+        $this->assertSame([$target->id], array_column($options, 'product_id'));
+        $invoice = $upgrade->createInvoiceForUser($service->user, $service->id, ['product_id' => $target->id, 'billing_cycle' => 'monthly']);
+        $invoice->forceFill(['status' => InvoiceStatus::PAID, 'paid_at' => now(), 'paid_amount' => $invoice->amount])->save();
+        $invoice->order->forceFill(['status' => OrderStatus::PAID, 'paid_at' => now(), 'paid_amount' => $invoice->amount])->save();
+
+        return [$service, $target, $upgrade, $invoice];
+    }
+
+    public function test_security_groups_are_bound_to_the_instance_and_rules_are_checked(): void
+    {
+        Http::fake(function (Request $r) {
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'security_group_id' => 7,
+                    'ip' => '203.0.113.20', 'end_time' => '2027-01-06'],
+                'security_group/add' => ['group_id' => 18],
+                'security_group/detail' => ['group_id' => 18, 'group_name' => '专用组', 'is_default' => 2, 'line_id' => 71,
+                    'ingress' => [['rule_id' => 9, 'protocol' => '1', 'start_port' => 443, 'end_port' => 443, 'cidr_list' => '192.0.2.0/24']]],
+                'security_group/add_instance' => ['group_id' => 18, 'instance_id' => self::INSTANCE],
+                'security_group/add_rule', 'security_group/delete_rule', 'security_group/delete' => [],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order);
+        Sanctum::actingAs($service->user);
+        $url = "/api/v2/client/services/{$service->id}/security-groups";
+        $this->getJson($url)->assertOk()->assertJsonPath('data.groups.0.can_view', false);
+        $this->postJson($url, ['name' => '专用组'])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.groups.1.id', 18);
+        $this->getJson("$url/18/rules")->assertOk()->assertJsonPath('data.list.0.port', '443');
+        $this->postJson("$url/18/rules", ['direction' => 'out', 'protocol' => 'TCP', 'port' => '80-90', 'ip' => '192.0.2.0/24'])->assertOk();
+        $this->postJson("$url/18/apply")->assertOk();
+        $this->deleteJson("$url/18/rules/9")->assertOk();
+        $this->deleteJson("$url/18/rules/42")->assertStatus(404);
+        $this->postJson("$url/7/apply")->assertStatus(422);
+        $this->deleteJson("$url/7")->assertStatus(422);
+        $this->deleteJson("$url/18")->assertOk();
+        $this->getJson($url)->assertJsonCount(1, 'data.groups');
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'security_group/add_rule'
+            && $r['rule_type'] === 2 && $r['start_port'] === 80 && $r['end_port'] === 90);
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'security_group/list' || ($r['rule_id'] ?? null) === 42 || ($r['group_id'] ?? null) === 7);
+    }
+
+    public function test_snapshot_actions_and_policies_validate_disk_instance_and_owner(): void
+    {
+        $foreign = false;
+        $attached = false;
+        $policyDown = false;
+        Http::fake(function (Request $r) use (&$foreign, &$attached, &$policyDown) {
+            if ($policyDown && $this->endpoint($r) === 'snapshot_tactics/list') {
+                return Http::response([], 503);
+            }
+            $snapshot = ['id' => 13, 'disk_identity' => 'root-fixture', 'snapshot_identity' => 'sp-test', 'status' => 1, 'snapshot_name' => '测试快照'];
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'ip' => '203.0.113.20', 'end_time' => '2027-01-06',
+                    'disks' => [['disk_identity' => 'root-fixture', 'disk_property' => 1, 'disk_size' => 40],
+                        ['disk_identity' => 'data-fixture', 'disk_property' => 2, 'disk_size' => 60]]],
+                'snapshot/list' => ['list' => [$snapshot, ['id' => 14, 'disk_identity' => 'other'] + $snapshot], 'total' => 2],
+                'snapshot/detail' => $snapshot + ['instance_id' => $foreign ? self::SECOND_INSTANCE : self::INSTANCE],
+                'snapshot/add' => ['snapshot_identity' => 'sp-test'],
+                'snapshot/revert', 'snapshot/delete', 'snapshot_tactics/update', 'snapshot_tactics/delete' => [],
+                'snapshot_tactics/add' => ['tactics_identity' => 'asp-test'],
+                'snapshot_tactics/list' => ['list' => [['tactics_identity' => 'asp-test', 'tactics_name' => '每日',
+                    'disk_count' => $attached ? 1 : 0, 'disk_details' => $attached ? [['instance_id' => self::INSTANCE, 'disk_identity' => 'root-fixture']] : [],
+                    'exec_week' => '1,2', 'exec_hour' => '0,5', 'keep_days' => 7, 'is_auto_cover' => 2]]],
+                'snapshot_tactics/associated_disk' => [],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order);
+        $base = "/api/v2/client/services/{$service->id}";
+        $url = "$base/snapshots";
+        $policies = "$base/snapshot-policies/actions";
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson($url)->assertStatus(404);
+        Sanctum::actingAs($service->user);
+        $this->getJson("$base/console/capabilities")->assertOk()->assertJsonPath('data.snapshot_supported', true)
+            ->assertJsonPath('data.monitor_supported', true);
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.snapshots')->assertJsonPath('data.disks.0.key', 'root-fixture');
+        $create = ['name' => '测试快照', 'type' => 'snap', 'keep_days' => 7];
+        $this->postJson($url, $create + ['disk_key' => 'other'])->assertStatus(422);
+        $this->postJson($url, $create + ['disk_key' => 'root-fixture'])->assertOk();
+        $this->postJson("$url/13/restore")->assertOk();
+        $foreign = true;
+        $this->deleteJson("$url/13")->assertStatus(422);
+        $this->deleteJson("$url/14")->assertStatus(422);
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'snapshot/delete');
+        $foreign = false;
+        $this->deleteJson("$url/13")->assertOk();
+        $schedule = ['name' => '每日', 'weekdays' => [1, 2], 'hours' => [0, 5], 'keep_days' => 7, 'overwrite' => false];
+        $this->postJson($policies, ['action' => 'create', 'hours' => [24]] + $schedule)->assertStatus(422);
+        $this->postJson($policies, ['action' => 'create'] + $schedule)->assertOk();
+        $this->getJson($url)->assertJsonPath('data.policies.0.hours', [0, 5]);
+        $policyDown = true;
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.snapshots')->assertJsonMissingPath('data.policies')
+            ->assertJsonPath('data.disks.1.name', '数据盘 1 · 60 GB');
+        $policyDown = false;
+        $key = ['policy_id' => 'asp-test'];
+        $this->postJson($policies, ['action' => 'update'] + $key + $schedule)->assertOk();
+        $this->postJson($policies, ['action' => 'delete', 'policy_id' => 'asp-other'])->assertStatus(422);
+        $this->postJson($policies, ['action' => 'attach', 'disk_key' => 'root-fixture'] + $key)->assertOk();
+        $attached = true;
+        $this->postJson($policies, ['action' => 'attach', 'disk_key' => 'root-fixture'] + $key)->assertOk();
+        $this->postJson($policies, ['action' => 'delete'] + $key)->assertStatus(422);
+        $this->postJson($policies, ['action' => 'detach', 'disk_key' => 'root-fixture'] + $key)->assertOk();
+        $attached = false;
+        $this->postJson($policies, ['action' => 'detach', 'disk_key' => 'root-fixture'] + $key)->assertOk();
+        $this->postJson($policies, ['action' => 'delete'] + $key)->assertOk();
+        $this->assertSame(2, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'snapshot_tactics/associated_disk')
+            ->count());
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'snapshot_tactics/add'
+            && $r['exec_hours'] === '[0,5]' && $r['exec_week'] === '[1,2]' && $r['is_auto_cover'] === 2);
+        Http::assertNotSent(fn (Request $r) => ($r['disk_identity'] ?? '') === 'other' || ($r['tactics_identity'] ?? '') === 'asp-other');
+    }
+
+    public function test_snapshot_policy_panel_is_instance_scoped_and_does_not_scan_snapshot_history(): void
+    {
+        Http::fake(function (Request $r) {
+            $data = match ($this->endpoint($r)) {
+                'instance/info' => ['instance_id' => self::INSTANCE, 'status' => 5, 'ip' => '203.0.113.20', 'end_time' => '2027-01-06',
+                    'disks' => [['disk_identity' => 'root-fixture', 'disk_property' => 1, 'disk_size' => 40]]],
+                'snapshot_tactics/list' => ['list' => [['tactics_identity' => 'asp-test', 'tactics_name' => '每日',
+                    'disk_count' => 0, 'disk_details' => [], 'exec_week' => '1,2', 'exec_hour' => '0,5',
+                    'keep_days' => 7, 'is_auto_cover' => 2]]],
+                'snapshot_tactics/add' => ['tactics_identity' => 'asp-test'],
+                default => null,
+            };
+
+            return $data === null ? $this->route($r) : $this->ok($data);
+        });
+        [, , $order] = $this->fixture();
+        $service = app(ProvisionService::class)->processPaidOrder($order->fresh());
+        $snapshots = app(ServiceSnapshotService::class);
+        $snapshots->changeSnapshotPolicyForUser($service->user, (int) $service->id, [
+            'action' => 'create', 'name' => '每日', 'weekdays' => [1, 2], 'hours' => [0, 5],
+            'keep_days' => 7, 'overwrite' => false,
+        ], []);
+        $panel = $snapshots->getSnapshotPoliciesForUser($service->user, (int) $service->id);
+        $this->assertTrue((bool) ($panel['supported'] ?? false));
+        $this->assertSame('root-fixture', $panel['disks'][0]['key'] ?? null);
+        $this->assertSame([0, 5], $panel['policies'][0]['hours'] ?? null);
+        Http::assertSent(fn (Request $r) => $this->endpoint($r) === 'snapshot_tactics/list');
+        Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'snapshot/list');
     }
 
     private function renewInvoice(Service $service): Invoice
