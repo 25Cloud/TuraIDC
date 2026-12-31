@@ -1,10 +1,12 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Console\Commands;
 
 use App\Support\EnvironmentRequirements;
+use App\Support\SecurityBaselineInspector;
 use Illuminate\Console\Command;
 
 /**
@@ -16,13 +18,16 @@ use Illuminate\Console\Command;
  */
 class EnvironmentCheckCommand extends Command
 {
-    protected $signature = 'app:doctor {--all : 同时列出建议安装但不阻断的扩展}';
+    protected $signature = 'app:doctor
+                            {--all : 同时列出建议安装但不阻断的扩展}
+                            {--security : 同时检查运行态安全配置基线（生产环境高危项未通过时返回失败）}';
 
-    protected $description = '检查 PHP 版本、扩展与禁用函数是否满足运行要求（安装前后均可执行）';
+    protected $description = '检查 PHP 版本、扩展、禁用函数与运行态安全基线（安装前后均可执行）';
 
     public function handle(): int
     {
         $showOptional = (bool) $this->option('all');
+        $checkSecurity = (bool) $this->option('security');
         $items = EnvironmentRequirements::inspect();
 
         $this->info('=== TuraIDC 运行环境自检 ===');
@@ -50,6 +55,23 @@ class EnvironmentCheckCommand extends Command
         $disabled = EnvironmentRequirements::disabledFunctions();
         if ($disabled !== []) {
             $this->line('当前 disable_functions：'.implode(', ', $disabled));
+            $this->newLine();
+        }
+
+        if ($checkSecurity) {
+            $this->info('=== 运行态安全配置基线 ===');
+            $securityRows = [];
+
+            foreach (SecurityBaselineInspector::inspect() as $item) {
+                $status = $item['passed'] ? '通过' : ($item['required'] ? '未通过' : '警告');
+                $securityRows[] = [$item['name'], $status, $item['message']];
+
+                if ($item['required'] && ! $item['passed']) {
+                    $failed[] = $item['name'];
+                }
+            }
+
+            $this->table(['安全基线项', '结果', '说明'], $securityRows);
             $this->newLine();
         }
 

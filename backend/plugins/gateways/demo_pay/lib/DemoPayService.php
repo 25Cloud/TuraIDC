@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+// Portions Copyright © 2026 Hitmux LLC.
 
 namespace TuraIDC\Plugins\Gateways\DemoPay\Lib;
 
@@ -104,6 +105,11 @@ class DemoPayService
      */
     public static function signPayload(array $payload, string $secret): string
     {
+        $secret = trim($secret);
+        if ($secret === '') {
+            throw new \InvalidArgumentException('DemoPay secret_key 未配置，拒绝签发回调签名');
+        }
+
         unset($payload['demo_sign']);
         $payload = array_filter($payload, static fn (mixed $value): bool => is_scalar($value));
         ksort($payload);

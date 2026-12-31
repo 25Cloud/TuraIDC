@@ -1,5 +1,7 @@
 <?php
 
+// Portions Copyright © 2026 Hitmux LLC.
+
 use App\Http\Controllers\Client\V2\HostUpstreamSyncController;
 use App\Http\Controllers\Client\V2\TicketUpstreamCallbackController;
 use App\Http\Controllers\Site\V2\AiSkillController as V2SiteAiSkillController;
@@ -11,6 +13,7 @@ use App\Http\Controllers\Site\V2\LegalController as V2SiteLegalController;
 use App\Http\Controllers\Site\V2\ProductController as V2SiteProductController;
 use App\Http\Controllers\Site\V2\ProductGroupController as V2SiteProductGroupController;
 use App\Http\Controllers\System\HealthController;
+use App\Http\Middleware\ThrottleReadiness;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -55,7 +58,8 @@ Route::middleware('throttle:60,1')->group(function (): void {
     Route::get('/v2/site/ai-skill/{skill}/install.json', [V2SiteAiSkillController::class, 'install']);
 });
 Route::get('/health', [HealthController::class, 'live']);
-Route::get('/ready', [HealthController::class, 'ready']);
+Route::get('/ready', [HealthController::class, 'ready'])
+    ->middleware(ThrottleReadiness::class);
 Route::post('/ticket_reply/sync', [TicketUpstreamCallbackController::class, 'reply'])
     ->middleware(['throttle:60,1,ticket-upstream-callback', 'verify.ticket.upstream.callback']);
 Route::post('/host/sync', [HostUpstreamSyncController::class, 'sync'])

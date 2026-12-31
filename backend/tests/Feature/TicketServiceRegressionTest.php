@@ -338,7 +338,9 @@ class TicketServiceRegressionTest extends TestCase
      */
     public function test_admin_list_buckets_split_by_who_waits_for_whom(): void
     {
-        $suffix = bin2hex(random_bytes(4));
+        // 带固定前缀：adminList 的 keyword 同时匹配 ticket id，纯 hex 偶然全数字时
+        // 会撞上共享测试库里其它工单的数字 ID，导致分桶断言多出旧数据。
+        $suffix = 'ticket-buckets-'.bin2hex(random_bytes(4));
         $service = $this->makeTicketService();
         $user = $this->createClientUser('ticket-buckets');
 
