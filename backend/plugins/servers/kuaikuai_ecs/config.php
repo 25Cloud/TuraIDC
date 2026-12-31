@@ -11,6 +11,7 @@ use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\Contracts\ProvidesDirectHostUpgrade;
 use App\Services\Upstream\Contracts\ProvidesDirectInvoiceRenewal;
+use App\Services\Upstream\Contracts\ProvidesDirectUpgradeReconciliation;
 use App\Services\Upstream\Contracts\ProvidesInstanceSecurityGroups;
 use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
@@ -49,6 +50,7 @@ return [
             ProvidesManagedProductImport::class,
             ProvidesCatalogStockSnapshot::class,
             ProvidesDirectHostUpgrade::class,
+            ProvidesDirectUpgradeReconciliation::class,
             ProvidesInstanceSecurityGroups::class,
             ProvidesSnapshotPolicies::class,
         ],

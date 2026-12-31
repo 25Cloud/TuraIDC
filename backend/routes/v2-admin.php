@@ -194,6 +194,11 @@ Route::middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
 
     Route::middleware(['permission:'.AdminPermissions::SERVICE_MANAGE])->group(function (): void {
         Route::post('/services/custom-hostnames/batch', [ServiceController::class, 'batchUpdateCustomHostnames']);
+        Route::get('/upgrade-reconciliations', [UserServiceController::class, 'pendingDirectUpgradeReconciliations']);
+        Route::post('/upgrade-reconciliations/{order}/confirm-success', [UserServiceController::class, 'confirmDirectUpgradeSuccess'])
+            ->whereNumber('order')->middleware('throttle:6,1,admin-upgrade-reconcile-confirm');
+        Route::post('/upgrade-reconciliations/{order}/confirm-failed', [UserServiceController::class, 'confirmDirectUpgradeFailure'])
+            ->whereNumber('order')->middleware('throttle:6,1,admin-upgrade-reconcile-confirm');
     });
 
     Route::middleware(['permission:'.AdminPermissions::USER_MANAGE])->group(function (): void {

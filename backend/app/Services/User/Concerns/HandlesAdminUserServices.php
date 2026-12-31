@@ -21,6 +21,7 @@ use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ClientServiceConsole\ServiceDetailService;
+use App\Services\ClientServiceConsole\ServiceUpgradeService;
 use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
@@ -1376,6 +1377,36 @@ trait HandlesAdminUserServices
         }
 
         return $this->clientServiceConsoleService->getDetailForUser($user, (int) $service->id, false);
+    }
+
+    /**
+     * 管理员待核实的直扣升级订单（只读）。
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function pendingDirectUpgradeReconciliations(int $limit = 100): array
+    {
+        return app(ServiceUpgradeService::class)->pendingDirectUpgradeReconciliations($limit);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function confirmDirectUpgradeSuccess(int $orderId, array $data, array $context = []): array
+    {
+        return app(ServiceUpgradeService::class)->confirmDirectUpgradeSuccess($orderId, $data, $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function confirmDirectUpgradeFailure(int $orderId, array $data, array $context = []): array
+    {
+        return app(ServiceUpgradeService::class)->confirmDirectUpgradeFailure($orderId, $data, $context);
     }
 
     private function normalizePositiveAmount(mixed $value): ?float

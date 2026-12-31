@@ -897,6 +897,8 @@ class ProductAdminService
             }
 
             $locked->restore();
+            $locked->refresh();
+            $this->syncManagedBindingStatus($locked);
 
             return $locked->refresh()->load(['productGroup.secondProductGroup.firstProductGroup', 'supplier']);
         });
@@ -939,6 +941,7 @@ class ProductAdminService
                 );
             }
             $locked->update(['status' => $status]);
+            $this->syncManagedBindingStatus($locked->refresh());
 
             return $locked;
         });
@@ -992,6 +995,47 @@ class ProductAdminService
         }
 
         return $config;
+    }
+
+    /**
+     * 仅对托管商品启用时补齐当前主采购绑定的启用状态；不改普通/V10/local 绑定，也不切换主绑定。
+     *
+     * 多绑定时先保存全部原状态；只有主绑定（status desc, id desc 解析结果）同属托管驱动且仍为停用时
+     * 才置 1，使目录投影可用。异常时精确恢复保存的原状态。
+     */
+    private function syncManagedBindingStatus(Product $product): void
+    {
+        $provider = app(ProviderResolver::class)->resolveForProduct($product);
+        if (! $provider->supports(ProvidesManagedProductImport::class)) {
+            return;
+        }
+        $rows = DB::table('product_upstream_bindings')->where('product_id', (int) $product->id)
+            ->orderByDesc('status')->orderByDesc('id')
+            ->get(['id', 'status', 'provider_key']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        $primary = $rows->first();
+        if ((string) $primary->provider_key !== (string) ($provider->key() ?? '')
+            || (int) $product->status !== 1 || (int) $primary->status === 1) {
+            return;
+        }
+        $originals = [];
+        foreach ($rows as $row) {
+            $originals[(int) $row->id] = (int) $row->status;
+        }
+        try {
+            DB::table('product_upstream_bindings')->where('id', (int) $primary->id)->update([
+                'status' => 1,
+                'updated_at' => now(),
+            ]);
+        } catch (\Throwable $exception) {
+            foreach ($originals as $id => $status) {
+                DB::table('product_upstream_bindings')->where('id', $id)->update(['status' => $status]);
+            }
+
+            throw $exception;
+        }
     }
 
     private function applyAdminProductFilters(Builder $query, array $filters): Builder

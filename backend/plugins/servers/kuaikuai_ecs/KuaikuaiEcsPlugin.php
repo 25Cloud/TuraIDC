@@ -20,6 +20,7 @@ use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
 use App\Services\Upstream\Contracts\ProvidesDirectHostUpgrade;
 use App\Services\Upstream\Contracts\ProvidesDirectInvoiceRenewal;
+use App\Services\Upstream\Contracts\ProvidesDirectUpgradeReconciliation;
 use App\Services\Upstream\Contracts\ProvidesInstanceSecurityGroups;
 use App\Services\Upstream\Contracts\ProvidesManagedProductImport;
 use App\Services\Upstream\Contracts\ProvidesOrderProvisioning;
@@ -38,7 +39,7 @@ use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsSecurity;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsSnapshots;
 use TuraIDC\Plugins\Servers\KuaikuaiEcs\Lib\KuaikuaiEcsUpgrade;
 
-final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowserConsole, ProvidesCatalogStockSnapshot, ProvidesConsoleAccess, ProvidesConsoleActionPolicy, ProvidesConsoleRuntime, ProvidesDirectHostUpgrade, ProvidesDirectInvoiceRenewal, ProvidesInstanceSecurityGroups, ProvidesManagedProductImport, ProvidesOrderProvisioning, ProvidesRenewal, ProvidesSnapshotPolicies, ValidatesUpstreamPurchase
+final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowserConsole, ProvidesCatalogStockSnapshot, ProvidesConsoleAccess, ProvidesConsoleActionPolicy, ProvidesConsoleRuntime, ProvidesDirectHostUpgrade, ProvidesDirectInvoiceRenewal, ProvidesDirectUpgradeReconciliation, ProvidesInstanceSecurityGroups, ProvidesManagedProductImport, ProvidesOrderProvisioning, ProvidesRenewal, ProvidesSnapshotPolicies, ValidatesUpstreamPurchase
 {
     public const KEY = 'kuaikuai_ecs';
 
@@ -49,6 +50,7 @@ final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowse
         ProvidesBrowserConsole::class, ProvidesConsoleActionPolicy::class, ValidatesUpstreamPurchase::class,
         ProvidesManagedProductImport::class, ProvidesCatalogStockSnapshot::class,
         ProvidesDirectHostUpgrade::class, ProvidesInstanceSecurityGroups::class, ProvidesSnapshotPolicies::class,
+        ProvidesDirectUpgradeReconciliation::class,
     ];
 
     private readonly KuaikuaiEcsClient $client;
@@ -353,6 +355,12 @@ final class KuaikuaiEcsPlugin implements ProvidesBatchStatusSync, ProvidesBrowse
     public function fulfillUpgrade(Service $service, Supplier $supplier, string $id, Order $order): void
     {
         (new KuaikuaiEcsUpgrade($this->client, $this->catalog, $this->instance))->fulfill($service, $supplier, $id, $order);
+    }
+
+    public function reconcileDirectUpgradeSuccess(Service $service, Supplier $supplier, string $hostId, Order $order, array $data): array
+    {
+        return (new KuaikuaiEcsUpgrade($this->client, $this->catalog, $this->instance))
+            ->reconcileSuccess($service, $supplier, $hostId, $order, $data);
     }
 
     public function instanceSecurityGroups(Service $service, Supplier $supplier, string $id): array

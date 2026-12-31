@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Admin\V2;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\V2\UserService\ChangeServiceHostConfigRequest;
+use App\Http\Requests\Admin\V2\UserService\ConfirmDirectUpgradeFailureRequest;
+use App\Http\Requests\Admin\V2\UserService\ConfirmDirectUpgradeSuccessRequest;
 use App\Http\Requests\Admin\V2\UserService\CreateSecurityGroupRequest;
 use App\Http\Requests\Admin\V2\UserService\CreateSecurityRuleRequest;
 use App\Http\Requests\Admin\V2\UserService\CreateServiceHostUpgradeOrderRequest;
@@ -145,6 +147,52 @@ class UserServiceController extends Controller
         return $this->success([
             'service' => ServiceDetailResource::make($detail)->resolve(),
         ], '上游开通已完成');
+    }
+
+    public function pendingDirectUpgradeReconciliations(Request $request): JsonResponse
+    {
+        return $this->success([
+            'list' => $this->users->pendingDirectUpgradeReconciliations((int) $request->integer('limit', 100)),
+        ]);
+    }
+
+    public function confirmDirectUpgradeSuccess(ConfirmDirectUpgradeSuccessRequest $request, int $order): JsonResponse
+    {
+        $result = $this->users->confirmDirectUpgradeSuccess(
+            $order,
+            $request->validated(),
+            $this->adminContext($request)
+        );
+
+        return $this->success([
+            'result' => $this->directUpgradeReconciliationResult($result),
+        ], '升级结果已确认成功');
+    }
+
+    public function confirmDirectUpgradeFailure(ConfirmDirectUpgradeFailureRequest $request, int $order): JsonResponse
+    {
+        $result = $this->users->confirmDirectUpgradeFailure(
+            $order,
+            $request->validated(),
+            $this->adminContext($request)
+        );
+
+        return $this->success([
+            'result' => $this->directUpgradeReconciliationResult($result),
+        ], '升级结果已确认失败');
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function directUpgradeReconciliationResult(array $result): array
+    {
+        return array_intersect_key($result, array_flip([
+            'idempotent', 'status', 'order_id', 'order_no', 'order_status', 'service_id',
+            'service_product_id', 'service_product_name', 'target_product_id', 'amount',
+            'invoice_id', 'invoice_status', 'retryable', 'refundable_invoice',
+        ]));
     }
 
     public function destroy(DeleteUserServiceRequest $request, User $user, int $service): JsonResponse

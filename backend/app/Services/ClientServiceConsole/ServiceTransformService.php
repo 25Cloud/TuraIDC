@@ -93,6 +93,8 @@ class ServiceTransformService
         'service.console.security_rule.create' => '创建安全组规则',
         'service.console.security_rule.delete' => '删除安全组规则',
         'service.console.vnc.get' => '获取VNC链接',
+        'service.console.host_upgrade.reconcile_success' => '核实升级成功',
+        'service.console.host_upgrade.reconcile_failed' => '核实升级失败',
         'order.service.manual_create' => '管理员创建服务',
         'service.console.terminate' => '回收魔方云实例',
     ];
@@ -1815,6 +1817,7 @@ class ServiceTransformService
             'service.console.reinstall.submit' => 'reinstall',
             'service.console.renew.order.create', 'service.console.renew.auto_update' => 'renew',
             'service.console.traffic_package.order.create', 'service.console.traffic_package.purchase' => 'upgrade',
+            'service.console.host_upgrade.reconcile_success', 'service.console.host_upgrade.reconcile_failed' => 'upgrade',
             'service.console.nat_forwarding.create', 'service.console.nat_forwarding.delete' => 'nat_forwarding',
             'service.console.security_group.create', 'service.console.security_group.apply', 'service.console.security_group.delete' => 'security_group',
             'service.console.security_rule.create', 'service.console.security_rule.delete' => 'security_rule',

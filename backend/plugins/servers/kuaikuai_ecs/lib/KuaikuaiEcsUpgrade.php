@@ -166,4 +166,156 @@ final readonly class KuaikuaiEcsUpgrade
                 new BusinessException('升级后绑定保存失败，请核对上游结果'));
         });
     }
+
+    /**
+     * 管理员核实上游已升级成功后补齐本地结果；全程只读本地订单/商品/绑定，不调用上游 upgrade。
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function reconcileSuccess(Service $service, Supplier $supplier, string $id, Order $order, array $data): array
+    {
+        $meta = (array) data_get($order->config_pricing_snapshot ?? [], 'meta', []);
+        $productId = (int) ($meta['product_id'] ?? 0);
+        $cycle = (string) $service->billing_cycle;
+        throw_if($productId <= 0 || $productId !== (int) ($data['target_product_id'] ?? 0)
+            || (int) ($meta['quote']['product_id'] ?? 0) !== $productId,
+            new BusinessException('升级单目标商品不一致'));
+        throw_if(($meta['billing_cycle'] ?? null) !== $cycle || ! isset(BillingCycle::EXTENDED_MONTHS[$cycle]),
+            new BusinessException('升级单周期与实例不一致'));
+
+        $service->loadMissing('product');
+        $bindings = app(PluginBindingResolver::class);
+        $originProductId = (int) $order->product_id;
+        $alreadyTarget = (int) $service->product_id === $productId;
+        if ($alreadyTarget) {
+            // 插件已切换服务商品但外层订单提交前崩溃：用订单源商品重建原报价口径，核对半成功状态。
+            throw_if($originProductId <= 0 || $originProductId === $productId,
+                new BusinessException('升级单源商品信息缺失，禁止确认半成功状态'));
+            $originProduct = Product::query()->find($originProductId);
+            throw_unless($originProduct instanceof Product, new BusinessException('升级单源商品已不存在，禁止确认半成功状态'));
+            $originBinding = $bindings->productPurchaseBinding($originProduct);
+            $current = $this->catalog->normalizeSpec($originBinding['config']['purchase_spec'] ?? null);
+            $productGroupId = (int) $originProduct->product_group_id;
+        } else {
+            throw_if($originProductId > 0 && (int) $service->product_id !== $originProductId,
+                new BusinessException('服务商品与升级单源商品不一致'));
+            $current = $this->catalog->normalizeSpec($bindings->productBindingConfigForService($service)['purchase_spec'] ?? null);
+            $currentProduct = $service->product;
+            throw_unless($currentProduct instanceof Product, new BusinessException('升级目标缺少当前商品信息'));
+            $productGroupId = (int) $currentProduct->product_group_id;
+        }
+        $target = $this->reconcileTarget($service, $supplier, $id, $productId, $originProductId, $current, $productGroupId);
+        throw_if(($meta['quote']['binding_hash'] ?? null) !== $target['hash'],
+            new BusinessException('升级单目标规格/价格/绑定已变化，禁止确认成功'));
+        $quoteAmount = $this->catalog->formatMoney($this->catalog->positiveMoney($meta['quote']['amount_total'] ?? null, '升级单报价'));
+        $orderAmount = $this->catalog->formatMoney($this->catalog->positiveMoney($order->amount, '升级单金额'));
+        throw_if($quoteAmount !== $orderAmount, new BusinessException('升级单金额与报价不一致'));
+        $confirmedAmount = $this->catalog->formatMoney($this->catalog->positiveMoney($data['confirmed_amount'] ?? null, '确认金额'));
+        throw_if($confirmedAmount !== $orderAmount, new BusinessException('确认金额与升级单不一致'));
+        if ($alreadyTarget) {
+            $requested = (array) ($service->provision_data['requested_config'] ?? []);
+            $bindingRow = DB::table('service_upstream_bindings')
+                ->where('service_id', (int) $service->id)
+                ->where('upstream_service_id', $id)
+                ->first(['product_upstream_binding_id', 'provider_key']);
+            throw_if((string) $service->amount !== $target['prices'][$cycle]['base_amount']
+                || (array) $service->locked_pricing != $target['prices']
+                || (int) ($requested['cpu'] ?? 0) !== $target['payload']['cpu_num']
+                || (int) ($requested['memory'] ?? 0) !== $target['payload']['memory']
+                || $bindingRow === null
+                || (int) ($bindingRow->product_upstream_binding_id ?? 0) !== $target['binding']['product_upstream_binding_id']
+                || (string) ($bindingRow->provider_key ?? '') !== 'kuaikuai_ecs',
+                new BusinessException('本地半成功状态的商品价格/规格/绑定与升级单不一致，禁止确认成功'));
+        }
+
+        DB::transaction(function () use ($service, $target, $productId, $id, $cycle): void {
+            $service->refresh();
+            $data = $target['binding'] + (array) $service->provision_data;
+            unset($data['direct_upgrade_pending']);
+            $data['upstream_host_id'] = $id;
+            $data['requested_config'] = [
+                'cpu' => $target['payload']['cpu_num'],
+                'memory' => $target['payload']['memory'],
+            ] + (array) ($data['requested_config'] ?? []);
+            $service->forceFill([
+                'product_id' => $productId,
+                'amount' => $target['prices'][$cycle]['base_amount'],
+                'locked_pricing' => $target['prices'],
+                'provision_data' => $data,
+            ])->save();
+            $product = Product::query()->findOrFail($productId);
+            throw_if(! app(ServiceUpstreamBindingWriter::class)->syncServiceState($service, $product, $data),
+                new BusinessException('升级后绑定保存失败，请核对上游结果'));
+        });
+
+        return [
+            'product_id' => $productId,
+            'upstream_product_id' => $target['binding']['upstream_product_id'],
+            'product_upstream_binding_id' => $target['binding']['product_upstream_binding_id'],
+            'amount' => $target['prices'][$cycle]['base_amount'],
+            'renew_pricing' => $target['prices'],
+            'requested_config' => ['cpu' => $target['payload']['cpu_num'], 'memory' => $target['payload']['memory']],
+        ];
+    }
+
+    /**
+     * 与 targets() 相同的目标规格/价格/绑定摘要，但不查上游实例状态，供人工确认时核对升级单。
+     *
+     * @return array<string, mixed>
+     */
+    private function reconcileTarget(
+        Service $service,
+        Supplier $supplier,
+        string $id,
+        int $productId,
+        int $originProductId,
+        array $current,
+        int $productGroupId,
+    ): array {
+        $bindings = app(PluginBindingResolver::class);
+        $cycle = (string) $service->billing_cycle;
+        $supplierBinding = $bindings->supplierBindingProjection($supplier);
+        $row = Product::query()->toBase()
+            ->join('product_upstream_bindings as binding', 'products.id', '=', 'binding.product_id')
+            ->where('binding.supplier_plugin_binding_id', $supplierBinding['id'] ?? 0)
+            ->where('binding.provider_key', 'kuaikuai_ecs')->where('binding.status', 1)
+            ->where('products.id', $productId)
+            ->where('products.product_group_id', $productGroupId)
+            ->whereNotExists(fn ($q) => $q->select('newer.id')->from('product_upstream_bindings as newer')
+                ->whereColumn('newer.product_id', 'products.id')->where('newer.status', 1)->whereColumn('newer.id', '>', 'binding.id'))
+            ->select(['products.id', 'products.pricing', 'binding.id as binding_id', 'binding.upstream_product_id', 'binding.provision_policy_json'])
+            ->first();
+        throw_if($row === null, new BusinessException('升级目标商品或绑定已变化'));
+        $pricing = json_decode((string) $row->pricing, true);
+        $policy = json_decode((string) $row->provision_policy_json, true)['product_config'] ?? [];
+        throw_if(! is_array($pricing) || ! is_array($policy['purchase_spec'] ?? null),
+            new BusinessException('升级目标商品配置不完整'));
+        $spec = $this->catalog->normalizeSpec($policy['purchase_spec']);
+        throw_if((float) ($pricing[$cycle] ?? 0) <= 0, new BusinessException('升级目标周期价格无效'));
+        throw_if(array_diff_key(array_diff_assoc($current, $spec), ['cpu_num' => true, 'memory' => true]) !== []
+            || $current === $spec || $spec['cpu_num'] < $current['cpu_num'] || $spec['memory'] < $current['memory']
+            || $this->catalog->planId($spec) !== (int) $row->upstream_product_id,
+            new BusinessException('升级目标规格与升级单不一致'));
+        $extra = $this->catalog->positiveMoney($service->provision_data['kuaikuai_option_cost'] ?? '0', '选配月价', true);
+        $prices = [];
+        foreach (BillingCycle::EXTENDED_MONTHS as $key => $months) {
+            $enabled = (float) ($pricing[$key] ?? 0) > 0;
+            $base = $enabled ? $this->catalog->positiveMoney($pricing[$key], '升级套餐售价') : 0;
+            $prices[$key] = ['enabled' => $enabled,
+                'base_amount' => $enabled ? $this->catalog->formatMoney($base + $extra * $months) : null,
+                'manual_amount' => null, 'fixed_cycle_price' => true];
+        }
+        $hash = hash('sha256', json_encode([$supplier->id, $id, $service->user_id, $originProductId, $current,
+            $row->id, $row->binding_id, $spec, $cycle, $prices], JSON_THROW_ON_ERROR));
+
+        return [
+            'option' => ['product_id' => (int) $row->id, 'name' => "{$spec['cpu_num']} 核 / {$spec['memory']} GB",
+                'billing_cycles' => [$cycle], 'requires_restart' => true, 'renew_price' => $prices[$cycle]['base_amount']],
+            'payload' => ['instance_id' => $id, 'cpu_num' => $spec['cpu_num'], 'memory' => $spec['memory']],
+            'binding' => ['product_upstream_binding_id' => (int) $row->binding_id, 'upstream_product_id' => (int) $row->upstream_product_id],
+            'prices' => $prices,
+            'hash' => $hash,
+        ];
+    }
 }

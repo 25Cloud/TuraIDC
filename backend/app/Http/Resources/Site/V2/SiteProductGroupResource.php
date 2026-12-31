@@ -65,6 +65,7 @@ class SiteProductGroupResource extends JsonResource
             'children_count' => (int) ($this->resource->children_count ?? 0),
             'direct_product_count' => $directProductCount,
             'product_count' => $productCount,
+            ...($this->resource->purchase_lines ? ['purchase_lines' => $this->resource->purchase_lines] : []),
         ];
     }
 

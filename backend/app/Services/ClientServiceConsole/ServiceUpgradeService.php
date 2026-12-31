@@ -13,15 +13,20 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Service;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Finance\CheckoutService;
+use App\Services\Finance\InvoiceRefundResourceGuard;
 use App\Services\Finance\InvoiceService;
+use App\Services\Finance\ServiceRefundHoldService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\System\OperationLogService;
 use App\Services\Upstream\Contracts\ProvidesDirectHostUpgrade;
+use App\Services\Upstream\Contracts\ProvidesDirectUpgradeReconciliation;
+use App\Services\Upstream\ProviderResolver;
 use App\Support\OrderInvoiceNoGenerator;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -576,6 +581,387 @@ class ServiceUpgradeService
             'promo_code' => $promoCode,
             'trace_id' => (string) ($order->trace_id ?? ''),
         ]);
+    }
+
+    /**
+     * 管理员待核实的直扣升级订单列表（只读，不调用上游）。
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function pendingDirectUpgradeReconciliations(int $limit = 100): array
+    {
+        $limit = max(1, min($limit, 200));
+        $orders = Order::query()
+            ->where('type', OrderType::UPGRADE)
+            ->whereIn('status', [OrderStatus::PAID, OrderStatus::PROCESSING])
+            ->with(['invoice', 'service.product.supplier'])
+            ->orderByDesc('id')
+            ->limit($limit * 3)
+            ->get();
+        $items = [];
+        foreach ($orders as $order) {
+            $service = $order->service;
+            if (! $service instanceof Service) {
+                continue;
+            }
+            $snapshot = is_array($order->config_snapshot ?? null) ? $order->config_snapshot : [];
+            $submitted = trim((string) ($snapshot['direct_upgrade_submitted_at'] ?? ''));
+            $pendingId = (int) ($service->provision_data['direct_upgrade_pending'] ?? 0);
+            if ($submitted === '' && $pendingId !== (int) $order->id) {
+                continue;
+            }
+            $meta = (array) data_get($order->config_pricing_snapshot ?? [], 'meta', []);
+            $targetId = (int) ($meta['product_id'] ?? 0);
+            $target = $targetId > 0 ? Product::query()->find($targetId) : null;
+            $invoice = $order->invoice;
+            $reconcile = is_array($snapshot['direct_upgrade_reconciliation'] ?? null)
+                ? $snapshot['direct_upgrade_reconciliation']
+                : [];
+            $hasCurrentPendingAttempt = $pendingId === (int) $order->id || $submitted !== '';
+            $items[] = [
+                'order_id' => (int) $order->id,
+                'order_no' => (string) $order->order_no,
+                'order_status' => (int) $order->status,
+                'user_id' => (int) $order->user_id,
+                'service_id' => (int) $service->id,
+                'service_name' => (string) $service->name,
+                'invoice_id' => $invoice instanceof Invoice ? (int) $invoice->id : 0,
+                'invoice_no' => $invoice instanceof Invoice ? (string) $invoice->invoice_no : '',
+                'invoice_status' => $invoice instanceof Invoice ? (int) $invoice->status : 0,
+                'amount' => number_format((float) $order->amount, 2, '.', ''),
+                'billing_cycle' => (string) ($meta['billing_cycle'] ?? ''),
+                'current_product_id' => (int) $service->product_id,
+                'current_product_name' => $this->productDisplayName($service->product),
+                'target_product_id' => $targetId,
+                'target_product_name' => $target instanceof Product
+                    ? (string) ($target->custom_display_name ?: ($target->name ?? ''))
+                    : '',
+                'upstream_host_id' => $meta['upstream_host_id'] ?? null,
+                'submitted_at' => $submitted,
+                'pending_service' => $pendingId === (int) $order->id,
+                'reconciled' => ! $hasCurrentPendingAttempt && ($reconcile['status'] ?? '') !== ''
+                    && ($reconcile['confirmed_at'] ?? '') !== '',
+                'reconciliation_status' => $hasCurrentPendingAttempt ? 'pending' : (string) ($reconcile['status'] ?? ''),
+            ];
+            if (count($items) >= $limit) {
+                break;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * 管理员核实上游已升级成功后人工推进本地订单/服务/发票结果；绝不调用上游升级或扣费。
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function confirmDirectUpgradeSuccess(int $orderId, array $data, array $context = []): array
+    {
+        throw_if($orderId <= 0, new BusinessException('升级订单编号无效'));
+        throw_if(($data['confirm'] ?? false) !== true && filter_var($data['confirm'] ?? false, FILTER_VALIDATE_BOOL) !== true,
+            new BusinessException('请明确确认上游已经升级成功'));
+        $reason = $this->redactSensitiveText(trim((string) ($data['reason'] ?? '')));
+        $upstreamResult = $this->redactSensitiveText(trim((string) ($data['upstream_result'] ?? '')));
+        $targetProductId = (int) ($data['target_product_id'] ?? 0);
+        $confirmedAmount = trim((string) ($data['confirmed_amount'] ?? ''));
+        throw_if($reason === '', new BusinessException('请填写人工核实说明'));
+        throw_if($targetProductId <= 0, new BusinessException('请确认升级目标商品'));
+        throw_if(! is_numeric($confirmedAmount), new BusinessException('请确认升级金额'));
+
+        $result = Cache::lock("lock:host-upgrade:order:{$orderId}", 60)->block(5, function () use (
+            $orderId, $reason, $upstreamResult, $targetProductId, $confirmedAmount, $context
+        ): array {
+            return DB::transaction(function () use ($orderId, $reason, $upstreamResult, $targetProductId, $confirmedAmount, $context): array {
+                $order = Order::query()->lockForUpdate()->findOrFail($orderId);
+                $order->loadMissing('invoice');
+                $serviceId = (int) ($order->service_id ?? 0);
+                throw_if($serviceId <= 0, new BusinessException('升级订单未关联服务'));
+                $service = Service::query()->lockForUpdate()->findOrFail($serviceId);
+                $service->load(['product.supplier']);
+                $meta = (array) data_get($order->config_pricing_snapshot ?? [], 'meta', []);
+                $metaProductId = (int) ($meta['product_id'] ?? 0);
+                $invoice = $order->invoice;
+
+                throw_if($order->type !== OrderType::UPGRADE || ($meta['kind'] ?? '') !== self::ORDER_KIND,
+                    new BusinessException('不是本站主机规格升级订单'));
+                throw_if($metaProductId <= 0 || $metaProductId !== $targetProductId
+                    || (int) ($meta['quote']['product_id'] ?? 0) !== $metaProductId,
+                    new BusinessException('确认的目标商品与升级单不一致'));
+                throw_if((string) ($meta['billing_cycle'] ?? '') !== (string) $service->billing_cycle,
+                    new BusinessException('升级单计费周期与实例不一致'));
+                $orderAmount = number_format((float) $order->amount, 2, '.', '');
+                throw_if(number_format((float) $confirmedAmount, 2, '.', '') !== $orderAmount,
+                    new BusinessException('确认金额与升级单金额不一致'));
+
+                $holdService = app(ServiceRefundHoldService::class);
+                $hold = $holdService->activeHoldForProvision($service, (int) $order->id)
+                    ?? $holdService->activeHoldForOrder((int) $order->id)
+                    ?? ($invoice instanceof Invoice ? $holdService->activeHoldForInvoice((int) $invoice->id) : null);
+                throw_if($hold !== null, new BusinessException('该升级账单存在退款处理中 hold，禁止确认升级成功'));
+
+                // 已本地成功：幂等返回，不重复写状态。
+                if ((int) $order->status === OrderStatus::COMPLETED
+                    && empty($service->provision_data['direct_upgrade_pending'])
+                    && (int) $service->product_id === $metaProductId) {
+                    return ['service' => $service->fresh(['product.supplier']), 'order' => $order->fresh(),
+                        'invoice' => $invoice, 'idempotent' => true];
+                }
+
+                $pendingId = (int) ($service->provision_data['direct_upgrade_pending'] ?? 0);
+                $submittedAt = trim((string) ($order->config_snapshot['direct_upgrade_submitted_at'] ?? ''));
+                $hasPendingCheckpoint = $pendingId === (int) $order->id && $submittedAt !== '';
+                $hasHalfSuccessCheckpoint = $pendingId === 0 && $submittedAt !== ''
+                    && (int) $service->product_id === $targetProductId;
+                throw_if(! $hasPendingCheckpoint && ! $hasHalfSuccessCheckpoint,
+                    new BusinessException('该升级单没有待核实的升级检查点'));
+                throw_if(! $invoice instanceof Invoice || (int) $invoice->status !== InvoiceStatus::PAID || ! $invoice->paid_at
+                    || $invoice->type !== OrderType::UPGRADE || (int) $invoice->service_id !== (int) $service->id
+                    || (int) $invoice->user_id !== (int) $service->user_id
+                    || $invoice->paid_amount !== $order->amount || $invoice->amount !== $order->amount
+                    || $order->paid_amount !== $order->amount || empty($order->paid_at)
+                    || ! in_array((int) $order->status, [OrderStatus::PAID, OrderStatus::PROCESSING], true),
+                    new BusinessException('升级支付或账单信息不符，禁止确认成功'));
+                $supplierId = $this->bindingResolver->supplierIdForService($service);
+                $supplier = $supplierId !== null ? Supplier::query()->find($supplierId) : null;
+                $hostId = $this->bindingResolver->upstreamServiceIdForService($service);
+                throw_if(! $supplier instanceof Supplier || $hostId === null || trim($hostId) === ''
+                    || (string) $hostId !== (string) ($meta['upstream_host_id'] ?? ''),
+                    new BusinessException('实例上游绑定与升级单不一致'));
+                $provider = app(ProviderResolver::class)->resolveForService($service);
+                $capability = $provider->require(ProvidesDirectHostUpgrade::class, '当前供应商不支持直扣升级核实');
+                throw_unless($capability instanceof ProvidesDirectUpgradeReconciliation,
+                    new BusinessException('当前供应商不支持升级结果人工核实'));
+                $runtimeSupplier = $this->bindingResolver->supplierWithRuntimeCredentials($supplier, providerKey: $provider->key());
+                $applied = $capability->reconcileDirectUpgradeSuccess($service, $runtimeSupplier, (string) $hostId, $order, [
+                    'target_product_id' => $targetProductId,
+                    'confirmed_amount' => $orderAmount,
+                    'reason' => $reason,
+                    'upstream_result' => $upstreamResult,
+                ]);
+
+                $service->refresh()->load(['product.supplier']);
+                $provisionData = (array) $service->provision_data;
+                unset($provisionData['direct_upgrade_pending']);
+                $provisionData['last_upgrade_kind'] = self::ORDER_KIND;
+                $provisionData['last_upgrade_order_id'] = (int) $order->id;
+                $provisionData['last_upgrade_invoice_id'] = (int) $invoice->id;
+                $provisionData['last_upgrade_product_id'] = $targetProductId;
+                $provisionData['last_upgrade_billing_cycle'] = (string) $service->billing_cycle;
+                $provisionData['upgrade_error'] = null;
+                $provisionData['last_upgraded_at'] = now()->format('Y-m-d H:i:s');
+                $provisionData['direct_upgrade_reconciliation'] = [
+                    'status' => 'succeeded', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'operator_id' => (int) ($context['operator_id'] ?? 0), 'reason' => $reason,
+                    'upstream_result' => $upstreamResult, 'target_product_id' => $targetProductId,
+                    'confirmed_amount' => $orderAmount,
+                ];
+                $service->forceFill(['provision_data' => $provisionData])->save();
+
+                $orderSnapshot = (array) $order->config_snapshot;
+                unset($orderSnapshot['direct_upgrade_submitted_at']);
+                $orderSnapshot['direct_upgrade_reconciliation'] = [
+                    'status' => 'succeeded', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'operator_id' => (int) ($context['operator_id'] ?? 0), 'reason' => $reason,
+                    'upstream_result' => $upstreamResult, 'target_product_id' => $targetProductId,
+                    'confirmed_amount' => $orderAmount, 'order_id' => (int) $order->id,
+                ];
+                $order->forceFill(['status' => OrderStatus::COMPLETED, 'config_snapshot' => $orderSnapshot])->save();
+                $invoiceSnapshot = is_array($invoice->config_snapshot) ? $invoice->config_snapshot : [];
+                $invoiceSnapshot['direct_upgrade_reconciliation'] = [
+                    'status' => 'succeeded', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'order_id' => (int) $order->id, 'operator_id' => (int) ($context['operator_id'] ?? 0),
+                    'reason' => $reason, 'upstream_result' => $upstreamResult,
+                ];
+                $invoice->forceFill(['config_snapshot' => $invoiceSnapshot])->save();
+                $this->serviceBindingWriter()->syncServiceState($service, $service->product instanceof Product ? $service->product : null, $provisionData);
+
+                return ['service' => $service->fresh(['product.supplier']), 'order' => $order->fresh(),
+                    'invoice' => $invoice->fresh(), 'idempotent' => false, 'applied' => $applied];
+            });
+        });
+
+        $service = $result['service'];
+        $order = $result['order'];
+        $invoice = $result['invoice'];
+        $applied = is_array($result['applied'] ?? null) ? $result['applied'] : [];
+        $this->operationLogService->writeServiceConsoleLog($service, 'service.console.host_upgrade.reconcile_success', [
+            'category' => 'upgrade',
+            'summary' => '管理员核实升级成功后补齐本地结果',
+            'order_id' => (int) $order->id,
+            'order_no' => (string) $order->order_no,
+            'invoice_id' => $invoice instanceof Invoice ? (int) $invoice->id : 0,
+            'invoice_no' => $invoice instanceof Invoice ? (string) $invoice->invoice_no : '',
+            'target_product_id' => (int) ($applied['product_id'] ?? $data['target_product_id'] ?? 0),
+            'amount' => (string) ($applied['amount'] ?? number_format((float) $order->amount, 2, '.', '')),
+            'confirmed_amount' => number_format((float) $order->amount, 2, '.', ''),
+            'upstream_host_id' => (string) ($order->config_pricing_snapshot['meta']['upstream_host_id'] ?? ''),
+            'operator_id' => (int) ($context['operator_id'] ?? 0),
+            'reason' => $reason,
+            'upstream_result' => $upstreamResult,
+            'idempotent' => (bool) ($result['idempotent'] ?? false),
+        ], array_replace($context, ['operator_id' => (int) ($context['operator_id'] ?? 0)]));
+
+        return [
+            'idempotent' => (bool) ($result['idempotent'] ?? false),
+            'status' => 'succeeded',
+            'order_id' => (int) $order->id,
+            'order_no' => (string) $order->order_no,
+            'order_status' => (int) $order->status,
+            'service_id' => (int) $service->id,
+            'service_product_id' => (int) $service->product_id,
+            'service_product_name' => $this->productDisplayName($service->product),
+            'invoice_id' => $invoice instanceof Invoice ? (int) $invoice->id : 0,
+            'invoice_status' => $invoice instanceof Invoice ? (int) $invoice->status : 0,
+            'target_product_id' => (int) $service->product_id,
+            'amount' => number_format((float) $service->amount, 2, '.', ''),
+            'service' => $service,
+        ];
+    }
+
+    /**
+     * 管理员确认上游未执行/可安全判失败后清理待核实检查点；保留已付账单供退款或人工重试。
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function confirmDirectUpgradeFailure(int $orderId, array $data, array $context = []): array
+    {
+        throw_if($orderId <= 0, new BusinessException('升级订单编号无效'));
+        throw_if(($data['confirm'] ?? false) !== true && filter_var($data['confirm'] ?? false, FILTER_VALIDATE_BOOL) !== true,
+            new BusinessException('请明确确认上游未执行升级或可安全判失败'));
+        $reason = $this->redactSensitiveText(trim((string) ($data['reason'] ?? '')));
+        $upstreamResult = $this->redactSensitiveText(trim((string) ($data['upstream_result'] ?? '')));
+        throw_if($reason === '', new BusinessException('请填写人工核实说明'));
+
+        $result = Cache::lock("lock:host-upgrade:order:{$orderId}", 60)->block(5, function () use (
+            $orderId, $reason, $upstreamResult, $context
+        ): array {
+            return DB::transaction(function () use ($orderId, $reason, $upstreamResult, $context): array {
+                $order = Order::query()->lockForUpdate()->findOrFail($orderId);
+                $order->loadMissing('invoice');
+                $serviceId = (int) ($order->service_id ?? 0);
+                throw_if($serviceId <= 0, new BusinessException('升级订单未关联服务'));
+                $service = Service::query()->lockForUpdate()->findOrFail($serviceId);
+                $service->load(['product.supplier']);
+                $meta = (array) data_get($order->config_pricing_snapshot ?? [], 'meta', []);
+                $invoice = $order->invoice;
+                $orderSnapshot = (array) $order->config_snapshot;
+                throw_if($order->type !== OrderType::UPGRADE || ($meta['kind'] ?? '') !== self::ORDER_KIND,
+                    new BusinessException('不是本站主机规格升级订单'));
+                $metaProductId = (int) ($meta['product_id'] ?? 0);
+                throw_if((int) $order->status === OrderStatus::COMPLETED
+                    || ($metaProductId > 0 && (int) $service->product_id === $metaProductId),
+                    new BusinessException('升级单已本地成功，不能标记失败，请核对'));
+                $reconcile = is_array($orderSnapshot['direct_upgrade_reconciliation'] ?? null)
+                    ? $orderSnapshot['direct_upgrade_reconciliation']
+                    : [];
+                $pendingId = (int) ($service->provision_data['direct_upgrade_pending'] ?? 0);
+                $submittedAt = trim((string) ($orderSnapshot['direct_upgrade_submitted_at'] ?? ''));
+
+                if (($reconcile['status'] ?? '') === 'failed' && $pendingId === 0 && $submittedAt === '') {
+                    return ['service' => $service->fresh(['product.supplier']), 'order' => $order->fresh(),
+                        'invoice' => $invoice, 'idempotent' => true];
+                }
+                throw_if($pendingId !== (int) $order->id || $submittedAt === '',
+                    new BusinessException('该升级单没有待核实的升级检查点'));
+                throw_if(! $invoice instanceof Invoice || (int) $invoice->status !== InvoiceStatus::PAID || ! $invoice->paid_at
+                    || $invoice->type !== OrderType::UPGRADE || (int) $invoice->service_id !== (int) $service->id
+                    || (int) $invoice->user_id !== (int) $service->user_id
+                    || $invoice->paid_amount !== $order->amount || $invoice->amount !== $order->amount
+                    || $order->paid_amount !== $order->amount || empty($order->paid_at),
+                    new BusinessException('升级支付或账单信息不符，禁止标记失败'));
+
+                $serviceData = (array) $service->provision_data;
+                unset($serviceData['direct_upgrade_pending']);
+                $serviceData['upgrade_error'] = '管理员已核实上游未执行升级：'.$reason;
+                $serviceData['last_upgrade_attempt_at'] = now()->format('Y-m-d H:i:s');
+                $serviceData['last_upgrade_kind'] = self::ORDER_KIND;
+                $serviceData['direct_upgrade_reconciliation'] = [
+                    'status' => 'failed', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'operator_id' => (int) ($context['operator_id'] ?? 0), 'reason' => $reason,
+                    'upstream_result' => $upstreamResult,
+                ];
+                $service->forceFill(['provision_data' => $serviceData])->save();
+                unset($orderSnapshot['direct_upgrade_submitted_at']);
+                $orderSnapshot['direct_upgrade_reconciliation'] = [
+                    'status' => 'failed', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'operator_id' => (int) ($context['operator_id'] ?? 0), 'reason' => $reason,
+                    'upstream_result' => $upstreamResult, 'order_id' => (int) $order->id,
+                ];
+                $order->forceFill(['status' => OrderStatus::PAID, 'config_snapshot' => $orderSnapshot])->save();
+                $invoiceSnapshot = is_array($invoice->config_snapshot) ? $invoice->config_snapshot : [];
+                $invoiceSnapshot['direct_upgrade_reconciliation'] = [
+                    'status' => 'failed', 'confirmed_at' => now()->format('Y-m-d H:i:s'),
+                    'order_id' => (int) $order->id, 'operator_id' => (int) ($context['operator_id'] ?? 0),
+                    'reason' => $reason, 'upstream_result' => $upstreamResult,
+                ];
+                $invoice->forceFill(['config_snapshot' => $invoiceSnapshot])->save();
+
+                return ['service' => $service->fresh(['product.supplier']), 'order' => $order->fresh(),
+                    'invoice' => $invoice->fresh(), 'idempotent' => false];
+            });
+        });
+
+        $service = $result['service'];
+        $order = $result['order'];
+        $invoice = $result['invoice'];
+        $refundableInvoice = $invoice instanceof Invoice
+            && app(InvoiceRefundResourceGuard::class)->blockedReason($invoice->fresh()) === null;
+        $this->operationLogService->writeServiceConsoleLog($service, 'service.console.host_upgrade.reconcile_failed', [
+            'category' => 'upgrade',
+            'summary' => '管理员核实升级失败后清理检查点',
+            'order_id' => (int) $order->id,
+            'order_no' => (string) $order->order_no,
+            'invoice_id' => $invoice instanceof Invoice ? (int) $invoice->id : 0,
+            'invoice_no' => $invoice instanceof Invoice ? (string) $invoice->invoice_no : '',
+            'amount' => number_format((float) $order->amount, 2, '.', ''),
+            'operator_id' => (int) ($context['operator_id'] ?? 0),
+            'reason' => $reason,
+            'upstream_result' => $upstreamResult,
+            'idempotent' => (bool) ($result['idempotent'] ?? false),
+        ], $context);
+
+        return [
+            'idempotent' => (bool) ($result['idempotent'] ?? false),
+            'status' => 'failed',
+            'order_id' => (int) $order->id,
+            'order_no' => (string) $order->order_no,
+            'order_status' => (int) $order->status,
+            'service_id' => (int) $service->id,
+            'service_product_id' => (int) $service->product_id,
+            'invoice_id' => $invoice instanceof Invoice ? (int) $invoice->id : 0,
+            'invoice_status' => $invoice instanceof Invoice ? (int) $invoice->status : 0,
+            'retryable' => true,
+            'refundable_invoice' => $refundableInvoice,
+            'service' => $service,
+        ];
+    }
+
+    private function productDisplayName(?object $product): string
+    {
+        return $product instanceof Product
+            ? (string) ($product->custom_display_name ?: ($product->name ?? ''))
+            : '';
+    }
+
+    /** 人工核实自由文本进审计/证据快照前，基本脱敏密码、token、secret 等值。 */
+    private function redactSensitiveText(string $text): string
+    {
+        if ($text === '') {
+            return '';
+        }
+        $text = preg_replace_callback(
+            '/(?i)(["\']?)(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|api[_-]?key|apikey|authorization)\1(\s*[:=]\s*)("[^"]*"|\'[^\']*\'|Bearer\s+[^\s,;&]+|[^\s,;&]+)/',
+            static fn (array $matches): string => $matches[1].$matches[2].$matches[1].$matches[3].'[REDACTED]',
+            $text
+        ) ?? $text;
+        $text = preg_replace('/(?i)\bBearer\s+[A-Za-z0-9._~+\/-]+=*/', 'Bearer [REDACTED]', $text) ?? $text;
+
+        return $text;
     }
 
     /**

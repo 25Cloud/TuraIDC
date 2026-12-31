@@ -6,18 +6,26 @@ namespace TuraIDC\Plugins\Servers\KuaikuaiEcs\Tests;
 
 use App\Constants\InvoiceStatus;
 use App\Constants\OrderStatus;
+use App\Constants\OrderType;
+use App\Constants\PaymentGatewayCode;
+use App\Constants\PaymentStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
 use App\Http\Requests\Admin\V2\UserService\StoreUserServiceRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateUserServiceMetaRequest;
+use App\Models\AdminUser;
 use App\Models\FirstProductGroup;
 use App\Models\Invoice;
 use App\Models\OperationLog;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
+use App\Models\Role;
 use App\Models\SecondProductGroup;
 use App\Models\Service;
+use App\Models\ServiceRefundHold;
 use App\Models\Supplier;
 use App\Models\ThirdProductGroup;
 use App\Models\User;
@@ -30,6 +38,7 @@ use App\Services\ClientServiceConsole\ServiceUpgradeService;
 use App\Services\ClientServiceConsole\ServiceVncService;
 use App\Services\Finance\CheckoutService;
 use App\Services\Finance\InvoiceRefundResourceGuard;
+use App\Services\Finance\PaymentService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\SupplierPluginCardRenderer;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
@@ -38,8 +47,11 @@ use App\Services\ProductCatalog\ProductSyncService;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Site\SiteProductQuoteService;
+use App\Services\Upstream\Contracts\ProvidesDirectUpgradeReconciliation;
+use App\Services\Upstream\ProviderResolver;
 use App\Services\User\UserService;
 use App\Services\ZjmfUpstream\V10CatalogService;
+use App\Support\AdminPermissions;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
@@ -1254,6 +1266,571 @@ final class KuaikuaiEcsTest extends TestCase
         Http::assertNotSent(fn (Request $r) => $this->endpoint($r) === 'snapshot_tactics/delete');
     }
 
+    public function test_admin_upgrade_reconciliation_success_and_idempotent_with_audit(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true);
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('升级结果未确认必须先失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $order = $invoice->order->fresh();
+        $this->assertNotEmpty($order->config_snapshot['direct_upgrade_submitted_at'] ?? null);
+        $this->assertNotEmpty($service->fresh()->provision_data['direct_upgrade_pending'] ?? null);
+        $oldProductId = (int) $service->fresh()->product_id;
+        $adminNoPermission = $this->createAdmin([]);
+        Sanctum::actingAs($adminNoPermission);
+        $this->getJson('/api/v2/admin/upgrade-reconciliations')->assertStatus(403);
+
+        $admin = $this->createAdmin([AdminPermissions::SERVICE_MANAGE]);
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v2/admin/upgrade-reconciliations')
+            ->assertOk()
+            ->assertJsonPath('data.list.0.order_id', (int) $order->id)
+            ->assertJsonPath('data.list.0.target_product_id', (int) $target->id)
+            ->assertJsonPath('data.list.0.amount', (string) $order->amount)
+            ->assertJsonPath('data.list.0.pending_service', true);
+
+        $payload = [
+            'confirm' => true, 'reason' => '已核对上游升级回执', 'target_product_id' => (int) $target->id,
+            'confirmed_amount' => (string) $order->amount,
+            'upstream_result' => 'ticket=upgrade-ok-1 token=secret-abc password=p@ss',
+        ];
+        $url = "/api/v2/admin/upgrade-reconciliations/{$order->id}";
+        $hold = ServiceRefundHold::query()->create([
+            'service_id' => (int) $service->id, 'user_id' => (int) $service->user_id,
+            'order_id' => (int) $order->id, 'invoice_id' => (int) $invoice->id,
+            'reason' => 'refund_pending', 'created_by' => 'test', 'active_flag' => 1, 'released_at' => null,
+        ]);
+        $this->postJson($url.'/confirm-success', $payload)->assertStatus(422);
+        $this->assertSame($oldProductId, (int) $service->fresh()->product_id);
+        $this->assertNotEmpty($service->fresh()->provision_data['direct_upgrade_pending'] ?? null);
+        $hold->forceFill(['active_flag' => null, 'released_at' => now(), 'release_reason' => 'test'])->save();
+
+        $this->postJson($url.'/confirm-success', array_diff_key($payload, ['confirm' => true]))->assertStatus(422);
+        $this->assertSame($oldProductId, (int) $service->fresh()->product_id);
+        $this->assertNotEmpty($service->fresh()->provision_data['direct_upgrade_pending'] ?? null);
+
+        $this->postJson($url.'/confirm-success', $payload, ['X-Request-Id' => 'trace-reconcile-ok'])->assertOk()
+            ->assertJsonPath('data.result.status', 'succeeded')
+            ->assertJsonPath('data.result.idempotent', false)
+            ->assertJsonPath('data.result.order_status', OrderStatus::COMPLETED)
+            ->assertJsonPath('data.result.service_product_id', (int) $target->id)
+            ->assertJsonPath('data.result.target_product_id', (int) $target->id)
+            ->assertJsonPath('data.result.amount', '156.00')
+            ->assertJsonPath('data.result.invoice_status', InvoiceStatus::PAID);
+
+        $fresh = $service->fresh();
+        $this->assertSame((int) $target->id, (int) $fresh->product_id);
+        $this->assertSame('156.00', (string) $fresh->amount);
+        $this->assertSame('156.00', $fresh->locked_pricing['monthly']['base_amount'] ?? null);
+        $this->assertSame(4, $fresh->provision_data['requested_config']['cpu'] ?? null);
+        $this->assertSame(8, $fresh->provision_data['requested_config']['memory'] ?? null);
+        $this->assertArrayNotHasKey('direct_upgrade_pending', $fresh->provision_data ?? []);
+        $this->assertSame('succeeded', $fresh->provision_data['direct_upgrade_reconciliation']['status'] ?? null);
+        $this->assertSame('120.00', app(PluginBindingResolver::class)->productBindingConfigForService($fresh)['max_monthly_cost'] ?? null);
+        $this->assertSame('kk-CaseSensitive7', app(PluginBindingResolver::class)->upstreamServiceIdForService($fresh));
+        $order->refresh();
+        $this->assertSame(OrderStatus::COMPLETED, (int) $order->status);
+        $this->assertArrayNotHasKey('direct_upgrade_submitted_at', $order->config_snapshot ?? []);
+        $this->assertSame('succeeded', $order->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $redactedResult = 'ticket=upgrade-ok-1 token=[REDACTED] password=[REDACTED]';
+        $this->assertSame($redactedResult, $order->config_snapshot['direct_upgrade_reconciliation']['upstream_result'] ?? null);
+        $invoice->refresh();
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
+        $this->assertSame('succeeded', $invoice->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $log = OperationLog::query()->where('action', 'service.console.host_upgrade.reconcile_success')
+            ->where('subject_id', (int) $fresh->id)->latest('id')->firstOrFail();
+        $this->assertSame((int) $admin->id, (int) ($log->context['operator_id'] ?? 0));
+        $this->assertSame((int) $order->id, (int) ($log->context['order_id'] ?? 0));
+        $this->assertSame('已核对上游升级回执', $log->context['reason'] ?? null);
+        $this->assertSame($redactedResult, $log->context['upstream_result'] ?? null);
+        $this->assertSame('trace-reconcile-ok', $log->context['trace_id'] ?? null);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+        $this->assertNotNull(app(InvoiceRefundResourceGuard::class)->blockedReason($invoice->fresh()));
+        $this->postJson($url.'/confirm-success', ['target_product_id' => (int) $target->id + 1] + $payload)->assertStatus(422);
+        $this->postJson($url.'/confirm-success', ['confirmed_amount' => '25.00'] + $payload)->assertStatus(422);
+
+        $this->postJson($url.'/confirm-success', $payload)->assertOk()
+            ->assertJsonPath('data.result.status', 'succeeded')
+            ->assertJsonPath('data.result.idempotent', true)
+            ->assertJsonPath('data.result.service_product_id', (int) $target->id);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+    }
+
+    public function test_admin_upgrade_reconciliation_failure_clears_checkpoint_allows_retry_and_audits(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true);
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('升级结果未确认必须先失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $order = $invoice->order->fresh();
+        $oldProductId = (int) $service->fresh()->product_id;
+        $oldAmount = (string) $service->fresh()->amount;
+        $admin = $this->createAdmin([AdminPermissions::SERVICE_MANAGE]);
+        Sanctum::actingAs($admin);
+        $url = "/api/v2/admin/upgrade-reconciliations/{$order->id}";
+        $this->postJson($url.'/confirm-failed', ['reason' => '未确认'])->assertStatus(422);
+        $this->postJson($url.'/confirm-failed', ['confirm' => true, 'reason' => '确认上游未执行升级',
+            'upstream_result' => 'ticket=upgrade-not-run'])->assertOk()
+            ->assertJsonPath('data.result.status', 'failed')
+            ->assertJsonPath('data.result.idempotent', false)
+            ->assertJsonPath('data.result.retryable', true)
+            ->assertJsonPath('data.result.refundable_invoice', true)
+            ->assertJsonPath('data.result.service_product_id', $oldProductId)
+            ->assertJsonPath('data.result.invoice_status', InvoiceStatus::PAID);
+
+        $fresh = $service->fresh();
+        $this->assertSame($oldProductId, (int) $fresh->product_id);
+        $this->assertSame($oldAmount, (string) $fresh->amount);
+        $this->assertArrayNotHasKey('direct_upgrade_pending', $fresh->provision_data ?? []);
+        $this->assertSame('failed', $fresh->provision_data['direct_upgrade_reconciliation']['status'] ?? null);
+        $this->assertStringContainsString('确认上游未执行升级', (string) ($fresh->provision_data['upgrade_error'] ?? ''));
+        $order->refresh();
+        $this->assertNotSame(OrderStatus::COMPLETED, (int) $order->status);
+        $this->assertArrayNotHasKey('direct_upgrade_submitted_at', $order->config_snapshot ?? []);
+        $this->assertSame('failed', $order->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $invoice->refresh();
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->status);
+        $this->assertSame('failed', $invoice->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $log = OperationLog::query()->where('action', 'service.console.host_upgrade.reconcile_failed')
+            ->where('subject_id', (int) $fresh->id)->latest('id')->firstOrFail();
+        $this->assertSame((int) $admin->id, (int) ($log->context['operator_id'] ?? 0));
+        $this->assertSame('确认上游未执行升级', $log->context['reason'] ?? null);
+        $this->assertSame('ticket=upgrade-not-run', $log->context['upstream_result'] ?? null);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+
+        $this->postJson($url.'/confirm-failed', ['confirm' => true, 'reason' => '确认上游未执行升级'])->assertOk()
+            ->assertJsonPath('data.result.status', 'failed')->assertJsonPath('data.result.idempotent', true);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+
+        // 清理 pending 后管理员可重新发起升级预览（不自动重放上游扣费）。
+        $options = app(ServiceUpgradeService::class)->previewForUser($service->user, (int) $service->id)['options'];
+        $this->assertSame([(int) $target->id], array_column($options, 'product_id'));
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+
+        $normalOrder = Order::query()->where('type', OrderType::NEW)->latest('id')->firstOrFail();
+        $this->postJson("/api/v2/admin/upgrade-reconciliations/{$normalOrder->id}/confirm-failed", [
+            'confirm' => true, 'reason' => '错误订单也必须拒绝',
+        ])->assertStatus(422);
+        $this->assertNull(collect($this->getJson('/api/v2/admin/upgrade-reconciliations')->assertOk()->json('data.list'))
+            ->firstWhere('order_id', (int) $order->id));
+
+        // 失败确认后重试发起新一次升级（模拟再次提交失败留检查点）：旧 failed 标记不能让列表误显已核实。
+        try {
+            $upgrade->processPaidUpgradeOrder($order->fresh());
+            $this->fail('重试失败也必须再次留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $retryItem = collect($this->getJson('/api/v2/admin/upgrade-reconciliations')->assertOk()->json('data.list'))
+            ->firstWhere('order_id', (int) $order->id);
+        $this->assertIsArray($retryItem);
+        $this->assertFalse($retryItem['reconciled']);
+        $this->assertSame('pending', $retryItem['reconciliation_status']);
+        $this->assertTrue($retryItem['pending_service']);
+        $this->assertSame(2, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+    }
+
+    public function test_purchase_lines_aggregate_managed_products_by_line_and_keep_ordinary_groups_unchanged(): void
+    {
+        Http::fake(fn (Request $r) => $this->route($r, secondInStock: true));
+        $supplier = $this->supplier();
+        $first = FirstProductGroup::query()->firstOrCreate(['code' => 'vps'], [
+            'name' => '云服务器', 'slug' => 'kk-cloud', 'product_type' => 'cloud_server', 'is_visible' => 1,
+        ]);
+        $ids = array_map(fn (array $item): int => (int) $item['id'],
+            (new KuaikuaiEcsPlugin)->getProductCatalog($supplier)['products']);
+        $result = app(ProductSyncService::class)->bulkConnectSupplierProducts($supplier, [
+            'first_product_group_code' => 'vps', 'first_product_group_id' => (int) $first->id,
+            'second_product_group_id' => 0, 'third_product_group_id' => 0,
+            'product_ids' => $ids, 'default_status' => 1, 'auto_create_groups' => true,
+        ]);
+        $this->assertSame(2, $result['created_count'], json_encode($result, JSON_UNESCAPED_UNICODE));
+        $managedProducts = Product::query()->whereIn('id', array_column($result['imported_products'], 'product_id'))
+            ->orderBy('id')->get();
+        foreach ($managedProducts as $managedProduct) {
+            app(ProductAdminService::class)->toggleProductStatus($managedProduct);
+        }
+        $managedProducts->each->refresh();
+        $this->assertCount(2, $managedProducts);
+
+        // 同目录下增加一个普通未绑定上游的商品分组，验证混合来源不被误判为托管线路。
+        $second = SecondProductGroup::query()->create(['first_product_group_id' => $first->id, 'name' => '普通分组', 'slug' => 'ordinary-group', 'is_visible' => 1]);
+        $third = ThirdProductGroup::query()->create(['second_product_group_id' => $second->id, 'name' => '普通机型', 'slug' => 'ordinary-model', 'is_visible' => 1]);
+        Product::query()->create([
+            'custom_display_name' => '普通云服务器', 'product_type' => 'cloud_server', 'product_group_id' => $third->id,
+            'pricing' => ['monthly' => '66.00'], 'setup_fee' => '0.00', 'config_options' => [], 'purchase_requires' => [],
+            'stock' => -1, 'status' => 1, 'auto_setup' => 0,
+        ]);
+
+        $response = $this->getJson('/api/v2/site/product-groups?first_product_group_code=vps&page=1&page_size=50')->assertOk();
+        $groups = collect($response->json('data.list') ?? $response->json('data') ?? [])
+            ->keyBy(fn (array $group): int => (int) ($group['id'] ?? 0));
+        $managedLines = [];
+        foreach ($groups as $group) {
+            if (! empty($group['purchase_lines'])) {
+                $managedLines[] = $group;
+            }
+        }
+        $this->assertCount(2, $managedLines);
+        foreach ($managedLines as $group) {
+            $this->assertCount(1, $group['purchase_lines']);
+            $line = $group['purchase_lines'][0];
+            $this->assertSame(1, $line['product_count']);
+            $this->assertNotSame('', $line['model']);
+            $this->assertArrayNotHasKey('upstream_product_id', $line);
+            $this->assertArrayNotHasKey('max_monthly_cost', $line);
+            $this->assertStringNotContainsString('max_monthly_cost', json_encode($line));
+            $this->assertStringNotContainsString('fixture-identity', json_encode($line));
+        }
+        $ordinaryGroup = $groups->get((int) $second->id);
+        $this->assertNotNull($ordinaryGroup);
+        $this->assertArrayNotHasKey('purchase_lines', $ordinaryGroup);
+
+        // 选定线路三级目录后只看该线路自己的商品与价格/库存，不与另一线路混淆。
+        $lineIds = collect($managedLines)->map(fn (array $group): int => (int) ($group['purchase_lines'][0]['id'] ?? 0))->values()->all();
+        foreach ($lineIds as $lineId) {
+            $items = $this->getJson("/api/v2/site/product-groups/{$lineId}/products?level=3&page=1&page_size=50")
+                ->assertOk()->json('data.list') ?? [];
+            $this->assertCount(1, $items);
+            $product = $managedProducts->first(fn (Product $item): bool => (int) $item->product_group_id === $lineId);
+            $this->assertNotNull($product);
+            $this->assertSame((int) $product->id, (int) ($items[0]['id'] ?? 0));
+            $this->assertSame((string) $product->pricing['monthly'], (string) ($items[0]['price'] ?? $items[0]['monthly_price'] ?? $items[0]['pricing']['monthly'] ?? ''));
+        }
+        $this->assertNotSame((int) $managedProducts[0]->id, (int) $managedProducts[1]->id);
+
+        // 二级分组一旦有直属普通商品，即使底下仍有托管线路商品也不得输出线路聚合。
+        $directGroupId = (int) $managedLines[0]['id'];
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            DB::table('products')->insert([
+                'custom_display_name' => '直属普通商品', 'product_type' => 'cloud_server', 'product_group_id' => $directGroupId,
+                'pricing' => json_encode(['monthly' => '55.00'], JSON_THROW_ON_ERROR), 'setup_fee' => '0.00',
+                'config_options' => '[]', 'purchase_requires' => '[]', 'stock' => -1, 'status' => 1, 'auto_setup' => 0,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
+        $afterDirect = collect($this->getJson('/api/v2/site/product-groups?first_product_group_code=vps&page=1&page_size=50')
+            ->assertOk()->json('data.list'))->firstWhere('id', $directGroupId);
+        $this->assertIsArray($afterDirect);
+        $this->assertSame(1, (int) ($afterDirect['direct_product_count'] ?? 0));
+        $this->assertArrayNotHasKey('purchase_lines', $afterDirect);
+    }
+
+    public function test_reconcile_success_finalizes_half_success_service_switch_and_idempotent_and_failed_rejects_half_state(): void
+    {
+        // 模拟插件已切目标商品/清 pending/同步绑定，但外层订单提交前崩溃：订单仍 PROCESSING，submitted_at 仍在。
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true);
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('必须失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $order = $invoice->order->fresh();
+        $service->refresh()->load('product.supplier');
+        $supplier = Supplier::query()->findOrFail($this->supplierId($service));
+        $runtimeSupplier = app(PluginBindingResolver::class)->supplierWithRuntimeCredentials($supplier, providerKey: 'kuaikuai_ecs');
+        $capability = app(ProviderResolver::class)->resolveForService($service)->require(ProvidesDirectUpgradeReconciliation::class);
+        $capability->reconcileDirectUpgradeSuccess($service, $runtimeSupplier, self::INSTANCE, $order, [
+            'target_product_id' => (int) $target->id, 'confirmed_amount' => (string) $order->amount,
+            'reason' => '模拟插件已切换服务', 'upstream_result' => 'post-upstream-crash',
+        ]);
+        $halfService = $service->fresh();
+        $this->assertSame((int) $target->id, (int) $halfService->product_id);
+        $this->assertArrayNotHasKey('direct_upgrade_pending', $halfService->provision_data ?? []);
+        $this->assertSame('156.00', (string) $halfService->amount);
+        $this->assertSame(4, $halfService->provision_data['requested_config']['cpu'] ?? null);
+        $this->assertSame(OrderStatus::PROCESSING, (int) $order->fresh()->status);
+        $this->assertNotEmpty($order->fresh()->config_snapshot['direct_upgrade_submitted_at'] ?? null);
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->fresh()->status);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+
+        $admin = $this->createAdmin([AdminPermissions::SERVICE_MANAGE]);
+        Sanctum::actingAs($admin);
+        $payload = ['confirm' => true, 'reason' => '核实半成功后收尾', 'target_product_id' => (int) $target->id,
+            'confirmed_amount' => (string) $order->amount, 'upstream_result' => 'post-upstream-crash'];
+        $url = "/api/v2/admin/upgrade-reconciliations/{$order->id}/confirm-success";
+        $this->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('data.result.status', 'succeeded')
+            ->assertJsonPath('data.result.idempotent', false)
+            ->assertJsonPath('data.result.order_status', OrderStatus::COMPLETED)
+            ->assertJsonPath('data.result.service_product_id', (int) $target->id);
+        $order->refresh();
+        $this->assertSame(OrderStatus::COMPLETED, (int) $order->status);
+        $this->assertArrayNotHasKey('direct_upgrade_submitted_at', $order->config_snapshot ?? []);
+        $this->assertSame('succeeded', $order->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $this->assertSame('succeeded', $invoice->fresh()->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+        $this->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('data.result.idempotent', true)
+            ->assertJsonPath('data.result.order_status', OrderStatus::COMPLETED);
+        $this->assertSame(1, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+
+        // 同样模拟半成功状态，confirm-failed 必须拒绝且不能误标失败或清 submitted_at。
+        [$service2, $target2, $upgrade2, $invoice2] = $this->upgradeFixture(true);
+        try {
+            $upgrade2->processPaidUpgradeOrder($invoice2->order->fresh());
+            $this->fail('必须失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $order2 = $invoice2->order->fresh();
+        $service2->refresh()->load('product.supplier');
+        $supplier2 = Supplier::query()->findOrFail($this->supplierId($service2));
+        $runtime2 = app(PluginBindingResolver::class)->supplierWithRuntimeCredentials($supplier2, providerKey: 'kuaikuai_ecs');
+        app(ProviderResolver::class)->resolveForService($service2)
+            ->require(ProvidesDirectUpgradeReconciliation::class)
+            ->reconcileDirectUpgradeSuccess($service2, $runtime2, self::INSTANCE, $order2, [
+                'target_product_id' => (int) $target2->id, 'confirmed_amount' => (string) $order2->amount,
+                'reason' => '模拟半成功', 'upstream_result' => 'post-upstream-crash',
+            ]);
+        Sanctum::actingAs($admin);
+        $failUrl = "/api/v2/admin/upgrade-reconciliations/{$order2->id}/confirm-failed";
+        $beforeCount = collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count();
+        $this->postJson($failUrl, ['confirm' => true, 'reason' => '误标失败', 'upstream_result' => 'x'])->assertStatus(422);
+        $this->assertSame($beforeCount, collect(Http::recorded())
+            ->filter(fn (array $pair): bool => $this->endpoint($pair[0]) === 'upgrade')->count());
+        $this->assertSame((int) $target2->id, (int) $service2->fresh()->product_id);
+        $this->assertArrayNotHasKey('direct_upgrade_pending', $service2->fresh()->provision_data ?? []);
+        $this->assertNotSame('failed', $service2->fresh()->provision_data['direct_upgrade_reconciliation']['status'] ?? null);
+        $order2->refresh();
+        $this->assertNotSame(OrderStatus::COMPLETED, (int) $order2->status);
+        $this->assertNotEmpty($order2->config_snapshot['direct_upgrade_submitted_at'] ?? null);
+        $this->assertNotSame('failed', $order2->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice2->fresh()->status);
+        $this->assertNotSame('failed', $invoice2->fresh()->config_snapshot['direct_upgrade_reconciliation']['status'] ?? null);
+    }
+
+    public function test_failed_upgrade_refund_allowed_while_pending_success_and_hold_blocked(): void
+    {
+        [$service, $target, $upgrade, $invoice] = $this->upgradeFixture(true);
+        try {
+            $upgrade->processPaidUpgradeOrder($invoice->order->fresh());
+            $this->fail('必须失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $admin = $this->createAdmin([AdminPermissions::SERVICE_MANAGE]);
+        Sanctum::actingAs($admin);
+        $order = $invoice->order->fresh();
+        $this->createInvoicePayment($invoice);
+        $guard = app(InvoiceRefundResourceGuard::class);
+        $this->assertNotNull($guard->blockedReason($invoice->fresh()));
+        try {
+            app(PaymentService::class)->refundInvoiceToBalance($service->user->fresh(), $invoice->fresh(), [
+                'amount' => (string) $invoice->amount, 'remark' => '未确认升级不可退',
+            ], ['actor_type' => 'admin', 'actor_user_id' => (int) $admin->id, 'actor_name' => '管理员', 'trace_id' => 'refund-pending']);
+            $this->fail('未确认升级单不可退');
+        } catch (BusinessException $exception) {
+            $this->assertNotSame('', $exception->getMessage());
+        }
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->fresh()->status);
+        $this->assertSame(0, Refund::query()->where('invoice_id', (int) $invoice->id)->count());
+
+        $url = "/api/v2/admin/upgrade-reconciliations/{$order->id}";
+        $this->postJson($url.'/confirm-failed', ['confirm' => true, 'reason' => '确认上游未执行升级',
+            'upstream_result' => 'ticket=not-run'])->assertOk()
+            ->assertJsonPath('data.result.refundable_invoice', true);
+        $this->assertNull($guard->blockedReason($invoice->fresh()));
+        $refund = app(PaymentService::class)->refundInvoiceToBalance($service->user->fresh(), $invoice->fresh(), [
+            'amount' => (string) $invoice->amount, 'remark' => '核实升级未执行退款',
+        ], ['actor_type' => 'admin', 'actor_user_id' => (int) $admin->id, 'actor_name' => '管理员', 'trace_id' => 'refund-failed-upgrade']);
+        $this->assertIsArray($refund);
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+        $this->assertSame(1, Refund::query()->where('invoice_id', (int) $invoice->id)->count());
+
+        // 另一笔升级：hold 存在时 confirm-success 拒绝；成功后仍被退款守卫拦截。
+        [$service2, $target2, $upgrade2, $invoice2] = $this->upgradeFixture(true);
+        try {
+            $upgrade2->processPaidUpgradeOrder($invoice2->order->fresh());
+            $this->fail('必须失败留检查点');
+        } catch (BusinessException) {
+            $this->addToAssertionCount(1);
+        }
+        $order2 = $invoice2->order->fresh();
+        $this->createInvoicePayment($invoice2);
+        $oldProduct2 = (int) $service2->fresh()->product_id;
+        $this->assertNotSame((int) $target2->id, $oldProduct2);
+        $hold = ServiceRefundHold::query()->create([
+            'service_id' => (int) $service2->id, 'user_id' => (int) $service2->user_id,
+            'order_id' => (int) $order2->id, 'invoice_id' => (int) $invoice2->id,
+            'reason' => 'refund_pending', 'created_by' => 'test', 'active_flag' => 1, 'released_at' => null,
+        ]);
+        Sanctum::actingAs($admin);
+        $payload = ['confirm' => true, 'reason' => '核实成功但被 hold 拒绝', 'target_product_id' => (int) $target2->id,
+            'confirmed_amount' => (string) $order2->amount, 'upstream_result' => 'ok'];
+        $this->postJson("/api/v2/admin/upgrade-reconciliations/{$order2->id}/confirm-success", $payload)->assertStatus(422);
+        $this->assertSame($oldProduct2, (int) $service2->fresh()->product_id);
+        $this->assertNotEmpty($service2->fresh()->provision_data['direct_upgrade_pending'] ?? null);
+        $this->assertNotSame(OrderStatus::COMPLETED, (int) $order2->fresh()->status);
+        $hold->forceFill(['active_flag' => null, 'released_at' => now(), 'release_reason' => 'test'])->save();
+        $this->postJson("/api/v2/admin/upgrade-reconciliations/{$order2->id}/confirm-success", $payload)->assertOk()
+            ->assertJsonPath('data.result.status', 'succeeded');
+        $this->assertSame((int) $target2->id, (int) $service2->fresh()->product_id);
+        $this->assertNotNull($guard->blockedReason($invoice2->fresh()));
+        try {
+            app(PaymentService::class)->refundInvoiceToBalance($service2->user->fresh(), $invoice2->fresh(), [
+                'amount' => (string) $invoice2->amount, 'remark' => '成功升级不可退',
+            ], ['actor_type' => 'admin', 'actor_user_id' => (int) $admin->id, 'actor_name' => '管理员', 'trace_id' => 'refund-success-upgrade']);
+            $this->fail('成功升级单不可退');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('请先在服务控制台处理资源', $exception->getMessage());
+        }
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice2->fresh()->status);
+        $this->assertSame(0, Refund::query()->where('invoice_id', (int) $invoice2->id)->count());
+    }
+
+    public function test_product_toggle_restore_preserves_binding_status_for_multi_binding_and_non_managed_products(): void
+    {
+        Http::fake(fn (Request $r) => $this->route($r));
+        $supplier = $this->supplier();
+        $first = FirstProductGroup::query()->firstOrCreate(['code' => 'vps'], [
+            'name' => '云服务器', 'slug' => 'kk-cloud', 'product_type' => 'cloud_server', 'is_visible' => 1,
+        ]);
+        $ids = array_map(fn (array $item): int => (int) $item['id'],
+            (new KuaikuaiEcsPlugin)->getProductCatalog($supplier)['products']);
+        $result = app(ProductSyncService::class)->bulkConnectSupplierProducts($supplier, [
+            'first_product_group_code' => 'vps', 'first_product_group_id' => (int) $first->id,
+            'second_product_group_id' => 0, 'third_product_group_id' => 0,
+            'product_ids' => $ids, 'default_status' => 1, 'auto_create_groups' => true,
+        ]);
+        $managed = Product::query()->findOrFail((int) $result['imported_products'][0]['product_id']);
+        $this->assertSame(0, (int) $managed->status);
+        $adminService = app(ProductAdminService::class);
+        $adminService->toggleProductStatus($managed);
+        $firstBinding = DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)
+            ->orderByDesc('id')->first();
+        $this->assertSame(1, (int) $firstBinding->status);
+        $primaryId = (int) app(PluginBindingResolver::class)->productPurchaseBinding($managed->fresh())['id'];
+        $this->assertSame((int) $firstBinding->id, $primaryId);
+
+        $secondBinding = (array) $firstBinding;
+        unset($secondBinding['id']);
+        $secondBinding['upstream_product_id'] = 'fixture-second-binding';
+        $secondBinding['status'] = 0;
+        $secondBinding['created_at'] = now();
+        $secondBinding['updated_at'] = now();
+        DB::table('product_upstream_bindings')->insert($secondBinding);
+        $secondBindingId = (int) DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)
+            ->orderByDesc('id')->value('id');
+        $original = DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all();
+
+        $adminService->toggleProductStatus($managed->fresh());
+        $this->assertSame($original, DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all());
+        $this->assertSame($primaryId, (int) app(PluginBindingResolver::class)->productPurchaseBinding($managed->fresh())['id']);
+        $adminService->toggleProductStatus($managed->fresh());
+        $this->assertSame(1, (int) $managed->fresh()->status);
+        $this->assertSame($original, DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all());
+        $this->assertSame($primaryId, (int) app(PluginBindingResolver::class)->productPurchaseBinding($managed->fresh())['id']);
+
+        // 双托管绑定均停用后启用：只启用当前主绑定（原解析仍是同一主绑定），其他原状态不变。
+        DB::table('product_upstream_bindings')->where('product_id', (int) $managed->id)->update(['status' => 0]);
+        $managed->fresh()->forceFill(['status' => 0])->save();
+        $primaryBeforeEnable = (int) app(PluginBindingResolver::class)->productPurchaseBinding($managed->fresh())['id'];
+        $this->assertSame($secondBindingId, $primaryBeforeEnable);
+        $adminService->toggleProductStatus($managed->fresh());
+        $this->assertSame(1, (int) $managed->fresh()->status);
+        $this->assertSame($secondBindingId, (int) app(PluginBindingResolver::class)->productPurchaseBinding($managed->fresh())['id']);
+        $this->assertSame(1, (int) DB::table('product_upstream_bindings')->where('id', $secondBindingId)->value('status'));
+        $this->assertSame(0, (int) DB::table('product_upstream_bindings')->where('id', (int) $firstBinding->id)->value('status'));
+
+        // 删除后恢复托管商品，不切换绑定、不改写其他绑定状态。
+        $managed->fresh()->delete();
+        $restored = $adminService->restoreProduct($managed);
+        $this->assertSame(1, (int) $restored->status);
+        $this->assertSame($primaryBeforeEnable, (int) app(PluginBindingResolver::class)->productPurchaseBinding($restored)['id']);
+
+        // 普通商品（V10/local 绑定）开关与恢复都不应改任何绑定状态。
+        $ordinary = $managed->replicate();
+        $ordinary->forceFill(['custom_display_name' => '普通供应商商品', 'status' => 1])->save();
+        foreach ([
+            ['provider_key' => 'zjmf_v10', 'upstream_product_id' => 'ordinary-v10', 'status' => 1],
+            ['provider_key' => 'zjmf_local', 'upstream_product_id' => 'ordinary-local', 'status' => 0],
+        ] as $bindingRow) {
+            $row = (array) $firstBinding;
+            unset($row['id']);
+            $row['product_id'] = (int) $ordinary->id;
+            $row['provider_key'] = $bindingRow['provider_key'];
+            $row['upstream_product_id'] = $bindingRow['upstream_product_id'];
+            $row['status'] = $bindingRow['status'];
+            $row['created_at'] = now();
+            $row['updated_at'] = now();
+            DB::table('product_upstream_bindings')->insert($row);
+        }
+        $ordinaryBefore = DB::table('product_upstream_bindings')->where('product_id', (int) $ordinary->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all();
+        $ordinaryPrimaryBefore = (int) app(PluginBindingResolver::class)->productPurchaseBinding($ordinary)['id'];
+        $adminService->toggleProductStatus($ordinary->fresh());
+        $this->assertSame($ordinaryBefore, DB::table('product_upstream_bindings')->where('product_id', (int) $ordinary->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all());
+        $adminService->toggleProductStatus($ordinary->fresh());
+        $this->assertSame($ordinaryBefore, DB::table('product_upstream_bindings')->where('product_id', (int) $ordinary->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all());
+        $this->assertSame($ordinaryPrimaryBefore, (int) app(PluginBindingResolver::class)->productPurchaseBinding($ordinary->fresh())['id']);
+        $ordinary->fresh()->delete();
+        $restoredOrdinary = $adminService->restoreProduct($ordinary);
+        $this->assertSame($ordinaryBefore, DB::table('product_upstream_bindings')->where('product_id', (int) $ordinary->id)
+            ->pluck('status', 'id')->map(fn ($status): int => (int) $status)->all());
+        $this->assertSame($ordinaryPrimaryBefore, (int) app(PluginBindingResolver::class)->productPurchaseBinding($restoredOrdinary)['id']);
+    }
+
+    private function createInvoicePayment(Invoice $invoice): Payment
+    {
+        return Payment::query()->create([
+            'payment_no' => Payment::generatePaymentNo(),
+            'user_id' => (int) $invoice->user_id,
+            'order_id' => (int) ($invoice->order_id ?? 0),
+            'invoice_id' => (int) $invoice->id,
+            'gateway' => PaymentGatewayCode::ALIPAY,
+            'gateway_key' => PaymentGatewayCode::ALIPAY,
+            'trade_no' => 'TRADE-'.strtoupper(bin2hex(random_bytes(4))),
+            'amount' => (string) $invoice->amount,
+            'status' => PaymentStatus::SUCCESS,
+            'paid_at' => now()->subMinute(),
+        ]);
+    }
+
+    private function createAdmin(array $permissions): AdminUser
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $role = Role::query()->create([
+            'name' => 'kk-reconcile-'.$suffix,
+            'label' => 'Kuaikuai Reconcile',
+            'permissions' => $permissions,
+        ]);
+
+        return AdminUser::query()->create([
+            'username' => 'kk-reconcile-'.$suffix,
+            'password' => 'Temp@123456',
+            'role_id' => (int) $role->id,
+            'nickname' => 'Kuaikuai Reconcile',
+            'email' => 'kk-reconcile-'.$suffix.'@example.com',
+            'status' => 1,
+        ]);
+    }
+
     private function upgradeFixture(bool $fail = false, ?\Closure $beforeFail = null): array
     {
         Http::fake(function (Request $request) use ($fail, $beforeFail) {
@@ -1456,7 +2033,7 @@ final class KuaikuaiEcsTest extends TestCase
 
     private function supplier(): Supplier
     {
-        $supplier = Supplier::query()->create(['name' => '快快测试代理', 'code' => 'fixture-kuaikuai', 'status' => 1]);
+        $supplier = Supplier::query()->create(['name' => '快快测试代理', 'code' => 'fixture-kuaikuai-'.bin2hex(random_bytes(3)), 'status' => 1]);
         $config = ['access_key' => 'fixture-identity'];
         app(UpstreamBindingWriter::class)->syncSupplierBinding($supplier, [
             'provider_key' => 'kuaikuai_ecs', 'api_key' => self::SECRET, 'provider_config' => $config,

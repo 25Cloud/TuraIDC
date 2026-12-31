@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Finance;
 
+use App\Constants\InvoiceStatus;
 use App\Constants\InvoiceType;
+use App\Constants\OrderStatus;
 use App\Constants\OrderType;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
@@ -91,7 +93,7 @@ final class InvoiceRefundResourceGuard
             return self::RENEW_BLOCKED;
         }
 
-        return $this->bindings->withReadScope(function () use ($services, $invoice, $isRenew, $renewTargetIds): ?string {
+        return $this->bindings->withReadScope(function () use ($services, $invoice, $order, $isRenew, $renewTargetIds): ?string {
             $this->bindings->preloadServiceBindings($services->modelKeys());
             $cancelledServiceIds = $services
                 ->filter(static fn (Service $service): bool => (int) $service->status === ServiceStatus::CANCELLED)
@@ -108,6 +110,11 @@ final class InvoiceRefundResourceGuard
                 // 软删只擦掉了本地记录，不代表上游资源已回收；续费目标同样不能例外。
                 if ($service->trashed()) {
                     return self::RESOURCE_BLOCKED;
+                }
+
+                // 明确核实未交付的已付升级账单：原实例仍为旧规格，允许走正常退款（仍受权限/限额/支付/hold检查）。
+                if ($this->failedDirectUpgradeNotDelivered($invoice, $order, $service)) {
+                    continue;
                 }
 
                 $binding = $this->bindings->serviceUpstreamIdentity($service);
@@ -171,6 +178,46 @@ final class InvoiceRefundResourceGuard
         }
 
         return false;
+    }
+
+    private function failedDirectUpgradeNotDelivered(Invoice $invoice, ?Order $order, Service $service): bool
+    {
+        if ($invoice->type !== OrderType::UPGRADE || ! $order instanceof Order || $order->type !== OrderType::UPGRADE) {
+            return false;
+        }
+        if ((int) $invoice->status !== InvoiceStatus::PAID || ! $invoice->paid_at
+            || (int) $order->status === OrderStatus::COMPLETED
+            || (int) $service->status === ServiceStatus::CANCELLED) {
+            return false;
+        }
+        $invoiceSnapshot = $this->configSnapshot($invoice);
+        $orderSnapshot = $this->configSnapshot($order);
+        $serviceData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        $invoiceReconcile = is_array($invoiceSnapshot['direct_upgrade_reconciliation'] ?? null)
+            ? $invoiceSnapshot['direct_upgrade_reconciliation'] : [];
+        $orderReconcile = is_array($orderSnapshot['direct_upgrade_reconciliation'] ?? null)
+            ? $orderSnapshot['direct_upgrade_reconciliation'] : [];
+        $serviceReconcile = is_array($serviceData['direct_upgrade_reconciliation'] ?? null)
+            ? $serviceData['direct_upgrade_reconciliation'] : [];
+        if (($invoiceReconcile['status'] ?? '') !== 'failed' || ($orderReconcile['status'] ?? '') !== 'failed'
+            || ($serviceReconcile['status'] ?? '') !== 'failed') {
+            return false;
+        }
+        if ((int) ($invoiceReconcile['order_id'] ?? 0) !== (int) $order->id
+            || (int) ($orderReconcile['order_id'] ?? 0) !== (int) $order->id) {
+            return false;
+        }
+        if ((int) $service->id !== (int) $invoice->service_id && (int) $service->id !== (int) $order->service_id) {
+            return false;
+        }
+        if (! empty($serviceData['direct_upgrade_pending'])
+            || trim((string) ($orderSnapshot['direct_upgrade_submitted_at'] ?? '')) !== '') {
+            return false;
+        }
+        $meta = (array) data_get($order->config_pricing_snapshot ?? [], 'meta', []);
+        $targetProductId = (int) ($meta['product_id'] ?? 0);
+
+        return $targetProductId > 0 && (int) $service->product_id !== $targetProductId;
     }
 
     private function renewBlockedReason(Invoice $invoice, Service $service): ?string
