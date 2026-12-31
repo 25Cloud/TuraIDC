@@ -1,6 +1,6 @@
 ---
-status: active
-updated: 2026-12-30
+status: completed
+updated: 2026-12-31
 owner: backend-platform
 ---
 
@@ -99,6 +99,18 @@ owner: backend-platform
 - Round11 已完成：
   - local VPC/固定 NAT `985d6db42`：新增 `local_vpc_enabled` 默认 false；隔离定义统一包含 VPC、local_vpc、任何固定 NAT 配额；关闭时结算/支付/入账/开通均拒且无外呼无扣款；开启需 purchase+vpc 双开关，Legacy 专用独立客户唯一名（非PII hash）、强制 `/user/check` 无同名、`POST /user` 后严格校验并保存本单最小客户标记、重试只复用本单同ID、买机未知不重放、固定NAT不传vpc_name、DCIMS/非Legacy隔离出站前拒绝、经典无固定NAT原共享路径不变。local全套145项/7856 assertions通过；真实主控未联调前生产保持关闭。
   - 快快升级对账/线路 `a71f792cb`：管理端 `GET upgrade-reconciliations` + confirm-success/confirm-failed 强制确认/原因/目标/金额权限审计；覆盖半成功崩溃收尾、成功不调用升级扣费、失败恢复PAID可重试/退款、真实退款守卫对已确认失败UPGRADE放行且成功/未知/ACTIVE仍拦、活动退款hold阻止success；自由文本基本脱敏。新增 `ProvidesDirectUpgradeReconciliation`、`SitePurchaseLineCatalog` 输出 `purchase_lines` 仅同二级全单一托管驱动且无直属普通商品；修复托管商品启停/恢复绑定状态不切绑定、普通/V10/local不动、direct_product_count。Kuaikuai 47项/3133 assertions；关键最终回归124项/35102 assertions通过；Pint25文件、架构通过、ProductAdminService单进程PHPStan无错误。
+
+## 收口结论（2026-12-31）
+
+- 11 个代码/文档波次全部提交、推送并增量部署生产；最终生产版本 `a49401585`（Round11 docs），代码最终 `a71f792cb`。
+- 所有可验证的非前端后端功能均已完成并按批回归：V10 原生供应商 17 路由、`/local` 39 路由与默认关闭的隔离 VPC 链路、魔方云/自动续费/退款守卫与 hold/免费加时/OpenAPI 商品报价/自动化/文档 SDK Debug/控制台/安全组与策略/开发者报告、BTR、迁移工具、快快 `kuaikuai_ecs` PhaseA+B1+B2 后端、退款删除证据、人工状态/回收/批处理等。
+- 默认安全边界：生产 local/V10 自动购买、管理、控制、VPC 开关全部关闭，local 商品授权与镜像来源为空，Debug false，快快插件未安装/未配置，均无真实外部扣款或请求。
+- 仍需实机/真实账号验收，不属于本次可离线完成的编码范围：
+  - 未修改的魔方财务 3.7.6/3.8.0 V10、3.8.x local 整站及其主控独立客户/VPC 隔离、真实扣款和回传；
+  - 快快真实代理 API 验签/开通/续费/升级/安全组/快照及真实费用；
+  - 退款 hold 的人工 UAT/跨进程 Redis 部署配置与线上观测；
+  - 前端管理页面、权限 UI、官网文档展示与 Arco 视觉重构（本目标明确不属于后端同步范围）。
+- 残余技术风险均在各自轮次记录：自动续费历史 pending 需运营核对、`auto_refund` 先退款后终止的既有产品流程、OpenAPI Webhook 最小信封、Alipay 未知退款保留 hold 人工对账、Kuaikuai PHPStan 不覆盖插件目录需实机测试补足等。
 
 ## 决策日志
 
