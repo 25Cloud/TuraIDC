@@ -1,4 +1,5 @@
 <?php
+
 // Portions Copyright © 2026 Hitmux LLC.
 
 use App\Http\Controllers\Client\V2\HostUpstreamSyncController;
