@@ -610,6 +610,11 @@
       "summary": "将 docs 中文路径迁移为英文并同步文档站 URL 与全仓引用。"
     },
     {
+      "path": "internal/execution-plans/completed/downstream-hitmux-batch2-and-ci-baseline-2026-12-31.md",
+      "status": "completed",
+      "summary": "v0.6.0 CI 基线修复（PR #138 全绿）与 Hitmux 第二批 6 个公开补丁（PR #139 全绿），含生产部署。"
+    },
+    {
       "path": "internal/execution-plans/completed/downstream-hitmux-contrib-reflow-2026-12-31.md",
       "status": "completed",
       "summary": "下游 Hitmux 贡献包审查：Entity CLA 备案、54 补丁可应用性评估、第一批 10 个修复与 Laravel 安全升级已通过 PR #137 合入 main。",
