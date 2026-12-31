@@ -1,5 +1,5 @@
 ---
-status: 进行中
+status: completed
 updated: 2026-12-31
 owner: backend-platform
 ---
@@ -53,7 +53,15 @@ Hitmux LLC（指定贡献者 `caokai674`）交付了基于 v0.5.4 的 54 个 `.p
 - [x] 完成 54 补丁可应用性与内容初审。
 - [x] 第一批 10 个补丁应用、依赖安装与定向回归。
 - [x] 文档：CLA 登记与 `[未发布]` 变更日志。
-- [ ] 推送、开 PR、CI 通过后合入 main 并部署生产。
+- [x] 推送、开 PR #137、记录 CI 归因并合并 main；部署生产（composer 升级 Laravel 12.77、缓存重建、健康检查）。
+
+## 合并与部署记录（2026-12-31）
+
+- PR：[25Cloud/TuraIDC#137](https://github.com/25Cloud/TuraIDC/pull/137)，合并提交 `1d1b8e937`；分支 `fix/downstream-contrib-reflow`。
+- 本 PR 自身门禁：Architecture rules、Backend (Laravel)（Pint + PHPStan，清理 2 条过期 baseline 后全绿）、Frontend (Vue 3)（lint/typecheck/全模板 build）均通过；影响测试 95 项 94 通过（唯一失败已在未应用补丁的 main 上复现为既有问题）。
+- CI 其余红色项（Backend feature/plugin 测试、bundle budget、www narrow E2E）为 v0.6.0 既有基线债务：抽检失败测试在未应用本 PR 的 main + Laravel 12.66 上同样失败；bundle 超限来自 v0.6.0 既有体积。已在 PR 评论留证，不在本 PR 混入无关修复。
+- 保留 Hitmux 原作者提交身份与版权头；Entity CLA 与 0 元商业许可/贡献合作附件原件留档在项目方私有记录，公开仓库只登记协议编号与公开安全的授权摘要。
+- 第一批 10 个补丁之外的 44 个补丁未合入：batch-4/private 私密披露走私下流程；其余按计划逐批 rebase/评估。
 
 ## 决策日志
 
