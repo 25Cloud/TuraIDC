@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Exceptions\ProvisionRetryNotAllowedException;
+use App\Exceptions\RefundHoldException;
 use App\Services\Finance\PaymentService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -52,6 +53,14 @@ class ProcessPaidOrderFulfillmentJob implements ShouldBeUnique, ShouldQueue
     {
         try {
             $paymentService->processPaidOrderFulfillmentById($this->orderId);
+        } catch (RefundHoldException) {
+            // 退款中持久 hold：不调用上游、不写 provision_error、不标记 requires_refund，
+            // 保持已付待人工状态；管理员核对退款/释放 hold 后重新发起开通即可。
+            Log::info('[支付后自动开通] 订单存在退款处理中 hold，已停止自动重试等待人工处理', [
+                'order_id' => $this->orderId,
+            ]);
+
+            return;
         } catch (ProvisionRetryNotAllowedException $exception) {
             // 上游开通已失败或结果未确认：自动重试只会在上游重复下单
             // （首轮同步履约 + $tries=3 就是客户看到的 4 笔相同订单）。

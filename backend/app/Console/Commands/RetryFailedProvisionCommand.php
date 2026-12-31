@@ -6,8 +6,10 @@ namespace App\Console\Commands;
 
 use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
+use App\Exceptions\RefundHoldException;
 use App\Models\Service;
 use App\Models\Supplier;
+use App\Services\Finance\ServiceRefundHoldService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Provisioning\ProvisionService;
 use App\Services\Upstream\Contracts\ProvidesConsoleCatalog;
@@ -112,6 +114,13 @@ class RetryFailedProvisionCommand extends Command
                 continue;
             }
 
+            if (app(ServiceRefundHoldService::class)->activeHoldForProvision($service, (int) ($service->order_id ?? 0)) !== null) {
+                $skipped++;
+                $this->line(sprintf('service_id=%d 存在退款处理中 hold，跳过自动重试，等待人工释放。', $service->id));
+
+                continue;
+            }
+
             $retried++;
             try {
                 $order = $service->order;
@@ -125,6 +134,10 @@ class RetryFailedProvisionCommand extends Command
                 $provisionService->retryFailedProvision($order);
                 $succeeded++;
                 $this->info(sprintf('service_id=%d 重试成功。', $service->id));
+            } catch (RefundHoldException) {
+                $retried--;
+                $skipped++;
+                $this->line(sprintf('service_id=%d 存在退款处理中 hold，跳过自动重试，等待人工释放。', $service->id));
             } catch (\Throwable $exception) {
                 $failed++;
                 $this->incrementRetryCount($service, $exception->getMessage());

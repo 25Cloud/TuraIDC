@@ -11,12 +11,15 @@ use App\Constants\PaymentGatewayCode;
 use App\Constants\PaymentStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
+use App\Exceptions\RefundHoldException;
+use App\Jobs\ProcessPaidOrderFulfillmentJob;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Service;
+use App\Models\ServiceRefundHold;
 use App\Models\ServiceUpstreamDeletionEvidence;
 use App\Models\Supplier;
 use App\Models\User;
@@ -28,6 +31,7 @@ use App\Services\Finance\InvoiceRefundResourceGuard;
 use App\Services\Finance\InvoiceService;
 use App\Services\Finance\PaymentService;
 use App\Services\Finance\ServiceDeletionEvidenceService;
+use App\Services\Finance\ServiceRefundHoldService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Order\OrderService;
@@ -39,7 +43,9 @@ use App\Services\Upstream\ProviderKey;
 use App\Services\Upstream\ProviderRegistry;
 use App\Services\Upstream\ProviderResolver;
 use App\Services\User\UserService;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use ReflectionMethod;
 use Tests\Fakes\TestPaymentGateway;
@@ -344,6 +350,7 @@ class InvoiceRefundResourceGuardTest extends TestCase
         $this->assertSame(PaymentStatus::SUCCESS, (int) $payment->fresh()->status);
         $this->assertSame(OrderStatus::PAID, (int) $order->fresh()->status);
         $this->assertSame(0, Refund::query()->where('invoice_id', $invoice->id)->count());
+        $this->assertSame(0, ServiceRefundHold::query()->where('invoice_id', $invoice->id)->count());
         $this->assertSame($beforeBalance, (string) $user->fresh()->balance);
     }
 
@@ -980,6 +987,606 @@ class InvoiceRefundResourceGuardTest extends TestCase
             'invalidated_at' => null,
         ]);
         $this->assertNull(app(InvoiceRefundResourceGuard::class)->blockedReason($fixture['invoice']->fresh()));
+    }
+
+    public function test_pending_balance_refund_creates_and_keeps_active_hold(): void
+    {
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+
+        app(UserService::class)->refundInvoice($user->fresh(), (int) $invoice->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '未交付退款',
+        ], $this->adminContext());
+
+        $hold = ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->first();
+        $this->assertNotNull($hold);
+        $this->assertSame((int) $invoice->id, (int) $hold->invoice_id);
+        $this->assertSame((int) $order->id, (int) $hold->order_id);
+        $this->assertSame((int) $user->id, (int) $hold->user_id);
+        $this->assertNull($hold->released_at);
+        $this->assertSame('admin_refund_pending', $hold->reason);
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+    }
+
+    public function test_gateway_refund_creates_hold_before_call_then_releases_on_failure_and_keeps_on_success(): void
+    {
+        // 网关失败：先验证 hold 已在网关调用前落库，失败后只释放本次新建 hold。
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $seenHoldBeforeGateway = false;
+        $failingGateway = $this->makeFakePaymentGateway([
+            'enabled' => true,
+            'refund' => function () use (&$seenHoldBeforeGateway, $service): array {
+                $seenHoldBeforeGateway = ServiceRefundHold::query()
+                    ->where('service_id', (int) $service->id)
+                    ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+                    ->exists();
+
+                throw new BusinessException('易支付退款失败：余额不足');
+            },
+        ]);
+        try {
+            $this->makePaymentService($failingGateway)->refundOrder(
+                $order->fresh(),
+                ['refund_method' => 'original'],
+                $this->adminContext(),
+                (int) $invoice->id,
+            );
+            $this->fail('网关失败应抛出异常');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('易支付退款失败：余额不足', $exception->getMessage());
+        }
+        $this->assertTrue($seenHoldBeforeGateway, '网关调用前必须已有 active hold');
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->fresh()->status);
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('released_at', null)
+            ->count());
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+        } catch (RefundHoldException) {
+            $this->fail('网关失败释放 hold 后应允许恢复开通流程');
+        }
+
+        // 网关成功：hold 保留，继续自动开通被 hold 阻止。
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $successGateway = $this->makeFakePaymentGateway(['enabled' => true]);
+        $this->makePaymentService($successGateway)->refundOrder(
+            $order->fresh(),
+            ['refund_method' => 'original'],
+            $this->adminContext(),
+            (int) $invoice->id,
+        );
+        $this->assertSame(1, ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+            $this->fail('退款成功后的 hold 应阻止自动开通');
+        } catch (RefundHoldException) {
+            // 预期：不调用上游、不改订单状态、不写 provision_error。
+        }
+        $this->assertSame(OrderStatus::REFUNDED, (int) $order->fresh()->status);
+        $this->assertArrayNotHasKey('provision_error', $service->fresh()->provision_data ?? []);
+
+        // 即使人工释放了 hold，已退款订单/账单仍不能重新开通。
+        app(ServiceRefundHoldService::class)->releaseActiveForInvoiceId((int) $invoice->id, 'manual_after_refund');
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+            $this->fail('已退款订单即使释放 hold 也不能重新开通');
+        } catch (RefundHoldException $exception) {
+            $this->assertStringContainsString('已退款/取消', $exception->getMessage());
+        }
+    }
+
+    public function test_second_invoice_conflicts_with_active_hold_while_same_invoice_retry_reuses(): void
+    {
+        [$user, $product, $order, $firstInvoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $firstInvoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        // 第一张账单尚未完成退款，仅存在 active hold（例如网关结果未知待人工核对）。
+        DB::transaction(function () use ($firstInvoice): void {
+            app(ServiceRefundHoldService::class)->acquireForInvoice($firstInvoice->fresh(), [
+                'refund_hold_reason' => 'unresolved_first_invoice',
+            ]);
+        });
+
+        $secondInvoice = $this->makeInvoice($user, $order, [
+            'amount' => '30.00',
+            'paid_amount' => '30.00',
+        ]);
+        $this->makePayment($user, $order, $secondInvoice, ['amount' => '30.00']);
+        try {
+            app(UserService::class)->refundInvoice($user->fresh(), (int) $secondInvoice->id, [
+                'refund_method' => 'balance',
+                'amount' => '30.00',
+                'remark' => '不同账单不得并行退款',
+            ], $this->adminContext());
+            $this->fail('已有其他账单 hold 时应冲突拒绝');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('其他退款处理中', $exception->getMessage());
+        }
+        $this->assertSame(InvoiceStatus::PAID, (int) $secondInvoice->fresh()->status);
+        $this->assertSame(0, ServiceRefundHold::query()->where('invoice_id', $secondInvoice->id)->count());
+
+        // 同 invoice 已有 active hold：幂等复用，不产生重复 hold。
+        [$user, $product, $order, $invoice, $payment] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        DB::transaction(function () use ($invoice): void {
+            app(ServiceRefundHoldService::class)->acquireForInvoice($invoice->fresh(), [
+                'refund_hold_reason' => 'stale_same_invoice',
+            ]);
+        });
+        $gateway = $this->makeFakePaymentGateway(['enabled' => true]);
+        $this->makePaymentService($gateway)->refundOrder(
+            $order->fresh(),
+            ['refund_method' => 'original'],
+            $this->adminContext(),
+            (int) $invoice->id,
+        );
+        $this->assertSame(1, ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+    }
+
+    public function test_multiple_linked_pending_services_all_receive_holds_and_soft_deleted_is_included(): void
+    {
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $s1 = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $s2 = $this->makeService($user, $product, [
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $s3 = $this->makeService($user, $product, [
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $invoice->forceFill(['service_id' => $s3->id])->save();
+        $order->forceFill(['service_id' => $s1->id])->save();
+
+        app(UserService::class)->refundInvoice($user->fresh(), (int) $invoice->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '多实例退款',
+        ], $this->adminContext());
+
+        $this->assertSame(4, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(1, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('service_id', 0)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        foreach ([$s1->id, $s2->id, $s3->id] as $serviceId) {
+            $this->assertSame(1, ServiceRefundHold::query()
+                ->where('service_id', (int) $serviceId)
+                ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+                ->count());
+        }
+
+        // hold 服务自身包含软删 PENDING 关联实例（退款资源守卫仍会先拦截软删退款）。
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $softDeleted = $this->makeService($user, $product, [
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $softDeleted->delete();
+        DB::transaction(function () use ($invoice): void {
+            app(ServiceRefundHoldService::class)->acquireForInvoice($invoice->fresh());
+        });
+        $this->assertSame(1, ServiceRefundHold::query()
+            ->where('service_id', (int) $softDeleted->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+    }
+
+    public function test_renewal_active_and_internal_opt_out_do_not_create_hold(): void
+    {
+        [$user, $product, $order, $invoice, $service] = $this->renewFixture();
+        $invoice->forceFill(['config_snapshot' => array_merge($invoice->config_snapshot ?? [], [
+            'renew_service_id' => $service->id,
+            'renew_fulfillment_status' => 'failed',
+        ])])->save();
+        $service->forceFill(['provision_data' => array_merge($service->provision_data ?? [], [
+            'renew_invoice_id' => $invoice->id,
+            'renew_fulfillment_status' => 'failed',
+        ])])->save();
+        app(UserService::class)->refundInvoice($user->fresh(), (int) $invoice->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '续费已确认未履约',
+        ], $this->adminContext());
+        $this->assertSame(0, ServiceRefundHold::query()->where('service_id', (int) $service->id)->count());
+
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $pending = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        app(UserService::class)->refundService($user->fresh(), (int) $pending->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '内部对账显式豁免',
+        ], $this->adminContext(), false);
+        $this->assertSame(0, ServiceRefundHold::query()->where('invoice_id', (int) $invoice->id)->count());
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('service_id', (int) $pending->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+    }
+
+    public function test_provision_entries_are_blocked_by_hold_without_failure_side_effects(): void
+    {
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        DB::transaction(function () use ($invoice): void {
+            app(ServiceRefundHoldService::class)->acquireForInvoice($invoice->fresh());
+        });
+        $beforeProvision = $service->fresh()->provision_data;
+        $beforeOrderStatus = (int) $order->fresh()->status;
+        $provisionService = app(ProvisionService::class);
+
+        try {
+            $provisionService->processPaidOrder($order->fresh());
+            $this->fail('存在 active hold 时开通入口必须抛出受控 RefundHoldException');
+        } catch (RefundHoldException) {
+            // 预期
+        }
+        $service->refresh();
+        $this->assertSame($beforeProvision, $service->provision_data);
+        $this->assertSame($beforeOrderStatus, (int) $order->fresh()->status);
+
+        // 人工“一键上游开通”入口同样在出站前被 hold 拦截。
+        $adminFixture = $this->financeEvidenceFixture(syncDeleted: false);
+        $adminService = $adminFixture['service']->fresh();
+        $adminService->forceFill(['status' => ServiceStatus::PENDING])->save();
+        ServiceRefundHold::query()->create([
+            'service_id' => (int) $adminService->id,
+            'user_id' => (int) $adminFixture['user']->id,
+            'order_id' => (int) $adminFixture['order']->id,
+            'invoice_id' => (int) $adminFixture['invoice']->id,
+            'reason' => 'manual_test_hold',
+            'active_flag' => ServiceRefundHold::ACTIVE_FLAG,
+        ]);
+        try {
+            $provisionService->adminInitiatedProvision($adminFixture['order']->fresh());
+            $this->fail('人工开通入口必须被 hold 拦截');
+        } catch (RefundHoldException) {
+            // 预期
+        }
+
+        // 人工释放后同一服务可恢复流程（无 hold，不再抛 RefundHoldException）。
+        app(ServiceRefundHoldService::class)->releaseActiveForInvoiceId((int) $invoice->id, 'manual_release');
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        try {
+            $provisionService->processPaidOrder($order->fresh());
+        } catch (RefundHoldException) {
+            $this->fail('释放 hold 后不应再抛 RefundHoldException');
+        }
+    }
+
+    public function test_fulfillment_job_stops_gracefully_on_refund_hold(): void
+    {
+        $paymentService = Mockery::mock(PaymentService::class);
+        $paymentService->shouldReceive('processPaidOrderFulfillmentById')
+            ->once()
+            ->with(12345)
+            ->andThrow(new RefundHoldException);
+        $paymentService->shouldNotReceive('markOrderFulfillmentRequiresRefund');
+
+        (new ProcessPaidOrderFulfillmentJob(12345))->handle($paymentService);
+
+        $this->assertTrue(true);
+    }
+
+    public function test_gateway_timeout_with_no_pending_service_creates_primary_hold_and_blocks_concurrently_created_service(): void
+    {
+        [$user, $product, $order, $invoice, $payment] = $this->paidFixture();
+        $seenPrimaryHoldBeforeGateway = false;
+        $service = null;
+        $gateway = $this->makeFakePaymentGateway([
+            'enabled' => true,
+            'refund' => function () use (&$seenPrimaryHoldBeforeGateway, &$service, $user, $product, $order, $invoice): array {
+                $seenPrimaryHoldBeforeGateway = ServiceRefundHold::query()
+                    ->where('service_id', 0)
+                    ->where('invoice_id', (int) $invoice->id)
+                    ->where('order_id', (int) $order->id)
+                    ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+                    ->exists();
+
+                // 模拟网关等待期间并发 ensureLocalService 创建出 PENDING 实例。
+                $service = $this->makeService($user, $product, [
+                    'order_id' => $order->id,
+                    'invoice_id' => $invoice->id,
+                    'status' => ServiceStatus::PENDING,
+                ]);
+
+                // 超时/连接失败：上游可能已退款，不能按明确拒绝释放 hold。
+                throw new BusinessException('易支付网关暂时不可用，请稍后重试');
+            },
+        ]);
+
+        try {
+            $this->makePaymentService($gateway)->refundOrder(
+                $order->fresh(),
+                ['refund_method' => 'original'],
+                $this->adminContext(),
+                (int) $invoice->id,
+            );
+            $this->fail('网关超时应抛出异常');
+        } catch (BusinessException $exception) {
+            $this->assertStringContainsString('网关暂时不可用', $exception->getMessage());
+        }
+
+        $this->assertTrue($seenPrimaryHoldBeforeGateway, '无 PENDING 服务时也必须先创建 invoice/order 级主 hold');
+        $this->assertNotNull($service);
+        $this->assertSame(1, ServiceRefundHold::query()
+            ->where('service_id', 0)
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('service_id', (int) $service->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count(), '并发新建的 service 尚无 service 行 hold，但仍应被主 hold 阻止');
+        $this->assertSame(InvoiceStatus::PAID, (int) $invoice->fresh()->status);
+        $this->assertSame(PaymentStatus::SUCCESS, (int) $payment->fresh()->status);
+
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+            $this->fail('并发新建的 PENDING 服务仍应被 invoice/order 级主 hold 拦截');
+        } catch (RefundHoldException) {
+            // 预期
+        }
+        $this->assertSame(OrderStatus::PAID, (int) $order->fresh()->status);
+        $this->assertArrayNotHasKey('provision_error', $service->fresh()->provision_data ?? []);
+
+        // 人工核对确认后才允许释放，释放后可恢复开通流程。
+        app(ServiceRefundHoldService::class)->releaseActiveForInvoiceId((int) $invoice->id, 'manual_after_timeout');
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+        } catch (RefundHoldException) {
+            $this->fail('人工释放主 hold 后不应再被 hold 阻断');
+        }
+    }
+
+    public function test_refund_holds_command_list_release_confirm_reason_audit_and_reuse(): void
+    {
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $acquired = DB::transaction(fn (): array => app(ServiceRefundHoldService::class)->acquireForInvoice($invoice->fresh(), [
+            'refund_hold_reason' => 'manual_command_test',
+        ]));
+        $this->assertCount(2, $acquired['created_ids']);
+
+        // list 可查看 active hold。
+        $exit = Artisan::call('refund:holds', [
+            'action' => 'list',
+            '--invoice' => (string) $invoice->id,
+        ]);
+        $this->assertSame(0, $exit);
+        $output = Artisan::output();
+        $this->assertStringContainsString((string) $invoice->id, $output);
+        $this->assertStringContainsString('manual_command_test', $output);
+
+        // 无 --confirm 禁止释放。
+        $exit = Artisan::call('refund:holds', [
+            'action' => 'release',
+            '--invoice' => (string) $invoice->id,
+            '--reason' => '人工核对确认',
+        ]);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('--confirm', Artisan::output());
+        $this->assertSame(2, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+
+        // 无 --reason 禁止释放。
+        $exit = Artisan::call('refund:holds', [
+            'action' => 'release',
+            '--invoice' => (string) $invoice->id,
+            '--confirm' => true,
+        ]);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('--reason', Artisan::output());
+        $this->assertSame(2, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+
+        // 显式确认 + 原因才释放；保留历史行并写结构化审计日志。
+        Log::spy();
+        $exit = Artisan::call('refund:holds', [
+            'action' => 'release',
+            '--invoice' => (string) $invoice->id,
+            '--reason' => '人工核对确认',
+            '--confirm' => true,
+        ]);
+        $this->assertSame(0, $exit);
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $releasedRows = ServiceRefundHold::query()->whereIn('id', $acquired['created_ids'])->get();
+        $this->assertCount(2, $releasedRows);
+        foreach ($releasedRows as $row) {
+            $this->assertNull($row->active_flag);
+            $this->assertNotNull($row->released_at);
+            $this->assertSame('人工核对确认', $row->release_reason);
+        }
+        Log::shouldHaveReceived('warning')
+            ->with('[退款hold人工释放]', Mockery::on(static function (array $context) use ($invoice, $acquired): bool {
+                return ($context['actor_channel'] ?? null) === 'artisan'
+                    && ! empty($context['actor'])
+                    && ! empty($context['trace_id'])
+                    && (int) ($context['filters']['invoice'] ?? 0) === (int) $invoice->id
+                    && array_values($context['hold_ids'] ?? []) === array_values($acquired['created_ids'])
+                    && ($context['released_count'] ?? 0) === 2
+                    && ($context['reason'] ?? null) === '人工核对确认';
+            }))
+            ->once();
+
+        // 释放后可重新发起退款并创建新 hold。
+        app(UserService::class)->refundInvoice($user->fresh(), (int) $invoice->id, [
+            'refund_method' => 'balance',
+            'amount' => '50.00',
+            'remark' => '释放后重新退款',
+        ], $this->adminContext());
+        $this->assertSame(InvoiceStatus::REFUNDED, (int) $invoice->fresh()->status);
+        $this->assertSame(2, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+
+        // 已成功退款账单的 hold 不能被针对其他账单/服务的释放误放。
+        [$otherUser, $otherProduct, $otherOrder, $otherInvoice] = $this->paidFixture();
+        $otherService = $this->makeService($otherUser, $otherProduct, [
+            'order_id' => $otherOrder->id,
+            'invoice_id' => $otherInvoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        DB::transaction(fn (): array => app(ServiceRefundHoldService::class)->acquireForInvoice($otherInvoice->fresh()));
+        $exit = Artisan::call('refund:holds', [
+            'action' => 'release',
+            '--service' => (string) $otherService->id,
+            '--reason' => '按服务释放',
+            '--confirm' => true,
+        ]);
+        $this->assertSame(0, $exit);
+        $this->assertSame(0, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $otherInvoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+        $this->assertSame(2, ServiceRefundHold::query()
+            ->where('invoice_id', (int) $invoice->id)
+            ->where('active_flag', ServiceRefundHold::ACTIVE_FLAG)
+            ->count());
+    }
+
+    public function test_retry_failed_provision_keeps_provision_error_retry_count_and_status_when_hold_blocks_inside_lock(): void
+    {
+        $fixture = $this->financeEvidenceFixture(syncDeleted: false);
+        $product = $fixture['product']->fresh();
+        $product->forceFill(['auto_setup' => 1])->save();
+        $service = $fixture['service']->fresh();
+        $provision = array_merge($service->provision_data ?? [], [
+            'provision_error' => '上游开通失败旧记录',
+            'retry_count' => 2,
+        ]);
+        $service->forceFill([
+            'status' => ServiceStatus::PENDING,
+            'provision_data' => $provision,
+        ])->save();
+        $order = $fixture['order']->fresh();
+        $order->forceFill([
+            'status' => OrderStatus::PROCESSING,
+            'service_id' => (int) $service->id,
+        ])->save();
+        DB::transaction(fn (): array => app(ServiceRefundHoldService::class)->acquireForInvoice($fixture['invoice']->fresh(), [
+            'refund_hold_reason' => 'refund_locked_before_retry',
+        ]));
+
+        try {
+            app(ProvisionService::class)->retryFailedProvision($order->fresh());
+            $this->fail('retryFailedProvision 应被 active hold 拦截');
+        } catch (RefundHoldException) {
+            // 预期
+        }
+
+        $service = $service->fresh();
+        $this->assertSame('上游开通失败旧记录', $service->provision_data['provision_error'] ?? null);
+        $this->assertSame(2, (int) ($service->provision_data['retry_count'] ?? 0));
+        $this->assertSame(ServiceStatus::PENDING, (int) $service->status);
+        $this->assertSame(OrderStatus::PROCESSING, (int) $order->fresh()->status);
+    }
+
+    public function test_terminal_order_and_non_paid_invoice_statuses_block_provision(): void
+    {
+        [$user, $product, $order, $invoice] = $this->paidFixture();
+        $service = $this->makeService($user, $product, [
+            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'status' => ServiceStatus::PENDING,
+        ]);
+        $order->forceFill(['status' => OrderStatus::CANCELLED])->save();
+        try {
+            app(ProvisionService::class)->processPaidOrder($order->fresh());
+            $this->fail('已取消订单不得开通');
+        } catch (RefundHoldException $exception) {
+            $this->assertStringContainsString('已退款/取消', $exception->getMessage());
+        }
+
+        foreach ([InvoiceStatus::UNPAID, InvoiceStatus::OVERDUE] as $status) {
+            [$user, $product, $order, $invoice] = $this->paidFixture();
+            $service = $this->makeService($user, $product, [
+                'order_id' => $order->id,
+                'invoice_id' => $invoice->id,
+                'status' => ServiceStatus::PENDING,
+            ]);
+            $invoice->forceFill(['status' => $status])->save();
+            try {
+                app(ProvisionService::class)->processPaidOrder($order->fresh());
+                $this->fail('非已付账单不得开通');
+            } catch (RefundHoldException $exception) {
+                $this->assertStringContainsString('未支付或已退款/取消', $exception->getMessage());
+            }
+            $this->assertArrayNotHasKey('provision_error', $service->fresh()->provision_data ?? []);
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Constants\OrderStatus;
 use App\Constants\ServiceStatus;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ProvisionRetryNotAllowedException;
+use App\Exceptions\RefundHoldException;
 use App\Exceptions\UpstreamStockShortageException;
 use App\Jobs\PushServiceToZjmfDownstreamJob;
 use App\Jobs\ServiceConsoleSyncJob;
@@ -18,6 +19,7 @@ use App\Models\Product;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierBalanceLog;
+use App\Services\Finance\ServiceRefundHoldService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
@@ -101,6 +103,7 @@ class ProvisionService
         }
 
         $service = $this->ensureLocalService($order);
+        $this->assertNoRefundHold($order, $service);
 
         // V10 的支付重放只能沿用原实例。失败留给人工核对，已有主机由状态同步完成订单。
         if ($downstream) {
@@ -138,8 +141,9 @@ class ProvisionService
             return $service;
         }
 
-        if (! $this->shouldAutoProvision(
-            $order->product,
+        $orderProduct = $order->product;
+        if (! $orderProduct instanceof Product || ! $this->shouldAutoProvision(
+            $orderProduct,
             ! ($downstreamInvoice instanceof Invoice && DownstreamOrderIdentity::isLocalPurchase($downstreamInvoice)),
         )) {
             $this->markPending($order, $service, '待人工开通');
@@ -225,13 +229,13 @@ class ProvisionService
     {
         $order->loadMissing(['product.supplier', 'user', 'service']);
 
-        if (! $order->exists || $order->type !== 'new' || ! $order->product) {
+        $orderProduct = $order->product;
+        if (! $order->exists || $order->type !== 'new' || ! $orderProduct instanceof Product) {
             throw new BusinessException('订单未关联可自动开通商品，无法重新提交上游购买');
         }
 
         $service = $this->ensureLocalService($order);
-
-        if (! $this->shouldAutoProvision($order->product)) {
+        if (! $this->shouldAutoProvision($orderProduct)) {
             throw new BusinessException('当前商品未接入自动开通上游，无法重新提交上游购买');
         }
 
@@ -239,11 +243,9 @@ class ProvisionService
             return $service;
         }
 
-        $this->assertNoUnresolvedUpstreamProvisionInvoice($service);
-
-        $this->prepareServiceForProvisionRetry($order, $service);
-
-        return $this->submitUpstreamProvision($order, $service, true);
+        // prepare 会清 provision_error 等开通标记，必须放到共享订单锁内、重读并复核 hold 后再做；
+        // 否则 hold 命中前已经改了服务，孤儿单会被误认为已处理。
+        return $this->submitUpstreamProvision($order, $service, true, prepareRetry: true);
     }
 
     public function retryFailedProvisionByInvoice(Invoice $invoice): Service
@@ -273,6 +275,7 @@ class ProvisionService
         }
 
         $service = $this->ensureLocalService($order);
+        $this->assertNoRefundHold($order, $service);
 
         // 已经有上游实例标识（绑定或上次回填）就绝不再下一单：管理员手滑点两下也不该多买一台。
         throw_if(
@@ -297,18 +300,35 @@ class ProvisionService
      * 开头的幂等回查就能看到已落库的上游实例并直接复用。锁不改变任何既有判断逻辑，
      * 单通道重试场景下没有竞争，语义与改动前一致。
      */
-    private function submitUpstreamProvision(Order $order, Service $service, bool $throwOnFailure = false): Service
-    {
+    private function submitUpstreamProvision(
+        Order $order,
+        Service $service,
+        bool $throwOnFailure = false,
+        bool $prepareRetry = false,
+    ): Service {
+        $run = function () use ($order, $service, $throwOnFailure, $prepareRetry): Service {
+            $freshOrder = Order::query()->find((int) $order->id) ?? $order;
+            $freshService = Service::query()->find((int) $service->id) ?? $service;
+            if ($prepareRetry) {
+                $this->assertNoRefundHold($freshOrder, $freshService);
+                $this->assertNoUnresolvedUpstreamProvisionInvoice($freshService);
+                $this->prepareServiceForProvisionRetry($freshOrder, $freshService);
+                $freshService = $freshService->fresh() ?? $freshService;
+            }
+
+            return $this->submitUpstreamProvisionUnlocked($freshOrder, $freshService, $throwOnFailure);
+        };
+
         // 未落库订单没有稳定锁键（部分过渡链路的内存模型），直接走原逻辑
         if (! $order->exists || (int) $order->id <= 0) {
-            return $this->submitUpstreamProvisionUnlocked($order, $service, $throwOnFailure);
+            return $run();
         }
 
         $lockKey = "lock:order-provision:{$order->id}";
 
         return Cache::lock($lockKey, $this->supplierCartLockTtl())->block(
             $this->provisionSerializationWaitSeconds(),
-            fn (): Service => $this->submitUpstreamProvisionUnlocked($order, $service, $throwOnFailure)
+            $run
         );
     }
 
@@ -323,6 +343,8 @@ class ProvisionService
 
     private function submitUpstreamProvisionUnlocked(Order $order, Service $service, bool $throwOnFailure = false): Service
     {
+        // 已持有订单开通串行锁，出站前以当前数据库 hold 为最终闸门。
+        $this->assertNoRefundHold($order, $service);
         $this->markPending($order, $service);
         $providerKey = $this->resolveProviderKeyForProduct($order->product);
 
@@ -2201,6 +2223,29 @@ class ProvisionService
             $upstreamInvoiceId > 0 && $upstreamHostId === null,
             new ProvisionRetryNotAllowedException('已创建上游账单但未取得实例标识，请先核实上游账单状态后再处理，禁止直接重新下单')
         );
+    }
+
+    private function assertNoRefundHold(Order $order, Service $service): void
+    {
+        if ((int) $service->status !== ServiceStatus::PENDING) {
+            return;
+        }
+
+        $hold = app(ServiceRefundHoldService::class)->activeHoldForProvision($service, (int) $order->id);
+        if ($hold !== null) {
+            throw new RefundHoldException;
+        }
+
+        if (in_array((int) $order->status, [OrderStatus::REFUNDED, OrderStatus::CANCELLED], true)) {
+            throw new RefundHoldException('账单或订单已退款/取消，暂不能开通；请人工核对');
+        }
+
+        $invoice = (int) ($service->invoice_id ?? 0) > 0
+            ? Invoice::query()->find((int) $service->invoice_id)
+            : Invoice::query()->where('order_id', (int) $order->id)->orderByDesc('id')->first();
+        if ($invoice instanceof Invoice && (int) $invoice->status !== InvoiceStatus::PAID) {
+            throw new RefundHoldException('账单未支付或已退款/取消，暂不能开通；请人工核对');
+        }
     }
 
     /**
