@@ -61,7 +61,7 @@ final class LocalProxyPurchaseService
             if ((int) $invoice->status !== InvoiceStatus::PAID) {
                 LocalProxyAccess::assertPurchaseEnabled();
                 $stored = $binding->payload['snapshot'] ?? null;
-                if (! is_array($stored) || LocalProxySnapshot::digest($stored) !== LocalProxySnapshot::digest($snapshot)) {
+                if (! is_array($stored) || LocalProxySnapshot::digest($this->snapshotCore($stored)) !== LocalProxySnapshot::digest($this->snapshotCore($snapshot))) {
                     throw new BusinessException('snapshot_stale');
                 }
                 $this->credit->payOrRecover($invoice, $user, $identity);
@@ -168,7 +168,7 @@ final class LocalProxyPurchaseService
                     }
                     $order->forceFill(['config_snapshot' => $fields + (array) $order->config_snapshot])->saveOrFail();
                 }
-                ZjmfUpstreamBinding::query()->create([
+                $binding = ZjmfUpstreamBinding::query()->create([
                     'user_id' => $invoice->user_id, 'service_id' => $service->id, 'invoice_id' => $invoice->id,
                     'downstream_url' => $site['url'], 'downstream_id' => $site['host'], 'downstream_token' => $site['token'],
                     'payload' => [
@@ -178,6 +178,7 @@ final class LocalProxyPurchaseService
                         'item' => $this->selection($item), 'snapshot' => $site['snapshot'],
                     ],
                 ]);
+                $this->captureFixedNatBackup($binding, $buyer, $product, $item);
             });
         } catch (UniqueConstraintViolationException $error) {
             return $this->find($user, $site['key']) ?? throw $error;
@@ -204,6 +205,73 @@ final class LocalProxyPurchaseService
         }
 
         return $binding;
+    }
+
+    /** @return array<string, mixed> */
+    private function snapshotCore(array $snapshot): array
+    {
+        return array_intersect_key($snapshot, array_flip([
+            'product_uid', 'config_version', 'config_hash', 'config_version_source',
+        ]));
+    }
+
+    /**
+     * 固定 NAT 新购：仅在服务端已登记可信财务站点且页面与当前原单版本/摘要完全一致时，
+     * 把捕获的最小旧镜像映射写入原购买绑定；未登记不编造，已有备份不被重复/重试覆盖。
+     */
+    private function captureFixedNatBackup(
+        ZjmfUpstreamBinding $binding,
+        User $buyer,
+        Product $product,
+        array $item,
+    ): void {
+        $cloud = new V10CloudOptions($product, app(V10ProductOptions::class)->definitions($product));
+        if ($cloud->fixedNatAclLimit() <= 0 && (int) ($item['config']['nat_acl_limit'] ?? 0) <= 0) {
+            return;
+        }
+        $initialPayload = is_array($binding->payload) ? $binding->payload : [];
+        $initialSnapshot = is_array($initialPayload['snapshot'] ?? null) ? $initialPayload['snapshot'] : [];
+        if (array_key_exists('previous_nat', $initialSnapshot)) {
+            return;
+        }
+        [$snapshotPayload] = app(LocalProxySnapshot::class)->build($cloud, $buyer);
+        $images = is_array($snapshotPayload['image'] ?? null) ? $snapshotPayload['image'] : [];
+        $version = (int) ($initialSnapshot['config_version'] ?? 0);
+        $hostUid = hash('sha256', 'finance:mf_cloud:host:'.$binding->downstream_id);
+        $backup = app(LocalProxyImageMap::class)->capture($binding, $images, $version, $hostUid);
+        if ($backup === null) {
+            return;
+        }
+
+        $fresh = ZjmfUpstreamBinding::query()->lockForUpdate()->find($binding->id);
+        if (! $fresh instanceof ZjmfUpstreamBinding
+            || (int) $fresh->user_id !== (int) $buyer->id
+            || (int) $fresh->invoice_id !== (int) $binding->invoice_id
+            || (int) $fresh->service_id !== (int) $binding->service_id) {
+            throw new BusinessException('固定 NAT 镜像备份与原订单绑定不一致');
+        }
+        $invoice = Invoice::query()->lockForUpdate()->find($fresh->invoice_id);
+        $order = $invoice instanceof Invoice ? Order::query()->lockForUpdate()->find($invoice->order_id) : null;
+        if (! $invoice instanceof Invoice || ! $order instanceof Order
+            || (int) $invoice->user_id !== (int) $buyer->id || (int) $invoice->product_id !== (int) $product->id
+            || (int) $invoice->service_id !== (int) $fresh->service_id
+            || (int) $order->user_id !== (int) $buyer->id || (int) $order->product_id !== (int) $product->id
+            || (int) $order->service_id !== (int) $fresh->service_id) {
+            throw new BusinessException('固定 NAT 镜像备份与原订单不一致');
+        }
+        $payload = is_array($fresh->payload) ? $fresh->payload : [];
+        $snapshot = is_array($payload['snapshot'] ?? null) ? $payload['snapshot'] : [];
+        if (array_key_exists('previous_nat', $snapshot)) {
+            // 并发/重试已有持久备份：不覆盖为后抓取到的较新值。
+            return;
+        }
+        if (($snapshot['config_version'] ?? null) !== $version || ($snapshot['config_hash'] ?? null) !== ($initialSnapshot['config_hash'] ?? null)) {
+            throw new BusinessException('固定 NAT 镜像备份与原单快照不一致');
+        }
+        $snapshot['previous_nat'] = $backup;
+        $payload['snapshot'] = $snapshot;
+        $fresh->payload = $payload;
+        $fresh->saveOrFail();
     }
 
     private function result(Invoice $invoice, ?string $identity): array

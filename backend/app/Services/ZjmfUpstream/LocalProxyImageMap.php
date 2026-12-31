@@ -30,14 +30,90 @@ class LocalProxyImageMap
         string $hostUid,
         ?array $natUpdate,
     ): ?int {
+        $source = $this->sourceFor($binding);
+        if ($source === null) {
+            return null;
+        }
+        $context = $this->verifiedContext($binding, $source, $images, $version, $hostUid);
+        $page = $context['page'];
+        $snapshot = $context['snapshot'];
+        $map = $context['map'];
+        if (($page['config_version'] ?? null) !== $version || ($page['config_hash'] ?? null) !== ($snapshot['config_hash'] ?? null)) {
+            $rawPersisted = $snapshot['previous_nat'] ?? null;
+            $persisted = $rawPersisted === null ? null : $this->validPreviousNat($rawPersisted);
+            if ($rawPersisted !== null && $persisted === null) {
+                throw new BusinessException('原单固定 NAT 镜像备份无效，已停止重装');
+            }
+            $configured = $source['previous_nat'] ?? null;
+            if ($persisted !== null && $configured !== null && $persisted !== $configured) {
+                throw new BusinessException('财务镜像来源与原单固定 NAT 备份不一致，已停止重装');
+            }
+            $previous = $persisted ?? $configured;
+            if (! is_array($previous) || $natUpdate === null
+                || ! $this->matchesPreviousNat($previous, $binding, $page, $version, $natUpdate, $map)) {
+                throw new BusinessException('财务选配页与原单配置不一致，已停止重装');
+            }
+        }
+        if (! isset($map[$imageId])) {
+            throw new BusinessException('财务镜像编号或名称无法唯一对应，已停止重装');
+        }
+
+        return $map[$imageId];
+    }
+
+    /**
+     * 购买/结算时从可信登记的财务原站页面捕获旧镜像映射备份。
+     * 未登记返回 null，不伪造映射；页面必须与原单当前版本和摘要完全一致。
+     *
+     * @return array{image_ids: array<int,int>, node_id:int, config_version:int, config_hash:string}|null
+     */
+    public function capture(ZjmfUpstreamBinding $binding, array $images, int $version, string $hostUid): ?array
+    {
+        $source = $this->sourceFor($binding);
+        if ($source === null) {
+            return null;
+        }
+        $context = $this->verifiedContext($binding, $source, $images, $version, $hostUid);
+        $page = $context['page'];
+        $snapshot = $context['snapshot'];
+        if (($page['config_version'] ?? null) !== $version || ($page['config_hash'] ?? null) !== ($snapshot['config_hash'] ?? null)) {
+            throw new BusinessException('财务选配页与原单配置不一致，已停止重装');
+        }
+        $node = $binding->payload['direct_upstream_node_id'] ?? null;
+        $hash = $snapshot['config_hash'] ?? null;
+        if (! is_int($node) || $node < 1 || ! is_string($hash) || ! preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+            throw new BusinessException('财务选配页与原单配置不一致，已停止重装');
+        }
+        $map = $context['map'];
+        ksort($map);
+
+        return ['image_ids' => $map, 'node_id' => $node, 'config_version' => $version, 'config_hash' => $hash];
+    }
+
+    /** @return array{product_id:int, previous_nat:?array}|null */
+    private function sourceFor(ZjmfUpstreamBinding $binding): ?array
+    {
         $sources = $this->registeredSources();
         $site = (string) $binding->downstream_url;
         $productId = (int) ($binding->payload['item']['product_id'] ?? 0);
         $userId = (int) $binding->user_id;
-        $source = $sources[$userId][$site][$productId] ?? null;
-        if ($source === null) {
-            return null;
-        }
+
+        return $sources[$userId][$site][$productId] ?? null;
+    }
+
+    /**
+     * @param  array{product_id:int, previous_nat:?array}  $source
+     * @return array{page:array, map:array<int,int>, snapshot:array}
+     */
+    private function verifiedContext(
+        ZjmfUpstreamBinding $binding,
+        array $source,
+        array $images,
+        int $version,
+        string $hostUid,
+    ): array {
+        $site = (string) $binding->downstream_url;
+        $productId = (int) ($binding->payload['item']['product_id'] ?? 0);
 
         if ($productId < 1 || ! $binding->isFinanceLocal() || (int) $binding->downstream_id < 1
             || $hostUid !== hash('sha256', 'finance:mf_cloud:host:'.$binding->downstream_id)
@@ -58,18 +134,8 @@ class LocalProxyImageMap
         }
 
         $map = $this->imageMap($images, $page['image'] ?? null, $localProductId);
-        if (($page['config_version'] ?? null) !== $version || ($page['config_hash'] ?? null) !== $snapshot['config_hash']) {
-            $previous = $source['previous_nat'] ?? null;
-            if (! is_array($previous) || $natUpdate === null
-                || ! $this->matchesPreviousNat($previous, $binding, $page, $version, $natUpdate, $map)) {
-                throw new BusinessException('财务选配页与原单配置不一致，已停止重装');
-            }
-        }
-        if (! isset($map[$imageId])) {
-            throw new BusinessException('财务镜像编号或名称无法唯一对应，已停止重装');
-        }
 
-        return $map[$imageId];
+        return ['page' => $page, 'map' => $map, 'snapshot' => $snapshot];
     }
 
     /** @return array<int, array<string, array<int, mixed>>> */
@@ -189,10 +255,14 @@ class LocalProxyImageMap
         array $map,
     ): bool {
         $original = $binding->payload;
+        $previous = $this->validPreviousNat($previous);
+        if ($previous === null) {
+            return false;
+        }
         $oldHash = $original['snapshot']['config_hash'] ?? null;
         $snapshotVersion = $original['snapshot']['config_version'] ?? null;
-        $archived = $previous['image_ids'] ?? null;
-        if (! is_array($archived) || $map === [] || count($map) !== count($archived)) {
+        $archived = $previous['image_ids'];
+        if ($map === [] || count($map) !== count($archived)) {
             return false;
         }
         ksort($archived);
@@ -200,12 +270,11 @@ class LocalProxyImageMap
 
         return is_int($snapshotVersion) && $snapshotVersion > 0
             && $archived === $map
-            && ($previous['node_id'] ?? null) === ($original['direct_upstream_node_id'] ?? null)
-            && ($previous['config_version'] ?? null) === $snapshotVersion
+            && $previous['node_id'] === ($original['direct_upstream_node_id'] ?? null)
+            && $previous['config_version'] === $snapshotVersion
             && $version === $snapshotVersion
-            && ($previous['config_hash'] ?? null) === $oldHash
+            && $previous['config_hash'] === $oldHash
             && $oldHash === ($original['item']['export_hash'] ?? null)
-            && is_string($oldHash)
             && $oldHash !== ($update['config_hash'] ?? null)
             && ($page['config_hash'] ?? null) === ($update['config_hash'] ?? null)
             && ($page['config_version'] ?? null) === ($update['config_version'] ?? null)
