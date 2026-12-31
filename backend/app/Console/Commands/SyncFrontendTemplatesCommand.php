@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\System\FrontendTemplateRuntimeService;
-use App\Support\FrontendTemplateRegistry;
 use Illuminate\Console\Command;
 
 /**

@@ -13,6 +13,7 @@ use App\Services\System\SettingService;
 use App\Support\AdminPermissions;
 use App\Support\FrontendTemplateRegistry;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -153,8 +154,8 @@ class FrontendTemplateSettingsTest extends TestCase
             ])->assertStatus(422);
             $this->assertSame('arco', Setting::getValue('basic', 'frontend_template_console'));
         } finally {
-            \Illuminate\Support\Facades\DB::table('admin_users')->where('id', $admin->id)->delete();
-            \Illuminate\Support\Facades\DB::table('roles')->where('id', $role->id)->delete();
+            DB::table('admin_users')->where('id', $admin->id)->delete();
+            DB::table('roles')->where('id', $role->id)->delete();
         }
     }
 }
