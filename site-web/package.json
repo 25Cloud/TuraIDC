@@ -18,7 +18,7 @@
     "@astrojs/sitemap": "^3.7.4",
     "@astrojs/vue": "^5.1.4",
     "astro": "^5.18.2",
-    "tdesign-icons-vue-next": "^0.4.4"
+    "tdesign-icons-vue-next": "^0.4.12"
   },
   "devDependencies": {
     "vue": "3.5.41"
