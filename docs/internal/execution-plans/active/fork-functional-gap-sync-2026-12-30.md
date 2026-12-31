@@ -34,7 +34,8 @@ owner: backend-platform
 - [x] 批次 E6b：`/local` VNC/改密/保守单镜像重装/救援退出；退款独立上游删除证据与精准放行；OpenAPI 路由草稿/发布/回滚/SDK/只读 Debug 票据。
 - [x] 批次 E7a：`/local` NAT ACL、VPC 逻辑网络/自动规划约束与保守拒绝、chart/flow/flow_data 只读；OpenAPI 动态 Debug 白名单、草稿清理与分类排序编辑。
 - [x] 批次 E7b：`/local` 多镜像重装来源登记/严格公网抓取与一一映射；快快 `kuaikuai_ecs` Phase A 插件与核心生命周期（目录/托管导入/开通/控制/续费/到期映射）。
-- [ ] 批次 E8：快快 Phase B（升配/安全组/快照策略/高级选购目录）、退款开通中 hold、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI 等。
+- [x] 批次 E8a：快快 Phase B1 规格升级/实例安全组/快照与自动策略/字符串 host 管理兼容；OpenAPI 自动化终态记录保留清理；清零已失效 PHPStan baseline。
+- [ ] 批次 E8b：快快高级地区线路选购目录/后台人工升级对账入口/OpenAPI安全组与快照策略路由、退款开通中 hold、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI 等。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -84,6 +85,10 @@ owner: backend-platform
   - local 多镜像 `a7bd648ca`：`ZJMF_UPSTREAM_LOCAL_IMAGE_SOURCES` 严格用户→HTTPS站点→本站商品→财务商品登记；独立严格公网 CIDR/DNS全解析/CURL pin/TLS/禁代理禁重定向/2s5s/2MB；核对产品/节点/版本/摘要/全镜像免费启用非市场/名称/唯一映射；固定 NAT 仅配置 `previous_nat` 与持久快照版本/hash精确匹配；未登记仍单镜像且无外呼。ImageMap 10 项/488 assertions、local全套 128 项/7018通过。固定 NAT 备份自动写仍未做。
   - 快快 Phase A `171a3bfec`：新增 `kuaikuai_ecs` 插件（固定官方 HTTPS、密钥加密、MD5/AES供应商限制、目录/选配/库存/托管批量导入/开通/控制/监控/续费）、新契约/字符串实例ID；托管商品防手工建/换绑/恢复重新校验；采购指纹与绑定锚定；直扣续费检查点未知不回落本地、人工复核路径；到期映射 EXPIRED；六周期仅显式长周期价/快快能力开放，V10/local/普通保持四周期；精确选配计价（系统盘+5、带宽+6、两年/三年价正确）；Kuaikuai 24 项/1362 assertions、local全套+Kuaikuai 最终 153 项/8448 assertions通过。Phase B升配/安全组/快照策略/高级选购目录未做；插件未安装未启用无真实外部请求。
   - Round8 最终 PHP tests 153 项 / 8448 assertions 通过；Pint 47 文件、PHPStan 改动 app 36 文件无错误，架构检查通过。
+- Round9 已完成：
+  - 快快 Phase B1 `65dbba7ad`：升级契约与同供应商同目录仅CPU/内存单向增、报价锁价禁优惠、支付后复核订单/发票/绑定/差价、提交前持久检查点未知不重放、成功一次切商品/金额/六周期锁价/配置/绑定，全部已付未履约续费阻止升级，失败/锁超时保留并发 marker/resources；实例安全组仅本站登记组可写、默认组只读、详情回查线路/非默认、应用需关机、使用中拒删、幂等与坏记录容错；快照/自动策略按实例磁盘归属、缺省 7 天/系统盘兼容当前控制台、创建后回查、幂等关联/删除重试清理；控制台策略动作/字符串 host 管理/运行时 actions；大规模专门测试后 Kuaikuai 41 项/2355 assertions、关键回归73项/2579通过。
+  - OpenAPI清理 `c276c7fd0`：`openapi:prune-automation`默认/dry-run不删，仅超期终态批次/投递并在事务行锁复检；keeps active/recent/min-retention；结构化审计；5项/74 assertions，OpenAPI全回归130项通过。
+  - PHPStan baseline 删除5条因修复失效的 ignore；本地完整 app 分析仅剩13条 lbuchs/WebAuthn 缺 dev vendor 依赖，无业务代码错误；改动 app 定向此前无错误。Pint 32文件、架构通过。
 
 ## 决策日志
 
