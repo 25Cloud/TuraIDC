@@ -1,4 +1,5 @@
 <?php
+
 // Portions Copyright © 2026 Hitmux LLC.
 
 namespace App\Services\Finance;
