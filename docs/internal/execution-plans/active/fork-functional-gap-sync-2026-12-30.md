@@ -35,7 +35,8 @@ owner: backend-platform
 - [x] 批次 E7a：`/local` NAT ACL、VPC 逻辑网络/自动规划约束与保守拒绝、chart/flow/flow_data 只读；OpenAPI 动态 Debug 白名单、草稿清理与分类排序编辑。
 - [x] 批次 E7b：`/local` 多镜像重装来源登记/严格公网抓取与一一映射；快快 `kuaikuai_ecs` Phase A 插件与核心生命周期（目录/托管导入/开通/控制/续费/到期映射）。
 - [x] 批次 E8a：快快 Phase B1 规格升级/实例安全组/快照与自动策略/字符串 host 管理兼容；OpenAPI 自动化终态记录保留清理；清零已失效 PHPStan baseline。
-- [ ] 批次 E8b：快快高级地区线路选购目录/后台人工升级对账入口/OpenAPI安全组与快照策略路由、退款开通中 hold、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI 等。
+- [x] 批次 E8b：退款 PENDING 持久 hold/串行锁/人工释放命令；OpenAPI 实例安全组与快照策略端点；固定 NAT `previous_nat` 自动可信备份。
+- [ ] 批次 E9：快快高级地区线路选购目录/后台人工升级对账入口、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI/富文档前端、各真实外部站点验收。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -89,6 +90,11 @@ owner: backend-platform
   - 快快 Phase B1 `65dbba7ad`：升级契约与同供应商同目录仅CPU/内存单向增、报价锁价禁优惠、支付后复核订单/发票/绑定/差价、提交前持久检查点未知不重放、成功一次切商品/金额/六周期锁价/配置/绑定，全部已付未履约续费阻止升级，失败/锁超时保留并发 marker/resources；实例安全组仅本站登记组可写、默认组只读、详情回查线路/非默认、应用需关机、使用中拒删、幂等与坏记录容错；快照/自动策略按实例磁盘归属、缺省 7 天/系统盘兼容当前控制台、创建后回查、幂等关联/删除重试清理；控制台策略动作/字符串 host 管理/运行时 actions；大规模专门测试后 Kuaikuai 41 项/2355 assertions、关键回归73项/2579通过。
   - OpenAPI清理 `c276c7fd0`：`openapi:prune-automation`默认/dry-run不删，仅超期终态批次/投递并在事务行锁复检；keeps active/recent/min-retention；结构化审计；5项/74 assertions，OpenAPI全回归130项通过。
   - PHPStan baseline 删除5条因修复失效的 ignore；本地完整 app 分析仅剩13条 lbuchs/WebAuthn 缺 dev vendor 依赖，无业务代码错误；改动 app 定向此前无错误。Pint 32文件、架构通过。
+- Round10 已完成：
+  - 退款 hold `639097d48`：`service_refund_holds` 独立表/模型/服务，invoice/order 主 hold 不依赖 PENDING 服务存在，仍逐 PENDING 服务建 hold；Payment 余额同事务、网关预检短事务提交后再出站，仅明确拒绝释放本次新 hold，超时/未知保留人工；与 Provision `lock:order-provision` 串行，processPaidOrder/最终出站/失败重试/管理员人工开通/队列/补偿命令统一拦截；retry 锁内重读并在 prepare 前断言；已退款/取消/非PAID账单不得开通；`refund:holds list/release --confirm --reason` 审计释放。守卫测试42项/254 assertions、退款95项、Provision36项回归通过。
+  - OpenAPI 安全组/快照策略 `0c5d8f86e`：新增 granular additive scopes `security_groups:read`/`snapshot_policies:read` 与 `security_group_manage:write`/`snapshot_policy_manage:write`，旧 services:write 不扩权；7条安全组+6条快照策略路由，白名单DTO/固定安全错误/归属由主服务/confirm+confirm ids+idempotency/写锁；TTL300s手动轮询锁，明确可重试错误释放幂等键、未知保留；测试9项/180 assertions，OpenAPI全回归139项通过。
+  - 本地固定 NAT 自动备份 `912a0da13`：固定NAT成功结算事务内从可信登记财务站严格抓取页面并核对原单版本/摘要/全镜像后，仅写 `payload.snapshot.previous_nat` 四字段最小备份；重放/已有不覆盖，抓取失败整体回滚；ImageMap 优先持久备份并与运维登记一致，否则拒绝；普通非固定NAT不抓取。新增4项/644 assertions，local全套133项/7242通过。
+  - Round10 最终新功能关键测试71项/1091 assertions通过；Pint 25文件、架构通过；完整 app PHPStan 仅剩13条本地 vendor 缺 WebAuthn，其余基线与本轮类型问题已清理。
 
 ## 决策日志
 
