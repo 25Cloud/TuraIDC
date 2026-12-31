@@ -111,7 +111,7 @@ jobs:
 
       - name: Extract metadata (tags/labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/turaidc-app
           # latest 只在打 tag（正式发布）时打，分支推送只打分支名 + sha
@@ -170,7 +170,7 @@ jobs:
 
       - name: Extract metadata (tags/labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/turaidc-frontends
           # latest 只在打 tag（正式发布）时打，分支推送只打分支名 + sha
