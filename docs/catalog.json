@@ -481,12 +481,6 @@
       "summary": "支付渠道对账（导入渠道结算单与 payments 三向比对）、手续费与净收入、资金流水防篡改；含「不做复式记账/发票/多币种」的取舍依据。"
     },
     {
-      "path": "internal/execution-plans/active/frontend-ui-templates-2026-12-31.md",
-      "status": "active",
-      "summary": "前端界面模板化：注册表、后台全局配置、运行时切换、Arco 控制台第二套模板与生产上线。",
-      "review_by": "2027-01-31"
-    },
-    {
       "path": "internal/execution-plans/active/log-archive-reliability-refactor-2026-08-01.md",
       "status": "active",
       "summary": "日志写入、检索、归档、存储、运维与恢复实施计划。",
@@ -649,6 +643,12 @@
       "status": "completed",
       "summary": "admin/console 走查修复、无障碍两轮审计归零、字包按需与静态缓存优化、构建模块统一、备份可恢复演练与保留策略。",
       "review_by": "2027-06-04"
+    },
+    {
+      "path": "internal/execution-plans/completed/frontend-ui-templates-2026-12-31.md",
+      "status": "completed",
+      "summary": "前端界面模板化：注册表、后台全局配置、运行时软链切换、Arco 第二套控制台模板；已提交推送并完成生产同 URL 切换/回滚验收。",
+      "review_by": "2027-01-31"
     },
     {
       "path": "internal/execution-plans/completed/hostname-connection-separation-2026-12-29.md",
