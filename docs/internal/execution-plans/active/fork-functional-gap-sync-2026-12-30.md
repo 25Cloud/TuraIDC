@@ -36,7 +36,8 @@ owner: backend-platform
 - [x] 批次 E7b：`/local` 多镜像重装来源登记/严格公网抓取与一一映射；快快 `kuaikuai_ecs` Phase A 插件与核心生命周期（目录/托管导入/开通/控制/续费/到期映射）。
 - [x] 批次 E8a：快快 Phase B1 规格升级/实例安全组/快照与自动策略/字符串 host 管理兼容；OpenAPI 自动化终态记录保留清理；清零已失效 PHPStan baseline。
 - [x] 批次 E8b：退款 PENDING 持久 hold/串行锁/人工释放命令；OpenAPI 实例安全组与快照策略端点；固定 NAT `previous_nat` 自动可信备份。
-- [ ] 批次 E9：快快高级地区线路选购目录/后台人工升级对账入口、主控独立客户隔离后开放 VPC/固定 NAT、OpenAPI 门户/权限 UI/富文档前端、各真实外部站点验收。
+- [x] 批次 E9a：快快升级人工对账 API、失败升级可退款判定、高级 `purchase_lines` 目录投影、绑定状态保护；`/local` VPC/固定 NAT 独立客户隔离链路在默认关闭的显式开关后实现。
+- [ ] 批次 E9b：真实外部站点/主控实机验收后开启 local VPC 开关；前端管理页/文档门户/权限 UI（非本次后端主线）；真实供应商实单验收。
 - [ ] 验证、文档、提交推送、生产增量部署。
 
 ## 风险与回滚
@@ -95,6 +96,9 @@ owner: backend-platform
   - OpenAPI 安全组/快照策略 `0c5d8f86e`：新增 granular additive scopes `security_groups:read`/`snapshot_policies:read` 与 `security_group_manage:write`/`snapshot_policy_manage:write`，旧 services:write 不扩权；7条安全组+6条快照策略路由，白名单DTO/固定安全错误/归属由主服务/confirm+confirm ids+idempotency/写锁；TTL300s手动轮询锁，明确可重试错误释放幂等键、未知保留；测试9项/180 assertions，OpenAPI全回归139项通过。
   - 本地固定 NAT 自动备份 `912a0da13`：固定NAT成功结算事务内从可信登记财务站严格抓取页面并核对原单版本/摘要/全镜像后，仅写 `payload.snapshot.previous_nat` 四字段最小备份；重放/已有不覆盖，抓取失败整体回滚；ImageMap 优先持久备份并与运维登记一致，否则拒绝；普通非固定NAT不抓取。新增4项/644 assertions，local全套133项/7242通过。
   - Round10 最终新功能关键测试71项/1091 assertions通过；Pint 25文件、架构通过；完整 app PHPStan 仅剩13条本地 vendor 缺 WebAuthn，其余基线与本轮类型问题已清理。
+- Round11 已完成：
+  - local VPC/固定 NAT `985d6db42`：新增 `local_vpc_enabled` 默认 false；隔离定义统一包含 VPC、local_vpc、任何固定 NAT 配额；关闭时结算/支付/入账/开通均拒且无外呼无扣款；开启需 purchase+vpc 双开关，Legacy 专用独立客户唯一名（非PII hash）、强制 `/user/check` 无同名、`POST /user` 后严格校验并保存本单最小客户标记、重试只复用本单同ID、买机未知不重放、固定NAT不传vpc_name、DCIMS/非Legacy隔离出站前拒绝、经典无固定NAT原共享路径不变。local全套145项/7856 assertions通过；真实主控未联调前生产保持关闭。
+  - 快快升级对账/线路 `a71f792cb`：管理端 `GET upgrade-reconciliations` + confirm-success/confirm-failed 强制确认/原因/目标/金额权限审计；覆盖半成功崩溃收尾、成功不调用升级扣费、失败恢复PAID可重试/退款、真实退款守卫对已确认失败UPGRADE放行且成功/未知/ACTIVE仍拦、活动退款hold阻止success；自由文本基本脱敏。新增 `ProvidesDirectUpgradeReconciliation`、`SitePurchaseLineCatalog` 输出 `purchase_lines` 仅同二级全单一托管驱动且无直属普通商品；修复托管商品启停/恢复绑定状态不切绑定、普通/V10/local不动、direct_product_count。Kuaikuai 47项/3133 assertions；关键最终回归124项/35102 assertions通过；Pint25文件、架构通过、ProductAdminService单进程PHPStan无错误。
 
 ## 决策日志
 
