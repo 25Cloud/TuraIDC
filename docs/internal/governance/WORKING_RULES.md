@@ -28,7 +28,7 @@
 
 改动推送到 `origin/main` 之后必须完成生产增量部署才算交付；只推代码不部署视为未完成。
 
-- 生产机为宝塔面板 + 独立站点目录 `/www/wwwroot/TuraIDC`，站点域名：`idc.25y.cn`（官网）、`admin.25y.cn`（管理端）、`dash.25y.cn`（控制台）、`api.25y.cn`（API）。nginx 各站点 root 分别指向对应前端应用的 `dist`。
+- 生产机为宝塔面板 + 独立站点目录 `/www/wwwroot/TuraIDC`，站点域名：`idc.25y.cn`（官网）、`admin.25y.cn`（管理端）、`dash.25y.cn`（控制台）、`api.25y.cn`（API）。Nginx 的 www / console root 指向 `frontend-runtime/<端>/current`（按后台模板配置原子切换的稳定软链），管理端 root 指向 `frontend-admin-v3/dist`。
 - 执行 PHP 命令必须显式用面板内版本路径（`/www/server/php/83/bin/php`）：系统默认 `php` 指向另一版本，会加载到不存在的扩展目录并刷启动告警。
 - 部署顺序：数据库备份 → `git fetch && git pull --ff-only origin main` → `php artisan migrate --force` → `php artisan optimize:clear` 与 `config:cache` / `route:cache` → `bash deploy/build-frontends.sh`（全模板独立构建、发布到 `frontend-runtime/<端>/<模板>/`，再按后台模板配置同步 `frontend-runtime/<端>/current`）→ 重启面板 PHP-FPM → `php artisan app:doctor` 与四个域名健康检查。
 - 前端构建产物三端各自落在应用目录的 `dist` 与 `frontend-runtime/`，不写入 `backend/public`；不要手工拷贝。Nginx 的 www / console root 指向 `frontend-runtime/<端>/current`，管理端 root 保持 `frontend-admin-v3/dist`；切换模板只改后台配置保存（自动原子替换软链），回滚即选回旧模板。`frontend-runtime/` 为运行时目录，不进 Git。

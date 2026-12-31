@@ -31,7 +31,7 @@
 脚本覆盖不到的，自己判断：
 
 - 前端改动追加对应 e2e；不能运行时说明原因与未覆盖风险。
-- 发布前跑一次全量：后端 `cd backend && php artisan test`，三端各自 `pnpm run build`，文档 `pnpm run docs:check`。
+- 发布前跑一次全量：后端 `cd backend && php artisan test`，全部前端模板 `pnpm run build:frontends:all`，文档 `pnpm run docs:check`。模板注册表/构建/部署/后台配置见 [前端规范](docs/develop/frontend.md) 1.1 与 5.1。
 
 ## 目录
 
@@ -40,10 +40,13 @@ backend/                    Laravel 12 API、业务服务、插件、Artisan 命
 docs/                       长期文档：guide/ 给站长，develop/ 给开发者，internal/ 给维护者
 docs-web/                   文档站（VitePress，内容源 docs/）
 site-web/                   项目官网首页（Astro 单页）
-frontend-admin-v3/          管理端（Vue 3 + TDesign）
-frontend-user-v3-www/       官网与用户入口（Vue 3 + Element Plus）
-frontend-user-v4-console/   用户控制台（Vue 3 + TDesign）
-shared/                     跨端状态、组件与运行时能力
+frontend-admin-v3/          管理端（Vue 3 + TDesign，固定不参与模板切换）
+frontend-user-v3-www/       官网与用户入口（Vue 3 + Element Plus，www 默认模板）
+frontend-user-v4-console/   用户控制台（Vue 3 + TDesign，console 默认模板）
+frontend-user-v4-console-arco/ 用户控制台（Vue 3 + Arco Design，console 第二套模板）
+shared/                     跨端共享包，导出状态、runtime、content 和用户控制台基础组件
+frontend-templates.json     前端模板注册表（端 → 模板 → 目录/workspace/UI 库，构建/部署/后台选项唯一来源）
+frontend-runtime/           运行时模板产物（不进 Git；Nginx www/console root 指向 <端>/current）
 ```
 
 不存在 `frontend-admin/`、`frontend-client/`、`frontend-user-v3-console/`、根 `scripts/`、`.kiro/`，不要引用或创建。
