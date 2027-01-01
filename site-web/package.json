@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
-    "@astrojs/vue": "^5.1.4",
+    "@astrojs/vue": "^7.1.7",
     "astro": "^5.18.2",
     "tdesign-icons-vue-next": "^0.4.12"
   },
