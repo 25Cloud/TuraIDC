@@ -10,7 +10,7 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@nolebase/vitepress-plugin-enhanced-readabilities": "^2.18.2",
+    "@nolebase/vitepress-plugin-enhanced-readabilities": "^2.21.1",
     "@nolebase/vitepress-plugin-highlight-targeted-heading": "^2.18.2",
     "@vue/server-renderer": "3.5.48",
     "vitepress": "^1.6.4",
