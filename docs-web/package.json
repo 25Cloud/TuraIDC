@@ -14,10 +14,10 @@
     "@nolebase/vitepress-plugin-highlight-targeted-heading": "^2.18.2",
     "@vue/server-renderer": "3.5.48",
     "vitepress": "^1.6.4",
-    "vue": "3.5.41"
+    "vue": "3.5.48"
   },
   "overrides": {
-    "vue": "3.5.41",
+    "vue": "3.5.48",
     "@vue/runtime-core": "3.5.41",
     "@vue/runtime-dom": "3.5.41",
     "@vue/reactivity": "3.5.41",
