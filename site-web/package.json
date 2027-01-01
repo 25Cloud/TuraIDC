@@ -15,7 +15,7 @@
     "sync:data": "node scripts/fetch-github.mjs"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.4",
+    "@astrojs/sitemap": "^3.7.8",
     "@astrojs/vue": "^5.1.4",
     "astro": "^5.18.2",
     "tdesign-icons-vue-next": "^0.4.4"
