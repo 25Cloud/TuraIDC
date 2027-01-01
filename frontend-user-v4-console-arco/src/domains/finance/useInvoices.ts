@@ -136,6 +136,68 @@ export function isPayableInvoice(row: InvoiceRecord | null | undefined) {
   return status === 0 || status === 3;
 }
 
+// 新购实例可能由队列异步创建：支付成功后有限次退避轮询，避免跳到尚不存在的实例 ID。
+const SERVICE_PROVISIONING_RETRY_DELAYS = [1000, 1500, 2000, 2500, 3000, 3000, 3000, 3000];
+
+function toPositiveId(value: unknown) {
+  const id = Number(value || 0);
+  return Number.isSafeInteger(id) && id > 0 ? id : 0;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function resolveInvoiceKind(row: unknown) {
+  const record = asRecord(row);
+  if (!record) return '';
+  const order = asRecord(record.order);
+  const type = String(record.type || order?.type || '')
+    .trim()
+    .toLowerCase();
+  return type === 'normal' ? 'new' : type;
+}
+
+function resolveInvoiceOrderId(row: unknown) {
+  const record = asRecord(row);
+  if (!record) return 0;
+  const order = asRecord(record.order);
+  return toPositiveId(record.order_id || order?.id);
+}
+
+/**
+ * 账单已关联的实例 ID：续费/升级账单建单时即带 service_id；
+ * 新购账单本地实例创建后体现在 order.service_id（或 service_snapshot.instance_id）。
+ */
+function resolveLinkedServiceId(row: unknown) {
+  const record = asRecord(row);
+  if (!record) return 0;
+  const service = asRecord(record.service);
+  const order = asRecord(record.order);
+  const orderService = asRecord(order?.service);
+  const configSnapshot = asRecord(record.config_snapshot);
+  const orderConfigSnapshot = asRecord(order?.config_snapshot);
+  const pricingMeta = asRecord(asRecord(record.config_pricing_snapshot)?.meta);
+
+  return toPositiveId(
+    record.service_id ||
+      service?.id ||
+      service?.instance_id ||
+      order?.service_id ||
+      orderService?.id ||
+      orderService?.instance_id ||
+      configSnapshot?.renew_service_id ||
+      orderConfigSnapshot?.renew_service_id ||
+      pricingMeta?.service_id,
+  );
+}
+
+function waitForRetry(delayMs: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, delayMs);
+  });
+}
+
 function coercePayMethodKey(value: unknown): PayMethodKey {
   return String(value || '').trim();
 }
@@ -313,6 +375,9 @@ export function useInvoiceDetail() {
 
   // 详情并发守卫：快速切换发票/订单/支付详情时，旧请求晚返回不得覆盖当前路由的最新态。
   let detailRequestSeq = 0;
+  // 支付成功后准备自动去实例页期间，loadDetail 不得再抢先 replace 回账单列表。
+  let postPaymentRedirectActive = false;
+  let postPaymentRedirectToken = 0;
 
   async function loadDetail() {
     if (!Number.isSafeInteger(invoiceId.value) || invoiceId.value <= 0) return;
@@ -328,6 +393,7 @@ export function useInvoiceDetail() {
       syncPayMethod();
       if (detail.value && !isPayableInvoice(detail.value)) {
         resetPaymentPayload();
+        if (postPaymentRedirectActive) return;
         await router.replace(`/client/invoices/${invoiceId.value}`);
       }
     } catch (error: unknown) {
@@ -378,6 +444,117 @@ export function useInvoiceDetail() {
     });
   }
 
+  async function waitForProvisionedService(token: number, orderId: number) {
+    for (const delay of SERVICE_PROVISIONING_RETRY_DELAYS) {
+      await waitForRetry(delay);
+      if (token !== postPaymentRedirectToken) return 0;
+      try {
+        const res = await clientApi.invoiceDetail(invoiceId.value, { silentError: true });
+        if (token !== postPaymentRedirectToken) return 0;
+        const serviceId = resolveLinkedServiceId(res.data);
+        if (serviceId > 0) return serviceId;
+      } catch {
+        // 开通轮询偶发失败不打断退避，超时由外层提示并回到实例列表。
+      }
+      if (orderId > 0) {
+        // 订单详情暂时读不到时继续下一轮；新购实例以账单或订单任一处先出现的 ID 为准。
+        const serviceId = await fetchOrderServiceId(token, orderId);
+        if (token !== postPaymentRedirectToken) return 0;
+        if (serviceId > 0) return serviceId;
+      }
+      if (token !== postPaymentRedirectToken) return 0;
+    }
+    return 0;
+  }
+
+  /** 本地实例创建后会先写 order.service_id / service_snapshot，账单详情未必暴露它。 */
+  async function fetchOrderServiceId(token: number, orderId: number) {
+    if (orderId <= 0) return 0;
+    try {
+      const res = await clientApi.orderDetail(orderId, { silentError: true });
+      if (token !== postPaymentRedirectToken) return 0;
+      return resolveLinkedServiceId(res.data);
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * 支付成功后的自动去向：
+   * - 新购账单：进入刚开通的实例控制台；异步开通时退避轮询账单详情与订单，超时回实例列表并提示。
+   * - 续费/升级账单：仅在已知关联实例时回到该实例。
+   * - 充值/退款/手工等非商品账单不进入实例页，维持原有账单流转。
+   * 返回 true 表示已接管后续跳转，调用方不再调用 loadDetail 抢占路由。
+   */
+  function startPostPaymentRedirect(rawInvoice: unknown, previousDetail: InvoiceRecord | null | undefined) {
+    const kind =
+      resolveInvoiceKind(rawInvoice) || resolveInvoiceKind(previousDetail) || resolveInvoiceKind(detail.value);
+    const initialServiceId =
+      resolveLinkedServiceId(rawInvoice) ||
+      resolveLinkedServiceId(previousDetail) ||
+      resolveLinkedServiceId(detail.value);
+    const orderId =
+      resolveInvoiceOrderId(rawInvoice) || resolveInvoiceOrderId(previousDetail) || resolveInvoiceOrderId(detail.value);
+    const isNewPurchase = kind === 'new';
+    const shouldReturnToExistingService = (kind === 'renew' || kind === 'upgrade') && initialServiceId > 0;
+
+    if (!isNewPurchase && !shouldReturnToExistingService) return false;
+
+    const token = ++postPaymentRedirectToken;
+    postPaymentRedirectActive = true;
+
+    void (async () => {
+      try {
+        let serviceId = initialServiceId;
+        if (serviceId <= 0) {
+          await loadDetail();
+          if (token !== postPaymentRedirectToken) return;
+          serviceId = resolveLinkedServiceId(detail.value);
+        }
+        if (serviceId <= 0 && orderId > 0) {
+          serviceId = await fetchOrderServiceId(token, orderId);
+          if (token !== postPaymentRedirectToken) return;
+        }
+        if (serviceId <= 0 && isNewPurchase) {
+          serviceId = await waitForProvisionedService(token, orderId);
+        }
+        if (token !== postPaymentRedirectToken) return;
+
+        if (serviceId > 0) {
+          await router.replace(`/client/services/${serviceId}`);
+          return;
+        }
+
+        if (isNewPurchase) {
+          Message.warning(t('finance.messages.serviceProvisioningRedirect'));
+          await router.replace('/client/services');
+          return;
+        }
+
+        // 续费/升级暂时拿不到关联实例时保持原有出口，避免跳到错误实例。
+        postPaymentRedirectActive = false;
+        await router.replace(`/client/invoices/${invoiceId.value}`);
+      } catch {
+        if (token !== postPaymentRedirectToken) return;
+        postPaymentRedirectActive = false;
+        if (isNewPurchase) {
+          Message.warning(t('finance.messages.serviceProvisioningRedirect'));
+          try {
+            await router.replace('/client/services');
+          } catch {
+            // 导航被拦截时保持当前已支付页，不再抛出未处理异常。
+          }
+        }
+      } finally {
+        if (token === postPaymentRedirectToken) {
+          postPaymentRedirectActive = false;
+        }
+      }
+    })();
+
+    return true;
+  }
+
   async function executeBalancePayment() {
     const sessionToken = String(paySecurity.value.session_token || '');
     if (!invoiceId.value || !sessionToken) {
@@ -393,8 +570,11 @@ export function useInvoiceDetail() {
       Message.success(t('finance.invoice.paid'));
       resetPaymentPayload();
       await refreshClientInfo();
+      const previousDetail = detail.value;
       detail.value = res.data?.invoice || detail.value;
-      await loadDetail();
+      if (!startPostPaymentRedirect(res.data?.invoice, previousDetail)) {
+        await loadDetail();
+      }
     } catch (error: unknown) {
       // 支付会被账户策略拦截（40301 + scope=account_policy）：拦截器已弹补齐对话框时不再重复 toast
       reportRequestError(error, t('finance.messages.balancePayFailed'));
@@ -423,8 +603,11 @@ export function useInvoiceDetail() {
       Message.success(t('finance.invoice.paid'));
       resetPaymentPayload();
       await refreshClientInfo();
+      const previousDetail = detail.value;
       detail.value = res.data?.invoice || detail.value;
-      await loadDetail();
+      if (!startPostPaymentRedirect(res.data?.invoice, previousDetail)) {
+        await loadDetail();
+      }
     } catch (error) {
       reportRequestError(error, t('finance.messages.balancePayFailed'));
     } finally {
@@ -524,8 +707,11 @@ export function useInvoiceDetail() {
         resetPaymentPayload();
         Message.success(t('finance.invoice.paid'));
         await refreshClientInfo();
+        const previousDetail = detail.value;
         detail.value = payload.invoice || detail.value;
-        await loadDetail();
+        if (!startPostPaymentRedirect(payload.invoice, previousDetail)) {
+          await loadDetail();
+        }
       } else if (!silent) {
         Message.info(payload.message || t('finance.messages.notPaidYet'));
       }
@@ -563,6 +749,8 @@ export function useInvoiceDetail() {
     invoiceId,
     (id) => {
       detailRequestSeq += 1;
+      postPaymentRedirectToken += 1;
+      postPaymentRedirectActive = false;
       loading.value = false;
       detail.value = null;
       selectedPayMethod.value = '';
@@ -575,6 +763,8 @@ export function useInvoiceDetail() {
 
   onBeforeUnmount(() => {
     detailRequestSeq += 1;
+    postPaymentRedirectToken += 1;
+    postPaymentRedirectActive = false;
     clearPollingTimer();
   });
 

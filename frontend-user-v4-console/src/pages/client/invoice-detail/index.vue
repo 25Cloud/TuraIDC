@@ -1009,10 +1009,10 @@ onBeforeUnmount(() => {
 }
 
 .pay-work-head {
+  // 侧栏较窄，标题与说明纵向排布：英文长标题不会再和说明挤在同一行互相折行
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--td-comp-margin-m);
+  flex-direction: column;
+  gap: var(--td-comp-margin-xs);
   margin-bottom: var(--td-comp-margin-m);
 
   h2 {
@@ -1023,7 +1023,7 @@ onBeforeUnmount(() => {
   }
 
   p {
-    margin: var(--td-comp-margin-xs) 0 0;
+    margin: 0;
     color: var(--td-text-color-secondary);
     font: var(--td-font-body-small);
   }
@@ -1595,6 +1595,11 @@ onBeforeUnmount(() => {
   }
 }
 
+// 支付记录固定 5 项（含抵扣时 6 项）：奇数个时让末项通栏，避免右下角露出空的网格底色
+.payment-record-grid > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .summary-total {
   display: flex;
   align-items: flex-end;
@@ -1742,6 +1747,22 @@ onBeforeUnmount(() => {
     background: var(--td-bg-color-secondarycontainer);
     color: var(--td-text-color-primary);
     line-height: 1.6;
+  }
+}
+
+// 桌面双列：视口不足 78rem（1248px）时，主列会被摘要栏（min 21rem）压到 520px 以内，
+// 设备规格 / 配置定价 / 单号被迫折成两三行。提前切换单列，摘要与支付卡在上方并排，
+// 主信息占满整行；宽度不足 2×21rem 时两卡自然纵向堆叠。
+@media (width < 78rem) {
+  .pay-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invoice-summary-column {
+    position: static;
+    order: -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+    align-items: start;
   }
 }
 

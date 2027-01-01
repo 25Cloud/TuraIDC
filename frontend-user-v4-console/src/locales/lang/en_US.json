@@ -2742,7 +2742,8 @@
       "loadRechargeSummaryFailed": "Failed to load the top-up summary",
       "loadPaymentMethodsFailed": "Failed to load payment methods",
       "linkCopied": "Payment link copied to the clipboard",
-      "copyUnsupported": "This browser does not support auto-copy, please copy manually"
+      "copyUnsupported": "This browser does not support auto-copy, please copy manually",
+      "serviceProvisioningRedirect": "Payment successful. Your instance is being provisioned. Please check My Instances shortly."
     }
   },
   "coupon": {

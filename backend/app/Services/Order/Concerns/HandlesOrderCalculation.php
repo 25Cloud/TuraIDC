@@ -222,6 +222,31 @@ trait HandlesOrderCalculation
         ];
     }
 
+    /**
+     * 按本地配置项定价计算一组已选配置在某周期上的加价（展示价用）。
+     *
+     * 与 quote() 的本地配置项计价共用 normalizeConfig() / buildQuoteBreakdown()，
+     * 保证「默认配置展示价」和报价单里的 config_amount 是同一套规则（子项系数、
+     * 区间阶梯、子项初装费、form_key 同名项区分等）。
+     *
+     * 只走本地定价：不触发上游实时报价，也不做采购校验。商品列表/卡片/详情一次
+     * 要铺几十个商品的展示价，不能为每个商品打上游接口；上游实时报价覆盖的配置项
+     * 仍以 quote() 返回的 config_amount 为准。
+     *
+     * @param  array<string, mixed>  $config
+     * @return array{config_amount: float, config_setup_fee: float}
+     */
+    public function localConfigPricing(Product $product, array $config, string $billingCycle): array
+    {
+        $normalized = $this->normalizeConfig($product, $config);
+        $breakdown = $this->buildQuoteBreakdown($product, $billingCycle, $normalized);
+
+        return [
+            'config_amount' => round(max((float) ($breakdown['config_amount'] ?? 0), 0), 2),
+            'config_setup_fee' => round(max((float) ($breakdown['config_setup_fee'] ?? 0), 0), 2),
+        ];
+    }
+
     public function normalizeConfig(Product $product, array $config = []): array
     {
         $normalized = [];

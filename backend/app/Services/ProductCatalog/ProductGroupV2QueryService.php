@@ -311,6 +311,8 @@ class ProductGroupV2QueryService
                 'trial_max_per_user',
                 'trial_num_rule',
                 'trial_conditions',
+                // 展示价解析需要按付款类型跳过免费/一次性商品
+                'pay_type',
             ])
             ->orderBy('sort_order')
             ->orderBy('id')

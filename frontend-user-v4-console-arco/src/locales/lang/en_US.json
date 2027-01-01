@@ -1401,7 +1401,8 @@
       "refreshQr": "Refresh the payment QR code",
       "scanToPay": "Scan with {method} to pay",
       "stillProcessing": "The payment is still processing, please wait",
-      "zeroAmountHint": "Zero-amount invoices need no payment."
+      "zeroAmountHint": "Zero-amount invoices need no payment.",
+      "serviceProvisioningRedirect": "Payment successful. Your instance is being provisioned. Please check My Instances shortly."
     },
     "records": {
       "alipay": "Alipay",
