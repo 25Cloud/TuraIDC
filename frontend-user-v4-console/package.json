@@ -30,7 +30,7 @@
     "pinia": "^4.0.3",
     "pinia-plugin-persistedstate": "^4.7.1",
     "qrcode.vue": "^3.10.0",
-    "qs": "^6.17.2",
+    "qs": "^6.15.3",
     "simple-icons": "^16.40.0",
     "tdesign-icons-vue-next": "^0.4.10",
     "tdesign-vue-next": "^1.20.6",
