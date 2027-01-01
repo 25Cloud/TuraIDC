@@ -200,8 +200,8 @@ function normalizeV2InvoiceDetail(payload: V2InvoiceDetailPayload | null | undef
   };
 }
 
-function v2InvoiceDetail(id: number | string) {
-  return getEnvelope<V2InvoiceDetailPayload>(`/v2/client/invoices/${id}`).then((response) =>
+function v2InvoiceDetail(id: number | string, config?: RequestConfig) {
+  return getEnvelope<V2InvoiceDetailPayload>(`/v2/client/invoices/${id}`, config).then((response) =>
     dataEnvelope(response, normalizeV2InvoiceDetail(response.data)),
   );
 }
@@ -427,7 +427,7 @@ const clientApi = {
     getEnvelope<PagedList<InvoiceRecord>>('/v2/client/invoices', { params }),
   createInvoice: (data: Record<string, unknown>, config?: Record<string, unknown>) =>
     postEnvelope<InvoiceCreatePayload>('/v2/client/invoices', data, config),
-  invoiceDetail: (id: number | string) => v2InvoiceDetail(id),
+  invoiceDetail: (id: number | string, config?: RequestConfig) => v2InvoiceDetail(id, config),
   cancelInvoice: (id: number | string) =>
     postEnvelope<Record<string, unknown>>(`/v2/client/invoices/${id}/cancellations`),
   payInvoiceByBalance: (id: number | string, data: Record<string, unknown>) =>
@@ -445,7 +445,8 @@ const clientApi = {
   paymentDetail: (id: number | string) => getEnvelope<PaymentRecord>(`/v2/client/payments/${id}`),
 
   orders: (params?: ClientFinanceListParams) => getEnvelope<PagedList<OrderRecord>>('/v2/client/orders', { params }),
-  orderDetail: (id: number | string) => getEnvelope<OrderRecord>(`/v2/client/orders/${id}`),
+  orderDetail: (id: number | string, config?: RequestConfig) =>
+    getEnvelope<OrderRecord>(`/v2/client/orders/${id}`, config),
   cancelOrder: (id: number | string) => postEnvelope<Record<string, unknown>>(`/v2/client/orders/${id}/cancellations`),
 
   referralOverview: () => getEnvelope<ReferralOverviewPayload>('/v2/client/referral/overview'),

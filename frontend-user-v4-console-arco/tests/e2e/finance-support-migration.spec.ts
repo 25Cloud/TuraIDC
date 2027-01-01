@@ -730,7 +730,13 @@ test('账单支付按会话及渠道控制操作，确认框可退出，扫码�
       }
       return route.abort();
     }
-    if (path.endsWith('/pay/alipay/status')) return respond({ paid });
+    if (path.endsWith('/pay/alipay/status')) {
+      // 新购账单扫码支付成功后带出刚开通的实例，前端据此自动进入实例控制台。
+      return respond({
+        paid,
+        ...(paid ? { invoice: { id: UNPAID.id, type: 'new', status: 1, service_id: 17 } } : {}),
+      });
+    }
     if (paid) invoice.basic.status = 1;
     return respond({ invoice });
   });
@@ -773,7 +779,9 @@ test('账单支付按会话及渠道控制操作，确认框可退出，扫码�
   await expectNoHorizontalOverflow(page);
   paid = true;
   await page.getByRole('button', { name: '我已完成支付，刷新状态' }).click();
-  await expect(page).toHaveURL(/\/client\/invoices\/41$/);
+  await expect(page).toHaveURL(/\/client\/services\/17$/);
+  // 支付成功后不再停留在订单/账单页；已支付状态仍可在账单详情核对。
+  await page.goto('/client/invoices/41', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.invoice-detail-page .detail-title')).toContainText('已支付');
   await expect(page.getByRole('button', { name: '去支付', exact: true })).toHaveCount(0);
   expect(writes).toEqual(['/api/v2/client/invoices/41/pay/alipay']);

@@ -7,6 +7,7 @@ namespace App\Http\Resources\Site\V2;
 use App\Constants\BillingCycle;
 use App\Http\Resources\Site\V2\Concerns\ResolvesSiteAgentDiscount;
 use App\Models\Product;
+use App\Services\ProductCatalog\ProductDefaultConfigPriceResolver;
 use App\Services\ProductCatalog\ProductDescriptionService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSpecHighlightService;
@@ -33,7 +34,13 @@ class SiteProductCardResource extends JsonResource
         $specHighlight = app(ProductSpecHighlightService::class);
         $hierarchy = ProductGroupHierarchyFields::fromProduct($product);
         $productType = (string) ($hierarchy['product_type'] ?? $hierarchy['service_type_code'] ?? $product->product_type ?? '');
-        $pricing = $this->pricing($product);
+        $basePricing = $this->pricing($product);
+        // 展示价要与购买页按默认配置报价的合计口径一致：把默认配置的加价叠加到
+        // 各可续费周期的展示价上（只影响展示字段，quote 的 base_amount 不变）。
+        // `pricing` 仍下发商品基础价，展示用 `pricing_entries` / `primary_price`。
+        $priceResolver = app(ProductDefaultConfigPriceResolver::class);
+        $defaultConfigPricing = $priceResolver->resolve($product);
+        $pricing = $priceResolver->applyToPricing($basePricing, $defaultConfigPricing);
         $primaryCycle = $this->primaryCycle($pricing);
         $primaryPrice = $primaryCycle !== '' ? $pricing[$primaryCycle] : '0.00';
 
@@ -67,8 +74,8 @@ class SiteProductCardResource extends JsonResource
             'cpu_turbo_frequency' => (string) ($product->getAttribute('cpu_turbo_frequency') ?? ''),
             'product_type' => $productType,
             ...$hierarchy,
-            'pricing' => $pricing,
-            'pricing_entries' => $this->pricingEntries($pricing, $product),
+            'pricing' => $basePricing,
+            'pricing_entries' => $this->pricingEntries($pricing, $product, $defaultConfigPricing),
             'primary_cycle' => $primaryCycle,
             'primary_price' => $primaryPrice,
             'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
@@ -132,9 +139,10 @@ class SiteProductCardResource extends JsonResource
 
     /**
      * @param  array<string, string>  $pricing
+     * @param  array<string, array{amount: float, setup_fee: float}>  $defaultConfigPricing
      * @return array<int, array<string, string>>
      */
-    private function pricingEntries(array $pricing, Product $product): array
+    private function pricingEntries(array $pricing, Product $product, array $defaultConfigPricing = []): array
     {
         $setupFee = number_format((float) ($product->setup_fee ?? 0), 2, '.', '');
         $entries = [];
@@ -145,12 +153,14 @@ class SiteProductCardResource extends JsonResource
             }
 
             $amount = $pricing[$cycle];
+            // 默认配置里带子项初装费时，一并计入该周期的设置费与合计（与 quote 口径一致）。
+            $entrySetupFee = (float) $setupFee + (float) ($defaultConfigPricing[$cycle]['setup_fee'] ?? 0);
             $entries[] = [
                 'cycle' => $cycle,
                 'label' => $label,
                 'amount' => $amount,
-                'setup_fee' => $setupFee,
-                'total_amount' => number_format((float) $amount + (float) $setupFee, 2, '.', ''),
+                'setup_fee' => number_format($entrySetupFee, 2, '.', ''),
+                'total_amount' => number_format((float) $amount + $entrySetupFee, 2, '.', ''),
             ];
         }
 

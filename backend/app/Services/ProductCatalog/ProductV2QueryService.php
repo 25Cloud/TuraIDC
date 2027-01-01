@@ -233,6 +233,9 @@ class ProductV2QueryService
                 'trial_max_per_user',
                 'trial_num_rule',
                 'trial_conditions',
+                // 付款类型：SiteProductDetailResource 的免费/一次性周期分支与展示价解析
+                // 都要按 pay_type 区分，漏选会一律回落 recurring。
+                'pay_type',
             ]),
             'pricing',
             'setup_fee',

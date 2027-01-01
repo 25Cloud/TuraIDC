@@ -6,6 +6,7 @@ namespace App\Http\Resources\Site\V2;
 
 use App\Http\Resources\Site\V2\Concerns\ResolvesSiteAgentDiscount;
 use App\Models\Product;
+use App\Services\ProductCatalog\ProductDefaultConfigPriceResolver;
 use App\Services\ProductCatalog\ProductDescriptionService;
 use App\Services\ProductCatalog\ProductDisplayNameResolver;
 use App\Services\ProductCatalog\ProductSpecHighlightService;
@@ -41,6 +42,17 @@ class SiteProductSummaryResource extends JsonResource
                 $primaryCycle = $starting['cycle'];
                 $primaryPrice = $starting['amount'];
             }
+        }
+        // 列表主价格同样是「默认配置下的实际售价」：叠加默认配置加价，与详情/卡片同口径。
+        // 基础价为 0 的弹性商品走上面的最低配置起价兜底，resolver 不会重复叠加。
+        $defaultConfigPricing = app(ProductDefaultConfigPriceResolver::class)->resolve($product);
+        if ($primaryCycle !== '' && isset($defaultConfigPricing[$primaryCycle])) {
+            $primaryPrice = number_format(
+                (float) $primaryPrice + $defaultConfigPricing[$primaryCycle]['amount'],
+                2,
+                '.',
+                ''
+            );
         }
         $agentDiscount = $this->siteAgentDiscount($product, $request, $primaryPrice);
         // 卡片式要靠这里渲染商品描述：列表式不读它，但同一份接口同时供两种形态使用，

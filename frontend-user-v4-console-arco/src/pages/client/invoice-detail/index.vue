@@ -79,6 +79,7 @@
               type="button"
               class="pay-method-card"
               :disabled="paymentDisabled"
+              :aria-label="method.name || method.label || $t('invoiceDetail.pay')"
               :aria-pressed="selectedPayMethod === paymentOptionKey(method)"
               @click="selectPayMethod(paymentOptionKey(method))"
             >
@@ -103,10 +104,13 @@
           </div>
 
           <div v-if="showBalanceDeductionOption" class="deduction-panel">
+            <div class="deduction-panel__head">
+              <strong>{{ $t('invoiceDetail.balanceDeduction') }}</strong>
+              <span>{{ $t('invoiceDetail.maxDeduction') }} ¥{{ autoDeductionAmountText }}</span>
+            </div>
             <a-checkbox v-model="allowBalanceDeduction" :disabled="paymentDisabled" @change="handleDeductionToggle">
               {{ $t('invoiceDetail.alipayBalanceHint') }}
             </a-checkbox>
-            <span>{{ $t('invoiceDetail.maxDeduction') }} ¥{{ autoDeductionAmountText }}</span>
             <div v-if="allowBalanceDeduction" class="deduction-summary">
               <span>{{ $t('invoiceDetail.currentBalance') }} {{ balanceText }}</span>
               <span>{{ $t('invoiceDetail.estimatedDeduction') }} ¥{{ autoDeductionAmountText }}</span>
@@ -685,9 +689,7 @@ onBeforeUnmount(() => {
 .summary-list,
 .summary-session,
 .pay-actions,
-.renew-service,
-.deduction-panel,
-.deduction-summary {
+.renew-service {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -744,8 +746,9 @@ onBeforeUnmount(() => {
 }
 
 .pay-method-list {
-  display: flex;
-  flex-wrap: wrap;
+  // 卡片按可用宽度自动分栏：宽屏铺满整行，平板 3 列，手机单列，不再按固定 200px 留出大片空白
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr));
   gap: 12px;
 }
 
@@ -753,7 +756,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 200px;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   min-height: 52px;
   padding: 10px 14px;
@@ -821,13 +825,34 @@ onBeforeUnmount(() => {
 }
 
 .deduction-panel {
+  display: grid;
+  gap: 10px;
   padding: 12px;
   background: var(--color-fill-1);
   color: var(--color-text-2);
 }
 
+.deduction-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+
+  strong {
+    color: var(--color-text-1);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+}
+
 .deduction-summary {
-  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border-2);
 }
 .pay-actions {
   gap: 10px;
@@ -841,15 +866,27 @@ onBeforeUnmount(() => {
   color: rgb(var(--primary-6));
 }
 .renew-steps {
+  // ol 变成 flex 后浏览器不再绘制列表序号，这里用计数器补回 1/2/3 步骤标记
+  counter-reset: renew-step;
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  padding-left: 18px;
+  padding-left: 0;
   margin: 0;
+  list-style: none;
 }
 .renew-steps li {
   flex: 1 1 200px;
+  min-width: 0;
   padding-inline-end: 16px;
+  counter-increment: renew-step;
+
+  &::before {
+    margin-inline-end: 6px;
+    color: var(--color-text-2);
+    font-variant-numeric: tabular-nums;
+    content: counter(renew-step) '.';
+  }
 }
 
 .pay-fields {
@@ -894,9 +931,6 @@ onBeforeUnmount(() => {
   .summary-list,
   .summary-session {
     gap: 8px 16px;
-  }
-  .pay-method-card {
-    width: 100%;
   }
   .pay-actions :deep(.arco-btn) {
     height: auto;

@@ -334,6 +334,8 @@ class ProductSiteService
                 'trial_max_per_user',
                 'trial_num_rule',
                 'trial_conditions',
+                // 展示价解析需要按付款类型跳过免费/一次性商品
+                'pay_type',
             ])
             ->orderBy('sort_order')
             ->orderByDesc('id')
@@ -441,6 +443,8 @@ class ProductSiteService
                     'service_type_code',
                     'cpu_model',
                     'cpu_turbo',
+                    // 展示价解析需要按付款类型跳过免费/一次性商品
+                    'pay_type',
                 ]),
                 'remark',
                 // 与列表/卡片同源：漏选 description 会让详情侧描述退化成 remark 回退。
@@ -546,6 +550,7 @@ class ProductSiteService
         $hierarchyFields = ProductGroupHierarchyFields::fromProduct($product);
         $productType = (string) ($hierarchyFields['service_type_code'] ?? $product->product_type);
         $pricing = (array) ($product->pricing ?? []);
+        [$displayPricing, $defaultConfigPricing] = $this->resolveDisplayPricing($product, $pricing);
         $primaryCycle = '';
         $primaryPrice = '0.00';
         $displayNamePayload = $this->resolveProductDisplayNameResolver()->resolveForProduct($product, [
@@ -558,7 +563,8 @@ class ProductSiteService
         $cpuDisplay = trim((string) ($displayNamePayload['cpu_display'] ?? ''));
         $memoryDisplay = trim((string) ($displayNamePayload['memory_display'] ?? ''));
 
-        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $pricing, $primaryCycle, $primaryPrice);
+        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $displayPricing, $primaryCycle, $primaryPrice);
+        $setupFee = number_format((float) ($product->setup_fee ?? 0), 2, '.', '');
 
         return [
             'id' => (int) $product->id,
@@ -580,10 +586,10 @@ class ProductSiteService
             'type_label' => ProductType::businessLabelOf($productType),
             ...$hierarchyFields,
             'pricing' => $pricing,
-            'pricing_entries' => $this->buildPricingEntries($pricing, number_format((float) ($product->setup_fee ?? 0), 2, '.', '')),
+            'pricing_entries' => $this->buildPricingEntries($displayPricing, $setupFee, $defaultConfigPricing),
             'primary_cycle' => $primaryCycle,
             'primary_price' => $primaryPrice,
-            'setup_fee' => number_format((float) ($product->setup_fee ?? 0), 2, '.', ''),
+            'setup_fee' => $setupFee,
             'stock' => $this->resolveDisplayStock($product),
             'auto_setup' => (int) ($product->auto_setup ?? 0),
         ];
@@ -592,6 +598,7 @@ class ProductSiteService
     private function transformSiteProductDetail(Product $product): array
     {
         $pricing = $this->formatPricingMap((array) ($product->pricing ?? []));
+        [$displayPricing, $defaultConfigPricing] = $this->resolveDisplayPricing($product, $pricing);
         $primaryCycle = '';
         $primaryPrice = '0.00';
         $setupFee = $this->formatAmount((float) ($product->setup_fee ?? 0));
@@ -615,7 +622,7 @@ class ProductSiteService
         $groupSlogan = trim((string) ($effectiveGroup?->description ?? ''));
         $parentSlogan = trim((string) ($parentGroup?->description ?? ''));
 
-        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $pricing, $primaryCycle, $primaryPrice);
+        [$primaryCycle, $primaryPrice] = $this->resolvePrimaryPrice($product, $displayPricing, $primaryCycle, $primaryPrice);
 
         $siblings = Product::query()
             ->onSale()
@@ -655,7 +662,7 @@ class ProductSiteService
             'type_label' => ProductType::businessLabelOf($productType),
             ...$hierarchyFields,
             'pricing' => $pricing,
-            'pricing_entries' => $this->buildPricingEntries($pricing, $setupFee),
+            'pricing_entries' => $this->buildPricingEntries($displayPricing, $setupFee, $defaultConfigPricing),
             'primary_cycle' => $primaryCycle,
             'primary_price' => $primaryPrice,
             'setup_fee' => $setupFee,
@@ -868,22 +875,45 @@ class ProductSiteService
             ->all();
     }
 
-    private function buildPricingEntries(array $pricing, string $setupFee): array
+    /**
+     * @param  array<string, mixed>  $pricing  已叠加默认配置加价的展示价
+     * @param  array<string, array{amount: float, setup_fee: float}>  $defaultConfigPricing
+     */
+    private function buildPricingEntries(array $pricing, string $setupFee, array $defaultConfigPricing = []): array
     {
         return collect($pricing)
-            ->map(function ($amount, $cycle) use ($setupFee) {
+            ->map(function ($amount, $cycle) use ($setupFee, $defaultConfigPricing) {
                 $normalizedAmount = $this->formatAmount((float) $amount);
+                $entrySetupFee = (float) $setupFee + (float) ($defaultConfigPricing[(string) $cycle]['setup_fee'] ?? 0);
 
                 return [
                     'cycle' => (string) $cycle,
                     'label' => BillingCycle::label((string) $cycle, (string) $cycle),
                     'amount' => $normalizedAmount,
-                    'setup_fee' => $setupFee,
-                    'total_amount' => $this->formatAmount((float) $normalizedAmount + (float) $setupFee),
+                    'setup_fee' => $this->formatAmount($entrySetupFee),
+                    'total_amount' => $this->formatAmount((float) $normalizedAmount + $entrySetupFee),
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * 展示价叠加默认配置加价：只用于 primary_price / pricing_entries，不改
+     * product.pricing 基础价。返回 [展示价 map, 默认配置加价明细]。
+     *
+     * @param  array<string, mixed>  $pricing
+     * @return array{0: array<string, string>, 1: array<string, array{amount: float, setup_fee: float}>}
+     */
+    private function resolveDisplayPricing(Product $product, array $pricing): array
+    {
+        $resolver = app(ProductDefaultConfigPriceResolver::class);
+        $additions = $resolver->resolve($product);
+
+        return [
+            $resolver->applyToPricing($pricing, $additions),
+            $additions,
+        ];
     }
 
     private function formatAmount(float $amount): string

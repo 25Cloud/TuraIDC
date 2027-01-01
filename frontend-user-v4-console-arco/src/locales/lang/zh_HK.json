@@ -1401,7 +1401,8 @@
       "refreshQr": "刷新支付二維碼",
       "scanToPay": "請使用{method}掃碼支付",
       "stillProcessing": "支付仍在處理中，請稍候",
-      "zeroAmountHint": "零元賬單無需額外支付。"
+      "zeroAmountHint": "零元賬單無需額外支付。",
+      "serviceProvisioningRedirect": "支付成功，實例正在開通，請稍候前往實例列表查看"
     },
     "records": {
       "alipay": "支付寶",

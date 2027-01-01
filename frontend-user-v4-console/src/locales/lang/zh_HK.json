@@ -2742,7 +2742,8 @@
       "loadRechargeSummaryFailed": "加載充值摘要失敗",
       "loadPaymentMethodsFailed": "加載支付方式失敗",
       "linkCopied": "支付鏈接已複製到剪貼板",
-      "copyUnsupported": "當前瀏覽器不支持自動複製，請手動複製"
+      "copyUnsupported": "當前瀏覽器不支持自動複製，請手動複製",
+      "serviceProvisioningRedirect": "支付成功，實例正在開通，請稍候前往實例列表查看"
     }
   },
   "coupon": {
