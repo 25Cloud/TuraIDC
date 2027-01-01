@@ -60,7 +60,7 @@
     "lint-staged": "^17.3.0",
     "postcss-html": "^2.0.0",
     "postcss-less": "^6.0.0",
-    "prettier": "^3.9.6",
+    "prettier": "^3.10.3",
     "rspack-resolver": "^1.3.0",
     "stylelint": "~17.14.1",
     "stylelint-config-standard": "^40.0.0",
