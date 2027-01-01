@@ -37,7 +37,9 @@ const BUDGETS = {
   // 并补 Passkey 失败原因与资料页四语言包 28 键；实测 total=8356KB / js=4881KB。
   // 2026-12-31 按 v0.6.0 实测更新：total=8993KB / js=5367KB。v0.5.4 之后管理端新增开放
   // API 监控/文档/自动化、退款守卫与批量关单等真实运维页面及依赖，非重复打包。
-  'frontend-admin-v3': { total: 9000, js: 5400 },
+  // 2027-01-01: 依赖批次更新（vue 3.5.48、各个官方依赖补丁/小版本等）后实测 total=9020KB、js=5383KB；
+  // JS 仍在 5400KB 预算内，total 按实测微调到 9100KB（增长来自上游依赖，非新增本地代码）。
+  'frontend-admin-v3': { total: 9100, js: 5400 },
 }
 
 // 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）
