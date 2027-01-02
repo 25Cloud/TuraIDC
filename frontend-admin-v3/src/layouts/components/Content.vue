@@ -1,14 +1,16 @@
 <template>
   <div v-if="!isRefreshing">
     <router-view v-if="!isFramePage" v-slot="{ Component }">
-      <transition name="fade" mode="out-in">
-        <!-- key 用 fullPath：同组件多路由（如商品/流量包/上游共用 products/index.vue）
+      <!-- 插件页各 tab 是同一页面的域切换：关掉整页淡出/淡入，避免切 tab 时内容区闪一下 -->
+      <transition name="fade" mode="out-in" :css="!isPluginTabPage">
+        <!-- key 一般用 fullPath：同组件多路由（如商品/流量包/上游共用 products/index.vue）
              各自独立缓存；同一路由不同 query 也各自保留状态。
+             插件页 8 个域路由例外：共用一个实例（viewKey），换域只切页内 tab。
              注释必须放在 keep-alive 外：dev 编译保留注释节点，会触发
              「<KeepAlive> expects exactly one child component」编译错误，
              整个管理端 dev 模式与全部 e2e 因此无法运行（生产构建剥离注释所以 build 一直是绿的）。 -->
         <keep-alive :include="aliveViews">
-          <component :is="Component" :key="route.fullPath" />
+          <component :is="Component" :key="viewKey" />
         </keep-alive>
       </transition>
     </router-view>
@@ -66,6 +68,13 @@ const route = useRoute(); // 这个不能放到computed中，切换页面时会�
 const isFramePage = computed(() => {
   return !!route.meta?.frameSrc;
 });
+// 插件页的 8 个域路由共用同一页面组件，域切换属于页内 tab 切换；
+// 若走整页 fade 过渡，用户会看到内容区淡出再淡入（“闪一下”）。
+// 其它页面之间保持原有淡入淡出。
+const isPluginTabPage = computed(() => Boolean(route.meta?.pluginDomain));
+// 插件页 8 个域路由复用同一组件实例：换域时只更新页内 tab，不销毁重建组件，
+// 也就不会触发整页过渡或出现空白帧。
+const viewKey = computed(() => (isPluginTabPage.value ? 'integration-plugins' : route.fullPath));
 </script>
 <style lang="less" scoped>
 .fade-leave-active,
