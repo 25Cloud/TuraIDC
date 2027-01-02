@@ -143,6 +143,12 @@ RUN set -e; \
 # 它不在构建上下文里。
 COPY backend/ /opt/backend-src/
 
+# 前端模板注册表真源在仓库根，但后端镜像只打包 backend/。放进 /opt/backend-src/
+# 后会随 entrypoint 一起落到 /var/www/backend/frontend-templates.json，供
+# FrontendTemplateRegistry 读取（首页缓存预热、站点配置与后台模板设置都依赖它）。
+# 漏掉这一步时容器 cron 会报「缺少前端模板注册表：frontend-templates.json」。
+COPY frontend-templates.json /opt/backend-src/frontend-templates.json
+
 # 代码到位后再生成优化过的 autoload 类映射（秒级，不触网）
 RUN composer dump-autoload --no-dev --optimize --no-scripts
 

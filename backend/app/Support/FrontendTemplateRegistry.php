@@ -20,8 +20,21 @@ class FrontendTemplateRegistry
     /** @var array<string, mixed>|null */
     private static ?array $cache = null;
 
+    /**
+     * 注册表文件位置。
+     *
+     * 源码部署读仓库根唯一真源；Docker 后端镜像只打包 backend/，构建时会把仓库根
+     * 同名文件放进 backend 根目录随镜像发布，因此优先读这份副本，找不到再回落
+     * 仓库根。容器内 php-fpm 的 open_basedir 只放行 backend/ 与 /tmp，绝不能先
+     * 探测 backend 之外的路径，否则会触发 open_basedir 警告。
+     */
     public static function registryPath(): string
     {
+        $bundled = base_path('frontend-templates.json');
+        if (is_file($bundled)) {
+            return $bundled;
+        }
+
         return base_path('../frontend-templates.json');
     }
 
