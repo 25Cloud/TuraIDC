@@ -39,7 +39,9 @@ const BUDGETS = {
   // API 监控/文档/自动化、退款守卫与批量关单等真实运维页面及依赖，非重复打包。
   // 2027-01-01: 依赖批次更新（vue 3.5.48、各个官方依赖补丁/小版本等）后实测 total=9020KB、js=5383KB；
   // JS 仍在 5400KB 预算内，total 按实测微调到 9100KB（增长来自上游依赖，非新增本地代码）。
-  'frontend-admin-v3': { total: 9100, js: 5400 },
+  // 2027-01-02: 管理端实例详情新增「修改商品」弹窗（ServiceProductDialog + 四语言文案），
+  // 实测 total=9063KB / js=5407KB；属真实运维功能增量（本地改绑商品），js 预算上调到 5440KB。
+  'frontend-admin-v3': { total: 9100, js: 5440 },
 }
 
 // 本脚本位于 shared/scripts/，仓库根在上两级（Windows 下 pathname 形如 /E:/TuraIDC/，去掉前导斜杠）
