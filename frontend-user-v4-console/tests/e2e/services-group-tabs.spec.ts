@@ -59,7 +59,7 @@ const SERVICES: Record<string, Array<Record<string, unknown>>> = {
       id: 201,
       name: 'NAT 游戏云 EGS',
       custom_service_name: '',
-      status: 1,
+      status: 2,
       billing_cycle: 'monthly',
       expires_at: '2027-03-01 00:00:00',
       auto_renew: 0,
@@ -71,7 +71,7 @@ const SERVICES: Record<string, Array<Record<string, unknown>>> = {
   ],
 };
 
-async function mockServicesApi(page: Page, total?: number) {
+async function mockServicesApi(page: Page, total?: number, options: { filter?: boolean } = {}) {
   const listRequests: URLSearchParams[] = [];
   await page.addInitScript(() => {
     window.localStorage.setItem('client_token', 'services-group-tabs-token');
@@ -99,7 +99,28 @@ async function mockServicesApi(page: Page, total?: number) {
     if (url.pathname.endsWith('/services')) {
       listRequests.push(url.searchParams);
       const catalogType = url.searchParams.get('catalog_type') || '';
-      const list = catalogType ? SERVICES[catalogType] || [] : [...(SERVICES.vps || []), ...(SERVICES.dedicated || [])];
+      const source = catalogType
+        ? SERVICES[catalogType] || []
+        : [...(SERVICES.vps || []), ...(SERVICES.dedicated || [])];
+      const status = url.searchParams.get('status');
+      const statusScope = url.searchParams.get('status_scope');
+      const quickFilter = url.searchParams.get('quick_filter');
+      const list = options.filter
+        ? source.filter((row) => {
+            const matchesStatus =
+              statusScope === 'active_pending_suspended'
+                ? [0, 1, 2].includes(Number(row.status))
+                : status === null || String(row.status) === status;
+            // 后端续费快捷筛选同时限定已开通实例，不能只按 auto_renew 字段筛选。
+            const matchesRenewal =
+              quickFilter === 'auto_renew_enabled'
+                ? row.status === 1 && row.auto_renew === 1
+                : quickFilter === 'auto_renew_disabled'
+                  ? row.status === 1 && (row.auto_renew === 0 || row.auto_renew == null)
+                  : true;
+            return matchesStatus && matchesRenewal;
+          })
+        : source;
       const current = Number(url.searchParams.get('page') || 1);
       const pageSize = Number(url.searchParams.get('page_size') || 10);
       const rows = total ? [{ ...list[0], name: `第 ${current} 页，每页 ${pageSize} 条` }] : list;
@@ -110,6 +131,21 @@ async function mockServicesApi(page: Page, total?: number) {
   });
   return listRequests;
 }
+
+test('用户服务列表仅将明确删除的状态码 4 显示为已删除', async ({ page }) => {
+  await mockServicesApi(page);
+  const list = [
+    { ...SERVICES.vps[0], status: 4, status_label: '已删除' },
+    { ...SERVICES.vps[1], status: 4, status_label: '已取消' },
+  ];
+  await page.route(/\/api\/v2\/client\/services(?:\?|$)/, (route) =>
+    route.fulfill({ json: { code: 0, data: { list, total: list.length, page: 1, page_size: 10 } } }),
+  );
+  await page.goto('/client/services');
+  const cards = page.locator('.service-row-card');
+  await expect(cards.filter({ hasText: '香港云服务器 2C4G' })).toContainText('已删除');
+  await expect(cards.filter({ hasText: '上海云服务器 4C8G' })).toContainText('已取消');
+});
 
 test.describe('服务实例按一级分组切分', () => {
   test('桌面端一级分组 tab 带实例数，切换后地址与列表同步', async ({ page }) => {
@@ -188,6 +224,50 @@ test.describe('服务实例按一级分组切分', () => {
     expect(listRequests.at(-1)?.get('page_size')).toBe('20');
     expect(listRequests.at(-1)?.get('page')).toBe('1');
     expect(listRequests).toHaveLength(before + 1);
+  });
+
+  test('状态与续费方式组合筛选同时下发 status 与 quick_filter', async ({ page }) => {
+    const listRequests = await mockServicesApi(page, undefined, { filter: true });
+    await page.goto('/client/services');
+    await expect(page.locator('.service-row-card')).toHaveCount(3);
+
+    const statusSelect = page.locator('.service-filter-bar .t-select').nth(1);
+    const renewSelect = page.locator('.service-filter-bar .t-select').nth(2);
+    await statusSelect.click();
+    await page
+      .locator('.t-select-option:visible')
+      .filter({ hasText: /^已暂停$/ })
+      .click();
+    await expect.poll(() => listRequests.at(-1)?.get('status')).toBe('2');
+    await expect.poll(() => listRequests.at(-1)?.get('status_scope')).toBeNull();
+    await expect(page.locator('.service-row-card')).toHaveCount(1);
+    await expect(page.locator('.service-row-card')).toContainText('NAT 游戏云 EGS');
+
+    // 选择「自动续费」后仍必须把已选的状态一起发给后端，不能只发 quick_filter。
+    await renewSelect.click();
+    await page
+      .locator('.t-select-option:visible')
+      .filter({ hasText: /^自动续费$/ })
+      .click();
+    await expect.poll(() => listRequests.at(-1)?.get('quick_filter')).toBe('auto_renew_enabled');
+    await expect.poll(() => listRequests.at(-1)?.get('status')).toBe('2');
+    await expect.poll(() => listRequests.at(-1)?.get('status_scope')).toBeNull();
+    // 后端续费快捷筛选只命中已开通实例，已暂停与自动续费的交集为空。
+    await expect(page.locator('.service-row-card')).toHaveCount(0);
+
+    // 切换分组时，状态与续费条件同样不能被丢掉。
+    await page.locator('.service-group-tabs .service-group-tab').nth(1).click();
+    await expect.poll(() => listRequests.at(-1)?.get('catalog_type')).toBe('vps');
+    expect(listRequests.at(-1)?.get('status')).toBe('2');
+    expect(listRequests.at(-1)?.get('quick_filter')).toBe('auto_renew_enabled');
+
+    await renewSelect.click();
+    await page
+      .locator('.t-select-option:visible')
+      .filter({ hasText: /^未开启自动续费$/ })
+      .click();
+    await expect.poll(() => listRequests.at(-1)?.get('quick_filter')).toBe('auto_renew_disabled');
+    await expect.poll(() => listRequests.at(-1)?.get('status')).toBe('2');
   });
 
   test('窄屏切换分组只请求一次，刷新保留选择，回到全部后清除分组参数', async ({ page }) => {

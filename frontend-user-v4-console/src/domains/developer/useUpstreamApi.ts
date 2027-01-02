@@ -19,6 +19,28 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 /**
+ * 校验并解析后端返回的上游登录地址，返回应填进魔方财务「上游地址」的接入地址。
+ *
+ * login_url 是页面唯一能拿到接入地址的来源（后端 UpstreamApiCredentialService::status()）：
+ * 缺失、不是 http(s) 绝对地址或不是约定的 /zjmf_api_login 登录路径时一律返回 null，
+ * 调用方据此进入错误态，避免把空地址或错误地址显示成可复制状态。
+ */
+export function resolveUpstreamEndpoint(loginUrl: unknown): string | null {
+  if (typeof loginUrl !== 'string') return null;
+  const raw = loginUrl.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    const match = url.pathname.match(/^(.*)\/zjmf_api_login\/?$/);
+    if (!match) return null;
+    return `${url.origin}${match[1]}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 魔方财务上游 API 凭据（本系统作为上游被魔方财务对接）。
  *
  * 与开放接口密钥（useApiKeys）是两条独立鉴权链路：这里的凭据落在账号上，
@@ -54,19 +76,28 @@ export function useUpstreamApi() {
   // 并发守卫：启停/改密/改策略后都会重拉同一状态槽位，丢弃晚返回的旧结果
   let statusRequestSeq = 0;
 
-  async function loadStatus() {
+  async function loadStatus(): Promise<boolean> {
     const seq = ++statusRequestSeq;
     loading.value = true;
     loadError.value = '';
     try {
       const response = await clientApi.upstreamApiStatus();
-      if (seq !== statusRequestSeq) return;
-      status.value = (response?.data ?? null) as UpstreamApiStatus | null;
+      if (seq !== statusRequestSeq) return false;
+      const payload = (response?.data ?? null) as UpstreamApiStatus | null;
+      if (!payload || typeof payload !== 'object') {
+        throw new Error(t('apiKeys.upstream.loadFailed'));
+      }
+      if (!resolveUpstreamEndpoint(payload.login_url)) {
+        throw new Error(t('apiKeys.upstream.invalidLoginUrl'));
+      }
+      status.value = payload;
       syncPolicyForm(status.value);
+      return true;
     } catch (error) {
-      if (seq !== statusRequestSeq) return;
+      if (seq !== statusRequestSeq) return false;
       loadError.value = getErrorMessage(error, t('apiKeys.upstream.loadFailed'));
       status.value = null;
+      return false;
     } finally {
       if (seq === statusRequestSeq) {
         loading.value = false;
@@ -96,8 +127,8 @@ export function useUpstreamApi() {
         credentialTitle.value = t('apiKeys.upstream.credentialTitle');
         credentialVisible.value = true;
       }
-      await loadStatus();
-      MessagePlugin.success(t('apiKeys.upstream.enabled'));
+      const refreshed = await loadStatus();
+      if (refreshed) MessagePlugin.success(t('apiKeys.upstream.enabled'));
     } catch (error) {
       MessagePlugin.error(getErrorMessage(error, t('apiKeys.upstream.enableFailed')));
     } finally {
@@ -109,8 +140,8 @@ export function useUpstreamApi() {
     submitting.value = true;
     try {
       await clientApi.disableUpstreamApi();
-      await loadStatus();
-      MessagePlugin.success(t('apiKeys.upstream.disabled'));
+      const refreshed = await loadStatus();
+      if (refreshed) MessagePlugin.success(t('apiKeys.upstream.disabled'));
     } catch (error) {
       MessagePlugin.error(getErrorMessage(error, t('apiKeys.upstream.disableFailed')));
     } finally {
@@ -128,8 +159,8 @@ export function useUpstreamApi() {
         credentialTitle.value = t('apiKeys.upstream.newPasswordTitle');
         credentialVisible.value = true;
       }
-      await loadStatus();
-      MessagePlugin.success(t('apiKeys.upstream.passwordReset'));
+      const refreshed = await loadStatus();
+      if (refreshed) MessagePlugin.success(t('apiKeys.upstream.passwordReset'));
     } catch (error) {
       MessagePlugin.error(getErrorMessage(error, t('apiKeys.upstream.resetFailed')));
     } finally {
@@ -141,8 +172,8 @@ export function useUpstreamApi() {
     submitting.value = true;
     try {
       await clientApi.updateUpstreamApiPolicy(collectPolicyPayload());
-      await loadStatus();
-      MessagePlugin.success(t('apiKeys.upstream.policySaved'));
+      const refreshed = await loadStatus();
+      if (refreshed) MessagePlugin.success(t('apiKeys.upstream.policySaved'));
     } catch (error) {
       MessagePlugin.error(getErrorMessage(error, t('apiKeys.upstream.policyFailed')));
     } finally {

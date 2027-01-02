@@ -93,7 +93,7 @@
                         :theme="resolveScopeTheme(item.level)"
                         variant="light"
                       >
-                        {{ item.label }} · {{ resolveScopeLevelLabel(item.level) }}
+                        {{ item.label }} · {{ resolveScopeLevelLabel(item.level, item.writeOnly) }}
                       </t-tag>
                     </div>
                   </template>
@@ -146,7 +146,7 @@
                         :theme="resolveScopeTheme(item.level)"
                         variant="light"
                       >
-                        {{ item.label }} · {{ resolveScopeLevelLabel(item.level) }}
+                        {{ item.label }} · {{ resolveScopeLevelLabel(item.level, item.writeOnly) }}
                       </t-tag>
                     </div>
                     <div class="record-mobile-card__meta">
@@ -201,6 +201,7 @@
       :confirm-btn="{ content: submitting ? $t('apiKeys.submitting') : $t('apiKeys.save'), loading: submitting }"
       :cancel-btn="$t('common.cancel')"
       width="560px"
+      dialog-class-name="api-key-dialog"
       @confirm="submit"
     >
       <t-form label-align="top">
@@ -210,13 +211,28 @@
 
         <t-form-item :label="$t('apiKeys.scopesLabel')">
           <div class="scope-matrix">
-            <div v-for="domain in SCOPE_DOMAINS" :key="domain.key" class="scope-matrix__row">
-              <span class="scope-matrix__label">{{ domain.label }}</span>
-              <t-radio-group v-model="form.scopes[domain.key]" variant="default-filled">
-                <t-radio-button value="none">{{ $t('apiKeys.scopeNone') }}</t-radio-button>
-                <t-radio-button value="read">{{ $t('apiKeys.scopeRead') }}</t-radio-button>
-                <t-radio-button value="write">{{ $t('apiKeys.scopeWrite') }}</t-radio-button>
-              </t-radio-group>
+            <div
+              v-for="group in SCOPE_GROUPS"
+              :key="group.key"
+              class="scope-matrix__group"
+              :data-scope-group="group.key"
+            >
+              <p class="scope-matrix__group-title">{{ group.label }}</p>
+              <div v-for="domain in group.domains" :key="domain.key" class="scope-matrix__row" :data-scope="domain.key">
+                <span class="scope-matrix__label">{{ domain.label }}</span>
+                <t-radio-group
+                  v-model="form.scopes[domain.key]"
+                  class="scope-matrix__control"
+                  variant="default-filled"
+                  :aria-label="domain.label"
+                >
+                  <t-radio-button value="none">{{ $t('apiKeys.scopeNone') }}</t-radio-button>
+                  <t-radio-button v-if="!domain.writeOnly" value="read">{{ $t('apiKeys.scopeRead') }}</t-radio-button>
+                  <t-radio-button v-if="!domain.readOnly" value="write">
+                    {{ domain.writeOnly ? $t('apiKeys.scopeAllow') : $t('apiKeys.scopeWrite') }}
+                  </t-radio-button>
+                </t-radio-group>
+              </div>
             </div>
             <p class="scope-matrix__tip">{{ $t('apiKeys.scopeHint') }}</p>
           </div>
@@ -285,7 +301,7 @@ import clientApi from '@/api/client';
 import {
   resolveScopeLevelLabel,
   resolveScopeTheme,
-  SCOPE_DOMAINS,
+  SCOPE_GROUPS,
   scopesDisplay,
   useApiKeys,
 } from '@/domains/developer/useApiKeys';
@@ -478,20 +494,53 @@ const logColumns: PrimaryTableCol[] = [
   width: 100%;
   display: flex;
   flex-direction: column;
+  gap: var(--td-comp-margin-m);
+}
+
+.scope-matrix__group {
+  display: flex;
+  flex-direction: column;
   gap: var(--td-comp-margin-s);
+}
+
+.scope-matrix__group + .scope-matrix__group {
+  padding-top: var(--td-comp-margin-m);
+  border-top: thin solid var(--td-component-border);
+}
+
+.scope-matrix__group-title {
+  margin: 0;
+  color: var(--td-text-color-secondary);
+  font: var(--td-font-body-small);
+  font-weight: 600;
 }
 
 .scope-matrix__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--td-comp-margin-l);
+  gap: var(--td-comp-margin-xs) var(--td-comp-margin-l);
 }
 
 .scope-matrix__label {
-  flex-shrink: 0;
+  flex: 1 1 7rem;
+  min-width: 0;
   color: var(--td-text-color-primary);
   font: var(--td-font-body-medium);
+  overflow-wrap: anywhere;
+}
+
+.scope-matrix__control {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* 20 个权限域让表单变长：限制弹窗内容区高度并内部滚动，保存/取消按钮常驻可见 */
+:global(.api-key-dialog .t-dialog__body) {
+  max-height: calc(100vh - 20rem);
+  max-height: calc(100dvh - 20rem);
+  overflow-y: auto;
 }
 
 .scope-matrix__tip {

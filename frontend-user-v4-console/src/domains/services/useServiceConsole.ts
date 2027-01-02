@@ -2,7 +2,12 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { formatMoney, resolveServiceStatusLabel, resolveTdesignStatusTheme } from '@/domains/services/useServiceCenter';
+import {
+  formatMoney,
+  resolveDeletedServiceLabel,
+  resolveRuntimeStatusLabel,
+  resolveTdesignStatusTheme,
+} from '@/domains/services/useServiceCenter';
 import { t } from '@/locales';
 
 import { copyText, DEFAULT_TAB, findSpecValue, isNatConsole, normalizeConsoleDetail } from './console/useConsoleCore';
@@ -379,14 +384,17 @@ export function useServiceConsole() {
   const canReinstall = computed(() => Boolean(detail.value.actions?.reinstall));
   const canResetPassword = computed(() => Boolean(detail.value.actions?.password_reset));
 
+  const serviceStatusText = computed(() => resolveRuntimeStatusLabel(detail.value));
   const instanceStatusText = computed(() => {
+    const deletedLabel = resolveDeletedServiceLabel(detail.value);
+    if (deletedLabel) return deletedLabel;
     const operationLabel = String(operationStatus.label || '').trim();
     if (operationLabel) return operationLabel;
     const runtimeLabel = String(detail.value.runtime?.power_label || '').trim();
     if (runtimeLabel) return runtimeLabel;
     const runtimeDescription = String(detail.value.runtime?.description || '').trim();
     if (runtimeDescription) return runtimeDescription;
-    return resolveServiceStatusLabel(detail.value.status);
+    return serviceStatusText.value;
   });
   const instanceStatusTheme = computed(() => {
     const text = instanceStatusText.value;
@@ -606,6 +614,7 @@ export function useServiceConsole() {
     trafficProgressStatus,
     canReinstall,
     canResetPassword,
+    serviceStatusText,
     instanceStatusText,
     instanceStatusTheme,
     serviceIpCount,
@@ -629,7 +638,6 @@ export function useServiceConsole() {
 
     // Helper functions
     findSpecValue: (aliases: string[], fallback = '--') => findSpecValue(detail, aliases, fallback),
-    resolveServiceStatusLabel,
     resolveTdesignStatusTheme,
     formatMoney,
     router,

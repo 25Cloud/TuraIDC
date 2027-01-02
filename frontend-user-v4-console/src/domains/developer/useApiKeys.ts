@@ -5,18 +5,90 @@ import clientApi from '@/api/client';
 import { t } from '@/locales';
 import type { ApiKeyRecord, ApiKeyStorePayload, ApiKeyUsageLogRecord } from '@/types/client';
 
-export const SCOPE_DOMAINS = [
-  { key: 'products', label: t('apiKeys.scopeProducts') },
-  { key: 'orders', label: t('apiKeys.scopeOrders') },
-  { key: 'services', label: t('apiKeys.scopeServices') },
-  { key: 'finance', label: t('apiKeys.scopeFinance') },
-  { key: 'tickets', label: t('apiKeys.scopeTickets') },
+const SCOPE_GROUPS_META = [
+  { key: 'base', labelKey: 'scopeGroupBase' },
+  { key: 'automationRead', labelKey: 'scopeGroupAutomationRead' },
+  { key: 'automationWrite', labelKey: 'scopeGroupAutomationWrite' },
 ] as const;
+
+type ScopeGroupKey = (typeof SCOPE_GROUPS_META)[number]['key'];
+
+interface ScopeCatalogEntry {
+  key: string;
+  labelKey: string;
+  group: ScopeGroupKey;
+  readOnly?: boolean;
+  writeOnly?: boolean;
+}
+
+/**
+ * 开放接口密钥权限域目录，唯一真源是后端 ApiKeyService::SCOPE_DOMAINS
+ * （旧 5 域 + AUTOMATION_READ_SCOPES + AUTOMATION_WRITE_SCOPES）。
+ *
+ * - 基础业务域：read / write 均可用，write 蕴含 read；
+ * - 自动化只读域：仅 read，write 不被后端接受；
+ * - 自动化写域：仅 write，read 不被后端接受，也不会被旧域写权限自动扩权。
+ *
+ * 前端不得自行增删 key：多出的 key 会被后端 422 拦下，缺失的 key 会在编辑保存时被静默丢弃。
+ */
+const SCOPE_CATALOG: readonly ScopeCatalogEntry[] = [
+  { key: 'products', labelKey: 'scopeProducts', group: 'base' },
+  { key: 'orders', labelKey: 'scopeOrders', group: 'base' },
+  { key: 'services', labelKey: 'scopeServices', group: 'base' },
+  { key: 'finance', labelKey: 'scopeFinance', group: 'base' },
+  { key: 'tickets', labelKey: 'scopeTickets', group: 'base' },
+  { key: 'batch_status', labelKey: 'scopeBatchStatus', group: 'automationRead', readOnly: true },
+  { key: 'batches', labelKey: 'scopeBatches', group: 'automationRead', readOnly: true },
+  { key: 'webhooks', labelKey: 'scopeWebhooks', group: 'automationRead', readOnly: true },
+  { key: 'deliveries', labelKey: 'scopeDeliveries', group: 'automationRead', readOnly: true },
+  { key: 'notifications', labelKey: 'scopeNotifications', group: 'automationRead', readOnly: true },
+  { key: 'security_groups', labelKey: 'scopeSecurityGroups', group: 'automationRead', readOnly: true },
+  { key: 'snapshot_policies', labelKey: 'scopeSnapshotPolicies', group: 'automationRead', readOnly: true },
+  { key: 'batch_power', labelKey: 'scopeBatchPower', group: 'automationWrite', writeOnly: true },
+  { key: 'batch_auto_renew', labelKey: 'scopeBatchAutoRenew', group: 'automationWrite', writeOnly: true },
+  { key: 'batch_renew_order', labelKey: 'scopeBatchRenewOrder', group: 'automationWrite', writeOnly: true },
+  { key: 'batch_cancel', labelKey: 'scopeBatchCancel', group: 'automationWrite', writeOnly: true },
+  { key: 'webhook_manage', labelKey: 'scopeWebhookManage', group: 'automationWrite', writeOnly: true },
+  { key: 'webhook_retry', labelKey: 'scopeWebhookRetry', group: 'automationWrite', writeOnly: true },
+  { key: 'security_group_manage', labelKey: 'scopeSecurityGroupManage', group: 'automationWrite', writeOnly: true },
+  { key: 'snapshot_policy_manage', labelKey: 'scopeSnapshotPolicyManage', group: 'automationWrite', writeOnly: true },
+];
+
+export interface ScopeDomain {
+  key: string;
+  labelKey: string;
+  group: ScopeGroupKey;
+  readOnly: boolean;
+  writeOnly: boolean;
+  readonly label: string;
+}
+
+// label 用 getter 动态取当前语言，避免模块加载时把文案固化在首次语言里
+export const SCOPE_DOMAINS: readonly ScopeDomain[] = SCOPE_CATALOG.map((domain) => ({
+  ...domain,
+  readOnly: domain.readOnly === true,
+  writeOnly: domain.writeOnly === true,
+  get label() {
+    return t(`apiKeys.${domain.labelKey}`);
+  },
+}));
+
+export const SCOPE_GROUPS = SCOPE_GROUPS_META.map((group) => ({
+  key: group.key,
+  labelKey: group.labelKey,
+  get label() {
+    return t(`apiKeys.${group.labelKey}`);
+  },
+  domains: SCOPE_DOMAINS.filter((domain) => domain.group === group.key),
+}));
 
 export type ScopeLevel = 'read' | 'write';
 
-export function resolveScopeLevelLabel(level: unknown) {
-  if (level === 'write') return t('apiKeys.scopeWrite');
+/**
+ * 自动化写域只支持 write 且不包含只读，因此写级别显示为「允许操作」而不是「读写」。
+ */
+export function resolveScopeLevelLabel(level: unknown, writeOnly = false) {
+  if (level === 'write') return writeOnly ? t('apiKeys.scopeAllow') : t('apiKeys.scopeWrite');
   if (level === 'read') return t('apiKeys.scopeRead');
   return t('apiKeys.scopeNone');
 }
@@ -29,10 +101,14 @@ export function resolveScopeTheme(level: unknown) {
 
 export function scopesDisplay(scopes: ApiKeyRecord['scopes']) {
   if (!scopes || typeof scopes !== 'object') return [];
-  return SCOPE_DOMAINS.filter((domain) => (scopes as Record<string, unknown>)[domain.key]).map((domain) => ({
-    ...domain,
-    level: (scopes as Record<string, string>)[domain.key],
-  }));
+  const granted = scopes as Record<string, unknown>;
+  return SCOPE_DOMAINS.flatMap((domain) => {
+    const level = granted[domain.key];
+    if (level !== 'read' && level !== 'write') return [];
+    if (domain.readOnly && level !== 'read') return [];
+    if (domain.writeOnly && level !== 'write') return [];
+    return [{ ...domain, level }];
+  });
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -131,7 +207,8 @@ export function useApiKeys() {
     const scopes: Record<string, ScopeLevel> = {};
     for (const domain of SCOPE_DOMAINS) {
       const level = form.scopes[domain.key];
-      if (level === 'read' || level === 'write') scopes[domain.key] = level;
+      if (level === 'read' && !domain.writeOnly) scopes[domain.key] = level;
+      if (level === 'write' && !domain.readOnly) scopes[domain.key] = level;
     }
     payload.scopes = scopes;
 

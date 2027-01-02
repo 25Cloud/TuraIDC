@@ -114,13 +114,15 @@ export function normalizeMachineCategory(value: unknown): ConsoleMachineCategory
 
 export function normalizeConsoleDetail(payload: ConsoleDetailPatch = {}): ConsoleServiceDetail {
   const base = emptyDetail();
-  const { status_label: _statusLabel, ...detailPayload } = payload as ConsoleDetailPatch & { status_label?: unknown };
   const invoicePayload = toRecord(payload.invoice);
   const upstreamPayload = toRecord(payload.upstream);
 
   return {
     ...base,
-    ...detailPayload,
+    ...payload,
+    // 状态标签是展示层口径（例如后端明确返回「已删除」）：保留原值交给
+    // resolveDeletedServiceLabel 判断，不能在这里剥离成只剩状态码。
+    status_label: String(payload.status_label ?? '').trim(),
     machine_category: normalizeMachineCategory(payload.machine_category),
     product: { ...base.product, ...(payload.product || {}) },
     invoice: { ...base.invoice, ...invoicePayload },

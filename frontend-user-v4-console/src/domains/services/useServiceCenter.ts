@@ -64,6 +64,14 @@ function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+export function resolveDeletedServiceLabel(service: Pick<ServiceInstance, 'status' | 'status_label'>): string {
+  // 状态码 4 仍表示已取消；只有后端明确标记删除才覆盖文案。
+  // 与 Arco 控制台及后端 ServiceStatus::label 同口径，纯展示，不改变业务状态。
+  return Number(service.status) === SERVICE_STATUS.CANCELLED && service.status_label === '已删除'
+    ? t('client.services.deletedStatus')
+    : '';
+}
+
 export function resolveServiceStatusLabel(status: unknown) {
   const serviceStatus = Number(status);
   const statusMap = SERVICE_STATUS_MAP as Record<string | number, StatusMapEntry>;
@@ -368,7 +376,7 @@ export function resolveListTrafficText(item: ServiceLike) {
 }
 
 export function resolveRuntimeStatusLabel(item: ServiceLike) {
-  return resolveServiceStatusLabel(item?.status);
+  return resolveDeletedServiceLabel(item) || resolveServiceStatusLabel(item?.status);
 }
 
 export function isExpiringSoon(dateText: string) {
@@ -566,17 +574,19 @@ export function useServiceCenter() {
     try {
       const params: ServiceListParams = { page: filters.page, page_size: filters.page_size };
       if (String(filters.keyword).trim()) params.keyword = String(filters.keyword).trim();
+      // 状态条件独立下发：后端支持「状态 + 续费方式」组合筛选，
+      // 不能因为选了自动续费就把用户已选的「已暂停 / 已到期」等状态丢掉。
+      if (filters.status === DEFAULT_SERVICE_STATUS_SCOPE) {
+        params.status_scope = DEFAULT_SERVICE_STATUS_SCOPE;
+      } else if (filters.status !== '' && filters.status !== null && filters.status !== undefined) {
+        params.status = filters.status;
+      }
       if (filters.auto_renew === '1') {
         params.quick_filter = 'auto_renew_enabled';
       } else if (filters.auto_renew === '0') {
         params.quick_filter = 'auto_renew_disabled';
-      } else {
-        if (filters.status === DEFAULT_SERVICE_STATUS_SCOPE) {
-          params.status_scope = DEFAULT_SERVICE_STATUS_SCOPE;
-        } else if (filters.status !== '' && filters.status !== null && filters.status !== undefined) {
-          params.status = filters.status;
-        }
-        if (filters.quick_filter) params.quick_filter = filters.quick_filter;
+      } else if (filters.quick_filter) {
+        params.quick_filter = filters.quick_filter;
       }
       if (filters.catalog_type) params.catalog_type = filters.catalog_type;
 

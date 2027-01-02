@@ -137,6 +137,51 @@ const osCellValue = (page: Page) => page.locator('.os-cell__value');
 const portCell = (page: Page) => page.locator('.credential-grid .detail-cell').filter({ hasText: '端口' });
 
 test.describe('服务控制台 · 实例概览（真机 3993 样本）', () => {
+  test('运行状态刷新确认删除后，详情标签覆盖旧的运行状态', async ({ page }) => {
+    const mock = await mockClientApi(page);
+    let releaseConnection!: () => void;
+    const delayedConnection = new Promise<void>((resolve) => {
+      releaseConnection = resolve;
+    });
+    await page.route(`**/api/v2/client/services/${SERVICE_ID}/connection`, async (route) => {
+      await delayedConnection;
+      await route.fallback();
+    });
+    await page.route(`**/api/v2/client/services/${SERVICE_ID}/runtime`, (route) =>
+      route.fulfill({
+        json: {
+          code: 0,
+          data: {
+            runtime: {
+              status: 4,
+              status_label: '已删除',
+              upstream: { status: 'deleted' },
+              runtime: { power_label: '运行中' },
+            },
+          },
+        },
+      }),
+    );
+    await page.goto(`/client/services/${SERVICE_ID}`);
+    await expect(page.locator('.console-header-card').getByText('已删除', { exact: true })).toBeVisible();
+
+    // 让携带旧详情快照的附加连接请求确定晚于最新运行状态返回。
+    const lateHostname = 'late-connection.e2e.example.com';
+    mock.setConnection({ hostname: lateHostname });
+    const connectionResponse = page.waitForResponse((response) =>
+      response.url().endsWith(`/services/${SERVICE_ID}/connection`),
+    );
+    releaseConnection();
+    await (await connectionResponse).finished();
+    // 连接信息已渲染，证明晚到回包已被应用，状态仍须保留最新结果。
+    await expect(page.locator('.credential-grid')).toContainText(lateHostname);
+    await expect(page.locator('.console-header-card').getByText('已删除', { exact: true })).toBeVisible();
+    const instanceCell = page.locator('.detail-cell').filter({ has: page.getByText('实例状态', { exact: true }) });
+    await expect(instanceCell).toContainText('已删除');
+    await expect(instanceCell).not.toContainText('运行中');
+    expect(mock.writes).toEqual([]);
+  });
+
   test('流量：显示用量百分比进度条，保留「已用 / 总量」与购买入口', async ({ page }) => {
     await mockClientApi(page);
     await page.goto(`/client/services/${SERVICE_ID}`, { waitUntil: 'domcontentloaded' });

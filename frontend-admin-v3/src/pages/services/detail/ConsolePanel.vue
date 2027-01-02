@@ -70,6 +70,10 @@
               <t-button v-if="canChangeHostConfig" theme="default" size="small" @click="hostConfigVisible = true">{{
                 $t('services.hostConfig.entry')
               }}</t-button>
+              <!-- 修改商品：本地改绑，只要求当前详情有商品 ID，不依赖上游能力 -->
+              <t-button v-if="canChangeProduct" theme="default" size="small" @click="productDialogVisible = true">{{
+                $t('services.console.changeProduct')
+              }}</t-button>
               <t-button
                 v-if="canSuspendService"
                 theme="warning"
@@ -278,6 +282,14 @@
       @success="handleHostConfigSuccess"
     />
 
+    <service-product-dialog
+      v-model:visible="productDialogVisible"
+      :user-id="props.userId"
+      :service-id="Number(detail.id || 0)"
+      :service="detail"
+      @success="handleProductChangeSuccess"
+    />
+
     <t-dialog
       v-model:visible="suspendVisible"
       :header="$t('services.console.suspendInstance')"
@@ -321,6 +333,7 @@ import { errorMessage } from '@/utils/userMessage';
 
 import HostConfigDialog from './components/HostConfigDialog.vue';
 import ServiceHeaderPanel from './components/ServiceHeaderPanel.vue';
+import ServiceProductDialog from './components/ServiceProductDialog.vue';
 import ConsoleAlerts from './console/ConsoleAlerts.vue';
 import ConsoleDialogs from './console/ConsoleDialogs.vue';
 import { provideServiceConsoleContext } from './console/context';
@@ -423,6 +436,12 @@ const canRefundService = computed(() => {
  */
 const canChangeHostConfig = computed(() => Boolean(detail.value.actions?.reinstall));
 
+/**
+ * 修改商品入口的显隐：本地改绑只依赖当前实例的商品 ID，
+ * 不跟上流能力挂钩——上游不可用时也要能改绑商品归属。
+ */
+const canChangeProduct = computed(() => Number(detail.value.product?.id || 0) > 0);
+
 // ==================== 管理端专属操作 ====================
 const adminActionLoading = ref('');
 
@@ -430,6 +449,13 @@ const adminActionLoading = ref('');
 const hostConfigVisible = ref(false);
 
 async function handleHostConfigSuccess() {
+  await loadDetailBase();
+}
+
+const productDialogVisible = ref(false);
+
+// 修改商品成功后重新拉取详情：商品展示名、金额与续费周期都由后端按新商品重算
+async function handleProductChangeSuccess() {
   await loadDetailBase();
 }
 

@@ -739,6 +739,9 @@
           <t-button theme="default" size="small" @click="openServicePricingDialog">{{
             $t('users.detail.adjustPrice')
           }}</t-button>
+          <t-button v-if="canChangeServiceProduct" theme="default" size="small" @click="serviceProductVisible = true">{{
+            $t('services.console.changeProduct')
+          }}</t-button>
           <t-button theme="default" size="small" @click="openServiceNameDialog">{{
             $t('users.detail.rename')
           }}</t-button>
@@ -770,6 +773,15 @@
         </div>
       </t-loading>
     </t-drawer>
+
+    <!-- 修改商品：本地改绑实例商品，只要求当前详情有商品 ID，不依赖上游能力 -->
+    <service-product-dialog
+      v-model:visible="serviceProductVisible"
+      :user-id="userId"
+      :service-id="serviceDrawer.serviceId"
+      :service="serviceDrawer.detail"
+      @success="reloadServiceDrawer"
+    />
 
     <t-dialog
       v-model:visible="resetPasswordVisible"
@@ -1128,6 +1140,7 @@ import { userApi } from '@/api/user';
 import ProductBindingTreeSelect from '@/components/product-binding-tree-select/index.vue';
 import { AdminPermissions } from '@/constants/permissions';
 import { t } from '@/locales';
+import ServiceProductDialog from '@/pages/services/detail/components/ServiceProductDialog.vue';
 import { fieldValue, formatDateTime, formatMoney } from '@/utils/format';
 import { required } from '@/utils/formRules';
 import { buildIdempotencyKey } from '@/utils/idempotency';
@@ -1472,6 +1485,11 @@ const canRefundService = computed(() => {
   const available = serviceActions.value.available;
   return !Array.isArray(available) || available.includes('refund');
 });
+/** 修改商品入口：本地改绑，只要求当前实例有商品 ID，不依赖上游能力 */
+const canChangeServiceProduct = computed(
+  () => Number(serviceDrawer.detail.product?.id || serviceDrawer.detail.product_id || 0) > 0,
+);
+const serviceProductVisible = ref(false);
 const isServiceRefunded = computed(() => [5, 6].includes(Number(serviceDrawer.detail.status)));
 const canOriginalServiceRefund = computed(() => serviceDrawer.detail.refund?.can_original !== false);
 const serviceRefundAmount = computed(
@@ -2121,6 +2139,7 @@ function waitForLoginAsReady(targetWindow: Window, targetUrl: string) {
 
 function closeServiceDrawer() {
   serviceDrawer.visible = false;
+  serviceProductVisible.value = false;
   serviceDrawer.loading = false;
   serviceDrawer.actionLoading = '';
   serviceDrawer.serviceId = 0;
