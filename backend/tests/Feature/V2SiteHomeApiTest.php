@@ -264,15 +264,15 @@ class V2SiteHomeApiTest extends TestCase
         $payload = $service->overview(groupLimit: 4, noticeLimit: 1, helpLimit: 1);
 
         $this->assertSame(
-            ['裸金属 A', 'Gold', 'Platinum', '襄阳', '云电脑 A'],
+            ['襄阳', 'Gold', 'Platinum', '云电脑 A', '裸金属 A'],
             array_column($payload['root_groups'], 'name')
         );
         $this->assertSame(
-            ['bare', 'dedicated', 'dedicated', 'vps', 'domain'],
+            ['vps', 'dedicated', 'dedicated', 'domain', 'bare'],
             array_column($payload['root_groups'], 'product_type')
         );
         $this->assertSame(
-            ['bare', 'dedicated', 'dedicated', 'vps', 'domain'],
+            ['vps', 'dedicated', 'dedicated', 'domain', 'bare'],
             array_column($payload['root_groups'], 'first_product_group_code')
         );
     }

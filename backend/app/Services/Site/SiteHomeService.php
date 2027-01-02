@@ -66,7 +66,13 @@ class SiteHomeService
                 $catalogRootGroups = $groupLimit > 0
                     ? $this->selectRootGroupsForHome($allRootGroups, $productTypes, $groupLimit)
                     : $allRootGroups->values()->all();
-                $rootGroups = $allRootGroups->values()->all();
+
+                // 首页按首次出现的一级分组生成标签；同一分类内保留原有二级分组顺序。
+                $typeOrder = array_flip(array_map($this->typeValue(...), $productTypes));
+                $rootGroups = $allRootGroups
+                    ->sortBy(fn (array $group): int => $typeOrder[$this->groupProductType($group)] ?? PHP_INT_MAX)
+                    ->values()
+                    ->all();
 
                 $groupCatalogMap = $this->siteProductReadService->groupCatalogMap(
                     array_map(
