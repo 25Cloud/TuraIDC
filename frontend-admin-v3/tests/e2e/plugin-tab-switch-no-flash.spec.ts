@@ -128,12 +128,14 @@ test('插件页：切换 tab 不出现整块加载闪烁，且慢域保留上一
   // 放行支付域刷新
   releasePayment?.();
 
-  // 切到慢接口的邮件域：等待期间仍保留支付域内容，不出现空白加载块
+  // 切到慢接口的邮件域：等待期间仍保留支付域内容，不出现空白加载块；
+  // 旧内容仍在 DOM 中但必须 inert（不可聚焦、不可操作），避免键盘触发上一域的写操作
   await page.locator('.plugins-tabs .t-tabs__nav-item', { hasText: '邮件发送' }).click();
   await page.waitForTimeout(300);
   await expect(page.locator('.plugins-state')).toHaveCount(0);
   await expect(page.locator('.plugin-card')).toHaveCount(1);
   await expect(page.locator('.plugin-card').first()).toContainText('支付宝');
+  await expect(page.locator('.plugins-content')).toHaveAttribute('inert');
 
   // 放行慢接口，数据到达后替换为邮件域
   mailReleases.forEach((release) => release());
@@ -151,6 +153,41 @@ test('插件页：旧版 captcha?domain=mail 链接会被规范化到独立路�
   await expect(page).toHaveURL(/\/admin\/integration-plugins\/mail$/, { timeout: 10000 });
   await expect(page.locator('.plugin-card').first()).toContainText('SMTP 邮件', { timeout: 10000 });
   expect(new URL(page.url()).search).toBe('');
+});
+
+test('插件页：首屏请求未返回时切到已缓存域，再切冷域不会回到整块加载态', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '桌面端内容区与缓存时序更稳定');
+
+  await seedAdminSession(page);
+
+  const pending: Array<() => void> = [];
+  await mockAdminApi(page, async (_route, domain) => {
+    // captcha 首屏请求与 mail 冷域请求挂起；payment 立即返回，先完成预热
+    if (domain === 'captcha' || domain === 'mail') {
+      await new Promise<void>((resolve) => {
+        pending.push(resolve);
+      });
+    }
+    return false;
+  });
+
+  await page.goto('/admin/integration-plugins/captcha', { waitUntil: 'domcontentloaded' });
+  // 首屏 captcha 挂起期间先切到已预热的 payment
+  await page.locator('.plugins-tabs .t-tabs__nav-item', { hasText: '支付渠道' }).click();
+  await expect(page.locator('.plugin-card').first()).toContainText('支付宝', { timeout: 10000 });
+  await expect(page.locator('.plugins-state')).toHaveCount(0);
+
+  // 再切到冷域 mail（请求同样挂起）：应保留 payment 内容并覆盖式刷新，不得重新出现整块加载块
+  await page.locator('.plugins-tabs .t-tabs__nav-item', { hasText: '邮件发送' }).click();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.plugins-state')).toHaveCount(0);
+  await expect(page.locator('.plugin-card').first()).toContainText('支付宝');
+  await expect(page.locator('.plugins-content')).toHaveAttribute('inert');
+
+  // 放行全部挂起请求：mail 内容替换，inert 解除
+  pending.forEach((release) => release());
+  await expect(page.locator('.plugin-card').first()).toContainText('SMTP 邮件', { timeout: 10000 });
+  await expect(page.locator('.plugins-content')).not.toHaveAttribute('inert');
 });
 
 test('插件页：冷域首次加载失败显示错误与重试，不把上一域卡片当成当前域', async ({ page }, testInfo) => {

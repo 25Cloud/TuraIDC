@@ -64,7 +64,15 @@
       :retry-text="$t('common.retry')"
       @retry="retryLoadPlugins"
     />
-    <t-loading v-else :loading="refreshing" :text="$t('plugins.index.loading')" class="plugins-content">
+    <!-- 刷新目标域期间旧域卡片仍在 DOM 里：用 inert 让它们不可聚焦、不可操作，
+         避免键盘用户在 mail 标签下触发人机验证卡片上的停用/删除。 -->
+    <t-loading
+      v-else
+      :loading="refreshing"
+      :text="$t('plugins.index.loading')"
+      :inert="refreshing || undefined"
+      class="plugins-content"
+    >
       <t-empty v-if="plugins.length === 0" :description="$t('plugins.index.empty')" />
       <section v-else-if="isMobile || viewMode === 'card'" class="plugin-grid">
         <article v-for="plugin in plugins" :key="`${plugin.domain}:${plugin.slug}`" class="plugin-card">
@@ -772,8 +780,12 @@ const plugins = computed<IntegrationPluginRecord[]>(
 // 当前域从未成功加载过时，加载失败必须显示错误态而不是上一域的列表（否则会把别的域的卡片当成当前域操作）。
 const currentError = computed(() => domainErrors[activeDomain.value] ?? '');
 const hasCurrentDomainData = computed(() => Boolean(loadedDomains[activeDomain.value]));
-// 首屏请求慢时，切到已预热成功的域也应立即结束整块加载态。
-const initialLoading = computed(() => !initialLoadDone.value && !loadedDomains[activeDomain.value]);
+// 首屏请求慢时，切到已预热成功的域也应立即结束整块加载态；
+// 只要任意域已成功加载过（hasLoadedAnyDomain），后续切到冷域也走覆盖式刷新，
+// 不再回退成整块首屏加载态，避免把已显示的缓存内容整块替换掉。
+const initialLoading = computed(
+  () => !initialLoadDone.value && !hasLoadedAnyDomain.value && !loadedDomains[activeDomain.value],
+);
 const refreshing = computed(
   () => hasLoadedAnyDomain.value && Boolean(loadingDomains[activeDomain.value]) && !loadedDomains[activeDomain.value],
 );
