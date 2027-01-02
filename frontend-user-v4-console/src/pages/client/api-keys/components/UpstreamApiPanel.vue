@@ -11,6 +11,16 @@
     @retry="loadStatus"
   >
     <div class="upstream-panel">
+      <t-alert
+        class="upstream-state"
+        :class="{ 'upstream-warning': credentialState.key === 'expired' }"
+        :theme="credentialState.theme"
+        :title="credentialState.title"
+        :message="credentialState.hint"
+        :data-state="credentialState.key"
+        :role="credentialState.key === 'enabled' || credentialState.key === 'disabled' ? 'status' : 'alert'"
+      />
+
       <t-form label-align="top" class="upstream-form">
         <t-form-item :label="$t('apiKeys.upstream.endpointLabel')">
           <div class="upstream-field">
@@ -80,8 +90,6 @@
         </template>
       </t-space>
 
-      <p v-if="status?.is_expired" class="upstream-warning">{{ $t('apiKeys.upstream.expiredWarning') }}</p>
-
       <t-dialog v-model:visible="credentialVisible" :header="credentialTitle" :footer="false" width="40rem">
         <div class="credential-box">
           <p class="credential-box__warning">{{ $t('apiKeys.upstream.credentialWarning') }}</p>
@@ -147,7 +155,7 @@ import type { PrimaryTableCol } from 'tdesign-vue-next';
 import { DialogPlugin } from 'tdesign-vue-next';
 import { computed } from 'vue';
 
-import { useUpstreamApi } from '@/domains/developer/useUpstreamApi';
+import { resolveUpstreamEndpoint, useUpstreamApi } from '@/domains/developer/useUpstreamApi';
 import { t } from '@/locales';
 
 const {
@@ -174,8 +182,52 @@ const {
 
 // 展示给用户填进魔方财务的「上游地址」：登录地址去掉登录路径段，方便直接复制接入
 const accessEndpoint = computed(() => {
-  const url = status.value?.login_url || '';
-  return url.replace(/\/zjmf_api_login$/, '');
+  return resolveUpstreamEndpoint(status.value?.login_url) ?? '';
+});
+
+type UpstreamCredentialStateKey = 'disabled' | 'enabled' | 'expired' | 'incomplete';
+
+/**
+ * 上游凭据状态提示：仅当 enabled、凭据完整且未过期时才显示绿色正常态。
+ * 过期或缺密码/用户名时降级为警示态，但仍保留下方重置密码、保存策略、关闭等操作入口。
+ */
+const credentialState = computed<{
+  key: UpstreamCredentialStateKey;
+  theme: 'info' | 'warning' | 'error' | 'success';
+  title: string;
+  hint: string;
+}>(() => {
+  const current = status.value;
+  if (!current?.enabled) {
+    return {
+      key: 'disabled',
+      theme: 'info',
+      title: t('apiKeys.upstream.disabledState'),
+      hint: t('apiKeys.upstream.disabledHint'),
+    };
+  }
+  if (current.is_expired) {
+    return {
+      key: 'expired',
+      theme: 'error',
+      title: t('apiKeys.upstream.expiredTitle'),
+      hint: t('apiKeys.upstream.expiredWarning'),
+    };
+  }
+  if (!current.has_password || !String(current.username || '').trim()) {
+    return {
+      key: 'incomplete',
+      theme: 'warning',
+      title: t('apiKeys.upstream.incompleteTitle'),
+      hint: t('apiKeys.upstream.incompleteHint'),
+    };
+  }
+  return {
+    key: 'enabled',
+    theme: 'success',
+    title: t('apiKeys.upstream.enabled'),
+    hint: t('apiKeys.upstream.enabledHint'),
+  };
 });
 
 const logColumns: PrimaryTableCol[] = [
@@ -248,10 +300,8 @@ function confirmDisable() {
   margin-top: var(--td-comp-margin-m);
 }
 
-.upstream-warning {
-  margin: var(--td-comp-margin-m) 0 0;
-  color: var(--td-warning-color);
-  font: var(--td-font-body-small);
+.upstream-state {
+  margin-bottom: var(--td-comp-margin-l);
 }
 
 .credential-box__warning {

@@ -41,6 +41,7 @@ use App\Http\Requests\Admin\V2\UserService\UpdateServiceAutoRenewRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateServiceNameRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateServiceRemarkRequest;
 use App\Http\Requests\Admin\V2\UserService\UpdateUserServiceMetaRequest;
+use App\Http\Requests\Admin\V2\UserService\UpdateUserServiceProductRequest;
 use App\Http\Resources\Admin\V2\AdminActionResultResource;
 use App\Http\Resources\Admin\V2\AdminUserServiceListItemResource;
 use App\Http\Resources\Admin\V2\AdminUserServiceRefreshResultResource;
@@ -134,6 +135,25 @@ class UserServiceController extends Controller
         return $this->success([
             'service' => ServiceDetailResource::make($detail)->resolve(),
         ], '服务信息已更新');
+    }
+
+    /**
+     * 本地改绑实例商品：只更新服务关联的商品、金额与续费价快照及上游商品绑定标记，
+     * 不调用上游、不修改实例身份与生命周期字段。
+     */
+    public function changeProduct(UpdateUserServiceProductRequest $request, User $user, int $service): JsonResponse
+    {
+        $data = $request->payload();
+        $detail = $this->executeLockedServiceAction(
+            $user,
+            $service,
+            'product_change',
+            fn () => $this->users->changeServiceProduct($user, $service, $data, $this->adminContext($request))
+        );
+
+        return $this->success([
+            'service' => ServiceDetailResource::make($detail)->resolve(),
+        ], '实例商品已更新');
     }
 
     /**

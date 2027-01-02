@@ -4,9 +4,7 @@
       <div class="console-title-line">
         <h1>{{ detail.name || $t('serviceConsole.instanceHash', { id: serviceId }) }}</h1>
         <t-button theme="primary" variant="text" @click="openNameDialog">{{ $t('serviceConsole.rename') }}</t-button>
-        <t-tag :theme="resolveTdesignStatusTheme(detail)" variant="light">{{
-          resolveServiceStatusLabel(detail.status)
-        }}</t-tag>
+        <t-tag :theme="resolveTdesignStatusTheme(detail)" variant="light">{{ serviceStatusText }}</t-tag>
         <t-tag v-if="detail.product?.type_label" variant="light">{{ detail.product.type_label }}</t-tag>
       </div>
 
@@ -172,7 +170,7 @@ const {
   primaryConnectionValues,
   primaryConnectionText,
   instanceStatusTheme,
-  resolveServiceStatusLabel,
+  serviceStatusText,
   resolveTdesignStatusTheme,
   openNameDialog,
   openRemarkDialog,

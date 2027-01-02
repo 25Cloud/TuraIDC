@@ -22,9 +22,15 @@ class ServiceUpstreamBindingWriter
 
     /**
      * @param  array<string, mixed>|null  $provisionData
+     * @param  bool  $preserveConnectionSnapshot  为 true 时只更新绑定指针与运行时快照，
+     *                                            保留既有连接快照行及其密钥列原值，避免脱敏投影重写连接地址/端口/OS 与 secret_json。
      */
-    public function syncServiceState(Service $service, ?Product $product = null, ?array $provisionData = null): ?int
-    {
+    public function syncServiceState(
+        Service $service,
+        ?Product $product = null,
+        ?array $provisionData = null,
+        bool $preserveConnectionSnapshot = false
+    ): ?int {
         if (! $this->hasTables(['services', 'integration_plugins', 'service_upstream_bindings'])) {
             return null;
         }
@@ -52,7 +58,6 @@ class ServiceUpstreamBindingWriter
         $productBindingId = $pinnedBindingId > 0 ? $pinnedBindingId : $this->resolveProductBindingId($product);
         $supplierBindingId = $this->resolveSupplierBindingId($service, $product, $provisionData, $providerKey, $productBindingId);
         $runtimeSnapshot = $this->runtimeSnapshotPayload($provisionData, $providerKey);
-        $connectionSnapshot = $this->connectionPayload($service, $provisionData);
         $now = now();
         $identity = [
             'service_id' => $serviceId,
@@ -60,6 +65,10 @@ class ServiceUpstreamBindingWriter
             'upstream_service_id' => $this->limit($upstreamServiceId, 120),
         ];
         $existingRow = $this->findBindingRow('service_upstream_bindings', $identity);
+        // 已有服务绑定行时，改绑商品只切商品绑定指针：不重写 connection_snapshot_json，
+        // 否则脱敏后的投影会把连接地址、端口、OS 等快照字段改回默认值或直接丢失。
+        $preserveExistingConnection = $preserveConnectionSnapshot && $existingRow !== null;
+        $connectionSnapshot = $preserveExistingConnection ? [] : $this->connectionPayload($service, $provisionData);
 
         $payload = [
             'product_upstream_binding_id' => $productBindingId,
@@ -67,7 +76,6 @@ class ServiceUpstreamBindingWriter
             'provider_key' => $providerKey,
             'upstream_account_id' => $this->nullableString($provisionData['upstream_account_id'] ?? null, 120),
             'runtime_snapshot_json' => $this->encodeJson($runtimeSnapshot),
-            'connection_snapshot_json' => $this->encodeJson($connectionSnapshot),
             'status_snapshot' => $this->nullableString(
                 $provisionData['runtime_status'] ?? ($provisionData['upstream_status'] ?? null),
                 60
@@ -76,6 +84,9 @@ class ServiceUpstreamBindingWriter
             'last_sync_error' => $this->nullableString($provisionData['status_sync_error'] ?? null, 500),
             'updated_at' => $now,
         ];
+        if (! $preserveExistingConnection) {
+            $payload['connection_snapshot_json'] = $this->encodeJson($connectionSnapshot);
+        }
 
         if ($existingRow === null) {
             $bindingId = (int) DB::table('service_upstream_bindings')
@@ -90,7 +101,16 @@ class ServiceUpstreamBindingWriter
         }
 
         $this->syncRuntimeSnapshot($serviceId, $bindingId, $pluginId, $providerKey, $provisionData, $runtimeSnapshot);
-        $this->syncConnectionSnapshot($service, $serviceId, $bindingId, $pluginId, $providerKey, $provisionData, $connectionSnapshot);
+        $this->syncConnectionSnapshot(
+            $service,
+            $serviceId,
+            $bindingId,
+            $pluginId,
+            $providerKey,
+            $provisionData,
+            $connectionSnapshot,
+            $preserveConnectionSnapshot
+        );
 
         // PluginBindingResolver 是 singleton 且对本服务的绑定/快照做了行级记忆化，
         // 写完必须失效，否则长驻进程（队列 Worker、service-status-sync）后续读到的是写前投影。
@@ -226,21 +246,34 @@ class ServiceUpstreamBindingWriter
         int $pluginId,
         string $providerKey,
         array $provisionData,
-        array $connectionSnapshot
+        array $connectionSnapshot,
+        bool $preserveExisting = false
     ): void {
         if (! DatabaseSchema::hasTableOrView('service_connection_snapshots')) {
             return;
         }
 
         $now = now();
+        $identity = ['service_id' => $serviceId, 'connection_type' => 'default'];
+        $existingRow = $this->findBindingRow('service_connection_snapshots', $identity);
+        if ($preserveExisting && $existingRow !== null) {
+            // 已有连接快照只更新绑定指针列：secret_json、has_secret_json、connection_json、
+            // hostname/ip_address/port 与 checked_at 等一律保持原值，不在这里解密重写或清空密钥。
+            $this->updateBindingRowOnChange('service_connection_snapshots', $existingRow, [
+                'service_upstream_binding_id' => $bindingId,
+                'plugin_id' => $pluginId,
+                'provider_key' => $providerKey,
+            ]);
+
+            return;
+        }
+
         $secrets = [
             'connection_secret' => $provisionData['connection_secret'] ?? null,
             'password' => $provisionData['password'] ?? null,
             'downstream_token' => $this->callbackTokenForService($service, $provisionData),
             'ticket_callback_token' => $provisionData['ticket_callback_token'] ?? null,
         ];
-        $identity = ['service_id' => $serviceId, 'connection_type' => 'default'];
-        $existingRow = $this->findBindingRow('service_connection_snapshots', $identity);
 
         $payload = [
             'service_upstream_binding_id' => $bindingId,

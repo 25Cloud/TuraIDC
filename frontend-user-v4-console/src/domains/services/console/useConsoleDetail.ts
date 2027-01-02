@@ -153,7 +153,10 @@ export function useConsoleDetail(_options?: UseConsoleDetailOptions) {
       const res = await clientApi.serviceBaseDetail(id);
       // 快速切换实例时丢弃晚返回的旧实例数据，避免覆盖当前实例详情
       if (serviceId.value !== id) return;
-      detail.value = normalizeConsoleDetail(res.data || {});
+      const snapshot = normalizeConsoleDetail(res.data || {});
+      if (snapshot.id !== id) return;
+      // 详情已加载时只写入连接字段，避免旧快照覆盖实时状态（含已删除标签）与操作权限。
+      detail.value = detail.value.id === id ? { ...detail.value, connection: snapshot.connection } : snapshot;
     } catch {
       // 静默失败，不影响已展示的页面
     }

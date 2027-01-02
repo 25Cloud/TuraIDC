@@ -26,6 +26,7 @@ use App\Services\Finance\ServiceDeletionEvidenceService;
 use App\Services\Integrations\Plugins\PluginBindingResolver;
 use App\Services\Integrations\Plugins\ServiceUpstreamBindingWriter;
 use App\Services\Integrations\Plugins\UpstreamBindingWriter;
+use App\Services\Provisioning\AdminServiceProductChangeService;
 use App\Services\Provisioning\ServiceExpiryService;
 use App\Services\Provisioning\ServiceRenewService;
 use App\Services\Upstream\Contracts\ProvidesConsoleRuntime;
@@ -126,7 +127,7 @@ trait HandlesAdminUserServices
             $clearManualStatus && $newStatus !== null,
             new BusinessException('清除人工状态覆盖与设置状态请分开操作')
         );
-        $previousStatusLabel = ServiceStatus::$labels[$previousStatus] ?? (string) $previousStatus;
+        $previousStatusLabel = ServiceStatus::label($previousStatus, $currentProvisionData);
         $previousCustomHostname = ServiceHostname::custom($currentProvisionData);
         $previousAmount = round((float) ($service->amount ?? 0), 2);
         $previousSupplierId = $this->resolveServiceSupplierId($service, $currentProvisionData);
@@ -572,7 +573,7 @@ trait HandlesAdminUserServices
 
                 $latestProvisionData = $this->serviceProvisionData($service);
                 $statusSummary = $newStatus !== null && $newStatus !== $previousStatus
-                    ? '实例状态由'.$previousStatusLabel.'更新为'.(ServiceStatus::$labels[$newStatus] ?? (string) $newStatus)
+                    ? '实例状态由'.$previousStatusLabel.'更新为'.ServiceStatus::label($newStatus, $latestProvisionData)
                     : ($clearManualStatus ? '已清除人工状态覆盖' : '管理员更新实例业务信息');
                 $this->operationLogService->writeServiceConsoleLog($service, 'service.console.meta.update', [
                     'category' => 'service',
@@ -581,7 +582,7 @@ trait HandlesAdminUserServices
                         'previous_status' => $previousStatus,
                         'previous_status_label' => $previousStatusLabel,
                         'status' => (int) $service->status,
-                        'status_label' => ServiceStatus::$labels[(int) $service->status] ?? (string) $service->status,
+                        'status_label' => ServiceStatus::label((int) $service->status, $latestProvisionData),
                         'manual_status_cleared' => $clearManualStatus,
                     ] : []),
                     'previous_amount' => number_format($previousAmount, 2, '.', ''),
@@ -634,6 +635,18 @@ trait HandlesAdminUserServices
         }
 
         return $this->clientServiceConsoleService->getDetailForUser($user, $serviceId, false);
+    }
+
+    /**
+     * 本地改绑实例商品（不调用上游、不修改实例名/域名/状态/到期时间/计费周期/自动续费）。
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function changeServiceProduct(User $user, int $serviceId, array $data, array $context = []): array
+    {
+        return app(AdminServiceProductChangeService::class)->change($user, $serviceId, $data, $context);
     }
 
     /**

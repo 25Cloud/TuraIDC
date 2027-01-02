@@ -109,6 +109,23 @@ export interface ServiceMetaPayload {
   service_name?: string;
 }
 
+/**
+ * 管理端「修改商品」入参（本地改绑实例商品，不调用上游）。
+ *
+ * 只接受这里列出的字段：amount / status / name 等其它 meta 字段必须走各自接口，
+ * 后端对多余字段会返回 422。
+ */
+export interface ServiceProductChangePayload {
+  /** 目标商品 ID（必填，>=1） */
+  product_id: number;
+  /** 是否按目标商品当前周期价格重建实例 amount 与 locked_pricing；默认 true */
+  sync_renew_pricing?: boolean;
+  /** 乐观并发校验：提交时看到的当前商品 ID，不匹配后端返回 409 */
+  expected_product_id?: number;
+  /** 操作原因，仅用于审计，最长 200 字 */
+  reason?: string;
+}
+
 export interface RefundPayload {
   refund_method: 'balance' | 'original';
   amount?: number | string;
@@ -317,6 +334,15 @@ export const userApi = {
         data,
         // 绑定上游会联动上游接口，实测可能很慢：单独放宽超时
         timeout: UPSTREAM_SYNC_TIMEOUT,
+      })
+      .then(normalizeV2ServicePayload),
+  // 修改实例商品：本地改绑，不调用上游，按普通请求超时即可；
+  // 返回结构与 updateServiceMeta 一致（ServiceDetailResource），沿用同一套归一化
+  changeServiceProduct: (id: number | string, serviceId: number | string, data: ServiceProductChangePayload) =>
+    request
+      .put<UserServiceV2DetailPayload>({
+        url: `/v2/admin/users/${id}/services/${serviceId}/product`,
+        data,
       })
       .then(normalizeV2ServicePayload),
   // 一键上游开通：不填上游实例 ID，后端按商品绑定跑完加购→结算→余额支付

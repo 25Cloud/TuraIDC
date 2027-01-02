@@ -113,7 +113,6 @@ class AdminServiceListService
         $provisionData = $this->serviceProvisionData($service, includeSecrets: true);
         $connection = $this->resolveConnection($provisionData);
         $hostIps = $this->resolveHostIps($provisionData, $connection);
-        $statusLabels = ServiceStatus::$labels ?? [];
         $invoice = $this->resolvePrimaryInvoice($service);
         $order = $invoice ? null : $service->order;
         $productDisplayName = $this->resolveProductDisplayName($service);
@@ -130,7 +129,7 @@ class AdminServiceListService
             'custom_hostname' => ServiceHostname::custom($provisionData),
             'has_custom_hostname' => ServiceHostname::hasCustom($provisionData),
             'status' => (int) $service->status,
-            'status_label' => $statusLabels[$service->status] ?? (string) $service->status,
+            'status_label' => ServiceStatus::label((int) $service->status, $provisionData),
             'billing_cycle' => (string) $service->billing_cycle,
             'amount' => number_format((float) $service->amount, 2, '.', ''),
             'expires_at' => $service->expires_at?->format('Y-m-d H:i:s'),
@@ -402,6 +401,18 @@ class AdminServiceListService
 
     private function resolveProductDisplayName(Service $service): string
     {
+        $provisionData = is_array($service->provision_data ?? null) ? $service->provision_data : [];
+        $changedProductId = (int) ($provisionData['last_product_change_to_id'] ?? 0);
+
+        // 管理端改绑过且当前商品就是最新改绑目标：按当前商品目录口径解析展示名，
+        // 与用户端/详情保持一致；未改绑或改绑目标不是当前商品时仍沿用购买快照名。
+        if ($changedProductId > 0 && $changedProductId === (int) $service->product_id) {
+            $currentDisplayName = $this->resolveCurrentProductDisplayName($service);
+            if ($currentDisplayName !== '') {
+                return $currentDisplayName;
+            }
+        }
+
         $invoiceDisplayName = trim((string) ($this->resolvePrimaryInvoice($service)?->product_spec_snapshot ?? ''));
         if ($invoiceDisplayName !== '') {
             return $invoiceDisplayName;
@@ -412,6 +423,11 @@ class AdminServiceListService
             return $orderDisplayName;
         }
 
+        return $this->resolveCurrentProductDisplayName($service);
+    }
+
+    private function resolveCurrentProductDisplayName(Service $service): string
+    {
         if ($service->product instanceof Product) {
             $resolved = $this->resolveProductDisplayNameResolver()->resolveForProduct(
                 $service->product,

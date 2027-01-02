@@ -91,7 +91,7 @@ class ServiceDetailService
             'id' => $service->id,
             'name' => $service->name,
             'status' => (int) $service->status,
-            'status_label' => ServiceStatus::$labels[$service->status] ?? (string) $service->status,
+            'status_label' => ServiceStatus::label((int) $service->status, $provisionData),
             'product_type' => $catalogProductType,
             'product_type_label' => ProductType::businessLabelOf($catalogProductType),
             'console_template' => $service->product?->console_template,

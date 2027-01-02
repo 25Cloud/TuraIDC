@@ -77,6 +77,7 @@ class ServiceTransformService
         'service.console.name.update' => '设置实例名称',
         'service.console.hostname.update' => '设置主机名',
         'service.console.meta.update' => '更新业务信息',
+        'service.console.product.change' => '修改实例商品',
         'service.console.expiry.extend' => '实例加时',
         'service.console.password.reset' => '重置密码',
         'service.console.reinstall.submit' => '重装系统',
@@ -170,7 +171,7 @@ class ServiceTransformService
             'custom_hostname' => ServiceHostname::custom($provisionData),
             'has_custom_hostname' => ServiceHostname::hasCustom($provisionData),
             'status' => (int) $service->status,
-            'status_label' => ServiceStatus::$labels[$service->status] ?? (string) $service->status,
+            'status_label' => ServiceStatus::label((int) $service->status, $provisionData),
             'status_tone' => $this->resolveServiceTone((int) $service->status),
             // 暂停原因（流量超额 / 线路清退 / 服务到期等）随列表下发，客户在列表里就能看到为什么被挂
             'suspended_reason' => (string) ($service->suspended_reason ?? ''),
@@ -280,7 +281,7 @@ class ServiceTransformService
             'combined_display_name' => $this->resolveCombinedDisplayName($service),
             'domain' => $displayDomain,
             'status' => (int) $service->status,
-            'status_label' => ServiceStatus::$labels[$service->status] ?? (string) $service->status,
+            'status_label' => ServiceStatus::label((int) $service->status, $provisionData),
             'status_tone' => $this->resolveServiceTone((int) $service->status),
             'billing_cycle' => (string) $service->billing_cycle,
             'billing_cycle_label' => $this->resolveBillingCycleLabel((string) $service->billing_cycle),
@@ -1877,6 +1878,9 @@ class ServiceTransformService
         $this->pushDetailItem($items, '操作类型', $actionLabel);
         $this->pushDetailItem($items, '实例名称', $detail['service_name'] ?? null);
         $this->pushDetailItem($items, '配置名称', $detail['product_display_name'] ?? $detail['product_name'] ?? null);
+        $this->pushDetailItem($items, '原商品', $detail['previous_product_name'] ?? null);
+        $this->pushDetailItem($items, '新商品', $detail['new_product_name'] ?? null);
+        $this->pushDetailItem($items, '商品变更原因', $detail['product_change_reason'] ?? null);
         $this->pushDetailItem($items, '上游实例 ID', $detail['host_id'] ?? null);
         $this->pushDetailItem($items, '账单号', $detail['invoice_no'] ?? null);
         $this->pushDetailItem($items, '主机名', $detail['hostname'] ?? null);
