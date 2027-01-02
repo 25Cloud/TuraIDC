@@ -1,11 +1,49 @@
 # 变更记录
 
-> **AI 不要通读本文件**：194KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
+> **AI 不要通读本文件**：203KB 的版本变更记录，只在需要「某功能是哪一版加的」或「起草新版本说明」时才查。
 >
 > 用法：`grep` 功能名、模块名或日期定位到对应版本小节，读那一节即可。
 > 当前版本状态与待办看 [执行计划索引](execution-plans/README.md)，不要从变更记录推断现状。
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，并遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [v0.6.1] - 2027-01-02
+
+v0.6.0 之后的累计发布（48 个提交）。主题是**管理端实例商品改绑与 TDesign 控制台修复**、**下游贡献补丁两批回流**（Hitmux LLC 公开补丁 16 个）、**商品展示价与支付后体验修正**、**安全基线与 CI 工程加固**，以及 **Docker 后端镜像补齐前端模板注册表** 的紧急修复。
+
+### 新增
+
+- **管理端实例商品改绑（本地改绑）**：新增 `PUT /api/v2/admin/users/{user}/services/{service}/product`，只修改服务关联的本地商品、金额与续费价快照（默认按目标商品当前计费周期价重建，其余周期按当前周期价折算、不套用商品各周期单标价，且会覆盖已有手工续费价；可关闭以保留原价），并同步上游服务绑定的商品绑定指针与 `provision_data` 里的上游商品标记；不修改实例名称、域名、状态、到期时间、计费周期与自动续费，不调用上游、不生成账单。仅允许同商品分组、同类型、周期订阅且上游接口/供应商一致的商品；支持 `expected_product_id` 乐观并发校验、同商品幂等与操作日志。
+
+### 改进
+
+- **商品展示价计入默认配置加价**：新增 `ProductDefaultConfigPriceResolver`，与前端默认配置 / 报价同一套计价；站点商品卡片、详情、摘要、聚合与 SEO 的 `pricing_entries` / `primary_price` 纳入默认配置加价（某商品月付 9.90 → 展示 12.90），`pricing` 与报价 `base_amount` 仍为基础价不变；站点商品查询补选 `pay_type`，避免免费 / 一次性商品被误加默认配置。
+- **支付成功后自动跳转实例管理页**：两套控制台（TDesign / Arco）的余额、零元与网关轮询支付成功后会跳转 `/client/services/:id`；异步开通时从账单 / 订单取实例 ID 并退避轮询约 19 秒，超时给出提示并回到实例列表；充值等非商品账单不误跳。
+- **账单支付页响应式布局**：TDesign 在 `<78rem` 切单列、摘要 / 支付卡上置、支付记录奇数项通栏；Arco 支付方式栅格自适应、余额抵扣层级与分隔、续费步骤序号补回、支付按钮 `aria-label`。
+- **安全基线与供应链加固**（含 Hitmux 第二批公开补丁）：新增 fail-closed `SecretSigner` HMAC 签名原语与单测（纯新增，尚未接入业务）；`app:doctor --security` 运行时安全基线检查、静态安全架构检查规则、客户端租户 IDOR 矩阵 / 支付回调安全不变量 / Sanitizer 语料等不变量测试；Open API 写端点不受账户级 `require_*` 策略拦截的边界回归测试。`/api/ready` 增加每 IP 30 次 / 分钟的文件锁限流（`ThrottleReadiness`，超限 429、锁不可用 fail-closed 503），默认锁目录为系统临时目录下的 `turaidc-ready-<hash>`（可用 `HEALTH_READINESS_LIMITER_PATH` 覆盖）；安装时 `.env` 等敏感文件改为 0600 原子写入（`PrivateFileWriter`）；DemoPay 空密钥 fail-closed。新增 CodeQL 静态分析工作流（Actions 固定 40 位 SHA）与 Dependabot（5 个生态），`pnpm-workspace.yaml` 的 overrides 固定 cross-spawn、follow-redirects、source-map-js、decode-uri-component、brace-expansion、probe-image-size、@babel/runtime-corejs3 等间接依赖安全版本。
+- **依赖与包体预算**：`laravel/framework` 安全升级 `v12.66.0 → v12.77.0`；依赖批次更新（vue 3.5.48、tdesign-icons-vue-next 0.4.12、@astrojs/sitemap 3.7.8、typescript-eslint 8.77.0、eslint-config-prettier 10.2.0、laravel/pint 1.33.0、docker/login-action v4、docker/build-push-action v7、actions/checkout v7、actions/upload-artifact v7、docker/metadata-action v6 等）。回滚 `qs` 6.17.2 升级并恢复依赖锁文件；因上游依赖更新实测管理端包体增长，将 total 预算微调至 9100KB（js 仍在 5400KB 内），随后 #165 因「修改商品」弹窗与四语言文案将 admin js 预算上调至 5440KB。
+
+### 修复
+
+- **控制台实例列表组合筛选丢条件、「已删除」状态未透出**：TDesign 控制台实例列表在选了「续费方式」后会把已选的「状态分类」丢掉，现在状态与续费方式各自独立下发（后端本就支持组合）；上游明确回报 Deleted 的已取消实例（魔方财务 / 魔方云）此前在列表与详情都显示「已取消」，现在按 `ServiceStatus::label()` 展示「已删除」，只做展示、不改变退款等业务放行口径。Arco 控制台此前已修复。
+- **控制台 API 凭据权限目录缺自动化域、魔方财务对接状态误报**：TDesign 控制台「开放接口密钥」的权限矩阵只有 5 个基础域，无法授予后端已支持的批量任务、Webhook、通知、安全组与快照策略等 15 个自动化域；现在按后端 `ApiKeyService::SCOPE_DOMAINS` 补齐 20 域（只读域仅只读、只写域仅允许操作），已有密钥编辑可正确回显。魔方财务对接面板在凭据缺密码、已过期或 `login_url` 缺失/非法时不再显示正常的「已开启」状态，改为明确警示并保留重置密码/重试入口。
+- **下游贡献包第一批回流（Hitmux LLC，Entity CLA 已签署）**：从基于 v0.5.4 的 54 个候选补丁中吸收 10 个高价值、可在 v0.6.0 干净应用的修复：人工混合支付记录剩余金额、财务流水发票上下文批量加载、余额幂等绑定调账方向、支付入账前要求交易参考号、六个运行时 bug（工单 user id/quote id、管理端日志 id 脱敏、空集合返回类型、DatabaseStatus env() 缓存安全、生产就绪 Redis 队列检查、AliPay 回调入口调用）、财务票据防串单并跳过已入账支付、代理折扣默认回退底价与成本率保护、渠道对账分块并避免 dry-run 回填、SEO 商品分类过滤空/隐藏分类与孤儿商品。作者提交与版权声明保留；`laravel/framework` 同步升级 `v12.66.0 → v12.77.0`（安全修复，composer install 已验证）。
+- **下游贡献包第二批回流（Hitmux LLC）**：继续吸收 6 个公开补丁（`/api/ready` 限流与 `.env` 0600 原子写入、Open API 写端点边界回归测试、静态安全架构检查与运行时安全基线、`SecretSigner` 原语、CodeQL + Dependabot、pnpm 安全 overrides），详见「改进 / 安全基线与供应链加固」；同一来源的私密披露批次未纳入。
+- **Docker 后端镜像缺少前端模板注册表**：v0.6.0 引入仓库根 `frontend-templates.json` 作为前端模板唯一注册表，但后端镜像只打包 `backend/`，容器内首页缓存预热（cron 报「缺少前端模板注册表：frontend-templates.json」）、站点配置与后台模板设置全部读不到；现在构建镜像时把注册表一并放进 `backend/` 根目录（运行时 `/var/www/backend/frontend-templates.json`），`FrontendTemplateRegistry` 优先读该副本、找不到再回落仓库根，兼容容器 `open_basedir` 仅放行 `backend/` 的限制。已更新到 v0.6.0 Docker 镜像的用户请升级到 v0.6.1 镜像。
+- **v0.6.0 CI 基线修复**：修回分组直属商品计数回归，补齐快快弹性云 / 心跳 / 开通主机名 / 瑞云 / 电源重装 / VNC / 站点商品读等测试与站点报价服务、商品详情数据盘摘要 E2E 夹具；修正依赖锁文件与 `docs-web` workspace 不一致导致的 frozen-lockfile 失败，并清理已修复缺陷的 PHPStan 过期基线、统一测试 Pint 格式、修正实例密码测试正则的多余转义。
+
+### 文档与工程
+
+- 登记 Hitmux LLC Entity CLA 备案与两批贡献补丁回流记录，收口 CI 基线与贡献回流执行计划。
+- 新增管理端「修改商品」e2e（同组候选、默认同步续费价、幂等 / 冲突、CDN 入口显隐等 9 条）、TDesign 实例列表与概览、开放接口密钥 20 域与魔方财务对接状态 e2e；两套控制台新增账单支付后跳转与响应式 e2e；后端新增注册表定位 / Docker 打包回归单测与多种安全不变量测试。
+
+### 升级注意
+
+- 本次无新增数据库迁移、无新增必填环境变量；可选新增 `MYSQLDUMP_PATH`（`mysqldump` 不在 PATH 时指定路径）与 `HEALTH_READINESS_LIMITER_PATH`（`/api/ready` 限流锁目录，默认系统临时目录）。常规升级执行 `composer install`、`pnpm install --frozen-lockfile`、全模板构建并清理 / 重建配置与路由缓存即可。
+- **Docker 用户必须更新镜像**：v0.6.0 的后端镜像缺少 `frontend-templates.json`，表现为计划任务「首页缓存预热」失败并提示缺少注册表；拉取 v0.6.1 镜像后重建容器（`docker compose pull && docker compose up -d`）即可，无需手工拷文件。
+- 源码 / 裸机部署请保留仓库根 `frontend-templates.json`（升级时不要只覆盖 `backend/` 目录）；管理端侧栏版本号在构建期从 `docs/internal/changelog.md` 最新版本小节注入，升级后需重新构建管理端才会显示 v0.6.1。
+- 如从 v0.6.0 升级：`backend/composer.lock` 含 `laravel/framework v12.77.0` 安全升级，`pnpm-lock.yaml` 含依赖更新与安全 overrides，请同步安装；`/api/ready` 新增按 IP 限流，锁目录需要可写。
+
 
 ## [v0.6.0] - 2026-12-31
 
@@ -108,16 +146,6 @@ v0.5.3 之后的累计发布（68 个提交）。主题是**用户侧通行密�
 - **Docker 后端镜像构建长期失败（腾讯云 Composer 镜像 HTTP 567）**：`composer.lock` 的 dist 下载地址全部指向 `mirrors.cloud.tencent.com/repository/composer/...`，GitHub Actions 出口下载这些 zip 全部返回 HTTP/2 567，`deploy/docker/backend/Dockerfile` 的 `composer install` 退出码 100；后端镜像从 12 月下旬起持续构建失败（前端镜像正常）。现在 Dockerfile 先按 lock 原地址安装，任一包下载失败就切回官方 Packagist，用 `composer update --lock` 仅刷新下载地址（0 installs / 0 updates / 0 removals）后再安装；由于 lock 条目没有 `source`，更新前保存原 lock 并在更新后校验全部 122 条的分组 / 名称 / 版本 / `dist.reference`，不一致立即停止构建，校验后删掉临时备份。国内本地构建仍优先走腾讯镜像。
 
 ## [未发布]
-
-### 新增
-
-- **管理端实例商品改绑（本地改绑）**：新增 `PUT /api/v2/admin/users/{user}/services/{service}/product`，只修改服务关联的本地商品、金额与续费价快照（默认按目标商品当前计费周期价重建，其余周期按当前周期价折算、不套用商品各周期单标价，且会覆盖已有手工续费价；可关闭以保留原价），并同步上游服务绑定的商品绑定指针与 `provision_data` 里的上游商品标记；不修改实例名称、域名、状态、到期时间、计费周期与自动续费，不调用上游、不生成账单。仅允许同商品分组、同类型、周期订阅且上游接口/供应商一致的商品；支持 `expected_product_id` 乐观并发校验、同商品幂等与操作日志。
-
-### 修复
-
-- **控制台实例列表组合筛选丢条件、「已删除」状态未透出**：TDesign 控制台实例列表在选了「续费方式」后会把已选的「状态分类」丢掉，现在状态与续费方式各自独立下发（后端本就支持组合）；上游明确回报 Deleted 的已取消实例（魔方财务 / 魔方云）此前在列表与详情都显示「已取消」，现在按 `ServiceStatus::label()` 展示「已删除」，只做展示、不改变退款等业务放行口径。Arco 控制台此前已修复。
-- **控制台 API 凭据权限目录缺自动化域、魔方财务对接状态误报**：TDesign 控制台「开放接口密钥」的权限矩阵只有 5 个基础域，无法授予后端已支持的批量任务、Webhook、通知、安全组与快照策略等 15 个自动化域；现在按后端 `ApiKeyService::SCOPE_DOMAINS` 补齐 20 域（只读域仅只读、只写域仅允许操作），已有密钥编辑可正确回显。魔方财务对接面板在凭据缺密码、已过期或 `login_url` 缺失/非法时不再显示正常的「已开启」状态，改为明确警示并保留重置密码/重试入口。
-- **下游贡献包第一批回流（Hitmux LLC，Entity CLA 已签署）**：从基于 v0.5.4 的 54 个候选补丁中吸收 10 个高价值、可在 v0.6.0 干净应用的修复：人工混合支付记录剩余金额、财务流水发票上下文批量加载、余额幂等绑定调账方向、支付入账前要求交易参考号、六个运行时 bug（工单 user id/quote id、管理端日志 id 脱敏、空集合返回类型、DatabaseStatus env() 缓存安全、生产就绪 Redis 队列检查、AliPay 回调入口调用）、财务票据防串单并跳过已入账支付、代理折扣默认回退底价与成本率保护、渠道对账分块并避免 dry-run 回填、SEO 商品分类过滤空/隐藏分类与孤儿商品。作者提交与版权声明保留；`laravel/framework` 同步升级 `v12.66.0 → v12.77.0`（安全修复，composer install 已验证）。
 
 ## [v0.5.3] - 2026-12-17
 
