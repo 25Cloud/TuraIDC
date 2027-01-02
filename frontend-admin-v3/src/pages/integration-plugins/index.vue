@@ -56,6 +56,14 @@
     <div v-if="initialLoading" class="plugins-state">
       <t-loading :text="$t('plugins.index.loading')" />
     </div>
+    <data-state
+      v-else-if="currentError && !hasCurrentDomainData"
+      :error="true"
+      :error-text="$t('plugins.index.loadListFailed')"
+      :error-detail="currentError"
+      :retry-text="$t('common.retry')"
+      @retry="retryLoadPlugins"
+    />
     <t-loading v-else :loading="refreshing" :text="$t('plugins.index.loading')" class="plugins-content">
       <t-empty v-if="plugins.length === 0" :description="$t('plugins.index.empty')" />
       <section v-else-if="isMobile || viewMode === 'card'" class="plugin-grid">
@@ -400,7 +408,7 @@
       v-model:visible="paymentMethodsVisible"
       :can-manage="canManagePlugins"
       @close="paymentMethodsVisible = false"
-      @saved="loadPlugins"
+      @saved="loadPlugins('payment')"
     />
 
     <!-- 支付渠道实例：同一插件配多家上游（易支付本体 / GorixPay / 自建站） -->
@@ -409,7 +417,7 @@
       :plugin-id="channelsDrawer.pluginId"
       :schema="channelsDrawer.schema"
       @close="channelsDrawer.visible = false"
-      @saved="loadPlugins"
+      @saved="loadPlugins(channelsDrawer.domain)"
     />
 
     <t-dialog
@@ -674,6 +682,7 @@
 <script setup lang="ts">
 import './index.less';
 
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { useMediaQuery } from '@vueuse/core';
 import { BrowseIcon, BrowseOffIcon, ChevronRightIcon, MoreIcon } from 'tdesign-icons-vue-next';
 import type { DropdownOption, PrimaryTableCol } from 'tdesign-vue-next';
@@ -749,6 +758,7 @@ const {
   lists: pluginsByDomain,
   loaded: loadedDomains,
   loading: loadingDomains,
+  errors: domainErrors,
   hasLoadedAny: hasLoadedAnyDomain,
 } = integrationPluginCache;
 const initialLoadDone = ref<boolean>(
@@ -759,7 +769,11 @@ const initialLoadDone = ref<boolean>(
 const plugins = computed<IntegrationPluginRecord[]>(
   () => pluginsByDomain[activeDomain.value] ?? integrationPluginCache.lastList.value,
 );
-const initialLoading = computed(() => !initialLoadDone.value);
+// 当前域从未成功加载过时，加载失败必须显示错误态而不是上一域的列表（否则会把别的域的卡片当成当前域操作）。
+const currentError = computed(() => domainErrors[activeDomain.value] ?? '');
+const hasCurrentDomainData = computed(() => Boolean(loadedDomains[activeDomain.value]));
+// 首屏请求慢时，切到已预热成功的域也应立即结束整块加载态。
+const initialLoading = computed(() => !initialLoadDone.value && !loadedDomains[activeDomain.value]);
 const refreshing = computed(
   () => hasLoadedAnyDomain.value && Boolean(loadingDomains[activeDomain.value]) && !loadedDomains[activeDomain.value],
 );
@@ -926,6 +940,7 @@ const editedSecretKeys = reactive<Record<string, boolean>>({});
 const loadingSecretKeys = reactive<Record<string, boolean>>({});
 
 onMounted(() => {
+  normalizeLegacyDomainLink();
   void loadPlugins().finally(() => {
     initialLoadDone.value = true;
   });
@@ -940,8 +955,20 @@ function normalizeDomain(value: unknown): IntegrationPluginDomain | null {
 
 function resolveRouteDomain(): IntegrationPluginDomain {
   // 每个插件域都有独立路径（/admin/integration-plugins/<domain>），路径是唯一真源；
-  // ?domain= 只作为旧链接兼容，在重定向路由里被换算成路径。
-  return normalizeDomain(route.meta.pluginDomain) || normalizeDomain(route.query.domain) || 'captcha';
+  // 旧版 tab 生成的链接可能同时带路径与 ?domain=（如 /admin/integration-plugins/captcha?domain=mail），
+  // 旧版行为是 query 优先；这里保持同一优先级，随后 normalizeLegacyDomainLink() 会把地址规范化为独立路径。
+  return normalizeDomain(route.query.domain) || normalizeDomain(route.meta.pluginDomain) || 'captcha';
+}
+
+/**
+ * 把旧版带 ?domain= 的链接规范化到独立路径（并去掉 domain 查询参数）。
+ * 例如 /admin/integration-plugins/captcha?domain=mail → /admin/integration-plugins/mail。
+ */
+function normalizeLegacyDomainLink() {
+  if (route.query.domain === undefined) return;
+  const query = { ...route.query };
+  delete query.domain;
+  void router.replace({ path: `/admin/integration-plugins/${resolveRouteDomain()}`, query });
 }
 
 /**
@@ -964,6 +991,7 @@ watch(
   () => [route.path, route.query.domain, route.meta.pluginDomain],
   () => {
     const nextDomain = resolveRouteDomain();
+    normalizeLegacyDomainLink();
     if (nextDomain === activeDomain.value) return;
     activeDomain.value = nextDomain;
     // plugins 是跨实例缓存的计算属性：命中缓存立即切到目标域；未命中先保留上一域列表。
@@ -981,6 +1009,7 @@ watch(testVisible, (visible) => {
 function applyPlugins(domain: IntegrationPluginDomain, list: IntegrationPluginRecord[]) {
   pluginsByDomain[domain] = list;
   loadedDomains[domain] = true;
+  delete domainErrors[domain];
   hasLoadedAnyDomain.value = true;
   if (activeDomain.value === domain) integrationPluginCache.lastList.value = list;
 }
@@ -996,18 +1025,26 @@ async function loadPlugins(domain: IntegrationPluginDomain = activeDomain.value)
   const seq = (integrationPluginCache.requestSeq[domain] ?? 0) + 1;
   integrationPluginCache.requestSeq[domain] = seq;
   loadingDomains[domain] = true;
+  delete domainErrors[domain];
   try {
     const response = await pluginsApi.list({ domain });
     if (integrationPluginCache.requestSeq[domain] !== seq) return;
     applyPlugins(domain, response.list || []);
   } catch (error) {
     if (integrationPluginCache.requestSeq[domain] !== seq) return;
+    const message = errorMessage(error, t('plugins.index.loadListFailed'));
+    domainErrors[domain] = message;
     if (activeDomain.value === domain) {
-      MessagePlugin.error(errorMessage(error, t('plugins.index.loadListFailed')));
+      MessagePlugin.error(message);
     }
   } finally {
     if (integrationPluginCache.requestSeq[domain] === seq) loadingDomains[domain] = false;
   }
+}
+
+/** 错误态的重试入口：只重取当前域，成功后清掉该域的错误标记。 */
+function retryLoadPlugins() {
+  void loadPlugins(activeDomain.value);
 }
 
 /** 首屏加载完成后后台预热其余插件域，保证之后切换 tab 全部命中缓存、无加载闪烁。 */
@@ -1104,10 +1141,12 @@ async function scanPlugins() {
     return;
   }
 
+  // 扫描期间用户可能切到别的域：固定发起时的域，响应写回该域缓存，避免污染当前域。
+  const domain = activeDomain.value;
   scanning.value = true;
   try {
-    const response = await pluginsApi.scan({ domain: activeDomain.value });
-    applyPlugins(activeDomain.value, response.list || []);
+    const response = await pluginsApi.scan({ domain });
+    applyPlugins(domain, response.list || []);
     MessagePlugin.success(t('plugins.index.scanDone'));
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('plugins.index.scanFailed')));
@@ -1122,7 +1161,7 @@ async function installPlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'install', async () => {
     const installed = await pluginsApi.install({ domain: plugin.domain, slug: plugin.slug });
     MessagePlugin.success(t('plugins.index.installSuccess'));
-    await loadPlugins();
+    await loadPlugins(installed.domain || plugin.domain);
     if (installed.id) openConfig(installed);
   });
 }
@@ -1139,7 +1178,7 @@ async function enablePlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'enable', async () => {
     await pluginsApi.enable(plugin.id as string | number);
     MessagePlugin.success(t('plugins.index.enabledSuccess'));
-    await loadPlugins();
+    await loadPlugins(plugin.domain);
   });
 }
 
@@ -1149,7 +1188,7 @@ async function disablePlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'disable', async () => {
     await pluginsApi.disable(plugin.id as string | number);
     MessagePlugin.success(t('plugins.index.disabledSuccess'));
-    await loadPlugins();
+    await loadPlugins(plugin.domain);
   });
 }
 
@@ -1200,7 +1239,7 @@ function deletePlugin(plugin: IntegrationPluginRecord) {
       await runAction(plugin, 'delete', async () => {
         await pluginsApi.remove(plugin.id as string | number, force);
         MessagePlugin.success(t('plugins.index.deleteSuccess'));
-        await loadPlugins();
+        await loadPlugins(plugin.domain);
         if (currentPlugin.value?.id === plugin.id) configVisible.value = false;
       });
     },
@@ -1316,6 +1355,8 @@ async function saveConfig() {
   }
 
   if (!currentPlugin.value?.id) return;
+  // 保存期间用户可能切走：刷新目标固定为被保存插件所属的域，不跟随当前活动域。
+  const pluginDomain = currentPlugin.value.domain ?? activeDomain.value;
   savingConfig.value = true;
   try {
     const payload = buildConfigPayload();
@@ -1326,7 +1367,7 @@ async function saveConfig() {
     // 上游插件配置保存后，下一步是到「上游提供商」建供应商；这里给一条直达引导，
     // 免得管理员在「插件页 → 供应商页」之间自己找路（走查报告：流程跨 3 页 4 个断点）。
     showNextStepHint.value = true;
-    await loadPlugins();
+    await loadPlugins(detail.domain || pluginDomain);
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('plugins.index.saveConfigFailed')));
   } finally {
@@ -2056,11 +2097,13 @@ const channelsDrawer = reactive({
   visible: false,
   pluginId: null as number | string | null,
   schema: [] as IntegrationPluginConfigSchema[],
+  domain: 'payment' as IntegrationPluginDomain,
 });
 
 function openChannels(plugin: IntegrationPluginRecord) {
   channelsDrawer.pluginId = plugin.id ?? null;
   channelsDrawer.schema = plugin.config_schema ?? [];
+  channelsDrawer.domain = plugin.domain;
   channelsDrawer.visible = true;
 }
 

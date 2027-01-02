@@ -13,6 +13,7 @@ export const integrationPluginCache = {
   lists: reactive<Partial<Record<IntegrationPluginDomain, IntegrationPluginRecord[]>>>({}),
   loaded: reactive<Partial<Record<IntegrationPluginDomain, boolean>>>({}),
   loading: reactive<Partial<Record<IntegrationPluginDomain, boolean>>>({}),
+  errors: reactive<Partial<Record<IntegrationPluginDomain, string>>>({}),
   requestSeq: {} as Partial<Record<IntegrationPluginDomain, number>>,
   hasLoadedAny: ref(false),
   lastList: ref<IntegrationPluginRecord[]>([]),
