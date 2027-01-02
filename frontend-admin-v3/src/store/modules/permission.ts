@@ -269,8 +269,8 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
     orderNo: 80,
     children: [
       {
-        // 7 个插件域已是页内 tab 条：侧栏只留 1 个入口（人机验证），
-        // 其余 6 个路径仍是合法深链（页内靠 ?domain= / meta.pluginDomain 解析并高亮）。
+        // 8 个插件域已是页内 tab 条：侧栏只留 1 个入口（人机验证），
+        // 其余 7 个路径仍是合法深链（页内靠 meta.pluginDomain 解析并高亮）。
         // 子分组拆掉：收口后「插件」只有一个入口，再包一层等于白多一次点击。
         path: '/admin/integration-plugins/captcha',
         title: { zh_CN: '插件', en_US: 'Plugins' },
@@ -281,6 +281,7 @@ const ADMIN_MENU_GROUPS: MenuNodeConfig[] = [
           '/admin/integration-plugins/sms',
           '/admin/integration-plugins/upstream',
           '/admin/integration-plugins/addons',
+          '/admin/integration-plugins/social',
         ],
       },
       // 自动化、开放接口都只有一个页面：单子分组拆成直挂叶子。

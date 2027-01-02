@@ -2,7 +2,7 @@
 <template>
   <div class="integration-plugins-page">
     <!-- 页内 tab 条：侧栏「集成与自动化 → 插件」只留一个入口（人机验证），
-         8 个插件域在页内切换。切换只写 ?domain=，path 不动，侧栏高亮才稳定。 -->
+         8 个插件域在页内切换；切换即导航到各自的 /admin/integration-plugins/<domain> 路由。 -->
     <t-tabs :value="activeDomain" class="plugins-tabs" @change="handleDomainChange">
       <t-tab-panel v-for="item in domainTabs" :key="item.value" :value="item.value" :label="item.label" />
     </t-tabs>
@@ -53,100 +53,123 @@
       </div>
     </t-card>
 
-    <div v-if="loading" class="plugins-state">
+    <div v-if="initialLoading" class="plugins-state">
       <t-loading :text="$t('plugins.index.loading')" />
     </div>
-    <t-empty v-else-if="plugins.length === 0" :description="$t('plugins.index.empty')" />
-    <section v-else-if="isMobile || viewMode === 'card'" class="plugin-grid">
-      <article v-for="plugin in plugins" :key="`${plugin.domain}:${plugin.slug}`" class="plugin-card">
-        <div class="plugin-card__main">
-          <div class="plugin-card__icon">
-            {{ domainLabel(plugin.domain).slice(0, 1) }}
-          </div>
-          <div class="plugin-card__body">
-            <div class="plugin-card__title">
-              <strong>{{ plugin.name }}</strong>
-              <t-tag
-                :theme="plugin.is_enabled ? 'success' : plugin.is_installed ? 'warning' : 'default'"
-                variant="light"
-              >
-                {{ pluginStatusText(plugin) }}
-              </t-tag>
+    <data-state
+      v-else-if="currentError && !hasCurrentDomainData"
+      :error="true"
+      :error-text="$t('plugins.index.loadListFailed')"
+      :error-detail="currentError"
+      :retry-text="$t('common.retry')"
+      @retry="retryLoadPlugins"
+    />
+    <!-- 刷新目标域期间旧域卡片仍在 DOM 里：用 inert 让它们不可聚焦、不可操作，
+         避免键盘用户在 mail 标签下触发人机验证卡片上的停用/删除。 -->
+    <t-loading
+      v-else
+      :loading="refreshing"
+      :text="$t('plugins.index.loading')"
+      :inert="refreshing || undefined"
+      class="plugins-content"
+    >
+      <t-empty v-if="plugins.length === 0" :description="$t('plugins.index.empty')" />
+      <section v-else-if="isMobile || viewMode === 'card'" class="plugin-grid">
+        <article v-for="plugin in plugins" :key="`${plugin.domain}:${plugin.slug}`" class="plugin-card">
+          <div class="plugin-card__main">
+            <div class="plugin-card__icon">
+              {{ domainLabel(plugin.domain).slice(0, 1) }}
             </div>
-            <p>{{ plugin.slug }} / {{ plugin.key }}</p>
-            <!-- 元信息与最近运行状态并成一行，卡片少一整行高度 -->
-            <div class="plugin-meta">
-              <span>{{ domainLabel(plugin.domain) }}</span>
-              <span>v{{ plugin.version || '-' }}</span>
-              <t-tag v-if="plugin.latest_runtime_log" size="small" variant="light" :theme="runtimeStatusTheme(plugin)">
-                {{ latestRuntimeText(plugin) }}
-              </t-tag>
+            <div class="plugin-card__body">
+              <div class="plugin-card__title">
+                <strong>{{ plugin.name }}</strong>
+                <t-tag
+                  :theme="plugin.is_enabled ? 'success' : plugin.is_installed ? 'warning' : 'default'"
+                  variant="light"
+                >
+                  {{ pluginStatusText(plugin) }}
+                </t-tag>
+              </div>
+              <p>{{ plugin.slug }} / {{ plugin.key }}</p>
+              <!-- 元信息与最近运行状态并成一行，卡片少一整行高度 -->
+              <div class="plugin-meta">
+                <span>{{ domainLabel(plugin.domain) }}</span>
+                <span>v{{ plugin.version || '-' }}</span>
+                <t-tag
+                  v-if="plugin.latest_runtime_log"
+                  size="small"
+                  variant="light"
+                  :theme="runtimeStatusTheme(plugin)"
+                >
+                  {{ latestRuntimeText(plugin) }}
+                </t-tag>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="plugin-actions">
-          <plugin-actions
-            :plugin="plugin"
-            :action-loading="actionLoading"
-            :can-manage="canManagePlugins"
-            :can-test="canTestPlugins"
-            :enable-reason="enableDisabledReason(plugin)"
-            size="small"
-            @install="installPlugin(plugin)"
-            @config="openConfig(plugin)"
-            @disable="disablePlugin(plugin)"
-            @enable="enablePlugin(plugin)"
-            @health="healthCheck(plugin)"
-            @logs="openRuntimeLogs(plugin)"
-            @channels="openChannels(plugin)"
-            @delete="deletePlugin(plugin)"
-          />
-        </div>
-      </article>
-    </section>
-
-    <t-card v-else :bordered="false" class="plugins-table-card">
-      <t-table row-key="slug" :data="plugins" :columns="columns" hover table-layout="fixed">
-        <template #name="{ row }">
-          <div class="plugin-name-cell">
-            <strong>{{ row.name }}</strong>
-            <span>{{ row.slug }} / {{ row.key }}</span>
+          <div class="plugin-actions">
+            <plugin-actions
+              :plugin="plugin"
+              :action-loading="actionLoading"
+              :can-manage="canManagePlugins"
+              :can-test="canTestPlugins"
+              :enable-reason="enableDisabledReason(plugin)"
+              size="small"
+              @install="installPlugin(plugin)"
+              @config="openConfig(plugin)"
+              @disable="disablePlugin(plugin)"
+              @enable="enablePlugin(plugin)"
+              @health="healthCheck(plugin)"
+              @logs="openRuntimeLogs(plugin)"
+              @channels="openChannels(plugin)"
+              @delete="deletePlugin(plugin)"
+            />
           </div>
-        </template>
-        <template #domain="{ row }">{{ domainLabel(row.domain) }}</template>
-        <template #version="{ row }">v{{ row.version || '-' }}</template>
-        <template #status="{ row }">
-          <t-tag :theme="row.is_enabled ? 'success' : row.is_installed ? 'warning' : 'default'" variant="light">
-            {{ pluginStatusText(row) }}
-          </t-tag>
-        </template>
-        <template #runtime="{ row }">
-          <t-tag v-if="row.latest_runtime_log" size="small" variant="light" :theme="runtimeStatusTheme(row)">
-            {{ latestRuntimeText(row) }}
-          </t-tag>
-          <span v-else class="plugin-runtime-empty">{{ $t('plugins.index.runtimeNone') }}</span>
-        </template>
-        <template #actions="{ row }">
-          <plugin-actions
-            :plugin="row"
-            :action-loading="actionLoading"
-            :can-manage="canManagePlugins"
-            :can-test="canTestPlugins"
-            :enable-reason="enableDisabledReason(row)"
-            size="small"
-            @install="installPlugin(row)"
-            @config="openConfig(row)"
-            @disable="disablePlugin(row)"
-            @enable="enablePlugin(row)"
-            @health="healthCheck(row)"
-            @logs="openRuntimeLogs(row)"
-            @channels="openChannels(row)"
-            @delete="deletePlugin(row)"
-          />
-        </template>
-      </t-table>
-    </t-card>
+        </article>
+      </section>
+
+      <t-card v-else :bordered="false" class="plugins-table-card">
+        <t-table row-key="slug" :data="plugins" :columns="columns" hover table-layout="fixed">
+          <template #name="{ row }">
+            <div class="plugin-name-cell">
+              <strong>{{ row.name }}</strong>
+              <span>{{ row.slug }} / {{ row.key }}</span>
+            </div>
+          </template>
+          <template #domain="{ row }">{{ domainLabel(row.domain) }}</template>
+          <template #version="{ row }">v{{ row.version || '-' }}</template>
+          <template #status="{ row }">
+            <t-tag :theme="row.is_enabled ? 'success' : row.is_installed ? 'warning' : 'default'" variant="light">
+              {{ pluginStatusText(row) }}
+            </t-tag>
+          </template>
+          <template #runtime="{ row }">
+            <t-tag v-if="row.latest_runtime_log" size="small" variant="light" :theme="runtimeStatusTheme(row)">
+              {{ latestRuntimeText(row) }}
+            </t-tag>
+            <span v-else class="plugin-runtime-empty">{{ $t('plugins.index.runtimeNone') }}</span>
+          </template>
+          <template #actions="{ row }">
+            <plugin-actions
+              :plugin="row"
+              :action-loading="actionLoading"
+              :can-manage="canManagePlugins"
+              :can-test="canTestPlugins"
+              :enable-reason="enableDisabledReason(row)"
+              size="small"
+              @install="installPlugin(row)"
+              @config="openConfig(row)"
+              @disable="disablePlugin(row)"
+              @enable="enablePlugin(row)"
+              @health="healthCheck(row)"
+              @logs="openRuntimeLogs(row)"
+              @channels="openChannels(row)"
+              @delete="deletePlugin(row)"
+            />
+          </template>
+        </t-table>
+      </t-card>
+    </t-loading>
 
     <t-drawer
       v-model:visible="configVisible"
@@ -393,7 +416,7 @@
       v-model:visible="paymentMethodsVisible"
       :can-manage="canManagePlugins"
       @close="paymentMethodsVisible = false"
-      @saved="loadPlugins"
+      @saved="loadPlugins('payment')"
     />
 
     <!-- 支付渠道实例：同一插件配多家上游（易支付本体 / GorixPay / 自建站） -->
@@ -402,7 +425,7 @@
       :plugin-id="channelsDrawer.pluginId"
       :schema="channelsDrawer.schema"
       @close="channelsDrawer.visible = false"
-      @saved="loadPlugins"
+      @saved="loadPlugins(channelsDrawer.domain)"
     />
 
     <t-dialog
@@ -667,6 +690,7 @@
 <script setup lang="ts">
 import './index.less';
 
+import DataState from '@shared/user-v3/components/DataState.vue';
 import { useMediaQuery } from '@vueuse/core';
 import { BrowseIcon, BrowseOffIcon, ChevronRightIcon, MoreIcon } from 'tdesign-icons-vue-next';
 import type { DropdownOption, PrimaryTableCol } from 'tdesign-vue-next';
@@ -695,6 +719,7 @@ import { errorMessage } from '@/utils/userMessage';
 import PaymentChannelsDrawer from './PaymentChannelsDrawer.vue';
 import PaymentMethodsDrawer from './PaymentMethodsDrawer.vue';
 import PluginActions from './PluginActions.vue';
+import { integrationPluginCache } from './pluginCache';
 
 defineOptions({ name: 'AdminIntegrationPlugins' });
 
@@ -735,8 +760,35 @@ const isMobile = useMediaQuery('(max-width: 768px)');
 // 插件原只有卡片形态，默认取 card；列表式给需要逐行扫状态与运行记录的场景
 const { mode: viewMode, setMode: setViewMode } = useAdminViewMode('admin-integration-plugins', 'card');
 const activeDomain = ref<IntegrationPluginDomain>(resolveRouteDomain());
-const plugins = ref<IntegrationPluginRecord[]>([]);
-const loading = ref(false);
+// 按插件域缓存放在模块级单例（见 pluginCache.ts）：route.fullPath 变化会重挂组件，
+// 单实例缓存跨不过 tab 切换。新实例直接用已预热缓存渲染，首次整页加载才显示加载块。
+const {
+  lists: pluginsByDomain,
+  loaded: loadedDomains,
+  loading: loadingDomains,
+  errors: domainErrors,
+  hasLoadedAny: hasLoadedAnyDomain,
+} = integrationPluginCache;
+const initialLoadDone = ref<boolean>(
+  integrationPluginCache.hasLoadedAny.value || Boolean(integrationPluginCache.loaded[activeDomain.value]),
+);
+// 当前域已加载时用该域列表；未命中缓存时暂留上一个域的列表，配合覆盖式 loading，
+// 避免切换瞬间空出一整块内容区。
+const plugins = computed<IntegrationPluginRecord[]>(
+  () => pluginsByDomain[activeDomain.value] ?? integrationPluginCache.lastList.value,
+);
+// 当前域从未成功加载过时，加载失败必须显示错误态而不是上一域的列表（否则会把别的域的卡片当成当前域操作）。
+const currentError = computed(() => domainErrors[activeDomain.value] ?? '');
+const hasCurrentDomainData = computed(() => Boolean(loadedDomains[activeDomain.value]));
+// 首屏请求慢时，切到已预热成功的域也应立即结束整块加载态；
+// 只要任意域已成功加载过（hasLoadedAnyDomain），后续切到冷域也走覆盖式刷新，
+// 不再回退成整块首屏加载态，避免把已显示的缓存内容整块替换掉。
+const initialLoading = computed(
+  () => !initialLoadDone.value && !hasLoadedAnyDomain.value && !loadedDomains[activeDomain.value],
+);
+const refreshing = computed(
+  () => hasLoadedAnyDomain.value && Boolean(loadingDomains[activeDomain.value]) && !loadedDomains[activeDomain.value],
+);
 const scanning = ref(false);
 const savingConfig = ref(false);
 // 配置保存后展示「下一步」引导（点「去新增供应商」跳到上游提供商页）
@@ -900,7 +952,11 @@ const editedSecretKeys = reactive<Record<string, boolean>>({});
 const loadingSecretKeys = reactive<Record<string, boolean>>({});
 
 onMounted(() => {
-  loadPlugins();
+  normalizeLegacyDomainLink();
+  void loadPlugins().finally(() => {
+    initialLoadDone.value = true;
+  });
+  prefetchOtherDomains();
   loadUpstreamPanelSettings();
 });
 
@@ -910,30 +966,48 @@ function normalizeDomain(value: unknown): IntegrationPluginDomain | null {
 }
 
 function resolveRouteDomain(): IntegrationPluginDomain {
+  // 每个插件域都有独立路径（/admin/integration-plugins/<domain>），路径是唯一真源；
+  // 旧版 tab 生成的链接可能同时带路径与 ?domain=（如 /admin/integration-plugins/captcha?domain=mail），
+  // 旧版行为是 query 优先；这里保持同一优先级，随后 normalizeLegacyDomainLink() 会把地址规范化为独立路径。
   return normalizeDomain(route.query.domain) || normalizeDomain(route.meta.pluginDomain) || 'captcha';
 }
 
 /**
- * 切插件域：只写 `?domain=`，path 不动。
+ * 把旧版带 ?domain= 的链接规范化到独立路径（并去掉 domain 查询参数）。
+ * 例如 /admin/integration-plugins/captcha?domain=mail → /admin/integration-plugins/mail。
+ */
+function normalizeLegacyDomainLink() {
+  if (route.query.domain === undefined) return;
+  const query = { ...route.query };
+  delete query.domain;
+  void router.replace({ path: `/admin/integration-plugins/${resolveRouteDomain()}`, query });
+}
+
+/**
+ * 切插件域：切到该域自己的路由路径（/admin/integration-plugins/<domain>）。
  *
- * 侧栏「插件」只指向 /admin/integration-plugins/captcha，保持 path 不变这一项才一直是
- * 高亮态；同时 `?domain=payment` 依旧可分享、可回退，历史 path（/…/mail 等）也仍可达。
+ * 不再往当前 URL 上追加 ?domain=，每个域都是可分享、可回退的独立 location；
+ * 侧栏高亮由 permission.ts 的 altPaths 别名表把各域路径映射回「插件」入口。
  * 真正的数据加载交给下面的 route watcher，不在两处各拉一次接口。
  */
 function handleDomainChange(value: unknown) {
   const nextDomain = normalizeDomain(value);
   if (!nextDomain || nextDomain === activeDomain.value) return;
 
-  void router.replace({ query: { ...route.query, domain: nextDomain } });
+  const query = { ...route.query };
+  delete query.domain;
+  void router.replace({ path: `/admin/integration-plugins/${nextDomain}`, query });
 }
 
 watch(
   () => [route.path, route.query.domain, route.meta.pluginDomain],
   () => {
     const nextDomain = resolveRouteDomain();
+    normalizeLegacyDomainLink();
     if (nextDomain === activeDomain.value) return;
     activeDomain.value = nextDomain;
-    loadPlugins();
+    // plugins 是跨实例缓存的计算属性：命中缓存立即切到目标域；未命中先保留上一域列表。
+    void loadPlugins(nextDomain);
     loadUpstreamPanelSettings();
   },
 );
@@ -944,16 +1018,54 @@ watch(testVisible, (visible) => {
   }
 });
 
-async function loadPlugins() {
-  loading.value = true;
+function applyPlugins(domain: IntegrationPluginDomain, list: IntegrationPluginRecord[]) {
+  pluginsByDomain[domain] = list;
+  loadedDomains[domain] = true;
+  delete domainErrors[domain];
+  hasLoadedAnyDomain.value = true;
+  if (activeDomain.value === domain) integrationPluginCache.lastList.value = list;
+}
+
+/**
+ * 加载某一插件域的列表。
+ *
+ * 结果按域写入缓存，并按域记录请求序号：同一域连续触发刷新时，只有最新一次
+ * 请求的结果会落地，避免慢的旧响应覆盖新数据。切换 tab 时命中缓存立即渲染，
+ * 加载态只在「该域从未加载过」时出现，不会清空整块内容区。
+ */
+async function loadPlugins(domain: IntegrationPluginDomain = activeDomain.value) {
+  const seq = (integrationPluginCache.requestSeq[domain] ?? 0) + 1;
+  integrationPluginCache.requestSeq[domain] = seq;
+  loadingDomains[domain] = true;
+  delete domainErrors[domain];
   try {
-    const response = await pluginsApi.list({ domain: activeDomain.value });
-    plugins.value = response.list || [];
+    const response = await pluginsApi.list({ domain });
+    if (integrationPluginCache.requestSeq[domain] !== seq) return;
+    applyPlugins(domain, response.list || []);
   } catch (error) {
-    MessagePlugin.error(errorMessage(error, t('plugins.index.loadListFailed')));
+    if (integrationPluginCache.requestSeq[domain] !== seq) return;
+    const message = errorMessage(error, t('plugins.index.loadListFailed'));
+    domainErrors[domain] = message;
+    if (activeDomain.value === domain) {
+      MessagePlugin.error(message);
+    }
   } finally {
-    loading.value = false;
+    if (integrationPluginCache.requestSeq[domain] === seq) loadingDomains[domain] = false;
   }
+}
+
+/** 错误态的重试入口：只重取当前域，成功后清掉该域的错误标记。 */
+function retryLoadPlugins() {
+  void loadPlugins(activeDomain.value);
+}
+
+/** 首屏加载完成后后台预热其余插件域，保证之后切换 tab 全部命中缓存、无加载闪烁。 */
+function prefetchOtherDomains() {
+  const current = activeDomain.value;
+  domainTabs.forEach((item) => {
+    if (item.value === current || loadedDomains[item.value] || loadingDomains[item.value]) return;
+    void loadPlugins(item.value);
+  });
 }
 
 /**
@@ -1041,10 +1153,12 @@ async function scanPlugins() {
     return;
   }
 
+  // 扫描期间用户可能切到别的域：固定发起时的域，响应写回该域缓存，避免污染当前域。
+  const domain = activeDomain.value;
   scanning.value = true;
   try {
-    const response = await pluginsApi.scan({ domain: activeDomain.value });
-    plugins.value = response.list || [];
+    const response = await pluginsApi.scan({ domain });
+    applyPlugins(domain, response.list || []);
     MessagePlugin.success(t('plugins.index.scanDone'));
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('plugins.index.scanFailed')));
@@ -1059,7 +1173,7 @@ async function installPlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'install', async () => {
     const installed = await pluginsApi.install({ domain: plugin.domain, slug: plugin.slug });
     MessagePlugin.success(t('plugins.index.installSuccess'));
-    await loadPlugins();
+    await loadPlugins(installed.domain || plugin.domain);
     if (installed.id) openConfig(installed);
   });
 }
@@ -1076,7 +1190,7 @@ async function enablePlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'enable', async () => {
     await pluginsApi.enable(plugin.id as string | number);
     MessagePlugin.success(t('plugins.index.enabledSuccess'));
-    await loadPlugins();
+    await loadPlugins(plugin.domain);
   });
 }
 
@@ -1086,7 +1200,7 @@ async function disablePlugin(plugin: IntegrationPluginRecord) {
   await runAction(plugin, 'disable', async () => {
     await pluginsApi.disable(plugin.id as string | number);
     MessagePlugin.success(t('plugins.index.disabledSuccess'));
-    await loadPlugins();
+    await loadPlugins(plugin.domain);
   });
 }
 
@@ -1137,7 +1251,7 @@ function deletePlugin(plugin: IntegrationPluginRecord) {
       await runAction(plugin, 'delete', async () => {
         await pluginsApi.remove(plugin.id as string | number, force);
         MessagePlugin.success(t('plugins.index.deleteSuccess'));
-        await loadPlugins();
+        await loadPlugins(plugin.domain);
         if (currentPlugin.value?.id === plugin.id) configVisible.value = false;
       });
     },
@@ -1253,6 +1367,8 @@ async function saveConfig() {
   }
 
   if (!currentPlugin.value?.id) return;
+  // 保存期间用户可能切走：刷新目标固定为被保存插件所属的域，不跟随当前活动域。
+  const pluginDomain = currentPlugin.value.domain ?? activeDomain.value;
   savingConfig.value = true;
   try {
     const payload = buildConfigPayload();
@@ -1263,7 +1379,7 @@ async function saveConfig() {
     // 上游插件配置保存后，下一步是到「上游提供商」建供应商；这里给一条直达引导，
     // 免得管理员在「插件页 → 供应商页」之间自己找路（走查报告：流程跨 3 页 4 个断点）。
     showNextStepHint.value = true;
-    await loadPlugins();
+    await loadPlugins(detail.domain || pluginDomain);
   } catch (error) {
     MessagePlugin.error(errorMessage(error, t('plugins.index.saveConfigFailed')));
   } finally {
@@ -1993,11 +2109,13 @@ const channelsDrawer = reactive({
   visible: false,
   pluginId: null as number | string | null,
   schema: [] as IntegrationPluginConfigSchema[],
+  domain: 'payment' as IntegrationPluginDomain,
 });
 
 function openChannels(plugin: IntegrationPluginRecord) {
   channelsDrawer.pluginId = plugin.id ?? null;
   channelsDrawer.schema = plugin.config_schema ?? [];
+  channelsDrawer.domain = plugin.domain;
   channelsDrawer.visible = true;
 }
 
